@@ -66,7 +66,7 @@ int start_miniaudio_capture(void) {
     ma_device_config config = ma_device_config_init(ma_device_type_capture);
     config.capture.format   = ma_format_s16;
     config.capture.channels = 1;
-    config.sampleRate       = 16000;
+    config.sampleRate       = 48000;
     config.dataCallback     = ma_capture_data_callback;
     config.pUserData        = NULL;
 
@@ -378,7 +378,7 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
     OpusEncoder* encoder = opus_encoder_create(sample_rate, channels, OPUS_APPLICATION_VOIP, &err);
     if (err != OPUS_OK || !encoder) return -1;
 
-    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(32000));
+    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000));
     opus_encoder_ctl(encoder, OPUS_SET_VBR(1));
     opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
 
@@ -1137,7 +1137,7 @@ proc pararGravacao*(enviar: bool): string =
     except Exception: discard
 
   let numSamples = pcmSize div csize_t(sizeof(int16))
-  let res = gravar_pcm_para_ogg_opus(arqOgg.cstring, cast[ptr int16](pcmData), numSamples.csize_t, 16000, 1)
+  let res = gravar_pcm_para_ogg_opus(arqOgg.cstring, cast[ptr int16](pcmData), numSamples.csize_t, 48000, 1)
   
   {.emit: "free(`pcmData`);".}
 

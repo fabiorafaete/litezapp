@@ -117,6 +117,10 @@ var
   chatFix*: seq[bool]            ## conversa fixada
   chatGrupoFlags*: seq[string]   ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
   chatProprio*: seq[bool]        ## conversa consigo mesmo (sem opções de chamada de voz/vídeo)
+  chatUltimaMsg: seq[string]     ## prévia da última mensagem (texto, ou rótulo de mídia tipo "Foto")
+  chatUltimaDeMim: seq[bool]     ## a última mensagem foi enviada por mim
+  chatUltimoAck: seq[int]        ## estado de entrega da última mensagem (só quando é minha)
+  chatUltimoAutor: seq[string]   ## em grupo, quem enviou a última mensagem (vazio se fui eu)
   chatNomesNorm: seq[string]     ## nomes sem acento/minúsculos, para a pesquisa
   listaConvIds: seq[string]      ## o que está de fato na ListBox agora: permite atualizar sem esvaziá-la
   listaConvLinhas: seq[string]
@@ -1193,8 +1197,18 @@ proc sufixoDaConversa(i: int): string =
   if chatComTipo[i] == "S" and chatComNome[i].len > 0: return " — grupo da comunidade " & chatComNome[i]
   ""
 
-proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: string = ""): string =
+proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: string = "",
+                      ultimaMsg: string = "", ultimaDeMim: bool = false, ultimoAck: int = ACK_DESCONHECIDO,
+                      ultimoAutor: string = "", grupo: bool = false): string =
   result = nome & com
+  if ultimaMsg.len > 0:
+    if ultimaDeMim:
+      let status = textoStatus(false, ultimoAck, "", grupo)
+      result &= ": Você: " & ultimaMsg & (if status.len > 0: " — " & status else: "")
+    elif ultimoAutor.len > 0:
+      result &= ": " & ultimoAutor & ": " & ultimaMsg
+    else:
+      result &= ": " & ultimaMsg
   if fixada: result &= " — fixada"
   if n == 1: result &= " — 1 mensagem não lida"
   elif n > 1: result &= " — " & $n & " mensagens não lidas"
@@ -1278,6 +1292,10 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   var novosFix: seq[bool]
   var novosProprio: seq[bool]
   var novosFlags, novosComTipo, novosComPai, novosComNome, novosComAnn: seq[string]
+  var novosUltimaMsg: seq[string]
+  var novosUltimaDeMim: seq[bool]
+  var novosUltimoAck: seq[int]
+  var novosUltimoAutor: seq[string]
   for reg in payload.split(SEP_REG):
     if reg.len == 0: continue
     let f = reg.split(SEP_CAMPO)
@@ -1303,10 +1321,22 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     novosComNome.add(if f.len >= 10: f[9] else: "")
     novosComAnn.add(if f.len >= 11: f[10] else: "")
     novosProprio.add(f.len >= 12 and f[11] == "1")
+    let ultimaMsg = if f.len >= 13: f[12] else: ""
+    let ultimaDeMim = f.len >= 14 and f[13] == "1"
+    var ultimoAck = ACK_DESCONHECIDO
+    if f.len >= 15:
+      try: ultimoAck = parseInt(f[14])
+      except ValueError: discard
+    let ultimoAutor = if f.len >= 16: f[15] else: ""
+    novosUltimaMsg.add ultimaMsg
+    novosUltimaDeMim.add ultimaDeMim
+    novosUltimoAck.add ultimoAck
+    novosUltimoAutor.add ultimoAutor
     let sufCom = if f.len >= 8 and f[7] == "C": " — comunidade"
                  elif f.len >= 10 and f[7] == "S" and f[9].len > 0: " — grupo da comunidade " & f[9]
                  else: ""
-    novasLinhas.add linhaDaConversa(f[1], n, sil, fix, sufCom)
+    novasLinhas.add linhaDaConversa(f[1], n, sil, fix, sufCom, ultimaMsg, ultimaDeMim, ultimoAck,
+                                     ultimoAutor, ehGrupoId(f[0]))
 
   # Lista salva (cache) é só uma prévia: quando a lista real chega pela primeira vez, a seleção volta
   # ao topo (conversa mais recente) em vez de ficar presa na que estava no topo do cache antigo.
@@ -1332,6 +1362,10 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   chatComNome = novosComNome
   chatComAnn = novosComAnn
   chatProprio = novosProprio
+  chatUltimaMsg = novosUltimaMsg
+  chatUltimaDeMim = novosUltimaDeMim
+  chatUltimoAck = novosUltimoAck
+  chatUltimoAutor = novosUltimoAutor
   atualizarEstadoProprioAberto()
   aplicarFiltroConversas(idSel)
 
@@ -1353,13 +1387,15 @@ proc formatarLinhaBase(m: MsgUi): string =
   let sel = if marcada(m.id): "Selecionada, " else: ""
   let quem = sel & (if m.euMesmo: "Você" else: m.remetente)
   if msgEhVoz(m):
-    # Mensagem de voz: só o botão. Minha: "Você, botão mensagem de voz". Da outra pessoa: "Botão
-    # reproduzir mensagem de voz"; em grupo, o nome de quem enviou vem antes (como no WhatsApp oficial).
+    # Mensagem de voz: só o botão + duração. Minha: "Você, botão mensagem de voz (0:07)". Da outra
+    # pessoa: "Botão reproduzir mensagem de voz"; em grupo, o nome de quem enviou vem antes (como no
+    # WhatsApp oficial).
+    let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
     if m.euMesmo:
-      return sel & "Você, botão mensagem de voz"
+      return sel & "Você, botão mensagem de voz" & dur
     if ehGrupoId(chatAbertoId):
-      return sel & m.remetente & ", botão reproduzir mensagem de voz"
-    return sel & "Botão reproduzir mensagem de voz"
+      return sel & m.remetente & ", botão reproduzir mensagem de voz" & dur
+    return sel & "Botão reproduzir mensagem de voz" & dur
   if msgEhReproduzivel(m):
     let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
     return quem & ": " & m.texto & dur & " [Reproduzir]"
@@ -1386,6 +1422,12 @@ proc formatarRodapeMsg(m: MsgUi): string =
   elif m.hora.len > 0:
     result = m.hora
 
+proc formatarLinhaCompleta(m: MsgUi): string =
+  ## Mensagem + estado, numa linha só (como no WhatsApp): "Você, botão mensagem de voz — entregue às 15:03".
+  result = formatarLinhaMsg(m)
+  let rodape = formatarRodapeMsg(m)
+  if rodape.len > 0: result &= " — " & rodape
+
 proc listaSubstituir(lista: HWND, i: int, texto: string) =
   discard SendMessageW(lista, LB_DELETESTRING, i.WPARAM, 0)
   var w = utf8ToWchar(texto)
@@ -1411,12 +1453,8 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
     idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
     linhaMsg.setLen(0)
     for i, m in msgsAtuais:
-      listaAdicionar(hwndListMsg, formatarLinhaMsg(m))
+      listaAdicionar(hwndListMsg, formatarLinhaCompleta(m))
       linhaMsg.add(i)
-      let rodape = formatarRodapeMsg(m)
-      if rodape.len > 0:
-        listaAdicionar(hwndListMsg, rodape)
-        linhaMsg.add(i)
     var sel = -1
     if not irParaFim and selId.len > 0:
       for i, m in msgsAtuais:
@@ -1599,24 +1637,14 @@ proc aoSaida*(payload: string) =
   for i in 0 ..< msgsAtuais.len:
     if msgsAtuais[i].chave != chave: continue
     msgsAtuais[i].ack = ack
-    let r = ultimaLinhaDaMsg(i)
-    if r < 0 or r == linhaDaMsg(i): return
-    substituirLinha(r, formatarRodapeMsg(msgsAtuais[i]))
+    let r = linhaDaMsg(i)
+    if r >= 0: substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
     return
 
 proc atualizarRodapeProgresso(i: int) =
-  ## Atualiza o rodapé da mensagem i; se ela ganhou ou perdeu a linha de rodapé, reconstrói a lista mantendo a seleção.
-  let r = ultimaLinhaDaMsg(i)
-  let temRodape = r >= 0 and r != linhaDaMsg(i)
-  let novo = formatarRodapeMsg(msgsAtuais[i])
-  if (novo.len > 0) == temRodape:
-    if temRodape: substituirLinha(r, novo)
-    return
-  let selAntes = indiceMsgSelecionada()
-  let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
-  var inicio = if idPrimeiraVisivel.len > 0: indiceTodas(idPrimeiraVisivel) else: -1
-  if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
-  reconstruirLista(inicio, selId, false, selAntes < 0 or selAntes >= msgsAtuais.len - 1)
+  ## Atualiza a linha da mensagem i (texto + estado, numa linha só) mantendo a seleção.
+  let r = linhaDaMsg(i)
+  if r >= 0: substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
 
 proc aoProgressoMidia*(payload: string) =
   ## EV_MIDIA_PROG: alvo, pct (-1 = terminou), texto pronto e (envio) o id real da mensagem.
@@ -1741,6 +1769,10 @@ proc limparEstadoChat*() =
   chatLinhas.setLen(0)
   chatNaoLidas.setLen(0)
   chatProprio.setLen(0)
+  chatUltimaMsg.setLen(0)
+  chatUltimaDeMim.setLen(0)
+  chatUltimoAck.setLen(0)
+  chatUltimoAutor.setLen(0)
   chatNomesNorm.setLen(0)
   chatVisiveis.setLen(0)
   listaConvIds.setLen(0)
@@ -1769,7 +1801,7 @@ proc redesenharMarcas(i: int = -1) =
   for k in 0 ..< msgsAtuais.len:
     if i < 0 or i == k:
       let r = linhaDaMsg(k)
-      if r >= 0: listaSubstituir(hwndListMsg, r, formatarLinhaMsg(msgsAtuais[k]))
+      if r >= 0: listaSubstituir(hwndListMsg, r, formatarLinhaCompleta(msgsAtuais[k]))
   if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndListMsg, nil, TRUE)
@@ -1964,7 +1996,12 @@ proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
   if ef.mudouFix: chatFix[i] = ef.fix
   if ef.mudouArq: chatArq[i] = ef.arq
   if ef.mudouSil or ef.mudouFix:
-    chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i], sufixoDaConversa(i))
+    let ultima = if i < chatUltimaMsg.len: chatUltimaMsg[i] else: ""
+    let deMim = i < chatUltimaDeMim.len and chatUltimaDeMim[i]
+    let ack = if i < chatUltimoAck.len: chatUltimoAck[i] else: ACK_DESCONHECIDO
+    let autor = if i < chatUltimoAutor.len: chatUltimoAutor[i] else: ""
+    chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i], sufixoDaConversa(i),
+                                     ultima, deMim, ack, autor, ehGrupoId(info.id))
   aplicarFiltroConversas(info.id)
   if ef.mudouArq and chatVisiveis.len > 0:       # a conversa saiu desta aba: o foco fica na vizinha
     let nova = min(max(linhaAntes, 0), chatVisiveis.len - 1)
