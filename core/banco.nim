@@ -1,0 +1,684 @@
+## Banco local criptografado em repouso (SQLCipher, AES-256 de página inteira).
+##
+## - Tudo que vai para o arquivo litezapp.db (textos, nomes, horários, ids, caminhos) sai cifrado,
+##   inclusive o log WAL e os índices. Não existe coluna em texto plano.
+## - Carrega sqlcipher.dll (deve estar ao lado do .exe) por dynlib, sem depender de std/db_sqlite
+##   (que mudou de lugar entre versões do Nim) e SEM nunca cair em um sqlite3.dll comum por engano.
+## - Trava de segurança: se a DLL não for SQLCipher, ou se o arquivo aparecer com cabeçalho
+##   "SQLite format 3", o banco NÃO abre e nada é gravado.
+## - Gravação: exclusivo do thread do WPPConnect (conexão e estado são threadvar).
+## - Leitura da interface: o thread da UI abre a SUA conexão somente leitura (abrirBancoLeitura)
+##   para mostrar as últimas mensagens na hora; o WAL deixa leitor e gravador trabalharem juntos.
+import std/[os, strutils, tables, dynlib, hashes, algorithm, sets]
+import dados, cripto, midia
+
+const
+  LIB_SQLCIPHER = "sqlcipher.dll"
+  NOME_DB = "litezapp.db"
+  SQLITE_ROW = 100.cint
+  SQLITE_DONE = 101.cint
+  ABRIR_RW_CRIAR = 6.cint            # SQLITE_OPEN_READWRITE or SQLITE_OPEN_CREATE
+  ABRIR_RW = 2.cint                  # SQLITE_OPEN_READWRITE (sem CREATE): leitor da interface
+
+  ESQUEMA = """
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mensagens (
+  id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, remetente TEXT NOT NULL, texto TEXT NOT NULL,
+  hora TEXT NOT NULL, eu INTEGER NOT NULL, eh_audio INTEGER NOT NULL, t INTEGER NOT NULL,
+  ack INTEGER NOT NULL, t_ack INTEGER NOT NULL, duracao INTEGER NOT NULL, tipo TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
+CREATE INDEX IF NOT EXISTS ix_msg_ligacoes ON mensagens (chat_id, t) WHERE tipo = 'call_log';
+CREATE TABLE IF NOT EXISTS sync_estado (chat_id TEXT PRIMARY KEY, ultimo_t INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS midias (
+  msg_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, categoria TEXT NOT NULL,
+  caminho TEXT NOT NULL, bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS hist_completo (chat_id TEXT PRIMARY KEY);
+"""
+
+type
+  PDb = pointer
+  PStmt = pointer
+
+  ApiSql = object
+    lib: LibHandle
+    cAbrir: proc (arq: cstring, db: ptr PDb, flags: cint, vfs: cstring): cint {.cdecl, gcsafe.}
+    cFechar: proc (db: PDb): cint {.cdecl, gcsafe.}
+    cExec: proc (db: PDb, sql: cstring, cb: pointer, arg: pointer, err: ptr cstring): cint {.cdecl, gcsafe.}
+    cPreparar: proc (db: PDb, sql: cstring, n: cint, st: ptr PStmt, resto: ptr cstring): cint {.cdecl, gcsafe.}
+    cPasso: proc (st: PStmt): cint {.cdecl, gcsafe.}
+    cReset: proc (st: PStmt): cint {.cdecl, gcsafe.}
+    cFinalizar: proc (st: PStmt): cint {.cdecl, gcsafe.}
+    cLigaTexto: proc (st: PStmt, i: cint, v: cstring, n: cint, destrutor: pointer): cint {.cdecl, gcsafe.}
+    cLigaInt: proc (st: PStmt, i: cint, v: int64): cint {.cdecl, gcsafe.}
+    cColTexto: proc (st: PStmt, i: cint): cstring {.cdecl, gcsafe.}
+    cColInt: proc (st: PStmt, i: cint): int64 {.cdecl, gcsafe.}
+    cErro: proc (db: PDb): cstring {.cdecl, gcsafe.}
+    cLiberar: proc (p: pointer) {.cdecl, gcsafe.}
+
+  LoteChat* = object
+    chatId*: string
+    msgs*: seq[MsgInfo]
+    ultimoT*: int64
+
+  RegMidia* = object
+    msgId*, chatId*, categoria*, caminho*: string
+    bytes*: int64
+
+var
+  api {.threadvar.}: ApiSql
+  db {.threadvar.}: PDb
+  hashesChat {.threadvar.}: Table[string, Hash]
+
+# ---------------------------------------------------------------- baixo nível
+
+template carregarSimbolo(campo: untyped, nome: string, faltando: var string) =
+  api.campo = cast[typeof(api.campo)](symAddr(api.lib, nome))
+  if api.campo == nil: faltando.add nome & " "
+
+proc carregarApi(): string =
+  ## "" = ok; senão, mensagem de erro.
+  if api.lib != nil: return ""
+  api.lib = loadLib(getAppDir() / LIB_SQLCIPHER)
+  if api.lib == nil: api.lib = loadLib(LIB_SQLCIPHER)
+  if api.lib == nil:
+    return "Falta o arquivo " & LIB_SQLCIPHER & " ao lado do programa. " &
+           "Ele é necessário para guardar suas conversas com criptografia."
+  var faltando = ""
+  carregarSimbolo(cAbrir, "sqlite3_open_v2", faltando)
+  carregarSimbolo(cFechar, "sqlite3_close_v2", faltando)
+  carregarSimbolo(cExec, "sqlite3_exec", faltando)
+  carregarSimbolo(cPreparar, "sqlite3_prepare_v2", faltando)
+  carregarSimbolo(cPasso, "sqlite3_step", faltando)
+  carregarSimbolo(cReset, "sqlite3_reset", faltando)
+  carregarSimbolo(cFinalizar, "sqlite3_finalize", faltando)
+  carregarSimbolo(cLigaTexto, "sqlite3_bind_text", faltando)
+  carregarSimbolo(cLigaInt, "sqlite3_bind_int64", faltando)
+  carregarSimbolo(cColTexto, "sqlite3_column_text", faltando)
+  carregarSimbolo(cColInt, "sqlite3_column_int64", faltando)
+  carregarSimbolo(cErro, "sqlite3_errmsg", faltando)
+  carregarSimbolo(cLiberar, "sqlite3_free", faltando)
+  if faltando.len > 0:
+    unloadLib(api.lib)
+    api.lib = nil
+    return LIB_SQLCIPHER & " incompatível (faltam: " & faltando.strip() & ")."
+  ""
+
+proc msgErro(): string =
+  if db != nil: $api.cErro(db) else: "banco fechado"
+
+proc execSql*(sql: string) =
+  if db == nil: raise newException(IOError, "O banco local não está aberto.")
+  var err: cstring = nil
+  if api.cExec(db, sql.cstring, nil, nil, addr err) != 0:
+    let m = if err != nil: $err else: msgErro()
+    if err != nil: api.cLiberar(err)
+    raise newException(IOError, "SQL falhou: " & m)
+
+proc preparar(sql: string): PStmt =
+  if db == nil: raise newException(IOError, "O banco local não está aberto.")
+  if api.cPreparar(db, sql.cstring, -1, addr result, nil) != 0:
+    result = nil
+    raise newException(IOError, "SQL inválido: " & msgErro())
+  if result == nil: raise newException(IOError, "SQL vazio.")
+
+proc liga(st: PStmt, i: int, s: string) =
+  # SQLITE_TRANSIENT = -1: o SQLite copia o texto antes da chamada voltar.
+  discard api.cLigaTexto(st, i.cint, s.cstring, s.len.cint, cast[pointer](-1))
+
+proc liga(st: PStmt, i: int, v: int64) =
+  discard api.cLigaInt(st, i.cint, v)
+
+proc passo(st: PStmt): cint =
+  if st == nil or api.cPasso == nil: return SQLITE_DONE
+  api.cPasso(st)
+
+proc fim(st: PStmt) =
+  if st != nil and api.cFinalizar != nil: discard api.cFinalizar(st)
+
+proc executar(st: PStmt) =
+  ## Para INSERT/UPDATE/DELETE preparados e reaproveitados.
+  if st == nil: raise newException(IOError, "Comando SQL inválido.")
+  let r = api.cPasso(st)
+  discard api.cReset(st)
+  if r != SQLITE_DONE: raise newException(IOError, "Falha ao gravar: " & msgErro())
+
+proc col(st: PStmt, i: int): string =
+  let p = api.cColTexto(st, i.cint)
+  if p == nil: "" else: $p
+
+proc colI(st: PStmt, i: int): int64 = api.cColInt(st, i.cint)
+
+proc b(x: bool): int64 = (if x: 1'i64 else: 0'i64)
+
+template emTransacao*(corpo: untyped) =
+  ## BEGIN IMMEDIATE ... COMMIT; qualquer exceção desfaz tudo (ROLLBACK) e é repassada.
+  execSql("BEGIN IMMEDIATE")
+  try:
+    corpo
+    execSql("COMMIT")
+  except Exception:
+    try: execSql("ROLLBACK")
+    except Exception: discard
+    raise
+
+# ---------------------------------------------------------------- abrir / fechar
+
+proc cabecalhoEhTextoPlano(arq: string): bool =
+  ## Um SQLite sem criptografia sempre começa com "SQLite format 3\0". Um cifrado nunca.
+  try:
+    let f = open(arq, fmRead)
+    defer: f.close()
+    var buf = newString(16)
+    if f.readBuffer(addr buf[0], 16) < 16: return false
+    result = buf == "SQLite format 3\x00"
+  except Exception:
+    result = false
+
+proc fecharBanco*() =
+  if db != nil and api.lib != nil and api.cFechar != nil:
+    discard api.cFechar(db)
+  db = nil
+
+proc descartarBanco() =
+  ## Banco inutilizável (chave perdida/arquivo corrompido). É só cache: o bootstrap refaz.
+  for suf in ["", "-wal", "-shm"]:
+    let a = dirDados() / (NOME_DB & suf)
+    try:
+      if fileExists(a): removeFile(a)
+    except Exception: discard
+  try:
+    if fileExists(arquivoChave()): removeFile(arquivoChave())
+  except Exception: discard
+
+proc abrirUmaVez(recuperavel: var bool): string =
+  let err = carregarApi()
+  if err.len > 0: return err
+  recuperavel = false
+  let arq = dirDados() / NOME_DB
+  var chaveHex = ""
+  try:
+    chaveHex = chaveDoBanco()
+  except Exception as ex:
+    recuperavel = true
+    return ex.msg
+  if api.cAbrir(arq.cstring, addr db, ABRIR_RW_CRIAR, nil) != 0:
+    let m = msgErro()
+    fecharBanco()
+    return "Não consegui abrir o banco local: " & m
+  execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
+
+  # 1) A DLL carregada é SQLCipher de verdade? (SQLite comum não tem cipher_version.)
+  var versao = ""
+  let st = preparar("PRAGMA cipher_version;")
+  try:
+    if passo(st) == SQLITE_ROW: versao = col(st, 0)
+  finally:
+    fim(st)
+  if versao.len == 0:
+    fecharBanco()
+    return LIB_SQLCIPHER & " não é uma build SQLCipher. Gravação bloqueada para não salvar em texto plano."
+
+  # 2) A chave confere com o arquivo? (falha com "file is not a database" se não)
+  try:
+    execSql("SELECT count(*) FROM sqlite_master;")
+  except Exception as ex:
+    recuperavel = true
+    fecharBanco()
+    return ex.msg
+  execSql("PRAGMA temp_store = MEMORY;")      # nada temporário em disco
+  execSql("PRAGMA cache_size = -8192;")       # 8 MB de páginas já decifradas em memória (padrão: 2 MB)
+  emTransacao:
+    execSql(ESQUEMA)
+
+  # 3) Cabeçalho no disco nunca pode ser o de um SQLite comum.
+  if cabecalhoEhTextoPlano(arq):
+    recuperavel = true
+    fecharBanco()
+    return "O arquivo do banco está sem criptografia. Ele será recriado."
+  execSql("PRAGMA journal_mode = WAL;")
+  execSql("PRAGMA synchronous = NORMAL;")
+  ""
+
+proc abrirBancoLeitura*(): bool =
+  ## Conexão SOMENTE LEITURA para o thread da INTERFACE. `api` e `db` são threadvar: cada thread
+  ## tem a sua conexão, e o WAL permite leitor e gravador ao mesmo tempo sem bloqueio. Nunca cria
+  ## banco nem chave (isso é do thread do WPPConnect). false = ainda não existe / indisponível;
+  ## quem chama usa o caminho antigo (via thread do WPPConnect).
+  if db != nil: return true
+  let arq = dirDados() / NOME_DB
+  if not fileExists(arq) or not fileExists(arquivoChave()): return false
+  try:
+    if carregarApi().len > 0: return false
+    let chaveHex = chaveDoBanco()
+    if api.cAbrir(arq.cstring, addr db, ABRIR_RW, nil) != 0:
+      fecharBanco()
+      return false
+    execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
+    execSql("PRAGMA busy_timeout = 400;")
+    execSql("PRAGMA temp_store = MEMORY;")
+    execSql("PRAGMA cache_size = -4096;")
+    execSql("SELECT count(*) FROM sqlite_master;")   # falha se a chave não confere
+    execSql("PRAGMA query_only = ON;")               # este leitor nunca grava
+    result = true
+  except Exception:
+    fecharBanco()
+    result = false
+
+proc migrarLegado() =
+  ## Versões antigas guardavam JSON em TEXTO PLANO em chats_cache\. Apaga (o bootstrap refaz)
+  ## e aproveita os áudios já baixados de media_cache\ movendo-os para media\voice\.
+  let antigo = dirDados() / "chats_cache"
+  if dirExists(antigo):
+    try: removeDir(antigo)
+    except Exception: discard
+  let midiasAntigas = dirDados() / "media_cache"
+  if dirExists(midiasAntigas):
+    let destino = pastaCategoria(cmVoz)
+    try:
+      for tipo, p in walkDir(midiasAntigas):
+        if tipo == pcFile:
+          try: moveFile(p, destino / extractFilename(p))
+          except Exception: discard
+      removeDir(midiasAntigas)
+    except Exception: discard
+
+proc abrirBanco*(): string =
+  ## "" = pronto. Qualquer outro texto é o motivo para mostrar ao usuário; nesse caso o
+  ## aplicativo NÃO deve gravar nada em disco (falha fechada).
+  hashesChat = initTable[string, Hash]()
+  for tentativa in 1 .. 2:
+    var recuperavel = false
+    var erro = ""
+    try:
+      erro = abrirUmaVez(recuperavel)
+    except Exception as ex:
+      erro = ex.msg
+      fecharBanco()
+    if erro.len == 0:
+      migrarLegado()
+      return ""
+    if tentativa == 1 and recuperavel:
+      descartarBanco()
+      continue
+    return erro
+  "Falha desconhecida ao abrir o banco local."
+
+# ---------------------------------------------------------------- meta / bootstrap
+
+proc lerMeta(k: string): string =
+  let st = preparar("SELECT v FROM meta WHERE k = ?")
+  try:
+    liga(st, 1, k)
+    if passo(st) == SQLITE_ROW: result = col(st, 0)
+  finally:
+    fim(st)
+
+proc gravarMeta(k, v: string) =
+  let st = preparar("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)")
+  try:
+    liga(st, 1, k)
+    liga(st, 2, v)
+    executar(st)
+  finally:
+    fim(st)
+
+proc bancoPrecisaBootstrap*(): bool = lerMeta("bootstrap_ok") != "1"
+
+# Pequenos valores de texto guardados pelo restante do programa (ex.: conversas arquivadas e silenciadas).
+proc metaLer*(k: string): string = lerMeta(k)
+proc metaGravar*(k, v: string) = gravarMeta(k, v)
+
+# Mensagens fixadas da conversa, como o wppapi gravou (sobrevivem a fechar a conversa e o programa).
+proc fixadasLerLocal*(chatId: string): string = lerMeta("fixadas:" & chatId)
+
+proc fixadasGravarLocal*(chatId, dados: string) = gravarMeta("fixadas:" & chatId, dados)
+
+proc migrarHistorico*() =
+  ## Versão 2: os nomes/números de quem fala em grupo eram gravados errados (ids "@lid"). Marca os
+  ## históricos como não concluídos uma única vez, para o download em segundo plano regravar tudo.
+  if lerMeta("hist_v") == "2": return
+  emTransacao:
+    execSql("DELETE FROM hist_completo;")
+    gravarMeta("hist_v", "2")
+
+proc marcarBootstrapConcluido*() =
+  emTransacao:
+    gravarMeta("bootstrap_ok", "1")
+
+proc listaChatsSalva*(): string = lerMeta("lista_chats")
+
+proc guardarListaChats*(payload: string) =
+  emTransacao:
+    gravarMeta("lista_chats", payload)
+
+# ---------------------------------------------------------------- mensagens
+
+proc idParaBanco(chatId: string, m: MsgInfo): string =
+  if m.id.len > 0: m.id
+  else: "sint:" & chatId & ":" & $m.t & ":" & $hash(m.remetente & "\x1f" & m.texto)
+
+proc inserirMsgs(chatId: string, msgs: seq[MsgInfo]) =
+  ## Sem transação própria: quem chama é que abre o BEGIN/COMMIT.
+  let st = preparar("INSERT OR REPLACE INTO mensagens " &
+    "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo) " &
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+  try:
+    for m in msgs:
+      liga(st, 1, idParaBanco(chatId, m))
+      liga(st, 2, chatId)
+      liga(st, 3, m.remetente)
+      liga(st, 4, m.texto)
+      liga(st, 5, m.hora)
+      liga(st, 6, b(m.euMesmo))
+      liga(st, 7, b(m.ehAudio))
+      liga(st, 8, m.t)
+      liga(st, 9, int64(m.ack))
+      liga(st, 10, m.tAck)
+      liga(st, 11, int64(m.duracao))
+      liga(st, 12, m.tipo)
+      executar(st)
+  finally:
+    fim(st)
+
+proc apagarMsgsDoChat(chatId: string) =
+  let st = preparar("DELETE FROM mensagens WHERE chat_id = ?")
+  try:
+    liga(st, 1, chatId)
+    executar(st)
+  finally:
+    fim(st)
+
+const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo"
+
+proc msgDaLinha(st: PStmt): MsgInfo =
+  result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
+                   euMesmo: colI(st, 4) != 0, ehAudio: colI(st, 5) != 0, t: colI(st, 6),
+                   ack: int(colI(st, 7)), tAck: colI(st, 8), duracao: int(colI(st, 9)),
+                   tipo: col(st, 10))
+  if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
+
+proc carregarMsgs*(chatId: string): seq[MsgInfo] =
+  let st = preparar("SELECT " & COLUNAS_MSG & " FROM mensagens WHERE chat_id = ? ORDER BY t, rowid")
+  try:
+    liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW: result.add msgDaLinha(st)
+  finally:
+    fim(st)
+
+proc carregarMsgsRecentes*(chatId: string, limite: int, antesDeId: string = ""): seq[MsgInfo] =
+  ## Página do histórico, em ordem cronológica. Sem `antesDeId`: as `limite` mensagens MAIS NOVAS
+  ## do chat. Com `antesDeId`: as `limite` imediatamente anteriores a essa mensagem (inclui as de
+  ## mesmo horário; quem chama descarta as repetidas). Usa o índice (chat_id, t): só lê e decifra
+  ## as linhas da página, nunca o chat inteiro.
+  let filtro = if antesDeId.len > 0: " AND t <= (SELECT t FROM mensagens WHERE id = ?)" else: ""
+  let st = preparar("SELECT " & COLUNAS_MSG & " FROM mensagens WHERE chat_id = ?" & filtro &
+                    " ORDER BY t DESC, rowid DESC LIMIT ?")
+  try:
+    var i = 1
+    liga(st, i, chatId); inc i
+    if antesDeId.len > 0:
+      liga(st, i, antesDeId); inc i
+    liga(st, i, int64(limite))
+    while passo(st) == SQLITE_ROW: result.add msgDaLinha(st)
+  finally:
+    fim(st)
+  result.reverse()
+
+proc hashMsgs(msgs: seq[MsgInfo]): Hash =
+  var h: Hash = 0
+  for m in msgs:
+    h = h !& hash(m.id) !& hash(m.texto) !& m.ack !& int(m.t) !& int(m.tAck) !&
+        m.duracao !& ord(m.ehAudio)
+  !$h
+
+proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
+  ## Troca TODAS as mensagens do chat pelas informadas (uma transação). Não grava se nada mudou
+  ## desde a última gravação (o chat aberto é regravado a cada 3,5 s pelo laço de sincronização).
+  if msgs.len == 0: return
+  let h = hashMsgs(msgs)
+  if hashesChat.hasKey(chatId) and hashesChat[chatId] == h: return
+  emTransacao:
+    apagarMsgsDoChat(chatId)
+    inserirMsgs(chatId, msgs)
+  hashesChat[chatId] = h
+
+proc apagarConversaLocal*(chatId: string) =
+  ## A conversa foi apagada ou esvaziada no WhatsApp: some também daqui (mensagens, marcas de sincronização,
+  ## registros de mídia e fixadas). Os arquivos de mídia em disco não são tocados.
+  if chatId.len == 0: return
+  emTransacao:
+    apagarMsgsDoChat(chatId)
+    for sql in ["DELETE FROM sync_estado WHERE chat_id = ?",
+                "DELETE FROM hist_completo WHERE chat_id = ?",
+                "DELETE FROM midias WHERE chat_id = ?",
+                "DELETE FROM meta WHERE k = 'fixadas:' || ?"]:
+      let st = preparar(sql)
+      try:
+        liga(st, 1, chatId)
+        executar(st)
+      finally:
+        fim(st)
+  hashesChat.del(chatId)
+
+proc idsChatsLocais*(): seq[string] =
+  ## Conversas que têm mensagens guardadas neste computador.
+  let st = preparar("SELECT DISTINCT chat_id FROM mensagens")
+  try:
+    while passo(st) == SQLITE_ROW: result.add col(st, 0)
+  finally:
+    fim(st)
+
+proc gravarLote*(lote: seq[LoteChat]) =
+  ## GRAVAÇÃO EM BLOCO: todas as conversas do lote (mensagens + marca de sincronização) entram
+  ## em UMA transação. Ou grava tudo, ou nada.
+  if lote.len == 0: return
+  emTransacao:
+    var sy: PStmt = nil
+    try:
+      sy = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
+      for c in lote:
+        apagarMsgsDoChat(c.chatId)
+        inserirMsgs(c.chatId, c.msgs)
+        liga(sy, 1, c.chatId)
+        liga(sy, 2, c.ultimoT)
+        executar(sy)
+    finally:
+      if sy != nil: fim(sy)
+  for c in lote: hashesChat.del(c.chatId)
+
+proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
+  ## Grava SOMENTE estas mensagens (novas ou alteradas) do chat, numa transação. Usa UPSERT: a linha
+  ## existente é atualizada no lugar (mantém o rowid, logo a ordem entre mensagens do mesmo segundo).
+  ## Substitui o "apaga tudo e regrava tudo" a cada mensagem nova ou mudança de ack.
+  ## Quem chama cai em substituirMsgs se isto levantar exceção (ex.: SQLCipher antigo sem UPSERT).
+  if msgs.len == 0: return
+  emTransacao:
+    let st = preparar("INSERT INTO mensagens " &
+      "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo) " &
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) " &
+      "ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id, remetente=excluded.remetente, " &
+      "texto=excluded.texto, hora=excluded.hora, eu=excluded.eu, eh_audio=excluded.eh_audio, " &
+      "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo")
+    try:
+      for m in msgs:
+        liga(st, 1, idParaBanco(chatId, m))
+        liga(st, 2, chatId)
+        liga(st, 3, m.remetente)
+        liga(st, 4, m.texto)
+        liga(st, 5, m.hora)
+        liga(st, 6, b(m.euMesmo))
+        liga(st, 7, b(m.ehAudio))
+        liga(st, 8, m.t)
+        liga(st, 9, int64(m.ack))
+        liga(st, 10, m.tAck)
+        liga(st, 11, int64(m.duracao))
+        liga(st, 12, m.tipo)
+        executar(st)
+    finally:
+      fim(st)
+  # o conteúdo gravado deixou de ser o da última substituição completa: invalida a marca
+  hashesChat.del(chatId)
+
+proc chatsComTexto*(q: string, normalizar: proc (s: string): string {.nimcall, gcsafe.}): HashSet[string] =
+  ## Conversas com ao menos uma mensagem cujo texto (normalizado) contém `q` (já normalizado).
+  ## UMA varredura sequencial da tabela, sem montar MsgInfo e sem uma consulta por conversa
+  ## (antes: carregava todas as mensagens de todas as conversas, uma conversa por vez).
+  result = initHashSet[string]()
+  if q.len == 0: return
+  let st = preparar("SELECT chat_id, texto FROM mensagens")
+  try:
+    while passo(st) == SQLITE_ROW:
+      let cid = col(st, 0)
+      if cid in result: continue
+      if q in normalizar(col(st, 1)): result.incl cid
+  finally:
+    fim(st)
+
+proc chatTemMensagens*(chatId: string): bool =
+  let st = preparar("SELECT 1 FROM mensagens WHERE chat_id = ? LIMIT 1")
+  try:
+    liga(st, 1, chatId)
+    result = passo(st) == SQLITE_ROW
+  finally:
+    fim(st)
+
+proc contarMsgsChat*(chatId: string): int =
+  ## Quantas mensagens deste chat já estão guardadas.
+  let st = preparar("SELECT count(*) FROM mensagens WHERE chat_id = ?")
+  try:
+    liga(st, 1, chatId)
+    if passo(st) == SQLITE_ROW: result = int(colI(st, 0))
+  finally:
+    fim(st)
+
+proc histCarregar*(): seq[string] =
+  ## Conversas cujo histórico já foi baixado até o começo.
+  let st = preparar("SELECT chat_id FROM hist_completo")
+  try:
+    while passo(st) == SQLITE_ROW: result.add col(st, 0)
+  finally:
+    fim(st)
+
+proc histMarcar*(chatId: string) =
+  emTransacao:
+    let st = preparar("INSERT OR REPLACE INTO hist_completo (chat_id) VALUES (?)")
+    try:
+      liga(st, 1, chatId)
+      executar(st)
+    finally:
+      fim(st)
+
+# ---------------------------------------------------------------- estado de sincronização
+
+proc syncCarregar*(): Table[string, int64] =
+  result = initTable[string, int64]()
+  let st = preparar("SELECT chat_id, ultimo_t FROM sync_estado")
+  try:
+    while passo(st) == SQLITE_ROW: result[col(st, 0)] = colI(st, 1)
+  finally:
+    fim(st)
+
+proc syncSalvar*(t: Table[string, int64]) =
+  emTransacao:
+    let st = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
+    try:
+      for id, v in t:
+        liga(st, 1, id)
+        liga(st, 2, v)
+        executar(st)
+    finally:
+      fim(st)
+
+proc syncLimpar*() =
+  emTransacao:
+    execSql("DELETE FROM sync_estado; DELETE FROM hist_completo; DELETE FROM meta WHERE k = 'lista_chats';")
+
+# ---------------------------------------------------------------- mídias (só o caminho relativo)
+
+proc registrarMidias*(regs: seq[RegMidia]) =
+  if regs.len == 0: return
+  emTransacao:
+    let st = preparar("INSERT OR REPLACE INTO midias (msg_id, chat_id, categoria, caminho, bytes) " &
+                      "VALUES (?, ?, ?, ?, ?)")
+    try:
+      for r in regs:
+        liga(st, 1, r.msgId)
+        liga(st, 2, r.chatId)
+        liga(st, 3, r.categoria)
+        liga(st, 4, r.caminho)
+        liga(st, 5, r.bytes)
+        executar(st)
+    finally:
+      fim(st)
+
+proc caminhoMidia*(msgId: string): string =
+  ## Caminho relativo registrado para a mensagem ("" se não houver).
+  let st = preparar("SELECT caminho FROM midias WHERE msg_id = ?")
+  try:
+    liga(st, 1, msgId)
+    if passo(st) == SQLITE_ROW: result = col(st, 0)
+  finally:
+    fim(st)
+
+proc apagarMidiasDoChat*(chatId: string): int =
+  ## Apaga do disco os arquivos de mídia da conversa e os registros deles. Devolve quantos arquivos saíram.
+  var caminhos: seq[string]
+  let st = preparar("SELECT caminho FROM midias WHERE chat_id = ?")
+  try:
+    liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW: caminhos.add col(st, 0)
+  finally:
+    fim(st)
+  for c in caminhos:
+    try:
+      let arq = pastaMidia() / c
+      if fileExists(arq):
+        removeFile(arq)
+        inc result
+    except Exception: discard
+  emTransacao:
+    let st2 = preparar("DELETE FROM midias WHERE chat_id = ?")
+    try:
+      liga(st2, 1, chatId)
+      executar(st2)
+    finally:
+      fim(st2)
+
+type
+  ResumoLigacao* = object
+    chatId*: string
+    t*: int64          ## instante da última ligação
+    ultimo*: string    ## texto da última (ex.: "Chamada de voz perdida")
+    perdidas*: int     ## ligações recebidas e perdidas, seguidas, no fim do histórico
+
+proc resumoLigacoes*(): seq[ResumoLigacao] =
+  ## Uma linha por conversa que tem ligação registrada. `perdidas` zera quando você atende ou liga,
+  ## como o WhatsApp agrupa as perdidas seguidas.
+  let st = preparar("SELECT chat_id, t, texto, eu FROM mensagens WHERE tipo = 'call_log' ORDER BY chat_id, t")
+  try:
+    var atual = ResumoLigacao()
+    while passo(st) == SQLITE_ROW:
+      let id = col(st, 0)
+      if id != atual.chatId:
+        if atual.chatId.len > 0: result.add atual
+        atual = ResumoLigacao(chatId: id)
+      atual.t = colI(st, 1)
+      atual.ultimo = col(st, 2)
+      if colI(st, 3) == 0 and atual.ultimo.endsWith("perdida"): inc atual.perdidas
+      else: atual.perdidas = 0
+    if atual.chatId.len > 0: result.add atual
+  finally:
+    fim(st)
+
+# ---------------------------------------------------------------- logout
+
+proc limparTudoLocal*() =
+  ## Sair da conta: apaga banco, chave e mídias. A próxima conta recebe banco e chave novos
+  ## e passa pelo bootstrap do zero.
+  fecharBanco()
+  descartarBanco()
+  try:
+    if dirExists(pastaMidia()): removeDir(pastaMidia())
+  except Exception: discard
+  let erro = abrirBanco()
+  if erro.len > 0: raise newException(IOError, erro)

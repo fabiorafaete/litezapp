@@ -1,0 +1,354 @@
+## LiteZapp — regras dos sons: qual arquivo toca em cada situação, liga/desliga e volume.
+## Aqui só ficam as REGRAS. A tela para trocar/gerenciar os sons virá em outro arquivo e usa as
+## procs exportadas daqui (definirSom, definirAtivo, definirVolume, listarArquivosSons...).
+##
+## Os arquivos de som ficam na pasta "sounds", ao lado do programa. A escolha de cada som fica em
+## sounds/sons.cfg (criado com os padrões se não existir). Sons marcados como não trocáveis na tabela
+## `regras` são nativos do aplicativo: o sons.cfg não consegue mudá-los.
+## Sons NATIVOS (k70, k69, k67, k5b, new-message-1) vão embutidos no executável (staticRead) e são gravados numa
+## pasta interna de sistema na primeira vez que tocam; o usuário não os vê nem os apaga. Cada um tem só o
+## liga/desliga (sons.cfg, chave "<nome>.ativo"). Os arquivos ficam em sons_sistema/, ao lado deste .nim.
+## Só a thread da interface usa este módulo.
+import winim/lean
+import std/[os, strutils, times]
+import registro
+
+type
+  Som* = enum
+    sMensagem   ## mensagem de conversa individual
+    sGrupo      ## mensagem de grupo
+    sLigacao    ## nativo k5b: toque da ligação recebida (repetido por iniciarToque/tickToque/pararToque)
+    sEnviada         ## nativo k70: mensagem enviada com sucesso (pendente por falta de internet não toca)
+    sGravacaoInicio  ## nativo k69: começou a gravar mensagem de voz
+    sGravacaoEnvio   ## nativo k67: terminou a gravação e o áudio segue para envio
+    sNovaNaConversa  ## nativo new-message-1: mensagem nova na conversa aberta
+
+  RegraSom = object
+    chave: string      ## nome da linha no sons.cfg
+    padrao: string     ## arquivo (com ou sem extensão) usado quando o sons.cfg não escolhe outro
+    trocavel: bool     ## false = som nativo do aplicativo, o usuário não troca
+    cooldown: float    ## segundos mínimos entre dois toques do mesmo som (rajada de mensagens)
+    nativo: bool       ## true = arquivo embutido no executável (padrão = nome do arquivo embutido)
+
+  EscolhaSom = object
+    arquivo: string    ## "" = usar o padrão
+    ativo: bool
+
+const
+  regras: array[Som, RegraSom] = [
+    sMensagem: RegraSom(chave: "mensagem", padrao: "new-message-3", trocavel: true, cooldown: 0.8),
+    sGrupo:    RegraSom(chave: "grupo",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),
+    sLigacao:  RegraSom(chave: "ligacao",  padrao: "k5b.ogg",       trocavel: false, cooldown: 0.0, nativo: true),
+    sEnviada:        RegraSom(chave: "enviada",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
+    sGravacaoInicio: RegraSom(chave: "gravacao_inicio", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
+    sGravacaoEnvio:  RegraSom(chave: "gravacao_envio",  padrao: "k67.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
+    sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true)]
+  # Arquivos embutidos no executável (caminho relativo a este .nim).
+  DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "sons_sistema"   # sempre ao lado deste .nim, em qualquer PC
+  BYTES_K70 = staticRead(DIR_SONS_SISTEMA / "k70.ogg")
+  BYTES_K69 = staticRead(DIR_SONS_SISTEMA / "k69.m4a")
+  BYTES_K67 = staticRead(DIR_SONS_SISTEMA / "k67.m4a")
+  BYTES_NEW1 = staticRead(DIR_SONS_SISTEMA / "new-message-1.wav")
+  ARQ_K5B = DIR_SONS_SISTEMA / "k5b.ogg"
+  BYTES_K5B = when fileExists(ARQ_K5B): staticRead(ARQ_K5B) else: ""   ## ausente: compila e o toque cai no beep do Windows
+  EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
+  ALIAS_MCI = "lzsom"
+
+var
+  tocadorSistema*: proc(caminho: string, volume: int): bool = nil
+    ## Quem toca os sons nativos (m4a/ogg/wav). O audio.nim registra o seu aqui; sem ele cai no MCI.
+  pararTocadorSistema*: proc() = nil
+    ## Opcional: o audio.nim registra aqui o que PARA o som que `tocadorSistema` está tocando. Com ele o toque da
+    ## ligação corta na hora ao atender/recusar; sem ele o toque só deixa de se repetir (o trecho atual termina).
+  caminhoNativoGuardado: array[Som, string]   ## evita consultar o disco a cada toque
+  escolhas: array[Som, EscolhaSom]
+  volumeGeral = 100                    ## 0..100
+  configCarregada = false
+  ultimoToque: array[Som, float]
+
+proc mciSendStringW(cmd: LPCWSTR, ret: LPWSTR, tamRet: UINT, hwndCb: HWND): DWORD
+  {.stdcall, dynlib: "winmm", importc: "mciSendStringW".}
+
+proc pastaSons*(): string = getAppDir() / "sounds"
+proc arquivoConfig(): string = pastaSons() / "sons.cfg"
+
+proc nomeSeguro(nome: string): string =
+  ## Só o nome do arquivo, nunca um caminho: o sons.cfg não pode apontar para fora da pasta sounds.
+  result = extractFilename(nome.strip())
+  if result == ".." or result == ".": result = ""
+
+proc acharArquivo(nome: string): string =
+  ## Caminho completo do arquivo em sounds, ou "" se não existir.
+  let n = nomeSeguro(nome)
+  if n.len == 0: return ""
+  let pasta = pastaSons()
+  if splitFile(n).ext.len > 0:
+    let c = pasta / n
+    return (if fileExists(c): c else: "")
+  for ext in EXTENSOES:
+    let c = pasta / (n & ext)
+    if fileExists(c): return c
+  ""
+
+proc pastaSistemaSons(): string = getTempDir() / "LiteZapp_sons_sistema"
+
+proc bytesEmbutidos(nome: string): string =
+  case nome
+  of "k70.ogg": BYTES_K70
+  of "k69.m4a": BYTES_K69
+  of "k67.m4a": BYTES_K67
+  of "new-message-1.wav": BYTES_NEW1
+  of "k5b.ogg": BYTES_K5B
+  else: ""
+
+proc caminhoNativo(nome: string): string =
+  ## Caminho do som nativo: versão baixada (atualizacao remota) se existir; senão a embutida, gravada
+  ## na pasta de sistema quando falta ou tem tamanho diferente. "" se não foi possível.
+  try:
+    let baixado = pastaSistemaSons() / "atualizados" / nome
+    if fileExists(baixado): return baixado
+    let dados = bytesEmbutidos(nome)
+    if dados.len == 0: return ""
+    let destino = pastaSistemaSons() / nome
+    if not fileExists(destino) or getFileSize(destino) != dados.len.int64:
+      createDir(pastaSistemaSons())
+      writeFile(destino, dados)
+    result = destino
+  except Exception:
+    registrarExcecao("Erro ao preparar som nativo " & nome)
+    result = ""
+
+proc caminhosSonsNativos*(): seq[string] =
+  ## Caminhos (já gravados na pasta de sistema) de todos os sons nativos, para o audio.nim pré-carregar.
+  for s in Som:
+    if regras[s].nativo:
+      let c = caminhoNativo(regras[s].padrao)
+      if c.len > 0: result.add c
+
+proc atualizarSomNativo*(s: Som, dados: string): bool =
+  ## Para a futura atualização remota: quem baixar o arquivo novo entrega os bytes aqui.
+  ## Só vale para sons nativos; passa a ter prioridade sobre o embutido.
+  if not regras[s].nativo or dados.len < 64: return false
+  try:
+    createDir(pastaSistemaSons() / "atualizados")
+    writeFile(pastaSistemaSons() / "atualizados" / regras[s].padrao, dados)
+    caminhoNativoGuardado[s] = ""
+    true
+  except Exception:
+    registrarExcecao("Erro ao atualizar som nativo")
+    false
+
+proc escolhasPadrao() =
+  for s in Som:
+    escolhas[s] = EscolhaSom(arquivo: "", ativo: true)
+  volumeGeral = 100
+
+proc salvarConfigSons*() =
+  ## Grava o sons.cfg. Nunca levanta erro: falha só vai para o log.
+  try:
+    createDir(pastaSons())
+    var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"
+    t.add "volume=" & $volumeGeral & "\n"
+    for s in Som:
+      let r = regras[s]
+      if r.trocavel:
+        t.add r.chave & "=" & (if escolhas[s].arquivo.len > 0: escolhas[s].arquivo else: r.padrao) & "\n"
+      t.add r.chave & ".ativo=" & (if escolhas[s].ativo: "1" else: "0") & "\n"
+    writeFile(arquivoConfig(), t)
+  except Exception:
+    registrarExcecao("Erro ao salvar sons.cfg")
+
+proc carregarConfigSons*() =
+  ## Lê o sons.cfg; se não existe, cria com os padrões. Chamar uma vez na inicialização
+  ## (tocarSom também chama, caso ninguém tenha chamado).
+  configCarregada = true
+  escolhasPadrao()
+  try:
+    createDir(pastaSons())
+    if not fileExists(arquivoConfig()):
+      salvarConfigSons()
+      return
+    for linha in readFile(arquivoConfig()).splitLines():
+      let l = linha.strip()
+      if l.len == 0 or l[0] == '#': continue
+      let p = l.find('=')
+      if p <= 0: continue
+      let chave = l[0 ..< p].strip().toLowerAscii()
+      let valor = l[p + 1 .. ^1].strip()
+      if chave == "volume":
+        try: volumeGeral = max(0, min(100, parseInt(valor)))
+        except ValueError: discard
+        continue
+      for s in Som:
+        let r = regras[s]
+        if r.trocavel and chave == r.chave:          # som nativo: o arquivo de configuração não troca o arquivo
+          escolhas[s].arquivo = (if valor == r.padrao: "" else: nomeSeguro(valor))
+        elif chave == r.chave & ".ativo":
+          escolhas[s].ativo = valor != "0"
+  except Exception:
+    registrarExcecao("Erro ao ler sons.cfg")
+
+proc garantirConfig() =
+  if not configCarregada: carregarConfigSons()
+
+# ---- Para a futura tela de gerenciar sons -------------------------------------------------------
+
+proc listarArquivosSons*(): seq[string] =
+  ## Arquivos de som disponíveis na pasta sounds (nomes, sem caminho).
+  try:
+    for tipo, caminho in walkDir(pastaSons()):
+      if tipo == pcFile and splitFile(caminho).ext.toLowerAscii() in EXTENSOES:
+        result.add extractFilename(caminho)
+  except Exception:
+    registrarExcecao("Erro ao listar sons")
+
+proc somEhTrocavel*(s: Som): bool = regras[s].trocavel
+
+proc arquivoDoSom*(s: Som): string =
+  garantirConfig()
+  if regras[s].trocavel and escolhas[s].arquivo.len > 0: escolhas[s].arquivo else: regras[s].padrao
+
+proc somAtivo*(s: Som): bool =
+  garantirConfig()
+  escolhas[s].ativo
+
+proc volumeSons*(): int =
+  garantirConfig()
+  volumeGeral
+
+proc definirSom*(s: Som, arquivo: string): bool =
+  ## false se o som é nativo (não trocável) ou o nome é inválido.
+  garantirConfig()
+  if not regras[s].trocavel: return false
+  let n = nomeSeguro(arquivo)
+  if arquivo.strip().len > 0 and n.len == 0: return false
+  escolhas[s].arquivo = n
+  salvarConfigSons()
+  true
+
+proc definirAtivo*(s: Som, ativo: bool) =
+  garantirConfig()
+  escolhas[s].ativo = ativo
+  salvarConfigSons()
+
+proc definirVolume*(v: int) =
+  garantirConfig()
+  volumeGeral = max(0, min(100, v))
+  salvarConfigSons()
+
+# ---- Tocar --------------------------------------------------------------------------------------
+
+proc pararSons*() =
+  discard mciSendStringW("close " & ALIAS_MCI, nil, 0, 0)
+
+proc tocarArquivo(caminho: string): bool =
+  ## Toca pelo MCI do Windows (wav, mp3, wma). Em segundo plano: volta na hora.
+  pararSons()
+  if mciSendStringW("open \"" & caminho & "\" alias " & ALIAS_MCI, nil, 0, 0) != 0:
+    return false
+  discard mciSendStringW("setaudio " & ALIAS_MCI & " volume to " & $(volumeGeral * 10), nil, 0, 0)
+  if mciSendStringW("play " & ALIAS_MCI, nil, 0, 0) != 0:
+    pararSons()
+    return false
+  true
+
+proc tocarSom*(s: Som) =
+  ## Toca o som da situação `s`, respeitando ativo, volume e cooldown. Se o arquivo não existe ou o
+  ## formato não toca, usa o beep do Windows. Nunca levanta erro.
+  try:
+    garantirConfig()
+    if not escolhas[s].ativo or volumeGeral <= 0: return
+    let agora = epochTime()
+    if agora - ultimoToque[s] < regras[s].cooldown: return
+    ultimoToque[s] = agora
+    var caminho = ""
+    if regras[s].nativo:
+      if caminhoNativoGuardado[s].len == 0: caminhoNativoGuardado[s] = caminhoNativo(regras[s].padrao)
+      caminho = caminhoNativoGuardado[s]
+    else:
+      if regras[s].trocavel and escolhas[s].arquivo.len > 0:
+        caminho = acharArquivo(escolhas[s].arquivo)
+      if caminho.len == 0:
+        caminho = acharArquivo(regras[s].padrao)
+    if regras[s].padrao.len == 0 and caminho.len == 0: return   # som ainda não definido: silêncio
+    let tocou = caminho.len > 0 and
+                (if regras[s].nativo and tocadorSistema != nil: tocadorSistema(caminho, volumeGeral)
+                 else: tocarArquivo(caminho))
+    # Arquivo ausente ou formato que não toca: beep do Windows, mas só nos sons de mensagem. Sons nativos (inclusive o
+    # toque da ligação) ficam em silêncio, senão o bip do Windows soaria junto do toque do próprio WhatsApp.
+    if not tocou and not regras[s].nativo: discard MessageBeep(MB_OK)
+  except Exception:
+    registrarExcecao("Erro ao tocar som")
+
+# ---- Toque da ligação recebida --------------------------------------------------------------------
+const
+  TOQUE_INTERVALO_PADRAO_SEG = 3.0   ## usado se a duração do k5b.ogg não puder ser lida
+  TOQUE_FOLGA_SEG = 0.05
+
+var
+  toqueAtivo = false
+  toqueProx = 0.0
+  toqueIntervalo = TOQUE_INTERVALO_PADRAO_SEG
+
+proc le32(d: string, i: int): int64 =
+  for k in countdown(3, 0): result = (result shl 8) or int64(ord(d[i + k]))
+
+proc le64(d: string, i: int): int64 =
+  for k in countdown(7, 0): result = (result shl 8) or int64(ord(d[i + k]))
+
+proc duracaoOgg*(d: string): float =
+  ## Duração (segundos) de um .ogg Vorbis ou Opus, lida do cabeçalho e da posição da última página. 0 = não sei.
+  try:
+    if d.len < 64 or d[0 ..< 4] != "OggS": return 0.0
+    let nSeg = ord(d[26])
+    let p0 = 27 + nSeg                      # início do 1º pacote
+    if p0 + 16 > d.len: return 0.0
+    var taxa = 0'i64
+    var pular = 0'i64
+    if d[p0 ..< p0 + 7] == "\x01vorbis":
+      taxa = le32(d, p0 + 12)
+    elif d[p0 ..< p0 + 8] == "OpusHead":
+      taxa = 48000
+      pular = int64(ord(d[p0 + 10])) or (int64(ord(d[p0 + 11])) shl 8)
+    else: return 0.0
+    if taxa <= 0: return 0.0
+    let u = d.rfind("OggS")
+    if u < 0 or u + 14 > d.len: return 0.0
+    let granulo = le64(d, u + 6)
+    if granulo <= pular: return 0.0
+    result = float(granulo - pular) / float(taxa)
+  except Exception:
+    result = 0.0
+
+proc iniciarToque*() =
+  ## Começa a repetir o k5b (primeiro toque no próximo tickToque). A tela chama tickToque a cada ~250 ms.
+  garantirConfig()
+  toqueAtivo = true
+  toqueProx = 0.0
+  toqueIntervalo = TOQUE_INTERVALO_PADRAO_SEG
+  try:
+    let c = caminhoNativo(regras[sLigacao].padrao)
+    if c.len > 0:
+      let dur = duracaoOgg(readFile(c))
+      if dur >= 0.5 and dur <= 30.0: toqueIntervalo = dur + TOQUE_FOLGA_SEG
+  except Exception:
+    registrarExcecao("Erro ao medir o toque da ligação")
+
+proc tickToque*() =
+  if not toqueAtivo: return
+  let agora = epochTime()
+  if agora < toqueProx: return
+  toqueProx = agora + toqueIntervalo
+  tocarSom(sLigacao)
+
+proc toqueTocando*(): bool = toqueAtivo
+
+proc pararToque*() =
+  ## Para de repetir e corta o trecho que estiver tocando (quando o audio.nim registrou pararTocadorSistema).
+  if not toqueAtivo: return   # nada a parar: não corta outro som nativo que esteja tocando
+  toqueAtivo = false
+  try:
+    if pararTocadorSistema != nil: pararTocadorSistema()
+    pararSons()
+  except Exception:
+    registrarExcecao("Erro ao parar o toque da ligação")

@@ -1,0 +1,365 @@
+--- a/banco.nim
++++ b/banco.nim
+@@ -6,8 +6,10 @@
+ ##   (que mudou de lugar entre versões do Nim) e SEM nunca cair em um sqlite3.dll comum por engano.
+ ## - Trava de segurança: se a DLL não for SQLCipher, ou se o arquivo aparecer com cabeçalho
+ ##   "SQLite format 3", o banco NÃO abre e nada é gravado.
+-## - Uso exclusivo do thread do WPPConnect (conexão e estado são threadvar).
+-import std/[os, strutils, tables, dynlib, hashes]
++## - Gravação: exclusivo do thread do WPPConnect (conexão e estado são threadvar).
++## - Leitura da interface: o thread da UI abre a SUA conexão somente leitura (abrirBancoLeitura)
++##   para mostrar as últimas mensagens na hora; o WAL deixa leitor e gravador trabalharem juntos.
++import std/[os, strutils, tables, dynlib, hashes, algorithm]
+ import dados, cripto, midia
+ 
+ const
+@@ -16,6 +18,7 @@
+   SQLITE_ROW = 100.cint
+   SQLITE_DONE = 101.cint
+   ABRIR_RW_CRIAR = 6.cint            # SQLITE_OPEN_READWRITE or SQLITE_OPEN_CREATE
++  ABRIR_RW = 2.cint                  # SQLITE_OPEN_READWRITE (sem CREATE): leitor da interface
+ 
+   ESQUEMA = """
+ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+@@ -226,6 +229,30 @@
+   execSql("PRAGMA synchronous = NORMAL;")
+   ""
+ 
++proc abrirBancoLeitura*(): bool =
++  ## Conexão SOMENTE LEITURA para o thread da INTERFACE. `api` e `db` são threadvar: cada thread
++  ## tem a sua conexão, e o WAL permite leitor e gravador ao mesmo tempo sem bloqueio. Nunca cria
++  ## banco nem chave (isso é do thread do WPPConnect). false = ainda não existe / indisponível;
++  ## quem chama usa o caminho antigo (via thread do WPPConnect).
++  if db != nil: return true
++  let arq = dirDados() / NOME_DB
++  if not fileExists(arq) or not fileExists(arquivoChave()): return false
++  try:
++    if carregarApi().len > 0: return false
++    let chaveHex = chaveDoBanco()
++    if api.cAbrir(arq.cstring, addr db, ABRIR_RW, nil) != 0:
++      fecharBanco()
++      return false
++    execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
++    execSql("PRAGMA busy_timeout = 400;")
++    execSql("PRAGMA temp_store = MEMORY;")
++    execSql("SELECT count(*) FROM sqlite_master;")   # falha se a chave não confere
++    execSql("PRAGMA query_only = ON;")               # este leitor nunca grava
++    result = true
++  except CatchableError:
++    fecharBanco()
++    result = false
++
+ proc migrarLegado() =
+   ## Versões antigas guardavam JSON em TEXTO PLANO em chats_cache\. Apaga (o bootstrap refaz)
+   ## e aproveita os áudios já baixados de media_cache\ movendo-os para media\voice\.
+@@ -333,20 +360,41 @@
+   finally:
+     fim(st)
+ 
++const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo"
++
++proc msgDaLinha(st: PStmt): MsgInfo =
++  result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
++                   euMesmo: colI(st, 4) != 0, ehAudio: colI(st, 5) != 0, t: colI(st, 6),
++                   ack: int(colI(st, 7)), tAck: colI(st, 8), duracao: int(colI(st, 9)),
++                   tipo: col(st, 10))
++  if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
++
+ proc carregarMsgs*(chatId: string): seq[MsgInfo] =
+-  let st = preparar("SELECT id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo " &
+-                    "FROM mensagens WHERE chat_id = ? ORDER BY t, rowid")
++  let st = preparar("SELECT " & COLUNAS_MSG & " FROM mensagens WHERE chat_id = ? ORDER BY t, rowid")
+   try:
+     liga(st, 1, chatId)
+-    while passo(st) == SQLITE_ROW:
+-      var m = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
+-                      euMesmo: colI(st, 4) != 0, ehAudio: colI(st, 5) != 0, t: colI(st, 6),
+-                      ack: int(colI(st, 7)), tAck: colI(st, 8), duracao: int(colI(st, 9)),
+-                      tipo: col(st, 10))
+-      if m.id.startsWith("sint:"): m.id = ""    # mensagem que veio sem id do servidor
+-      result.add m
++    while passo(st) == SQLITE_ROW: result.add msgDaLinha(st)
++  finally:
++    fim(st)
++
++proc carregarMsgsRecentes*(chatId: string, limite: int, antesDeId: string = ""): seq[MsgInfo] =
++  ## Página do histórico, em ordem cronológica. Sem `antesDeId`: as `limite` mensagens MAIS NOVAS
++  ## do chat. Com `antesDeId`: as `limite` imediatamente anteriores a essa mensagem (inclui as de
++  ## mesmo horário; quem chama descarta as repetidas). Usa o índice (chat_id, t): só lê e decifra
++  ## as linhas da página, nunca o chat inteiro.
++  let filtro = if antesDeId.len > 0: " AND t <= (SELECT t FROM mensagens WHERE id = ?)" else: ""
++  let st = preparar("SELECT " & COLUNAS_MSG & " FROM mensagens WHERE chat_id = ?" & filtro &
++                    " ORDER BY t DESC, rowid DESC LIMIT ?")
++  try:
++    var i = 1
++    liga(st, i, chatId); inc i
++    if antesDeId.len > 0:
++      liga(st, i, antesDeId); inc i
++    liga(st, i, int64(limite))
++    while passo(st) == SQLITE_ROW: result.add msgDaLinha(st)
+   finally:
+     fim(st)
++  result.reverse()
+ 
+ proc hashMsgs(msgs: seq[MsgInfo]): Hash =
+   var h: Hash = 0
+--- a/wppapi.nim
++++ b/wppapi.nim
+@@ -170,8 +170,19 @@
+   finally:
+     release(lockFilas)
+ 
++var leituraLocalBloqueada = false   ## só o thread da interface lê e escreve
++
++proc bloquearLeituraLocal*() =
++  ## Antes do logout: o thread do WPPConnect vai apagar litezapp.db, e o Windows não apaga arquivo
++  ## aberto por outra conexão. Fecha o leitor da interface e impede que reabra até o logout acabar.
++  leituraLocalBloqueada = true
++  fecharBanco()
++
++proc liberarLeituraLocal*() = leituraLocalBloqueada = false
++
+ proc enviarComando*(kind: int, s: string = "") =
+   if kind == CMD_ENCERRAR: encerrandoApp = true
++  if kind == CMD_SAIR: bloquearLeituraLocal()
+   if kind != CMD_PRESENCA:
+     escreverLog("COMANDO RECEBIDO DA GUI [tipo " & $kind & "]: " & s)
+   acquire(lockFilas)
+@@ -251,6 +262,7 @@
+     syncT: Table[string, int64]
+     syncTotal, syncFeitos, syncFalhasMidia: int
+     syncUltimoAviso: float
++    tVisto: Table[string, int64]
+ 
+ proc chamar(cfg: Config, metodo: HttpMethod, rota, corpo: string, timeoutMs: int): Resp =
+   var c = newHttpClient(timeout = timeoutMs)
+@@ -602,7 +614,7 @@
+   except CatchableError:
+     ok = false
+ 
+-proc emitirListaMsgsParaGui(chatId: string, msgs: seq[MsgInfo]) =
++proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
+   var regs: seq[string]
+   for m in msgs:
+     regs.add(
+@@ -616,7 +628,22 @@
+       $m.duracao & SEP_CAMPO &
+       (if m.tAck > 0: fromUnix(m.tAck).local.format("HH:mm") else: "")
+     )
+-  enviarEvento(EV_MSGS, chatId & SEP_GRUPO & regs.join($SEP_REG))
++  chatId & SEP_GRUPO & regs.join($SEP_REG)
++
++proc emitirListaMsgsParaGui(chatId: string, msgs: seq[MsgInfo]) =
++  enviarEvento(EV_MSGS, montarPayloadMsgs(chatId, msgs))
++
++proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): string =
++  ## LEITURA SÍNCRONA DO SQLITE, chamada pelo THREAD DA INTERFACE (sem fila, sem rede, sem esperar
++  ## o thread do WPPConnect). Mesmo formato do evento EV_MSGS. "" = nada local (banco ainda não
++  ## existe, chat sem mensagens salvas ou fim do que há salvo): quem chama segue o caminho antigo.
++  if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
++  try:
++    let msgs = carregarMsgsRecentes(chatId, limite, antesDeId)
++    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs)
++  except CatchableError:
++    fecharBanco()      # reabre limpo na próxima leitura
++    result = ""
+ 
+ proc sincronizarMensagensDoChat(e: var Estado, forcarHistoricoAntigo: bool = false) =
+   if e.chatId.len == 0: return
+@@ -701,6 +728,12 @@
+           if not m.euMesmo: ultima = m.remetente & ": " & m.texto
+         if ultima.len > 0:
+           enviarEvento(EV_NOVA, limpar(c.nome) & SEP_CAMPO & limpar(ultima))
++    elif (not e.primeiraLista) and c.id != e.chatId and
++         (c.naoLidas > antes or c.t > e.tVisto.getOrDefault(c.id, c.t)):
++      # Chegou algo que não coube nos 3 de agora, ou mudou sem virar "não lida" (ex.: enviada pelo
++      # celular): agenda a sincronização em segundo plano para o SQLite não ficar defasado.
++      e.syncPendente = true
++    e.tVisto[c.id] = c.t
+     e.naoLidas[c.id] = c.naoLidas
+   e.primeiraLista = false
+   let payloadChats = regs.join($SEP_REG)
+@@ -2149,9 +2182,7 @@
+     if tc.len > 0: enviarEvento(EV_PRESENCA, e.chatId & SEP_CAMPO & tc)
+ 
+   # Otimização de lote: carrega o cache, mas envia para a GUI apenas as últimas 300 mensagens
+-  var emCache = carregarCacheChat(e.chatId)
+-  if emCache.len > 300:
+-    emCache = emCache[^300 .. ^1]
++  let emCache = carregarMsgsRecentes(e.chatId, 300)
+ 
+   if emCache.len > 0: 
+     emitirListaMsgsParaGui(e.chatId, emCache)
+--- a/chatview.nim
++++ b/chatview.nim
+@@ -72,7 +72,9 @@
+ 
+ proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
+ 
+-const JANELA_MSGS = 150
++const
++  JANELA_MSGS = 150
++  MSGS_POR_PAGINA = 30   ## carga inicial e cada página lida do SQLite ao rolar para cima
+ 
+ var
+   todasMsgs: seq[MsgUi]
+@@ -81,11 +83,19 @@
+   aguardandoMais = false
+   aguardandoDesde = 0'i64
+   modoCarga = 0
++  aguardaPrimeiroPayload = false   ## o 1º EV_MSGS depois de abrir pode ser menor que o que já está em tela
+ 
+ # Forward declarations corrigidas e sincronizadas
+ proc atualizarBarraVoz()
+ proc descartarVoz*(avisar: bool = true, moverFoco: bool = true)
+ proc atualizarBotaoReproduzir*()
++proc preencherMsgs*(payload: string)
++
++proc listaAviso(texto: string) =
++  ## Lista com um único item de texto (sem mensagem real por trás: linhaMsg fica vazio).
++  discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
++  listaAdicionar(hwndListMsg, texto)
++  discard SendMessageW(hwndListMsg, LB_SETCURSEL, 0, 0)
+ 
+ proc resetarHistorico() =
+   limparSel()
+@@ -482,8 +492,17 @@
+   linhaMsg.setLen(0)
+   ultimoPayloadMsgs = ""
+   msgPrimeiraCarga = true
+-  discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
+-  
++  aguardaPrimeiroPayload = true
++
++  # CARGA INICIAL SÍNCRONA: as 30 mais novas direto do SQLite local, antes de pedir qualquer coisa
++  # ao thread do WPPConnect (que pode estar ocupado numa sincronização). A lista é montada de uma
++  # vez, ainda oculta, e já nasce com itens: o leitor de tela nunca vê lista vazia.
++  let local = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA)
++  if local.len > 0:
++    preencherMsgs(local)
++  else:
++    listaAviso("Carregando mensagens.")   # banco sem este chat ainda: nunca deixa a lista vazia
++
+   let rascunho = rascunhos.getOrDefault(chatAbertoId, "")
+   setWinText(hwndEditMsg, rascunho)
+   discard SendMessageW(hwndEditMsg, EM_SETSEL, rascunho.len.WPARAM, rascunho.len.LPARAM)
+@@ -787,14 +806,8 @@
+   discard InvalidateRect(hwndListMsg, nil, TRUE)
+   atualizarBotaoReproduzir()
+ 
+-proc preencherMsgs*(payload: string) =
+-  if payload == ultimoPayloadMsgs: return
+-  let p = payload.split(SEP_GRUPO, 1)
+-  if p.len < 2 or p[0] != chatAbertoId: return
+-  ultimoPayloadMsgs = payload
+-
+-  var novas: seq[MsgUi]
+-  for reg in p[1].split(SEP_REG):
++proc msgsDoCorpo(corpo: string): seq[MsgUi] =
++  for reg in corpo.split(SEP_REG):
+     if reg.len == 0: continue
+     let f = reg.split(SEP_CAMPO)
+     if f.len < 6: continue
+@@ -807,7 +820,7 @@
+         ack = parseInt(f[6])
+         dur = parseInt(f[7])
+       except ValueError: discard
+-    novas.add MsgUi(
++    result.add MsgUi(
+       id: f[0],
+       euMesmo: f[1] == "1",
+       remetente: f[2],
+@@ -819,7 +832,32 @@
+       horaAck: (if f.len >= 9: f[8] else: "")
+     )
+ 
+-  if novas.len == 0: return
++proc mesmaMsg(a, b: MsgUi): bool =
++  if a.id.len > 0 or b.id.len > 0: a.id == b.id
++  else: a.hora == b.hora and a.remetente == b.remetente and a.texto == b.texto
++
++proc preencherMsgs*(payload: string) =
++  if payload == ultimoPayloadMsgs: return
++  let p = payload.split(SEP_GRUPO, 1)
++  if p.len < 2 or p[0] != chatAbertoId: return
++  ultimoPayloadMsgs = payload
++
++  var novas = msgsDoCorpo(p[1])
++
++  if novas.len == 0:
++    if linhaMsg.len == 0 and todasMsgs.len == 0:
++      listaAviso("Nenhuma mensagem nesta conversa.")   # troca o "Carregando..."
++    return
++
++  # O 1º payload do thread depois de abrir traz só as 300 mais novas. Se o usuário já rolou além
++  # disso lendo páginas locais, não deixa o histórico encolher (nem a lista pular).
++  if aguardaPrimeiroPayload:
++    aguardaPrimeiroPayload = false
++    if todasMsgs.len > 0:
++      for i in 0 ..< todasMsgs.len:
++        if mesmaMsg(todasMsgs[i], novas[0]):
++          if i > 0: novas = todasMsgs[0 ..< i] & novas
++          break
+ 
+   let selAntes = indiceMsgSelecionada()
+   let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
+@@ -869,6 +907,32 @@
+     modoCarga = 0
+     falar("Início da conversa.", false)
+ 
++proc paginarLocal(): bool =
++  ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
++  ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
++  ## continua de onde parou, sem salto.
++  if chatAbertoId.len == 0 or todasMsgs.len == 0 or todasMsgs[0].id.len == 0: return false
++  let corpo = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA, todasMsgs[0].id)
++  let p = corpo.split(SEP_GRUPO, 1)
++  if p.len < 2: return false
++  var velhas: seq[MsgUi]
++  let comparar = min(todasMsgs.len, 100)   # repetidas só existem na borda (mesmo horário)
++  for m in msgsDoCorpo(p[1]):
++    var repetida = false
++    for i in 0 ..< comparar:
++      if mesmaMsg(todasMsgs[i], m):
++        repetida = true
++        break
++    if not repetida: velhas.add m
++  if velhas.len == 0 or velhas[^1].id.len == 0: return false
++  let ancora = velhas[^1].id
++  todasMsgs = velhas & todasMsgs
++  reconstruirLista(0, ancora, true, false)
++  if not leitorDeTelaAtivo():
++    let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
++    if r >= 0: falar(listaTexto(hwndListMsg, r))
++  true
++
+ proc subirMensagens(): bool =
+   let row = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+   if row > 0 or todasMsgs.len == 0: return false
+@@ -879,7 +943,8 @@
+       let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+       if r >= 0: falar(listaTexto(hwndListMsg, r))
+     return true
+-  pedirMaisAntigas(1)
++  if paginarLocal(): return true      # 1º: SQLite local (instantâneo)
++  pedirMaisAntigas(1)                 # 2º: só se o banco local acabou, busca no servidor
+   true
+ 
+ proc irParaMaisAntiga() =
+@@ -897,6 +962,7 @@
+   if not leitorDeTelaAtivo(): falar(listaTexto(hwndListMsg, r))
+ 
+ proc limparEstadoChat*() =
++  liberarLeituraLocal()    # chamado no fim do logout (EV_DESCONECTADO): o banco novo já existe
+   msgIdAguardandoDownload = ""
+   pararReproducao()
+   descartarVoz(false, false)
+@@ -1073,7 +1139,7 @@
+     if msg.wParam == VK_END:
+       irParaMaisRecente()
+       return true
+-  if foco == hwndListMsg and msg.wParam == VK_UP and not ctrlOn and not altOn:
++  if foco == hwndListMsg and (msg.wParam == VK_UP or msg.wParam == VK_PRIOR) and not ctrlOn and not altOn:
+     if subirMensagens(): return true
+ 
+   if msg.wParam == VK_TAB:
