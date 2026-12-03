@@ -257,6 +257,8 @@ proc tratarEvento(k: int, s: string) =
     aoStatusMedia(s)
   of EV_STATUS_VISTO:
     aoStatusVisto(s)
+  of EV_MIDIA_ABERTA:
+    aoMidiaPronta(s)
   of EV_ERRO:
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""

@@ -401,6 +401,22 @@ proc aoStatusVisto*(payload: string) =
     if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
     falar(erro)
 
+proc aoMidiaPronta*(payload: string) =
+  try:
+    let resposta = parseJson(payload)
+    if resposta{"status"}.getStr() != "success":
+      falar(resposta{"message"}.getStr("Não consegui preparar a prévia desta mídia."))
+      return
+    let caminho = resposta{"response", "path"}.getStr()
+    if caminho.len == 0:
+      falar("O WhatsApp não retornou o arquivo para visualização.")
+      return
+    let abriu = abrirArquivoMidia(hwndPai, caminho)
+    if abriu.ok: falar("Mídia aberta no aplicativo padrão.")
+    else: falar(abriu.mensagem)
+  except CatchableError:
+    falar("Não consegui interpretar o resultado da prévia de mídia.")
+
 proc normalizarIdContato(id: string): string =
   let t = id.strip()
   if t.len == 0: return ""
@@ -764,8 +780,12 @@ proc sairModoEnvio(avisar: bool = true) =
 proc msgEhVoz(m: MsgUi): bool =
   m.texto.startsWith("Mensagem de voz")
 
+proc msgEhImagemVideo(m: MsgUi): bool =
+  m.chave.len == 0 and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo"))
+
 proc msgEhReproduzivel(m: MsgUi): bool =
-  m.chave.len == 0 and (m.ehAudio or msgEhVoz(m) or m.texto.startsWith("Áudio") or m.texto.startsWith("Vídeo"))
+  m.chave.len == 0 and not m.texto.startsWith("Vídeo") and
+    (m.ehAudio or msgEhVoz(m) or m.texto.startsWith("Áudio"))
 
 proc qtdLinksMsg(m: MsgUi): int =
   ## Links abríveis no texto (regras em linkregras). Envio local ainda sem mensagem real e mensagem apagada: 0.
@@ -1679,7 +1699,8 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
     let f = reg.split(SEP_CAMPO)
     if f.len < 6: continue
     let txt = f[3]
-    let ehAud = (f[5] == "1") or txt.startsWith("Mensagem de voz") or txt.startsWith("Áudio") or txt.startsWith("Vídeo")
+    let ehAud = not txt.startsWith("Vídeo") and
+      ((f[5] == "1") or txt.startsWith("Mensagem de voz") or txt.startsWith("Áudio"))
     var ack = ACK_DESCONHECIDO
     var dur = 0
     if f.len >= 8:
@@ -2144,6 +2165,11 @@ proc abrirLinkDaMensagem(m: MsgUi, forcarPergunta: bool = false) =
   discard abrirLinksDaMensagem(hwndPai, m.texto, forcarPergunta)
   discard SetFocus(hwndListMsg)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava
 
+proc visualizarMidia(m: MsgUi) =
+  if not msgEhImagemVideo(m) or m.id.len == 0: return
+  falar("Preparando a prévia da mídia.", false)
+  enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -2178,11 +2204,12 @@ proc abrirMenuMensagem() =
     else:
       redesenharMsgsPorId(@[alvos[0].id])
   of amEditar: iniciarEdicao(alvos[0])
+  of amVisualizar: visualizarMidia(alvos[0])
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 proc abrirMenuLista() =
@@ -2667,7 +2694,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if (msg.lParam and (1 shl 30)) == 0:
       let idx = indiceMsgSelecionada()
       if idx >= 0 and idx < msgsAtuais.len:
-        if msgEhReproduzivel(msgsAtuais[idx]):
+        if msg.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
+          visualizarMidia(msgsAtuais[idx])
+        elif msgEhReproduzivel(msgsAtuais[idx]):
           reproduzirMensagemSelecionada()
         elif msg.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
           abrirLinkDaMensagem(msgsAtuais[idx], shiftOn)   # Shift+Enter mostra o aviso mesmo com "não perguntar mais"
@@ -2739,8 +2768,10 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   if code == LBN_DBLCLK and id == ID_LIST_MSG:
     let idx = indiceMsgSelecionada()
-    if idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
-       qtdLinksMsg(msgsAtuais[idx]) > 0:
+    if idx >= 0 and idx < msgsAtuais.len and msgEhImagemVideo(msgsAtuais[idx]):
+      visualizarMidia(msgsAtuais[idx])
+    elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
+         qtdLinksMsg(msgsAtuais[idx]) > 0:
       abrirLinkDaMensagem(msgsAtuais[idx])
     else:
       reproduzirMensagemSelecionada()

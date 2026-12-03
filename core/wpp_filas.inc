@@ -86,6 +86,7 @@ const
   EV_STATUS_LISTA*  = 30   ## JSON com Status ativos para a tela acessível
   EV_STATUS_MEDIA*  = 31   ## JSON com o resultado da abertura de mídia de Status
   EV_STATUS_VISTO*  = 32   ## JSON com o resultado de marcar Status como visto
+  EV_MIDIA_ABERTA*  = 33   ## JSON com o caminho local da prévia de foto/vídeo
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'
