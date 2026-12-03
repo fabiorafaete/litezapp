@@ -2,6 +2,8 @@
 import winim/lean
 import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons
+import atualizadorapp
+import dialogoatualizacao
 
 const
   ID_BTN_NUMERO  = 101
@@ -213,6 +215,8 @@ proc iniciarServicos(aposAceite: bool) =
       mostrarTela(tChat, hwndListConv)
   createThread(thrWpp, threadWpp)
   createThread(thrCheck, prepararEAtualizar, hwndMain)
+  atualizadorapp.definirPerguntaUsuario(dialogoatualizacao.perguntarAtualizacaoDialogo)
+  atualizadorapp.verificarAtualizacoes(hwndMain, false)
 
 proc marcoDeProgresso(pct: int): int =
   ## Marcos dinâmicos para sincronização (Evita encher o buffer do leitor de tela)
@@ -269,10 +273,12 @@ proc tratarEvento(k: int, s: string) =
   of EV_PRONTO:
     if ignorarProntoNode:
       ignorarProntoNode = false
-    elif telaAtual == tCarregando or (telaAtual == tChat and offlineCache):
-      if telaAtual == tChat: limparEstadoChat()
-      voltarParaLogin("Autenticação necessária. Escolha como conectar ao WhatsApp.")
-      if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
+    else:
+      atualizadorapp.confirmarInicializacaoOk()
+      if telaAtual == tCarregando or (telaAtual == tChat and offlineCache):
+        if telaAtual == tChat: limparEstadoChat()
+        voltarParaLogin("Autenticação necessária. Escolha como conectar ao WhatsApp.")
+        if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
   of EV_PERGUNTA_NODE:
     falar("O Node.js não está instalado. Deseja instalar agora?")
     if MessageBoxW(hwndMain,
@@ -489,6 +495,17 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       var s = ""
       while proximoEvento(k, s): tratarEvento(k, s)
       return 0
+    of WM_LZ_ATUALIZACAO:
+      var texto = ""
+      var deveFalar = false
+      while atualizadorapp.proximoProgresso(texto, deveFalar):
+        if deveFalar: falar(texto, false)
+      if atualizadorapp.consumirPedidoFechamento():
+        ## A atualização já relançou uma nova instância confirmada: fecha esta (a antiga) de verdade
+        ## (mesmo caminho do item de menu "Fechar") para não disputar a porta do servidor local.
+        fecharPausando = true
+        discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
+      return 0
     of WM_BANDEJA:
       case tratarBandeja(hwnd, lParam)
       of abAbrir: reaparecer()
@@ -612,8 +629,18 @@ proc criarControles(hInst: HINSTANCE) =
 
 proc main() =
   try:
-    if not instanciaUnica(): ExitProcess(0)   # já há outro LiteZapp rodando (talvez na bandeja): ele reaparece
+    ## --pos-atualizacao: instalador.nim lança esta cópia nova enquanto a antiga ainda está viva
+    ## (esperando a confirmação de que esta iniciou bem, para poder reverter se não iniciar). As
+    ## duas coexistem de propósito por alguns segundos, então não trata como "outra cópia rodando".
+    let lancadoPosAtualizacao = (paramCount() >= 1 and paramStr(1) == "--pos-atualizacao")
+    if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao): ExitProcess(0)
     inicializarVoz()
+    if atualizadorapp.verificarRollbackPendente():
+      falar("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.")
+      discard MessageBoxW(0,
+        "A atualização do LitZap não conseguiu iniciar corretamente.\n\n" &
+        "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LitZap normalmente.",
+        "Atualização revertida", MB_OK or MB_ICONINFORMATION)
     iniciarGdiplus()
     hFontUI = CreateFontW(-20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH or FF_SWISS, "Segoe UI")
@@ -671,6 +698,8 @@ proc main() =
             continue
 
         if msg.message == WM_KEYDOWN:
+          if msg.wParam == VK_ESCAPE and atualizadorapp.atualizacaoEmAndamento():
+            atualizadorapp.cancelarDownloadAtualizacao()
           if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
             enviarComando(CMD_CANCELAR)
             voltarParaLogin("Cancelado.")

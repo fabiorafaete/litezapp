@@ -1,6 +1,7 @@
 # litezapp.nimble — versões validadas para compilar o app desktop.
 # Instalar dependências:  nimble install -d
 # Compilar:               nim c main.nim
+# Rodar os testes:        nim c -r tests/test_<nome>.nim   (um arquivo por vez; veja tests/)
 
 version       = "0.1.0"
 author        = "litezapp"

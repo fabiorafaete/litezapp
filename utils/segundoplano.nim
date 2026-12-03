@@ -177,19 +177,25 @@ proc mostrarJanela*(hwnd: HWND) =
 
 # ---- Instância única ----------------------------------------------------------------------------
 
-proc instanciaUnica*(): bool =
+proc instanciaUnica*(esperandoAntigaEncerrar = false): bool =
   ## Chamar no começo do programa. false = já existe outra cópia rodando (talvez escondida na bandeja):
   ## ela foi chamada para reaparecer e esta deve encerrar.
+  ## `esperandoAntigaEncerrar=true` (relançada por atualizadorapp/instalador.nim com "--pos-atualizacao"):
+  ## a cópia antiga ainda está de propósito viva por alguns segundos (esperando esta confirmar que
+  ## iniciou bem, para poder reverter se não iniciar) — não trata a janela dela como "outra cópia",
+  ## só espera o mutex liberar (a antiga fecha assim que esta confirma), mantendo a proteção de
+  ## instância única para o resto da vida desta cópia.
   mutexInstancia = CreateMutexW(nil, FALSE, NOME_MUTEX)
   if mutexInstancia == 0: return true                        # sem mutex não dá para saber: segue
   if GetLastError() != ERROR_ALREADY_EXISTS: return true
-  let h = FindWindowW(CLASSE_JANELA, nil)
-  if h != 0:
-    discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
-    return false
-  # Existe a outra cópia mas sem janela: está encerrando (ex.: reabertura depois de uma atualização).
-  # Espera ela terminar; se não terminar, segue como antes.
-  discard WaitForSingleObject(mutexInstancia, 6000)
+  if not esperandoAntigaEncerrar:
+    let h = FindWindowW(CLASSE_JANELA, nil)
+    if h != 0:
+      discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
+      return false
+  # Existe a outra cópia mas sem janela (ou é a antiga, de propósito, durante uma atualização):
+  # espera ela terminar; se não terminar, segue como antes.
+  discard WaitForSingleObject(mutexInstancia, 10_000)
   true
 
 # ---- Avisos de mensagem -------------------------------------------------------------------------
