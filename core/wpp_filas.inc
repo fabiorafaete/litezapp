@@ -50,6 +50,8 @@ const
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM")
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
   CMD_LISTAR_STATUS*  = 44  ## lista os Status ativos sem abrir/visualizar mídia
+  CMD_ABRIR_STATUS_MEDIA* = 45 ## baixa uma mídia de Status e marca o Status como visto
+  CMD_MARCAR_STATUS_VISTO* = 46 ## chatId SEP_CAMPO statusId: marca um Status de texto como visto
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -82,6 +84,8 @@ const
   EV_MIDIA_PROG*    = 28   ## alvo SEP_CAMPO pct (-1 = terminou) SEP_CAMPO texto SEP_CAMPO id real da mensagem (envio)
   EV_MEUS_IDS*      = 29   ## ids/números do próprio contato (separados por SEP_CAMPO)
   EV_STATUS_LISTA*  = 30   ## JSON com Status ativos para a tela acessível
+  EV_STATUS_MEDIA*  = 31   ## JSON com o resultado da abertura de mídia de Status
+  EV_STATUS_VISTO*  = 32   ## JSON com o resultado de marcar Status como visto
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

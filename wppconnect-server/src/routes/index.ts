@@ -898,6 +898,12 @@ routes.get(
   statusConnection,
   DeviceController.listStatusUpdates
 );
+routes.post(
+  '/api/:session/status-read',
+  verifyToken,
+  statusConnection,
+  DeviceController.markStatusRead
+);
 
 // Blocklist
 routes.get(

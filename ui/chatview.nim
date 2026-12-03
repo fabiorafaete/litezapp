@@ -4,7 +4,7 @@ import winim/inc/commdlg
 import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras
-from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura
+from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, textoNegativa
@@ -43,14 +43,30 @@ type
     cchTextMax: int32
     iImage: int32
     lParam: LPARAM
+  ItemStatusUi = object
+    contato, chatId, tipo, texto, horario, messageId: string
+    media: bool
 
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
 
-const ID_STATUS_FECHAR = 241
+const
+  ID_STATUS_LISTA = 241
+  ID_STATUS_DETALHE = 242
+  ID_STATUS_VER = 243
+  ID_STATUS_FECHAR = 244
+  LB_ADDSTRING_STATUS = 0x0180
+  LB_RESETCONTENT_STATUS = 0x0184
+  LB_SETCURSEL_STATUS = 0x0186
+  LB_GETCURSEL_STATUS = 0x0188
+  LBN_SELCHANGE_STATUS = 1
+  LBN_DBLCLK_STATUS = 2
 var
-  hwndJanelaStatus, hwndTextoStatus, hwndBotaoStatus: HWND
+  hwndJanelaStatus, hwndListaStatus, hwndTextoStatus, hwndBotaoStatus, hwndFecharStatus: HWND
+  itensStatus: seq[ItemStatusUi]
 
 proc mover(h: HWND, x, y, w, hh: int)
+proc atualizarDetalheStatus()
+proc visualizarStatusSelecionado()
 
 proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   case msg
@@ -59,20 +75,43 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
     discard GetClientRect(hwnd, rc.addr)
     let w = rc.right.int
     let h = rc.bottom.int
-    mover(hwndTextoStatus, 12, 12, w - 24, h - 64)
-    mover(hwndBotaoStatus, w - 132, h - 42, 120, 30)
+    mover(hwndListaStatus, 12, 12, min(300, w div 3), h - 64)
+    mover(hwndTextoStatus, min(324, w div 3 + 24), 12, w - min(336, w div 3 + 36), h - 64)
+    mover(hwndBotaoStatus, min(324, w div 3 + 24), h - 42, 230, 30)
+    mover(hwndFecharStatus, w - 132, h - 42, 120, 30)
     return 0
   of WM_COMMAND:
-    if (wParam and 0xFFFF).int == ID_STATUS_FECHAR:
+    let id = (wParam and 0xFFFF).int
+    let code = ((wParam shr 16) and 0xFFFF).int
+    if id == ID_STATUS_LISTA and code == LBN_SELCHANGE_STATUS:
+      atualizarDetalheStatus()
+      return 0
+    if id == ID_STATUS_LISTA and code == LBN_DBLCLK_STATUS:
+      visualizarStatusSelecionado()
+      return 0
+    if id == ID_STATUS_VER:
+      visualizarStatusSelecionado()
+      return 0
+    if id == ID_STATUS_FECHAR:
       discard DestroyWindow(hwnd)
       return 0
+  of WM_KEYDOWN:
+    if wParam == VK_ESCAPE:
+      discard DestroyWindow(hwnd)
+      return 0
+  of WM_SETFOCUS:
+    if hwndListaStatus != 0: discard SetFocus(hwndListaStatus)
+    return 0
   of WM_CLOSE:
     discard DestroyWindow(hwnd)
     return 0
   of WM_DESTROY:
     hwndJanelaStatus = 0
+    hwndListaStatus = 0
     hwndTextoStatus = 0
     hwndBotaoStatus = 0
+    hwndFecharStatus = 0
+    itensStatus.setLen(0)
     return 0
   else: discard
   DefWindowProcW(hwnd, msg, wParam, lParam)
@@ -144,9 +183,55 @@ var
 
 proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
 
-proc mostrarJanelaStatus(pai: HWND, texto: string) =
+proc statusJanelaAberta*(): bool = hwndJanelaStatus != 0 and IsWindowVisible(hwndJanelaStatus) != 0
+
+proc processarMensagemStatus*(msg: ptr MSG): bool =
+  hwndJanelaStatus != 0 and IsDialogMessage(hwndJanelaStatus, msg) != 0
+
+proc fecharJanelaStatus*() =
+  if hwndJanelaStatus != 0: discard DestroyWindow(hwndJanelaStatus)
+
+proc indiceStatusSelecionado(): int =
+  if hwndListaStatus == 0: return -1
+  let ix = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
+  if ix < 0 or ix >= itensStatus.len: return -1
+  ix
+
+proc atualizarDetalheStatus() =
+  let ix = indiceStatusSelecionado()
+  if ix < 0:
+    setWinText(hwndTextoStatus, "Selecione um Status na lista.")
+    discard EnableWindow(hwndBotaoStatus, FALSE)
+    return
+  let item = itensStatus[ix]
+  var texto = item.contato & (if item.horario.len > 0: "\r\n" & item.horario else: "") & "\r\n" & item.tipo
+  if item.texto.len > 0: texto.add "\r\n" & item.texto
+  if item.media:
+    texto.add "\r\n\r\nUse o botão Visualizar para baixar e abrir esta mídia. Essa ação marca o Status como visto."
+    setWinText(hwndBotaoStatus, "Visualizar (marca como visto)")
+  else:
+    texto.add "\r\n\r\nUse o botão para marcar este Status como visto."
+    setWinText(hwndBotaoStatus, "Marcar como visto")
+  setWinText(hwndTextoStatus, texto)
+  discard EnableWindow(hwndBotaoStatus, if item.messageId.len > 0: TRUE else: FALSE)
+
+proc visualizarStatusSelecionado() =
+  let ix = indiceStatusSelecionado()
+  if ix < 0: return
+  let item = itensStatus[ix]
+  if item.messageId.len == 0 or item.chatId.len == 0:
+    setWinText(hwndTextoStatus, "O WhatsApp não forneceu um identificador válido para este Status.")
+    return
+  if item.media:
+    setWinText(hwndTextoStatus, "Baixando a mídia e marcando o Status como visto. Aguarde...")
+    let corpo = %* {"messageId": item.messageId, "chatId": item.chatId}
+    enviarComando(CMD_ABRIR_STATUS_MEDIA, $corpo)
+  else:
+    setWinText(hwndTextoStatus, "Marcando o Status como visto. Aguarde...")
+    enviarComando(CMD_MARCAR_STATUS_VISTO, item.chatId & SEP_CAMPO & item.messageId)
+
+proc mostrarJanelaStatus(pai: HWND) =
   if hwndJanelaStatus != 0:
-    discard SetWindowTextW(hwndTextoStatus, texto)
     discard SetForegroundWindow(hwndJanelaStatus)
     return
   let inst = GetModuleHandle(nil)
@@ -156,45 +241,106 @@ proc mostrarJanelaStatus(pai: HWND, texto: string) =
     hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1))
   discard RegisterClassW(wc.addr)
   hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW, nomeClasse, "Status do WhatsApp",
-    WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 720, 520,
+    WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 900, 620,
     pai, 0, inst, nil)
   if hwndJanelaStatus == 0: return
-  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", texto,
+  hwndListaStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
+    12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
+  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
-    12, 12, 680, 430, hwndJanelaStatus, 0, inst, nil)
+    314, 12, 560, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_DETALHE), inst, nil)
   hwndBotaoStatus = CreateWindowExW(0, "BUTTON", "Fechar",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
-    576, 458, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
-  discard SetFocus(hwndTextoStatus)
+    314, 564, 230, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_VER), inst, nil)
+  hwndFecharStatus = CreateWindowExW(0, "BUTTON", "Fechar",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP,
+    754, 564, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
+  discard SendMessageW(hwndListaStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
+  discard SendMessageW(hwndTextoStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
+  discard SendMessageW(hwndBotaoStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
+  discard SendMessageW(hwndFecharStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
+  discard SendMessageW(hwndJanelaStatus, WM_SIZE, 0, 0)
+  discard SetFocus(hwndListaStatus)
   discard ShowWindow(hwndJanelaStatus, SW_SHOW)
   discard UpdateWindow(hwndJanelaStatus)
 
 proc mostrarListaStatus*(pai: HWND, payload: string) =
-  var corpo: string
+  itensStatus.setLen(0)
+  var erro = ""
   try:
     let resposta = parseJson(payload)
     if resposta{"status"}.getStr() != "success":
-      corpo = resposta{"message"}.getStr("Não foi possível carregar os Status.")
+      erro = resposta{"message"}.getStr("Não foi possível carregar os Status.")
     else:
       let itens = resposta{"response"}
-      if itens.kind != JArray or itens.len == 0:
-        corpo = "Nenhum Status ativo foi encontrado."
-      else:
-        corpo = "Status ativos. Fotos e vídeos são identificados, mas esta versão não os reproduz.\r\n\r\n"
-        for i, item in itens.getElems():
-          if i >= 80:
-            corpo.add "\r\nHá mais Status. A lista foi limitada a 80 itens."
-            break
-          let contato = item{"contact"}.getStr("Contato")
-          let tipo = item{"type"}.getStr("Status")
-          let texto = item{"text"}.getStr()
-          let data = item{"time"}.getStr()
-          corpo.add contato & (if data.len > 0: ", " & data else: "") & ". " & tipo
-          if texto.len > 0: corpo.add ". " & texto
-          corpo.add "\r\n\r\n"
+      if itens.kind == JArray:
+        for item in itens.getElems():
+          itensStatus.add ItemStatusUi(
+            contato: item{"contact"}.getStr("Contato"),
+            chatId: item{"chatId"}.getStr(),
+            tipo: item{"type"}.getStr("Status"),
+            texto: item{"text"}.getStr(),
+            horario: item{"time"}.getStr(),
+            messageId: item{"messageId"}.getStr(),
+            media: item{"media"}.getBool(false))
   except CatchableError:
-    corpo = "Não consegui interpretar a resposta da lista de Status."
-  mostrarJanelaStatus(pai, corpo)
+    erro = "Não consegui interpretar a resposta da lista de Status."
+  mostrarJanelaStatus(pai)
+  if hwndListaStatus != 0:
+    discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
+    for item in itensStatus:
+      let snippet = if item.texto.len > 90: item.texto[0 ..< 90] & "…" else: item.texto
+      let pre = if snippet.len > 0: " — " & snippet else: ""
+      let linha = item.contato & (if item.horario.len > 0: " — " & item.horario else: "") & " — " & item.tipo & pre
+      listaAdicionar(hwndListaStatus, linha)
+    if itensStatus.len > 0:
+      discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
+      atualizarDetalheStatus()
+    elif erro.len > 0:
+      setWinText(hwndTextoStatus, erro)
+      setWinText(hwndBotaoStatus, "Visualizar")
+      discard EnableWindow(hwndBotaoStatus, FALSE)
+    else:
+      setWinText(hwndTextoStatus, "Nenhum Status ativo foi encontrado.")
+      setWinText(hwndBotaoStatus, "Visualizar")
+      discard EnableWindow(hwndBotaoStatus, FALSE)
+
+proc aoStatusMedia*(payload: string) =
+  try:
+    let resposta = parseJson(payload)
+    if resposta{"status"}.getStr() != "success":
+      let erro = resposta{"message"}.getStr("Não consegui abrir a mídia deste Status.")
+      if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
+      falar(erro)
+      return
+    let caminho = resposta{"response", "path"}.getStr()
+    let visualizado = resposta{"response", "visualizado"}.getBool(false)
+    let abriu = abrirArquivoMidia(hwndJanelaStatus, caminho)
+    if not abriu.ok:
+      if hwndTextoStatus != 0: setWinText(hwndTextoStatus, abriu.mensagem)
+      falar(abriu.mensagem)
+    else:
+      let aviso = if visualizado: "Mídia aberta no aplicativo padrão. Status marcado como visto."
+                  else: "Mídia aberta. O WhatsApp não confirmou que o Status foi marcado como visto."
+      if hwndTextoStatus != 0: setWinText(hwndTextoStatus, aviso)
+      falar(aviso)
+  except CatchableError:
+    let erro = "Não consegui interpretar o resultado ao abrir a mídia do Status."
+    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
+    falar(erro)
+
+proc aoStatusVisto*(payload: string) =
+  try:
+    let resposta = parseJson(payload)
+    let ok = resposta{"status"}.getStr() == "success"
+    let texto = if ok: "Status marcado como visto." else: resposta{"message"}.getStr("O WhatsApp não confirmou a visualização.")
+    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, texto)
+    falar(texto)
+  except CatchableError:
+    let erro = "Não consegui confirmar a visualização do Status."
+    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
+    falar(erro)
 
 proc normalizarIdContato(id: string): string =
   let t = id.strip()

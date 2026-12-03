@@ -253,6 +253,10 @@ proc tratarEvento(k: int, s: string) =
     falar(s)
   of EV_STATUS_LISTA:
     mostrarListaStatus(hwndMain, s)
+  of EV_STATUS_MEDIA:
+    aoStatusMedia(s)
+  of EV_STATUS_VISTO:
+    aoStatusVisto(s)
   of EV_ERRO:
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""
@@ -672,6 +676,14 @@ proc main() =
           if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
             fecharAjudaAtalhos()
           elif IsDialogMessage(hwndMain, msg.addr) == 0:
+            discard TranslateMessage(msg.addr)
+            discard DispatchMessage(msg.addr)
+          continue
+
+        if statusJanelaAberta():
+          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
+            fecharJanelaStatus()
+          elif not processarMensagemStatus(msg.addr):
             discard TranslateMessage(msg.addr)
             discard DispatchMessage(msg.addr)
           continue
