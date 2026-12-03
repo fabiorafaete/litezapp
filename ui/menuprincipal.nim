@@ -4,10 +4,12 @@
 ## Alt+F4 e o X da janela também fecham o programa, mas o servidor continua ativo (ver wppapi.nim).
 import winim/lean
 import chatview
+import wppapi
 
 const
   ID_MENU_DESCONECTAR* = 9001
   ID_MENU_FECHAR*      = 9002
+  ID_MENU_STATUS*      = 9003
 
 var
   fecharPausando* = false     ## true quando o fechamento veio do item Fechar: derruba o servidor
@@ -16,6 +18,7 @@ var
 proc criarMenuPrincipal*(hwnd: HWND) =
   let barra = CreateMenu()
   hSubMenu = CreatePopupMenu()
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_STATUS), "&Status do WhatsApp")
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), "&Desconectar desse dispositivo")
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), "&Fechar")
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), "&Menu principal")
@@ -32,6 +35,9 @@ proc tratarComandoMenu*(hwnd: HWND, id: int): bool =
   ## true se o comando era do menu (e já foi tratado).
   if id == ID_MENU_DESCONECTAR:
     pedirDesconectar()
+    return true
+  if id == ID_MENU_STATUS:
+    enviarComando(CMD_LISTAR_STATUS)
     return true
   if id == ID_MENU_FECHAR:
     fecharPausando = true

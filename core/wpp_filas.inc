@@ -49,6 +49,7 @@ const
   CMD_ADD_MEMBROS*    = 41   ## chatId do grupo, números separados por vírgula
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM")
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
+  CMD_LISTAR_STATUS*  = 44  ## lista os Status ativos sem abrir/visualizar mídia
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -80,6 +81,7 @@ const
   EV_FAVORITAS*     = 26   ## marcar(1/0) SEP_CAMPO ids que FALHARAM (a tela desfaz o estado otimista)
   EV_MIDIA_PROG*    = 28   ## alvo SEP_CAMPO pct (-1 = terminou) SEP_CAMPO texto SEP_CAMPO id real da mensagem (envio)
   EV_MEUS_IDS*      = 29   ## ids/números do próprio contato (separados por SEP_CAMPO)
+  EV_STATUS_LISTA*  = 30   ## JSON com Status ativos para a tela acessível
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

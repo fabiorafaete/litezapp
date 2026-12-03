@@ -2026,6 +2026,62 @@ export async function getStatus(req: Request, res: Response) {
   }
 }
 
+/** Lista Status ativos sem abrir a mídia nem emitir recibo de visualização. */
+export async function listStatusUpdates(req: Request, res: Response) {
+  const page = (req.client as any).page;
+  if (!page) return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+  try {
+    const response = await page.evaluate(async () => {
+      const W: any = (window as any).WPP;
+      const store: any = W?.whatsapp?.StatusV3Store;
+      if (!store) throw new Error('A lista de Status não está disponível nesta versão do WhatsApp Web.');
+      let statuses: any[] = [];
+      try {
+        const r = await store.getUnexpired?.();
+        if (Array.isArray(r)) statuses = r;
+        else if (r?.models) statuses = r.models;
+      } catch (_) {}
+      if (!statuses.length) statuses = typeof store.getModelsArray === 'function' ? store.getModelsArray() : (store.models || []);
+      const attrs = (x: any) => x?.attributes || x || {};
+      const wid = (x: any) => typeof x === 'string' ? x : (x?._serialized || x?.serialized || '');
+      const out: any[] = [];
+      for (const status of statuses) {
+        const s: any = attrs(status);
+        const chatId = wid(s.id || s.chatId || s.contact);
+        if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@broadcast')) continue;
+        let name = chatId.split('@')[0];
+        try {
+          const chat: any = W.chat?.get?.(chatId) || W.whatsapp?.ChatStore?.get?.(chatId);
+          const c = attrs(chat);
+          name = String(c.name || c.formattedTitle || c.pushname || c.notifyName || name);
+        } catch (_) {}
+        let msgs: any[] = [];
+        try {
+          const r = await status.getAllMsgs?.();
+          if (Array.isArray(r)) msgs = r;
+          else if (r?.models) msgs = r.models;
+        } catch (_) {}
+        if (!msgs.length && Array.isArray(s.msgs)) msgs = s.msgs;
+        for (const msg of msgs) {
+          if (out.length >= 80) break;
+          const m: any = attrs(msg);
+          const rawType = String(m.type || m.subtype || 'status');
+          const type = ({ chat: 'Texto', image: 'Foto', video: 'Vídeo', audio: 'Áudio', ptt: 'Mensagem de voz', sticker: 'Figurinha' } as any)[rawType] || 'Status (' + rawType + ')';
+          const text = String(m.body || m.caption || m.text || '').slice(0, 500);
+          const ts = Number(m.t || m.timestamp || m.msgTimestamp || s.t || 0);
+          const ms = ts > 1000000000000 ? ts : ts * 1000;
+          out.push({ contact: name, type, text, time: ts ? new Date(ms).toLocaleString('pt-BR') : '' });
+        }
+      }
+      return out;
+    });
+    res.status(200).json({ status: 'success', response });
+  } catch (error: any) {
+    req.logger.error(error);
+    res.status(500).json({ status: 'error', message: error?.message || String(error) });
+  }
+}
+
 export async function setProfileStatus(req: Request, res: Response) {
   /**
      #swagger.tags = ["Profile"]

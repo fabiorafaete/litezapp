@@ -1,7 +1,7 @@
 ## Tela de Chat e Regras de Navegação Acessível Limpa.
 import winim/lean
 import winim/inc/commdlg
-import std/[strutils, os, tables, sets]
+import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura
@@ -45,6 +45,37 @@ type
     lParam: LPARAM
 
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
+
+const ID_STATUS_FECHAR = 241
+var
+  hwndJanelaStatus, hwndTextoStatus, hwndBotaoStatus: HWND
+
+proc mover(h: HWND, x, y, w, hh: int)
+
+proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
+  case msg
+  of WM_SIZE:
+    var rc: RECT
+    discard GetClientRect(hwnd, rc.addr)
+    let w = rc.right.int
+    let h = rc.bottom.int
+    mover(hwndTextoStatus, 12, 12, w - 24, h - 64)
+    mover(hwndBotaoStatus, w - 132, h - 42, 120, 30)
+    return 0
+  of WM_COMMAND:
+    if (wParam and 0xFFFF).int == ID_STATUS_FECHAR:
+      discard DestroyWindow(hwnd)
+      return 0
+  of WM_CLOSE:
+    discard DestroyWindow(hwnd)
+    return 0
+  of WM_DESTROY:
+    hwndJanelaStatus = 0
+    hwndTextoStatus = 0
+    hwndBotaoStatus = 0
+    return 0
+  else: discard
+  DefWindowProcW(hwnd, msg, wParam, lParam)
 
 var
   hwndPai: HWND
@@ -108,6 +139,58 @@ var
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
 
 proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
+
+proc mostrarJanelaStatus(pai: HWND, texto: string) =
+  if hwndJanelaStatus != 0:
+    discard SetWindowTextW(hwndTextoStatus, texto)
+    discard SetForegroundWindow(hwndJanelaStatus)
+    return
+  let inst = GetModuleHandle(nil)
+  let nomeClasse = "LiteZappStatusView"
+  var wc = WNDCLASSW(lpfnWndProc: wndProcStatus, hInstance: inst,
+    lpszClassName: nomeClasse, hCursor: LoadCursor(0, IDC_ARROW),
+    hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1))
+  discard RegisterClassW(wc.addr)
+  hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW, nomeClasse, "Status do WhatsApp",
+    WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 720, 520,
+    pai, 0, inst, nil)
+  if hwndJanelaStatus == 0: return
+  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", texto,
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    12, 12, 680, 430, hwndJanelaStatus, 0, inst, nil)
+  hwndBotaoStatus = CreateWindowExW(0, "BUTTON", "Fechar",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
+    576, 458, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
+  discard SetFocus(hwndTextoStatus)
+  discard ShowWindow(hwndJanelaStatus, SW_SHOW)
+  discard UpdateWindow(hwndJanelaStatus)
+
+proc mostrarListaStatus*(pai: HWND, payload: string) =
+  var corpo: string
+  try:
+    let resposta = parseJson(payload)
+    if resposta{"status"}.getStr() != "success":
+      corpo = resposta{"message"}.getStr("Não foi possível carregar os Status.")
+    else:
+      let itens = resposta{"response"}
+      if itens.kind != JArray or itens.len == 0:
+        corpo = "Nenhum Status ativo foi encontrado."
+      else:
+        corpo = "Status ativos. Fotos e vídeos são identificados, mas esta versão não os reproduz.\r\n\r\n"
+        for i, item in itens:
+          if i >= 80:
+            corpo.add "\r\nHá mais Status. A lista foi limitada a 80 itens."
+            break
+          let contato = item{"contact"}.getStr("Contato")
+          let tipo = item{"type"}.getStr("Status")
+          let texto = item{"text"}.getStr()
+          let data = item{"time"}.getStr()
+          corpo.add contato & (if data.len > 0: ", " & data else: "") & ". " & tipo
+          if texto.len > 0: corpo.add ". " & texto
+          corpo.add "\r\n\r\n"
+  except CatchableError:
+    corpo = "Não consegui interpretar a resposta da lista de Status."
+  mostrarJanelaStatus(pai, corpo)
 
 proc normalizarIdContato(id: string): string =
   let t = id.strip()

@@ -251,6 +251,8 @@ proc tratarEvento(k: int, s: string) =
   of EV_STATUS:
     setWinText(hwndLblStatus, s)
     falar(s)
+  of EV_STATUS_LISTA:
+    mostrarListaStatus(hwndMain, s)
   of EV_ERRO:
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""
