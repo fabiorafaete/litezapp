@@ -16,13 +16,16 @@ Arquivos binários (`node/`, `*.exe`, `*.dll`, `*.a`, `node_modules/`) **não s�
 
 ## Pré-requisitos
 
-1. **Nim** (compilador) — https://nim-lang.org/install.html
-   - No Windows, inclui o MinGW necessário para compilar os módulos em C (`audio.nim`, `opusdec.nim`).
-2. **winim** — binding Win32 usado pelo `main.nim`:
+As versões abaixo são as que validamos compilando e executando o projeto; também estão fixadas em `litezapp.nimble`.
+
+1. **Nim 2.4.2** (compilador) — https://nim-lang.org/install.html ou `winget install nim.nim`
+2. **MinGW/gcc 16.2.0** (compilador C, necessário para `audio.nim`/`opusdec.nim`) — o instalador oficial do Nim no Windows já inclui um MinGW; se faltar, use o WinLibs: `winget install BrechtSanders.WinLibs.POSIX.UCRT`
+3. **winim 4.0.0** — binding Win32 usado pelo `main.nim`. Instale as dependências do projeto com:
    ```
-   nimble install winim
+   nimble install -d
    ```
-3. **Node.js** (LTS) — https://nodejs.org/ — necessário para o `wppconnect-server`.
+   (lê `litezapp.nimble` e instala o winim na versão fixada)
+4. **Node.js** (LTS) — https://nodejs.org/ — necessário para o `wppconnect-server`.
    - Se preferir, baixe o Node portátil e extraia em `./node/` (essa pasta está no `.gitignore` e é só para uso local).
 
 ### Bibliotecas externas necessárias (não incluídas no repo)
