@@ -29,10 +29,13 @@ LIGAÇÕES
 Ctrl+L — Faz uma chamada de voz na conversa aberta.
 Ctrl+Shift+L — Faz uma chamada de vídeo na conversa aberta.
 Ctrl+D — Liga/desliga o microfone na janela da chamada.
-Ctrl+Shift+A — Atende uma chamada recebida.
-Ctrl+Shift+R — Recusa a chamada ou encerra a ligação.
+Alt+A — Atende uma chamada recebida; atalho global, de qualquer programa.
+Alt+R — Recusa a chamada ou encerra a ligação; atalho global, de qualquer programa.
+Ctrl+Shift+A — Alternativa para atender se Alt+A estiver ocupado.
+Ctrl+Shift+R — Alternativa para recusar/encerrar se Alt+R estiver ocupado.
 Ctrl+Shift+D — Liga/desliga o microfone durante a ligação.
-Ctrl+Shift+F9/F10/F11 — Alternativas para atender/recusar/microfone se outro programa ocupar os atalhos acima.
+Ctrl+Shift+F9/F10 — Alternativas para atender/recusar se os atalhos anteriores estiverem ocupados.
+Ctrl+Shift+F11 — Alternativa para o microfone se Ctrl+Shift+D estiver ocupado.
 
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 """
