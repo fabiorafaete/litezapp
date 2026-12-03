@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons
+import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons, atalhos
 
 const
   ID_BTN_NUMERO  = 101
@@ -658,6 +658,10 @@ proc main() =
             if not leitorDeTelaAtivo():
               let d = descricaoFoco(foco)
               if d.len > 0: falar(d)
+
+        if msg.message == WM_KEYDOWN and msg.wParam == VK_F1:
+          mostrarAjudaAtalhos(hwndMain)
+          continue
 
         if telaAtual == tChat and tratarTeclaChat(msg, foco):
           continue
