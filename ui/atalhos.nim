@@ -1,5 +1,6 @@
 ## Ajuda somente leitura com os atalhos de teclado do LiteZapp.
 import winim/lean
+import std/strutils
 
 const TEXTO_ATALHOS = """
 GERAL
@@ -40,8 +41,19 @@ Ctrl+Shift+F11 — Alternativa para o microfone se Ctrl+Shift+D estiver ocupado.
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 """
 
+let TEXTO_ATALHOS_TELA = TEXTO_ATALHOS.replace("\r\n", "\n").replace("\n", "\r\n")
+  ## O controle EDIT do Windows só quebra linha com \r\n; o texto acima usa só \n.
+
 const ID_AJUDA_FECHAR = 9501
 var hwndAjuda, hwndCampoAjuda, hwndBotaoAjuda: HWND
+
+proc ajudaAtalhosAberta*(): bool =
+  ## true enquanto a janela de atalhos está aberta: o laço principal deve só despachar as
+  ## mensagens (sem os atalhos da tela de chat), senão Esc ali rouba o foco e atalhos somem.
+  hwndAjuda != 0 and IsWindowVisible(hwndAjuda) != 0
+
+proc fecharAjudaAtalhos*() =
+  if hwndAjuda != 0: discard DestroyWindow(hwndAjuda)
 
 proc moverAjuda(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
@@ -60,6 +72,10 @@ proc wndProcAjuda(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESUL
     if (wParam and 0xFFFF).int == ID_AJUDA_FECHAR:
       discard DestroyWindow(hwnd)
       return 0
+  of WM_KEYDOWN:
+    if wParam == VK_ESCAPE:
+      discard DestroyWindow(hwnd)
+      return 0
   of WM_CLOSE:
     discard DestroyWindow(hwnd)
     return 0
@@ -73,7 +89,7 @@ proc wndProcAjuda(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESUL
 
 proc mostrarAjudaAtalhos*(janelaPai: HWND) =
   if hwndAjuda != 0:
-    discard SetWindowTextW(hwndCampoAjuda, TEXTO_ATALHOS)
+    discard SetWindowTextW(hwndCampoAjuda, TEXTO_ATALHOS_TELA)
     discard SetForegroundWindow(hwndAjuda)
     return
   let inst = GetModuleHandle(nil)
@@ -86,7 +102,7 @@ proc mostrarAjudaAtalhos*(janelaPai: HWND) =
     WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 760, 600,
     janelaPai, 0, inst, nil)
   if hwndAjuda == 0: return
-  hwndCampoAjuda = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", TEXTO_ATALHOS,
+  hwndCampoAjuda = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", TEXTO_ATALHOS_TELA,
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     12, 12, 720, 500, hwndAjuda, 0, inst, nil)
   hwndBotaoAjuda = CreateWindowExW(0, "BUTTON", "Fechar",

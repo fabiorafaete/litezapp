@@ -665,6 +665,17 @@ proc main() =
           mostrarAjudaAtalhos(hwndMain)
           continue
 
+        if ajudaAtalhosAberta():
+          # A janela de atalhos é uma janela própria, independente da tela de chat: sem este
+          # desvio, Esc era tratado pelos atalhos do chat (ex.: limpar pesquisa) e tirava o foco/
+          # ativação da janela de atalhos sem fechá-la, deixando-a "morta" atrás da principal.
+          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
+            fecharAjudaAtalhos()
+          elif IsDialogMessage(hwndMain, msg.addr) == 0:
+            discard TranslateMessage(msg.addr)
+            discard DispatchMessage(msg.addr)
+          continue
+
         if telaAtual == tChat and tratarTeclaChat(msg, foco):
           continue
 

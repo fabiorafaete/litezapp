@@ -181,7 +181,7 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
         corpo = "Nenhum Status ativo foi encontrado."
       else:
         corpo = "Status ativos. Fotos e vídeos são identificados, mas esta versão não os reproduz.\r\n\r\n"
-        for i, item in itens:
+        for i, item in itens.getElems():
           if i >= 80:
             corpo.add "\r\nHá mais Status. A lista foi limitada a 80 itens."
             break
