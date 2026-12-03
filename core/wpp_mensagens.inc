@@ -332,6 +332,56 @@ proc flagsGrupo(c: JsonNode, meuUser: string): string =
   let soAdmins = not modo.isNil and modo.kind == JString and modo.getStr() == "admin_add"
   if soAdmins and achei: "2" else: "1"
 
+proc ackDe(m: JsonNode): int =
+  let a = m{"ack"}
+  if a.isNil: return ACK_DESCONHECIDO
+  case a.kind
+  of JInt: normalizarAck(a.getInt())
+  of JFloat: normalizarAck(int(a.getFloat()))
+  of JString:
+    try: normalizarAck(parseInt(a.getStr().strip()))
+    except ValueError: ACK_DESCONHECIDO
+  else: ACK_DESCONHECIDO
+
+proc rotuloMidiaPrevia(tipo, mime: string, duracao: int): string =
+  ## Rótulo quando a última mensagem é mídia sem texto (type vem de WPP.chat.getMessageById).
+  let ehAudio = tipo in ["ptt", "audio"] or "audio" in mime or "ogg" in mime or "opus" in mime
+  let dur = if duracao > 0: " (" & textoDuracao(duracao) & ")" else: ""
+  case tipo
+  of "image": "Foto"
+  of "video": "Vídeo" & dur
+  of "document": "Documento"
+  of "sticker": "Sticker"
+  of "location": "Localização"
+  of "vcard", "multi_vcard": "Contato"
+  of "call_log": "Chamada"
+  of "revoked": "Mensagem apagada"
+  else: (if ehAudio: "Mensagem de voz" & dur else: "")
+
+proc buscarUltimasMsgs(e: var Estado): Table[string, tuple[texto: string, deMim: bool, ack: int, autor: string]] =
+  ## Para cada conversa, o texto (ou rótulo), se foi enviada por mim, o estado de entrega e, em
+  ## grupo, quem enviou — como no WhatsApp.
+  let r = api(e, HttpGet, rotaBase(e) & "/chats-last-messages", "", 15000)
+  if falhou(r): return
+  try:
+    let j = parseJson(r.corpo)
+    let arr = j{"response"}
+    if arr.isNil or arr.kind != JArray: return
+    for it in arr:
+      if it.kind != JObject: continue
+      let id = idDe(it{"id"})
+      if id.len == 0: continue
+      let corpo = it{"body"}.getStr()
+      let legenda = it{"caption"}.getStr()
+      var texto = if corpo.strip().len > 0: corpo
+                  elif legenda.strip().len > 0: legenda
+                  else: rotuloMidiaPrevia(it{"type"}.getStr(), it{"mimetype"}.getStr(""), it{"duration"}.getInt(0))
+      let deMim = it{"fromMe"}.getBool(false)
+      let ack = if deMim: ackDe(it) else: ACK_DESCONHECIDO
+      let autor = if deMim: "" else: limpar(it{"sender"}.getStr())
+      result[id] = (limpar(texto), deMim, ack, autor)
+  except Exception: discard
+
 proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
   var r = api(e, HttpGet, rotaBase(e) & "/all-chats", "", 15000)
   if falhou(r):
@@ -405,6 +455,14 @@ proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
       result.add(ci)
     result.sort(proc (a, b: ChatInfo): int = cmp(b.t, a.t))
     if result.len > MAX_CONVERSAS: result.setLen(MAX_CONVERSAS)
+    let ultimas = buscarUltimasMsgs(e)
+    for i in 0 ..< result.len:
+      if ultimas.hasKey(result[i].id):
+        let u = ultimas[result[i].id]
+        result[i].ultimaMsg = u.texto
+        result[i].ultimaDeMim = u.deMim
+        result[i].ultimoAck = u.ack
+        result[i].ultimoAutor = u.autor
     emitirMeusIdsSeMudou(e)
   except Exception:
     ok = false
@@ -506,16 +564,6 @@ proc textoDe(m: JsonNode, ehAudio: var bool): string =
     elif legenda.len > 0: legenda
     else: "Mensagem de tipo não suportado" & (if tipo.len > 0: " (" & tipo & ")" else: "")
 
-proc ackDe(m: JsonNode): int =
-  let a = m{"ack"}
-  if a.isNil: return ACK_DESCONHECIDO
-  case a.kind
-  of JInt: normalizarAck(a.getInt())
-  of JFloat: normalizarAck(int(a.getFloat()))
-  of JString:
-    try: normalizarAck(parseInt(a.getStr().strip()))
-    except ValueError: ACK_DESCONHECIDO
-  else: ACK_DESCONHECIDO
 
 proc duracaoDe(m: JsonNode): int =
   let d = m{"duration"}

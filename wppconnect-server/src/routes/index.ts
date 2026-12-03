@@ -394,6 +394,12 @@ routes.post(
   statusConnection,
   DeviceController.listChats
 );
+routes.get(
+  '/api/:session/chats-last-messages',
+  verifyToken,
+  statusConnection,
+  DeviceController.getChatsLastMessages
+);
 
 routes.get(
   '/api/:session/all-chats-archived',

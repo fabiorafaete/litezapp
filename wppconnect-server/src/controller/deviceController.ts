@@ -3438,3 +3438,57 @@ export async function callAccept(req: Request, res: Response) { return lzCh.lzCh
 export async function callEnd(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'end'); }
 export async function callMute(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'mute'); }
 
+export async function getChatsLastMessages(req: Request, res: Response) {
+  // Lista de conversas (/all-chats) não traz o texto da última mensagem. chat.msgs.last() é a mensagem
+  // de fato mais recente (enviada OU recebida) — lastReceivedKey só rastreia a última RECEBIDA, o que
+  // mostra a mensagem errada quando a última do chat foi enviada por mim ou é mais nova que isso.
+  const page = (req.client as any)?.page;
+  if (!page) {
+    return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+  }
+  try {
+    const response = await page.evaluate(async () => {
+      const W: any = (window as any).WPP;
+      const out: any[] = [];
+      if (!W?.chat) return out;
+      let chats: any[] = [];
+      try { chats = (await W.chat.list({ count: 200 })) || []; } catch (e) { chats = []; }
+      for (const c of chats) {
+        const chatId = c?.id?._serialized || c?.id;
+        if (!chatId) continue;
+        // getPreviewMessage() é a mesma lógica que o próprio WhatsApp Web usa para decidir o que
+        // mostrar na lista de conversas (trata revogada, chamada etc.) — mais confiável que
+        // lastReceivedKey (só rastreia a última RECEBIDA) ou msgs.last() (pode estar desatualizado).
+        let m: any = null;
+        try { m = typeof c?.getPreviewMessage === 'function' ? c.getPreviewMessage() : c?.previewMessage; } catch (e) {}
+        if (!m) { try { m = c?.msgs?.last?.(); } catch (e) {} }
+        if (!m) {
+          const key = c?.lastReceivedKey;
+          const msgId = key?._serialized || key?.id;
+          if (msgId) {
+            try { m = W.whatsapp?.MsgStore?.get?.(msgId); } catch (e) {}
+            if (!m) { try { m = await W.chat.getMessageById(msgId); } catch (e) {} }
+          }
+        }
+        if (!m) continue;
+        out.push({
+          id: String(chatId),
+          body: String(m.body || ''),
+          caption: String(m.caption || ''),
+          type: String(m.type || ''),
+          mimetype: String(m.mimetype || ''),
+          fromMe: !!m.id?.fromMe,
+          ack: m.ack ?? null,
+          duration: Number(m.duration || 0),
+          sender: String(m.id?.fromMe ? '' : (m.notifyName || m.senderObj?.pushname || m.senderObj?.formattedName || m.senderObj?.name || '')),
+        });
+      }
+      return out;
+    });
+    res.status(200).json({ status: 'success', response });
+  } catch (error) {
+    req.logger.error(error);
+    res.status(500).json({ status: 'error', message: 'Error on get chats last messages', error: String(error) });
+  }
+}
+

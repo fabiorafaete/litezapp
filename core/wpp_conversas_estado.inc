@@ -77,6 +77,7 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
   ## fixada (1/0) e, só em grupo, a situação no grupo (0 = não participa, 1 = pode adicionar membros,
   ## 2 = participa sem poder adicionar), tipo de comunidade (C = avisos, S = subgrupo, vazio = comum), id e nome da
   ## comunidade. O grupo-pai da comunidade não vai (ver comOculta). As fixadas vão para o topo da lista.
+  ## Por último: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp.
   var fixas, demais: seq[string]
   for c in chats:
     if c.id in e.comOculta: continue
@@ -90,7 +91,9 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if com.len > 0: com[0 .. 0] else: "") & SEP_CAMPO & limpar(paiCom) & SEP_CAMPO &
               limpar(e.comNomePai.getOrDefault(paiCom, "")) & SEP_CAMPO &
               (if c.id in e.comAnuncio: "1" else: "") & SEP_CAMPO &
-              (if ehMeuContato(e, c.id): "1" else: "")
+              (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
+              limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
+              $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor)
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 

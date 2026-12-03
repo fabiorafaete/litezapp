@@ -7,6 +7,10 @@ type
     id*, nome*: string
     naoLidas*: int
     t*: int64
+    ultimaMsg*: string     ## prévia da última mensagem (texto, ou rótulo de mídia tipo "Foto")
+    ultimaDeMim*: bool     ## a última mensagem foi enviada por mim
+    ultimoAck*: int        ## estado de entrega (só quando ultimaDeMim); ACK_* de msgstatus.nim
+    ultimoAutor*: string   ## em grupo, quem enviou (vazio se for eu ou não for grupo)
 
   MsgInfo* = object
     id*, remetente*, texto*, hora*: string
