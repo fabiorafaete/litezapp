@@ -86,6 +86,7 @@ proc threadWpp*() {.thread.} =
             pararServidor(e)
             matarChromeOrfao(acharPastaServidor(e))
           else: soltarServidor(e)
+          liberarDesktopOculto()
           fecharBanco()
           acquire(lockFilas)
           try: limparFila(filaEv); limparFila(filaCmd)

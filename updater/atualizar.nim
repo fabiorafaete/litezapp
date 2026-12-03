@@ -1243,7 +1243,9 @@ proc aplicarPatchNativo(pasta: string) =
               novoC = novoC[0 ..< pf] & ft & "," & novoC[pf .. ^1]
               fimF += ft.len + 1
         var faltam = ""
-        for arg in ["--window-size=1000,700", "--disable-blink-features=AutomationControlled",
+        for arg in ["--window-position=-2400,-2400", "--window-size=1000,700",
+                    "--disable-renderer-accessibility", "--disable-notifications",
+                    "--disable-blink-features=AutomationControlled",
                     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                     "--disable-backgrounding-occluded-windows", "--disable-features=" & feats,
                     "--disable-ipc-flooding-protection", "--disable-hang-monitor",
@@ -1295,6 +1297,17 @@ proc aplicarPatchNativo(pasta: string) =
       escreverLog("PATCH NATIVO: arquivo ausente: " & cfg)
   except Exception:
     registrarExcecao("PATCH NATIVO: falha crítica ao atualizar config.ts")
+
+  try:
+    let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
+    if fileExists(brw):
+      let b = readFile(brw)
+      if "await page.bringToFront()" in b:
+        let nb = b.replace("await page.bringToFront().catch(() => null);", "/* lz-sem-foco */")
+                  .replace("await page.bringToFront();", "/* lz-sem-foco */")
+        if nb != b: gravarSeguro(brw, nb)
+  except Exception:
+    registrarExcecao("PATCH NATIVO: falha ao remover bringToFront em browser.js")
 
   try:
     let csu = pasta / "src" / "util" / "createSessionUtil.ts"
@@ -1475,12 +1488,15 @@ proc patchCompilado(pasta: string): bool =
           fileExists(pasta / "dist" / "lzProxy.js") and fileExists(distChamadas)): return false
   let js = readFile(distCtrl)
   let cfgTxt = readFile(cfg)
+  let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
   MARCA_PATCH in readFile(ctrl) and MARCA_PATCH in js and "getPinnedMessages" in js and
     "sendLocalFile" in js and "downloadMediaFile" in js and "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and
     "lz-janela" in cfgTxt and "lz-mudo" in cfgTxt and "protocolTimeout" in cfgTxt and "IntensiveWakeUpThrottling" in cfgTxt and
-    "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt
+    "--disable-renderer-accessibility" in cfgTxt and "--window-position=-2400,-2400" in cfgTxt and
+    "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt and
+    (not fileExists(brw) or "await page.bringToFront()" notin readFile(brw))
 
 proc garantirPatchLocal() =
   let pasta = acharPastaServidor()
