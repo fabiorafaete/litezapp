@@ -1,0 +1,21 @@
+# Runtime do Node.js (instale localmente, não versione)
+/node/
+
+# Dependências Node (geradas por npm install)
+node_modules/
+
+# Binários e bibliotecas compiladas (gerados pelo build)
+*.exe
+*.dll
+*.a
+*.obj
+*.lib
+/wppconnect-server/dist/
+
+# Cache/saída do compilador Nim
+nimcache/
+/bin/
+
+# Variáveis de ambiente locais
+.env
+.env.local
