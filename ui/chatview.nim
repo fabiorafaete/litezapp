@@ -3,7 +3,7 @@ import winim/lean
 import winim/inc/commdlg
 import std/[strutils, os, tables, sets]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
-import convmenu, convregras
+import convmenu, convregras, emojiview
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura
 from std/times import epochTime
 from std/algorithm import sort
@@ -18,6 +18,7 @@ const
   ID_BTN_ANEXAR      = 205
   ID_BTN_ENVIAR      = 206
   ID_BTN_GRAVAR      = 207
+  ID_BTN_EMOJIS      = 208
   ID_BTN_MAIS_OPCOES = 209
   ID_BTN_DESCARTAR   = 210
   ID_LIST_FIX        = 211   # área "Mensagens fixadas"
@@ -67,7 +68,7 @@ var
   comAvisouLeitura = false
   comCache = initTable[string, string]()   ## avisos -> última resposta do servidor (abre sem esperar)
   fixadasEventos: int               ## EV_FIXADAS desta conversa (os 2 primeiros são a abertura: não anunciam nada)
-  hwndBtnReprod*, hwndBtnAnexar*, hwndBtnEnviar*, hwndBtnGravar*: HWND
+  hwndBtnReprod*, hwndBtnEmojis*, hwndBtnAnexar*, hwndBtnEnviar*, hwndBtnGravar*: HWND
   hwndBtnMaisOpcoes*, hwndBtnDescartar*: HWND
   hwndLblBusca*, hwndEditBusca*, hwndTabs*: HWND
   hwndBtnOpcoesLista*: HWND   ## menu da lista de conversas; 1º na ordem do Tab (Shift+Tab a partir da pesquisa)
@@ -208,7 +209,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
 
 proc controlesChat*(): seq[HWND] =
   result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
-             hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnMaisOpcoes, hwndBtnDescartar]
+             hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
 
@@ -217,7 +218,7 @@ proc botoesBarra(): seq[HWND] =
   case estadoVoz
   of 1: @[hwndBtnGravar, hwndBtnDescartar]                  # gravando: parar ou descartar
   of 2: @[hwndBtnReprod, hwndBtnDescartar, hwndBtnEnviar]   # pronta: ouvir, descartar ou enviar
-  else: @[hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]
+  else: @[hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]
 
 proc fixadasVisiveis(): bool =
   ## A área só existe (e só entra no Tab/Shift+Tab) quando a conversa tem mensagens fixadas.
@@ -292,6 +293,7 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndEditMsg   = campo(ID_EDIT_MSG, (ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN).DWORD)
   
   hwndBtnReprod = btn("Reproduzir", ID_BTN_REPROD)
+  hwndBtnEmojis = btn("Emojis", ID_BTN_EMOJIS)
   hwndBtnAnexar = btn("Anexar", ID_BTN_ANEXAR)
   hwndBtnEnviar = btn("Enviar", ID_BTN_ENVIAR)
   hwndBtnGravar = btn("Mensagem de voz", ID_BTN_GRAVAR)
@@ -352,7 +354,7 @@ proc atualizarBarraVoz() =
   if getWinText(hwndBtnGravar) != rotulo: setWinText(hwndBtnGravar, rotulo)
   if painelMsgAberto:
     let ativos = if somenteLeituraCom(): newSeq[HWND]() else: botoesBarra()
-    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]:
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]:
       discard ShowWindow(hb, if hb in ativos: SW_SHOW else: SW_HIDE)
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
 
@@ -361,7 +363,7 @@ proc mostrarPainelMsg*(visivel: bool) =
   for h in controlesPainelMsg():
     if h != 0: discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
   if not visivel:
-    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar,
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar,
                hwndLblEdit, hwndEditMsg, hwndLblCom, hwndListCom]:
       discard ShowWindow(hb, SW_HIDE)
   atualizarBarraVoz()
@@ -453,7 +455,7 @@ proc atualizarComunidadeUI*() =
   discard ShowWindow(hwndEditMsg, swc)
   if not compor:
     let f = GetFocus()
-    if f == hwndEditMsg or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar:
+    if f == hwndEditMsg or f == hwndBtnEmojis or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar:
       discard SetFocus(hwndListMsg)
   if not mostrar and GetFocus() == hwndListCom:
     discard SetFocus(hwndListMsg)
@@ -684,7 +686,7 @@ proc alternarGravacao*() =
 
 proc ajustarFocoVoz(foco: HWND) =
   ## Se o botão que tinha o foco sumiu da barra (mudou o estado da gravação), o foco vai para o campo.
-  if foco in [hwndBtnReprod, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnDescartar] and
+  if foco in [hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnDescartar] and
      foco notin botoesBarra():
     discard SetFocus(hwndEditMsg)
 
@@ -944,6 +946,24 @@ proc processarAreaDeTransferenciaNoCampo*(): bool =
   for m in motivos: fala &= " " & m
   falar(fala.strip())
   true
+
+proc abrirSeletorEmojisConversa*() =
+  if chatAbertoId.len == 0:
+    falar("Abra uma conversa primeiro.")
+    return
+  if bloqueadoSomenteLeitura(): return
+  var selIni, selFim: DWORD
+  discard SendMessageW(hwndEditMsg, EM_GETSEL, cast[WPARAM](selIni.addr), cast[LPARAM](selFim.addr))
+  abrirSeletorEmojis(hwndPai, hFonteChat, proc(simbolo: string) =
+    var w = utf8ToWchar(simbolo)
+    let u16Len = max(0, w.len - 1).DWORD
+    discard SendMessageW(hwndEditMsg, EM_SETSEL, selIni.WPARAM, selFim.LPARAM)
+    discard SendMessageW(hwndEditMsg, EM_REPLACESEL, 1, cast[LPARAM](w[0].addr))
+    selIni += u16Len
+    selFim = selIni
+  )
+  discard SetFocus(hwndEditMsg)
+  discard SendMessageW(hwndEditMsg, EM_SETSEL, selIni.WPARAM, selFim.LPARAM)
 
 proc escolherAnexoComMenu*() =
   if chatAbertoId.len == 0:
@@ -2186,9 +2206,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       falar("Conversas.")
       return true
 
+  # --- emojis: Ctrl+Shift+E (não conflita com Ctrl+E de encaminhar) ---
+  if ctrlOn and shiftOn and not altOn and msg.wParam == ord('E').WPARAM:
+    if not repetidaTecla: abrirSeletorEmojisConversa()
+    return true
+
   if foco == hwndListMsg and not altOn:
     let repetida = (msg.lParam and (1 shl 30)) != 0
-    if msg.wParam == ord('E').WPARAM and ctrlOn:
+    if msg.wParam == ord('E').WPARAM and ctrlOn and not shiftOn:
       if not repetida: encaminharAlvos()
       return true
     if msg.wParam == VK_SPACE and ctrlOn:
@@ -2200,7 +2225,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
 
   if chatAbertoId.len > 0 and (msg.wParam == ord('E').WPARAM or msg.wParam == ord('e').WPARAM) and
      (foco == hwndListMsg or foco == hwndLblMsg or foco == hwndBtnMaisOpcoes or foco == hwndBtnReprod or
-      foco == hwndBtnAnexar or foco == hwndBtnEnviar or foco == hwndBtnGravar):
+      foco == hwndBtnEmojis or foco == hwndBtnAnexar or foco == hwndBtnEnviar or foco == hwndBtnGravar):
     if not ctrlOn and not altOn:
       discard SetFocus(hwndEditMsg)
       return true
@@ -2294,6 +2319,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         discard SetFocus(hwndBtnAnexar)
         return true
       elif foco == hwndBtnAnexar:
+        discard SetFocus(hwndBtnEmojis)
+        return true
+      elif foco == hwndBtnEmojis:
         discard SetFocus(hwndEditMsg)
         return true
       elif foco == hwndBtnReprod:
@@ -2330,6 +2358,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         discard SetFocus(hwndEditMsg)
         return true
       elif foco == hwndEditMsg:
+        discard SetFocus(hwndBtnEmojis)
+        return true
+      elif foco == hwndBtnEmojis:
         discard SetFocus(hwndBtnAnexar)
         return true
       elif foco == hwndBtnAnexar:
@@ -2398,7 +2429,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         enviarTexto()
         return true
     # Aciona botões da barra e anexos tanto com Enter quanto com Espaço
-    for b in @[hwndBtnReprod, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnDescartar] & ctlRemover:
+    for b in @[hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnDescartar] & ctlRemover:
       if foco == b:
         if (msg.lParam and (1 shl 30)) == 0:
           discard SendMessageW(foco, BM_CLICK, 0, 0)
@@ -2479,6 +2510,9 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   of ID_BTN_DESCARTAR:
     descartarVoz()
+    return true
+  of ID_BTN_EMOJIS:
+    abrirSeletorEmojisConversa()
     return true
   of ID_BTN_ANEXAR:
     escolherAnexoComMenu()
