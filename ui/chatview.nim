@@ -46,6 +46,9 @@ type
   ItemStatusUi = object
     contato, chatId, tipo, texto, horario, messageId: string
     media: bool
+  GrupoStatusUi = object
+    contato: string
+    indices: seq[int]
 
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
 
@@ -63,6 +66,8 @@ const
 var
   hwndJanelaStatus, hwndListaStatus, hwndTextoStatus, hwndBotaoStatus, hwndFecharStatus: HWND
   itensStatus: seq[ItemStatusUi]
+  linhasStatus: seq[int]       ## linha exibida -> índice; valores <= -2 indicam cabeçalho de pessoa
+  gruposStatus: seq[GrupoStatusUi]
 
 proc mover(h: HWND, x, y, w, hh: int)
 proc atualizarDetalheStatus()
@@ -95,6 +100,12 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
     if id == ID_STATUS_FECHAR:
       discard DestroyWindow(hwnd)
       return 0
+  of WM_VKEYTOITEM:
+    # A lista envia esta mensagem quando recebe teclas, pois usa LBS_WANTKEYBOARDINPUT.
+    if (wParam.int and 0xFFFF) == VK_RETURN:
+      visualizarStatusSelecionado()
+      return -2 # consome Enter para não mover o foco nem ativar outro controle
+    return -1
   of WM_KEYDOWN:
     if wParam == VK_ESCAPE:
       discard DestroyWindow(hwnd)
@@ -112,6 +123,8 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
     hwndBotaoStatus = 0
     hwndFecharStatus = 0
     itensStatus.setLen(0)
+    linhasStatus.setLen(0)
+    gruposStatus.setLen(0)
     return 0
   else: discard
   DefWindowProcW(hwnd, msg, wParam, lParam)
@@ -194,18 +207,45 @@ proc fecharJanelaStatus*() =
 proc indiceStatusSelecionado(): int =
   if hwndListaStatus == 0: return -1
   let ix = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
-  if ix < 0 or ix >= itensStatus.len: return -1
-  ix
+  if ix < 0 or ix >= linhasStatus.len: return -1
+  linhasStatus[ix]
+
+proc textoStatusSeguro(item: ItemStatusUi): string =
+  let texto = item.texto.strip()
+  if texto.len == 0: return ""
+  # Algumas versões do WhatsApp devolvem a carga base64 da mídia em `body`.
+  # Não a despejamos no painel nem na lista; mostramos só uma indicação curta.
+  if texto.len > 256 and texto.allCharsInSet({'A'..'Z', 'a'..'z', '0'..'9', '+', '/', '=', '-', '_'}):
+    return "[conteúdo da mídia ocultado]"
+  if texto.len > 180: return texto[0 ..< 180] & "…"
+  texto
 
 proc atualizarDetalheStatus() =
   let ix = indiceStatusSelecionado()
+  if ix <= -2:
+    let grupoIx = -ix - 2
+    if grupoIx >= 0 and grupoIx < gruposStatus.len:
+      let grupo = gruposStatus[grupoIx]
+      var texto = grupo.contato & " — " & $grupo.indices.len & " status\r\n\r\n"
+      for statusIx in grupo.indices:
+        let item = itensStatus[statusIx]
+        texto.add (if item.horario.len > 0: item.horario & " — " else: "") & item.tipo
+        let resumo = textoStatusSeguro(item)
+        if resumo.len > 0: texto.add " — " & resumo
+        texto.add "\r\n"
+      texto.add "\r\nSelecione um Status abaixo do nome da pessoa para visualizar ou marcar como visto."
+      setWinText(hwndTextoStatus, texto)
+      setWinText(hwndBotaoStatus, "Visualizar")
+      discard EnableWindow(hwndBotaoStatus, FALSE)
+      return
   if ix < 0:
     setWinText(hwndTextoStatus, "Selecione um Status na lista.")
     discard EnableWindow(hwndBotaoStatus, FALSE)
     return
   let item = itensStatus[ix]
   var texto = item.contato & (if item.horario.len > 0: "\r\n" & item.horario else: "") & "\r\n" & item.tipo
-  if item.texto.len > 0: texto.add "\r\n" & item.texto
+  let resumo = textoStatusSeguro(item)
+  if resumo.len > 0: texto.add "\r\n" & resumo
   if item.media:
     texto.add "\r\n\r\nUse o botão Visualizar para baixar e abrir esta mídia. Essa ação marca o Status como visto."
     setWinText(hwndBotaoStatus, "Visualizar (marca como visto)")
@@ -245,7 +285,7 @@ proc mostrarJanelaStatus(pai: HWND) =
     pai, 0, inst, nil)
   if hwndJanelaStatus == 0: return
   hwndListaStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
   hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
@@ -267,6 +307,8 @@ proc mostrarJanelaStatus(pai: HWND) =
 
 proc mostrarListaStatus*(pai: HWND, payload: string) =
   itensStatus.setLen(0)
+  linhasStatus.setLen(0)
+  gruposStatus.setLen(0)
   var erro = ""
   try:
     let resposta = parseJson(payload)
@@ -289,11 +331,28 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
   mostrarJanelaStatus(pai)
   if hwndListaStatus != 0:
     discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
-    for item in itensStatus:
-      let snippet = if item.texto.len > 90: item.texto[0 ..< 90] & "…" else: item.texto
-      let pre = if snippet.len > 0: " — " & snippet else: ""
-      let linha = item.contato & (if item.horario.len > 0: " — " & item.horario else: "") & " — " & item.tipo & pre
-      listaAdicionar(hwndListaStatus, linha)
+    var gruposPorNome = initTable[string, int]()
+    for i, item in itensStatus:
+      let nome = if item.contato.strip().len > 0: item.contato.strip() else: "Contato"
+      let chave = nome.toLowerAscii()
+      var grupoIx: int
+      if gruposPorNome.hasKey(chave):
+        grupoIx = gruposPorNome[chave]
+      else:
+        grupoIx = gruposStatus.len
+        gruposPorNome[chave] = grupoIx
+        gruposStatus.add GrupoStatusUi(contato: nome, indices: @[])
+      gruposStatus[grupoIx].indices.add i
+    for grupoIx, grupo in gruposStatus:
+      listaAdicionar(hwndListaStatus, grupo.contato & "  (" & $grupo.indices.len & " status)")
+      linhasStatus.add(-grupoIx - 2)
+      for statusIx in grupo.indices:
+        let item = itensStatus[statusIx]
+        let resumo = textoStatusSeguro(item)
+        let linha = "  > " & (if item.horario.len > 0: item.horario & " — " else: "") &
+          item.tipo & (if resumo.len > 0: " — " & resumo else: "")
+        listaAdicionar(hwndListaStatus, linha)
+        linhasStatus.add statusIx
     if itensStatus.len > 0:
       discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
       atualizarDetalheStatus()
