@@ -104,7 +104,7 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU): int =
   ## Abre o menu na posição do cursor, já com o 1º item selecionado, e devolve o id escolhido (0 = nada).
   var pt: POINT
   discard GetCursorPos(pt.addr)
-  hookTabMenu = SetWindowsHookExW(WH_MSGFILTER, filtroTabMenu, 0, GetCurrentThreadId())
+  hookTabMenu = SetWindowsHookExW(WH_MSGFILTER, cast[HOOKPROC](filtroTabMenu), HINSTANCE(0), GetCurrentThreadId())
   keybd_event(VK_DOWN.BYTE, 0, 0, 0)
   keybd_event(VK_DOWN.BYTE, 0, KEYEVENTF_KEYUP, 0)
   result = TrackPopupMenu(hMenu, 0x0100 or 0x0080, pt.x, pt.y, 0, pai, nil).int
