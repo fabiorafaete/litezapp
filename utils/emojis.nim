@@ -371,13 +371,25 @@ proc menorDistPalavra(termo, txt: string, maxD: int): int =
       result = d
       if result <= 1: return
 
+proc preencherTermos(q: string, destino: var seq[string]) {.inline.} =
+  destino.setLen(0)
+  var i = 0
+  while i < q.len:
+    while i < q.len and q[i] == ' ': inc i
+    if i >= q.len: break
+    let ini = i
+    while i < q.len and q[i] != ' ': inc i
+    destino.add q[ini ..< i]
+
+var termosBuscaBuf: seq[string]
+
 proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
   ## Filtra emojis em português (com fallback em inglês, sem acento e tolerante a erros de digitação).
   destino.setLen(0)
   let q = normalizarBusca(consulta)
   if q.len == 0: return
-  let termos = q.split(' ')
-  if termos.len == 0: return
+  preencherTermos(q, termosBuscaBuf)
+  if termosBuscaBuf.len == 0: return
 
   if destino.capacity < 64: destino = newSeqOfCap[int](256)
   bufTier1.setLen(0)
@@ -385,8 +397,7 @@ proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
 
   for i in 0 ..< EMOJIS.len:
     var melhor = 2
-    for t in termos:
-      if t.len == 0: continue
+    for t in termosBuscaBuf:
       let nv = nivelTermo(t, EMOJIS[i].nomeNorm)
       if nv < 0:
         melhor = -1
@@ -398,12 +409,10 @@ proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
 
   for i in bufTier1: destino.add i
   for i in bufTier0: destino.add i
-
   if destino.len > 0: return
 
-  # Fallback aproximado quando nenhum termo exato bateu (ex: "pensatio" -> "pensativo").
   var temLongo = false
-  for t in termos:
+  for t in termosBuscaBuf:
     if t.len >= 4:
       temLongo = true
       break
@@ -413,8 +422,7 @@ proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
   for i in 0 ..< EMOJIS.len:
     var piorDist = 0
     var bate = true
-    for t in termos:
-      if t.len == 0: continue
+    for t in termosBuscaBuf:
       if t in EMOJIS[i].nomeNorm: continue
       if t.len < 4:
         bate = false

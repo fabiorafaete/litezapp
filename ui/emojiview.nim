@@ -352,14 +352,10 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
           if m.wParam == VK_UP and not repetida and indiceSelecionadoLista() <= 0:
             focarBusca()
             continue
-          if m.wParam == VK_RETURN:
+          if m.wParam == VK_RETURN or m.wParam == VK_SPACE:
             if not repetida:
-              let shift = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-              inserirSelecionado(not shift)
-            continue
-          if m.wParam == VK_SPACE:
-            if not repetida:
-              inserirSelecionado(false)
+              let fechar = m.wParam == VK_RETURN and (GetKeyState(VK_CONTROL) and 0x8000) != 0
+              inserirSelecionado(fechar)
             continue
           if m.wParam == VK_LEFT or m.wParam == VK_RIGHT:
             let atual = indiceSelecionadoLista()
