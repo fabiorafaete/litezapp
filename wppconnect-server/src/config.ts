@@ -47,7 +47,11 @@ export default {
     onRevokedMessage: true,
     onLabelUpdated: true,
     onSelfMessage: false,
-    ignore: ['status@broadcast'],
+    // status@broadcast NÃO fica ignorado: é como o LiteZapp recebe os Status de outros
+    // contatos em tempo real (mesmo canal de mensagens comuns), em vez de só descobri-los
+    // sob demanda consultando o armazenamento interno do WhatsApp Web, que fica vazio até
+    // a própria aba de Status ser "acordada" no navegador (por isso às vezes não carregava).
+    ignore: [],
   },
   websocket: {
     autoDownload: false,

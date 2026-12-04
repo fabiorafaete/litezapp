@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons
+import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons, atalhos
 import atualizadorapp
 import dialogoatualizacao
 
@@ -255,6 +255,16 @@ proc tratarEvento(k: int, s: string) =
   of EV_STATUS:
     setWinText(hwndLblStatus, s)
     falar(s)
+  of EV_STATUS_LISTA:
+    mostrarListaStatus(hwndMain, s)
+  of EV_STATUS_AO_VIVO:
+    registrarStatusAoVivo(s)
+  of EV_STATUS_MEDIA:
+    aoStatusMedia(s)
+  of EV_STATUS_VISTO:
+    aoStatusVisto(s)
+  of EV_MIDIA_ABERTA:
+    aoMidiaPronta(s)
   of EV_ERRO:
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""
@@ -486,7 +496,8 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       if wParam == TIMER_AUDIO_ID:
         verificarEsperaDownload()
         if verificarFimDeFaixa():
-          avancarFilaAudio()
+          if statusEstaTocando(): avancarStatus()
+          else: avancarFilaAudio()
       elif wParam == TIMER_ACEITE_ID:
         discard KillTimer(hwndMain, TIMER_ACEITE_ID)
         if telaAtual == tAviso and leitorDeTelaAtivo():
@@ -696,6 +707,29 @@ proc main() =
             if not leitorDeTelaAtivo():
               let d = descricaoFoco(foco)
               if d.len > 0: falar(d)
+
+        if msg.message == WM_KEYDOWN and msg.wParam == VK_F1:
+          mostrarAjudaAtalhos(hwndMain)
+          continue
+
+        if ajudaAtalhosAberta():
+          # A janela de atalhos é uma janela própria, independente da tela de chat: sem este
+          # desvio, Esc era tratado pelos atalhos do chat (ex.: limpar pesquisa) e tirava o foco/
+          # ativação da janela de atalhos sem fechá-la, deixando-a "morta" atrás da principal.
+          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
+            fecharAjudaAtalhos()
+          elif IsDialogMessage(hwndMain, msg.addr) == 0:
+            discard TranslateMessage(msg.addr)
+            discard DispatchMessage(msg.addr)
+          continue
+
+        if statusJanelaAberta():
+          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
+            fecharJanelaStatus()
+          elif not processarMensagemStatus(msg.addr):
+            discard TranslateMessage(msg.addr)
+            discard DispatchMessage(msg.addr)
+          continue
 
         if telaAtual == tChat and tratarTeclaChat(msg, foco):
           continue

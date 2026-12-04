@@ -2026,6 +2026,66 @@ export async function getStatus(req: Request, res: Response) {
   }
 }
 
+/** Lista Status ativos sem abrir a mídia nem emitir recibo de visualização. */
+export async function listStatusUpdates(req: Request, res: Response) {
+  const page = (req.client as any).page;
+  if (!page) return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+  try {
+    const response = await page.evaluate(async () => {
+      const W: any = (window as any).WPP;
+      const store: any = W?.whatsapp?.StatusV3Store;
+      if (!store) throw new Error('A lista de Status não está disponível nesta versão do WhatsApp Web.');
+      let statuses: any[] = [];
+      try {
+        const r = await store.getUnexpired?.();
+        if (Array.isArray(r)) statuses = r;
+        else if (r?.models) statuses = r.models;
+      } catch (_) {}
+      if (!statuses.length) statuses = typeof store.getModelsArray === 'function' ? store.getModelsArray() : (store.models || []);
+      const attrs = (x: any) => x?.attributes || x || {};
+      const wid = (x: any) => typeof x === 'string' ? x : (x?._serialized || x?.serialized || x?.$1 ||
+        (x && typeof x.toString === 'function' && x.toString() !== '[object Object]' ? x.toString() : ''));
+      const out: any[] = [];
+      for (const status of statuses) {
+        const s: any = attrs(status);
+        const chatId = wid(s.id || s.chatId || s.contact);
+        if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@broadcast')) continue;
+        let name = chatId.split('@')[0];
+        try {
+          const chat: any = W.chat?.get?.(chatId) || W.whatsapp?.ChatStore?.get?.(chatId);
+          const c = attrs(chat);
+          name = String(c.name || c.formattedTitle || c.pushname || c.notifyName || name);
+        } catch (_) {}
+        let msgs: any[] = [];
+        try {
+          const r = await status.getAllMsgs?.();
+          if (Array.isArray(r)) msgs = r;
+          else if (r?.models) msgs = r.models;
+        } catch (_) {}
+        if (!msgs.length && Array.isArray(s.msgs)) msgs = s.msgs;
+        for (const msg of msgs) {
+          if (out.length >= 80) break;
+          const m: any = attrs(msg);
+          const rawType = String(m.type || m.subtype || 'status');
+          const type = ({ chat: 'Texto', image: 'Foto', video: 'Vídeo', gif: 'GIF', audio: 'Áudio', ptt: 'Mensagem de voz', sticker: 'Figurinha' } as any)[rawType] || 'Status (' + rawType + ')';
+          const text = String(m.body || m.caption || m.text || '').slice(0, 500);
+          const ts = Number(m.t || m.timestamp || m.msgTimestamp || s.t || 0);
+          const ms = ts > 1000000000000 ? ts : ts * 1000;
+          const key: any = m.id;
+          const messageId = typeof key === 'string' ? key : String(key?._serialized || key?.toString?.() || '');
+          out.push({ contact: name, chatId, type, text, time: ts ? new Date(ms).toLocaleString('pt-BR') : '',
+            messageId, media: ['image', 'video', 'gif', 'audio', 'ptt', 'sticker'].includes(rawType) });
+        }
+      }
+      return out;
+    });
+    res.status(200).json({ status: 'success', response });
+  } catch (error: any) {
+    req.logger.error(error);
+    res.status(500).json({ status: 'error', message: error?.message || String(error) });
+  }
+}
+
 export async function setProfileStatus(req: Request, res: Response) {
   /**
      #swagger.tags = ["Profile"]
@@ -3288,7 +3348,7 @@ function lzExtDe(nome: string, mime: string): string {
 }
 
 export async function downloadMediaFile(req: Request, res: Response) {
-  const { messageId, dir, base, progressUrl = '', progressTag = '' } = req.body || {};
+  const { messageId, dir, base, progressUrl = '', progressTag = '', statusChatId = '', statusId = '' } = req.body || {};
   if (!messageId || !dir || !base) {
     return res.status(400).json({ status: 'error', message: 'Parameters messageId, dir and base are required' });
   }
@@ -3315,6 +3375,24 @@ export async function downloadMediaFile(req: Request, res: Response) {
       let m: any = null;
       try { m = W.whatsapp?.MsgStore?.get?.(id); } catch (e) {}
       if (!m) { try { m = await W.chat.getMessageById(id); } catch (e) {} }
+      if (!m) {
+        try {
+          const store: any = W.whatsapp?.StatusV3Store;
+          let statuses: any[] = [];
+          const feed = await store?.getUnexpired?.();
+          if (Array.isArray(feed)) statuses = feed;
+          else if (Array.isArray(feed?.models)) statuses = feed.models;
+          if (!statuses.length) statuses = store?.getModelsArray?.() || store?.models || [];
+          for (const status of statuses) {
+            const items = await status?.getAllMsgs?.() || [];
+            const found = items.find((item: any) => {
+              const key: any = item?.id || item?.attributes?.id;
+              return (typeof key === 'string' ? key : String(key?._serialized || key?.toString?.() || '')) === id;
+            });
+            if (found) { m = found; break; }
+          }
+        } catch (e) {}
+      }
       if (!m) return null;
       const b64 = (v: any): string => {
         if (!v) return '';
@@ -3411,7 +3489,17 @@ export async function downloadMediaFile(req: Request, res: Response) {
     let destino = path.join(pasta, nomeBase + '.' + ext);
     for (let i = 1; fs.existsSync(destino) && i < 100; i++) destino = path.join(pasta, nomeBase + '_' + i + '.' + ext);
     fs.renameSync(tmp, destino);
-    return res.status(200).json({ status: 'success', response: { path: destino, bytes: fs.statSync(destino).size, mimetype: info.mime } });
+    let visualizado = false;
+    if (statusChatId && statusId) {
+      try {
+        await page.evaluate(async ({ chatId, id }: { chatId: string; id: string }) =>
+          (window as any).WPP.status.sendReadStatus(chatId, id), { chatId: String(statusChatId), id: String(statusId) });
+        visualizado = true;
+      } catch (e) {
+        req.logger.error('[status-read] ' + String(statusId) + ': ' + String((e as any)?.message || e));
+      }
+    }
+    return res.status(200).json({ status: 'success', response: { path: destino, bytes: fs.statSync(destino).size, mimetype: info.mime, visualizado } });
   } catch (error: any) {
     const http = error?.http;
     if (http === 404 || http === 410) {
@@ -3426,6 +3514,21 @@ export async function downloadMediaFile(req: Request, res: Response) {
       await new Promise((r) => setTimeout(r, 200));
     }
     try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e) {}
+  }
+}
+
+export async function markStatusRead(req: Request, res: Response) {
+  const { chatId, statusId } = req.body || {};
+  if (!chatId || !statusId) return res.status(400).json({ status: 'error', message: 'Parameters chatId and statusId are required' });
+  const page = (req.client as any)?.page;
+  if (!page) return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+  try {
+    const response = await page.evaluate(async ({ chatId, statusId }: { chatId: string; statusId: string }) =>
+      (window as any).WPP.status.sendReadStatus(chatId, statusId), { chatId: String(chatId), statusId: String(statusId) });
+    return res.status(200).json({ status: 'success', response });
+  } catch (error: any) {
+    req.logger.error('[status-read] ' + String(statusId) + ': ' + String(error?.message || error));
+    return res.status(500).json({ status: 'error', message: error?.message || String(error) });
   }
 }
 

@@ -465,6 +465,30 @@ proc abrirUrl*(pai: HWND, entrada: string): ResultadoAbertura =
     discard
   ResultadoAbertura(ok: false, codigo: codigo, mensagem: mensagemDeErro(codigo))
 
+proc abrirArquivoMidia*(pai: HWND, caminho: string): ResultadoAbertura =
+  ## Abre um arquivo de mídia local no aplicativo padrão do Windows. Aceita somente arquivos de mídia existentes.
+  if not fileExists(caminho):
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O arquivo temporário do Status não foi encontrado.")
+  let ext = splitFile(caminho).ext.toLowerAscii()
+  if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".3gpp", ".mov", ".m4v", ".mp3", ".m4a", ".ogg", ".opus"]:
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O tipo deste arquivo não é permitido para abertura como mídia de Status.")
+  carregarApis()
+  var codigo = -1
+  if fnShellExecute != nil:
+    var operacao = paraUtf16("open")
+    var arquivo = paraUtf16(caminho)
+    codigo = fnShellExecute(pai, cast[pointer](operacao[0].addr), cast[pointer](arquivo[0].addr),
+                            nil, nil, SW_MOSTRAR_NORMAL)
+    if codigo > 32: return ResultadoAbertura(ok: true, codigo: codigo)
+  try:
+    let p = startProcess("rundll32.exe", args = ["url.dll,FileProtocolHandler", caminho],
+                         options = {poUsePath, poDaemon})
+    p.close()
+    return ResultadoAbertura(ok: true, codigo: codigo)
+  except Exception:
+    discard
+  ResultadoAbertura(ok: false, codigo: codigo, mensagem: "Não consegui abrir a mídia no aplicativo padrão do Windows.")
+
 # ---------------------------------------------------------------------------------------------
 # Preferência "não perguntar mais" (gravada em disco)
 # ---------------------------------------------------------------------------------------------

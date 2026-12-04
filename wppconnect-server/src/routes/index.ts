@@ -185,6 +185,18 @@ routes.post(
   statusConnection,
   MessageController.sendStatusText
 );
+routes.get(
+  '/api/:session/status-updates',
+  verifyToken,
+  statusConnection,
+  StatusController.getStatusUpdates
+);
+routes.post(
+  '/api/:session/status-read',
+  verifyToken,
+  statusConnection,
+  StatusController.markStatusRead
+);
 routes.post(
   '/api/:session/send-link-preview',
   verifyToken,

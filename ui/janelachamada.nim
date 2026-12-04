@@ -16,8 +16,9 @@
 ## Teclado:
 ##   Na janela:            Tab alterna os botões, Enter aciona, Control D liga/desliga o microfone,
 ##                         Esc recusa (tocando) ou cancela (chamando); Alt+F4 equivale a recusar/encerrar.
-##   De qualquer programa: Control Shift A atende, Control Shift R recusa/encerra, Control Shift D microfone
-##                         (alternativas F9, F10 e F11 se o Windows já entregou a combinação a outro programa).
+##   De qualquer programa: Alt A atende, Alt R recusa/encerra, Control Shift D microfone.
+##                         Se Alt A/R já estiverem registrados por outro programa, tenta Control Shift A/R e depois F9/F10.
+##                         F11 é a alternativa para o microfone se Control Shift D estiver ocupado.
 ##                         Só existem enquanto a ligação está em curso.
 import winim/lean
 import std/[strutils, times]
@@ -90,7 +91,7 @@ proc visivel(w: HWND): bool = w != 0 and IsWindowVisible(w) != 0
 # ------------------------------------------------------------------------------------------------
 proc registrarAtalho(a: AcaoAtalho) =
   if registrado[a] >= 0 or hwndJan == 0: return
-  for i in 0 .. 1:
+  for i in 0 ..< QUANTIDADE_ATALHOS_GLOBAIS[a]:
     let t = ATALHOS_GLOBAIS[a][i]
     if RegisterHotKey(hwndJan, (ID_ATALHO_BASE + ord(a)).int32, (t.mods or MOD_SEMREPETIR).UINT, t.tecla.UINT) != 0:
       registrado[a] = i
