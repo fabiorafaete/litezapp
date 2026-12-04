@@ -452,7 +452,7 @@ proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[Item
       erro = resposta{"message"}.getStr("Não foi possível carregar os Status.")
     else:
       let itens = resposta{"response"}
-      if itens.kind == JArray:
+      if not itens.isNil and itens.kind == JArray:
         for item in itens.getElems():
           result.add ItemStatusUi(
             contato: item{"contact"}.getStr("Contato"),
@@ -463,7 +463,7 @@ proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[Item
             messageId: item{"messageId"}.getStr(),
             media: item{"media"}.getBool(false))
       let diag = resposta{"diag"}
-      if diag.kind == JObject:
+      if not diag.isNil and diag.kind == JObject:
         let modelos = diag{"modelsFound"}.getInt(-1)
         let comMsgs = diag{"statusesWithMessages"}.getInt(-1)
         if modelos >= 0:
