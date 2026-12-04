@@ -217,38 +217,46 @@ export async function getStatusUpdates(req: Request, res: Response) {
       // WA-JS's getStatusList() currently reaches a WhatsApp Web helper that
       // can throw when containsAnyUnreadStatus is absent. Wake the same store
       // used by WhatsApp's Status view instead, then read its models directly.
-      try {
-        await store.sync?.();
-      } catch (_) {
-        // If sync is still settling, return whatever is already in the store.
-      }
       const asModels = (value: any): any[] => {
         if (Array.isArray(value)) return value;
         if (Array.isArray(value?.models)) return value.models;
         if (Array.isArray(value?._models)) return value._models;
         return [];
       };
-      // Prefer the collection's own unexpired view. Some WA Web builds expose
-      // a generic getModels() that is empty even while StatusV3Store has items.
-      const candidates: any[] = [];
-      for (const read of [
-        () => store.getUnexpired?.(),
-        () => store.getModelsArray?.(),
-        () => store.models,
-        () => store._models,
-        () => store.getModels?.(),
-      ]) {
-        try {
-          const items = asModels(read());
-          if (items.length > 0) {
-            candidates.push(...items);
-            break;
+      const lerCandidatos = (): any[] => {
+        // Prefer the collection's own unexpired view. Some WA Web builds expose
+        // a generic getModels() that is empty even while StatusV3Store has items.
+        for (const read of [
+          () => store.getUnexpired?.(),
+          () => store.getModelsArray?.(),
+          () => store.models,
+          () => store._models,
+          () => store.getModels?.(),
+        ]) {
+          try {
+            const items = asModels(read());
+            if (items.length > 0) return items;
+          } catch (_) {
+            // Try the next compatible shape exposed by this WhatsApp Web build.
           }
-        } catch (_) {
-          // Try the next compatible shape exposed by this WhatsApp Web build.
         }
+        return [];
+      };
+      // store.sync() só DISPARA a sincronização; a loja ainda pode estar vazia quando ele
+      // retorna (é por isso que a 1ª tentativa de abrir o Status, logo após o WhatsApp Web
+      // carregar, às vezes vinha vazia, e só a 2ª — já com a loja "aquecida" — funcionava).
+      // Tenta de novo por alguns segundos antes de aceitar "sem Status" como resposta final.
+      let models: any[] = [];
+      for (let tentativa = 0; tentativa < 6; tentativa++) {
+        try {
+          await store.sync?.();
+        } catch (_) {
+          // If sync is still settling, fall through and read whatever is already there.
+        }
+        models = lerCandidatos();
+        if (models.length > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 600));
       }
-      const models = candidates;
       const loadAllMessages = async (status: any) => {
         if (typeof status?.loadMore !== 'function') return;
         for (let i = 0; i < 40 && !status.noEarlierMsgs; i++) {
@@ -271,8 +279,10 @@ export async function getStatusUpdates(req: Request, res: Response) {
         type: string;
         text: string;
         time: string;
+        t: number;
         messageId: string;
         media: boolean;
+        visto: boolean;
       }> = [];
 
       for (const status of models) {
@@ -297,6 +307,17 @@ export async function getStatusUpdates(req: Request, res: Response) {
           const media = Boolean(
             message?.isMedia || ['image', 'video', 'audio', 'ptt', 'document', 'sticker'].includes(type),
           );
+          // Melhor esforço: se o WhatsApp Web expuser um indicador de "já visualizei este
+          // Status" (o nome exato do campo varia entre versões e não há como confirmar sem
+          // acesso ao código-fonte do wa-js), manda isso também. O cliente nunca depende só
+          // disto — ele mesmo registra localmente que viu, então um `false`/undefined aqui
+          // não quebra nada, só deixa de refletir uma visualização feita direto no celular.
+          let visto = false;
+          try {
+            visto = Boolean(
+              message?.isViewed ?? message?.viewed ?? status?.isRead ?? status?.viewed ?? false,
+            );
+          } catch (_) { /* melhor esforço: ignora e segue com false */ }
           rows.push({
             contact,
             chatId,
@@ -305,8 +326,10 @@ export async function getStatusUpdates(req: Request, res: Response) {
             time: timeValue > 0
               ? new Date(timeValue * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
               : '',
+            t: timeValue,
             messageId,
             media,
+            visto,
           });
         }
       }

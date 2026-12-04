@@ -9,6 +9,7 @@ from std/times import epochTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, textoNegativa
 from registro import registrarExcecao
+from dados import dirDados
 export msgacoes
 
 const
@@ -48,12 +49,33 @@ type
     lParam: LPARAM
   ItemStatusUi = object
     contato, chatId, tipo, texto, horario, messageId: string
+    t: int64    ## quando o Status foi postado (epoch, segundos) - ordena a lista do mais novo pro mais antigo
     media: bool
+    visto: bool    ## já reproduzido/aberto (confirmado ao WhatsApp): desce pro fim da lista
   GrupoStatusUi = object
     contato: string
+    visto: bool    ## true só quando TODOS os status dela já foram vistos
     indices: seq[int]
 
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
+proc setWindowThemeRaw(hwnd: HWND, pszSubAppName, pszSubIdList: pointer): clong
+  {.stdcall, dynlib: "uxtheme", importc: "SetWindowTheme".}
+
+proc notifyWinEvent(event: DWORD, hwnd: HWND, idObject, idChild: int32)
+  {.stdcall, dynlib: "user32", importc: "NotifyWinEvent".}
+let EVENT_OBJECT_FOCUS = DWORD(0x8005)
+const
+  OBJID_CLIENT = -4'i32
+  CHILDID_SELF = 0'i32
+
+proc desligarVisualStyles(hwnd: HWND) =
+  ## Alguns temas visuais (XP/Aero/moderno) têm um defeito conhecido em controles trackbar
+  ## dentro de janelas sem DialogBox nativa: a seta do teclado move o cursor (o valor correto
+  ## chega a ser lido e falado), mas o controle "escorrega" de volta pro fim da régua ao soltar
+  ## a tecla, porque o retângulo do cursor temático não foi recalculado. Pedir renderização
+  ## clássica (sem tema) só para este controle evita o problema.
+  var vazio = utf8ToWchar("")
+  discard setWindowThemeRaw(hwnd, vazio[0].addr, vazio[0].addr)
 
 const
   ID_STATUS_LISTA = 241
@@ -71,6 +93,7 @@ const
   LB_GETCURSEL_STATUS = 0x0188
   LBN_SELCHANGE_STATUS = 1
   LBN_DBLCLK_STATUS = 2
+  LBN_SETFOCUS_STATUS = 4
   PBM_SETMARQUEE_STATUS = 0x040A
   PBS_MARQUEE_STATUS = 0x08
   TBM_SETRANGE_STATUS = 0x0406
@@ -90,10 +113,43 @@ var
   statusGrupoAtual = -1        ## grupo (pessoa) selecionado para reprodução, -1 = nenhum
   statusIdxAtual = -1          ## índice dentro de gruposStatus[statusGrupoAtual].indices
   statusAudioAtivo = false     ## true quando o item atual é áudio tocando pelo player interno
+  statusVistos: HashSet[string]   ## messageId dos Status já vistos; carregado 1x de disco
+  statusVistosCarregado = false
+
+const ARQUIVO_STATUS_VISTOS = "status_vistos.json"
+
+proc carregarStatusVistos() =
+  if statusVistosCarregado: return
+  statusVistosCarregado = true
+  try:
+    let arq = dirDados() / ARQUIVO_STATUS_VISTOS
+    if fileExists(arq):
+      for n in parseJson(readFile(arq)).getElems():
+        statusVistos.incl n.getStr()
+  except CatchableError: discard
+
+proc statusVistoLocal(messageId: string): bool =
+  if messageId.len == 0: return false
+  carregarStatusVistos()
+  messageId in statusVistos
+
+proc marcarStatusVistoLocal(messageId: string) =
+  ## Grava na hora: é o que garante que, mesmo reiniciando o LiteZapp, o Status continua
+  ## marcado como visto (a conta pode não devolver esse estado de volta de forma confiável).
+  if messageId.len == 0: return
+  carregarStatusVistos()
+  if messageId in statusVistos: return
+  statusVistos.incl messageId
+  try:
+    var arr = newJArray()
+    for m in statusVistos: arr.add(%m)
+    writeFile(dirDados() / ARQUIVO_STATUS_VISTOS, $arr)
+  except CatchableError: discard
 
 proc mover(h: HWND, x, y, w, hh: int)
 proc atualizarDetalheStatus()
-proc atualizarBotoesPlayerStatus()
+proc atualizarTextoReproduzir()
+proc atualizarBotoesPlayerStatus*()
 proc voltarDaAbaStatus()
 proc abrirStatusDoGrupo(grupoIx: int)
 proc avancarStatus*()
@@ -133,6 +189,14 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
       if id == ID_STATUS_LISTA and code == LBN_DBLCLK_STATUS:
         abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
         return 0
+      if id == ID_STATUS_LISTA and code == LBN_SETFOCUS_STATUS:
+        # O foco volta pra lista (Shift+Tab a partir de "Reproduzir Status de..."): acompanha o
+        # contato que está realmente tocando agora, caso a reprodução tenha avançado para outro.
+        if statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len and
+           SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int != statusGrupoAtual:
+          discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, statusGrupoAtual.WPARAM, 0)
+          atualizarTextoReproduzir()
+        return 0
       if id == ID_STATUS_REPRODUZIR:
         abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
         return 0
@@ -165,7 +229,11 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
         discard DestroyWindow(hwnd)
         return 0
     of WM_SETFOCUS:
-      if hwndListaStatus != 0: discard SetFocus(hwndListaStatus)
+      # Só força o foco para a lista se ela puder realmente recebê-lo; caso contrário (ex.:
+      # ainda carregando) o foco "cai no vazio" e a janela parece travada até um Alt+Tab.
+      if hwndListaStatus != 0 and IsWindowEnabled(hwndListaStatus) != 0 and
+         IsWindowVisible(hwndListaStatus) != 0:
+        discard SetFocus(hwndListaStatus)
       return 0
     of WM_CLOSE:
       discard DestroyWindow(hwnd)
@@ -287,23 +355,25 @@ proc ehStatusDeAudio(item: ItemStatusUi): bool =
 
 proc statusEstaTocando*(): bool = statusAudioAtivo and tocando
 
-proc atualizarBotoesPlayerStatus() =
-  let temGrupo = statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len
-  let total = if temGrupo: gruposStatus[statusGrupoAtual].indices.len else: 0
-  if hwndBtnStatusReproduzir != 0:
-    let selecionado = hwndListaStatus != 0 and
-      SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int in 0 ..< gruposStatus.len
-    discard EnableWindow(hwndBtnStatusReproduzir, selecionado)
-  if hwndBtnStatusAnterior != 0:
-    discard EnableWindow(hwndBtnStatusAnterior, temGrupo and statusIdxAtual > 0)
-  if hwndBtnStatusProximo != 0:
-    discard EnableWindow(hwndBtnStatusProximo, temGrupo and statusIdxAtual >= 0 and statusIdxAtual < total - 1)
+proc atualizarBotoesPlayerStatus*() =
+  # Os botões permanecem sempre habilitados (ver mostrarCarregandoStatus) para continuarem
+  # alcançáveis por Tab/setas; cada handler avisa por fala quando a ação não é possível agora.
   if hwndBtnStatusPausar != 0:
-    discard EnableWindow(hwndBtnStatusPausar, statusAudioAtivo)
     setWinText(hwndBtnStatusPausar, if tocando and not pausado: "Pausar" else: "Reproduzir")
+
+proc atualizarTextoReproduzir() =
+  ## Nome do botão sempre reflete quem está selecionado na lista agora (ex.: "Reproduzir
+  ## Status de Loanne"), já que ele é o próximo parada do Tab a partir da lista.
+  if hwndBtnStatusReproduzir == 0: return
+  let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
+  if grupoIx >= 0 and grupoIx < gruposStatus.len:
+    setWinText(hwndBtnStatusReproduzir, "Reproduzir Status de " & gruposStatus[grupoIx].contato)
+  else:
+    setWinText(hwndBtnStatusReproduzir, "Reproduzir Status desta pessoa")
 
 proc atualizarDetalheStatus() =
   let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
+  atualizarTextoReproduzir()
   if grupoIx < 0 or grupoIx >= gruposStatus.len:
     setWinText(hwndTextoStatus, "Selecione um contato na lista.")
     return
@@ -342,7 +412,9 @@ proc tocarStatusAtual() =
     enviarComando(CMD_MARCAR_STATUS_VISTO, item.chatId & SEP_CAMPO & item.messageId)
 
 proc abrirStatusDoGrupo(grupoIx: int) =
-  if grupoIx < 0 or grupoIx >= gruposStatus.len: return
+  if grupoIx < 0 or grupoIx >= gruposStatus.len:
+    falar("Selecione um contato na lista antes de reproduzir.")
+    return
   statusGrupoAtual = grupoIx
   statusIdxAtual = 0
   tocarStatusAtual()
@@ -359,12 +431,16 @@ proc avancarStatus*() =
     falar("Fim dos Status de " & gruposStatus[statusGrupoAtual].contato & ".")
 
 proc voltarStatus() =
-  if statusGrupoAtual < 0 or statusIdxAtual <= 0: return
+  if statusGrupoAtual < 0 or statusIdxAtual <= 0:
+    falar("Não há Status anterior.")
+    return
   dec statusIdxAtual
   tocarStatusAtual()
 
 proc alternarPausaStatus() =
-  if not statusAudioAtivo: return
+  if not statusAudioAtivo:
+    falar("Não há áudio em reprodução.")
+    return
   if pausado: discard retomarReproducao()
   else: discard pausarReproducao()
   atualizarBotoesPlayerStatus()
@@ -379,7 +455,7 @@ proc mostrarJanelaStatus(pai: HWND) =
     lpszClassName: nomeClasse, hCursor: LoadCursor(0, IDC_ARROW),
     hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1))
   discard RegisterClassW(wc.addr)
-  hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW, nomeClasse, "Status do WhatsApp",
+  hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW or WS_EX_CONTROLPARENT, nomeClasse, "Status do WhatsApp",
     WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 900, 620,
     pai, 0, inst, nil)
   if hwndJanelaStatus == 0: return
@@ -388,8 +464,10 @@ proc mostrarJanelaStatus(pai: HWND) =
   hwndListaStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
-  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+  # Rótulo só de leitura, sem WS_TABSTOP: é informação para quem vê a tela, não uma parada do
+  # Tab. Quem navega por teclado/leitor de tela já ouve o mesmo texto por fala (falar()).
+  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "STATIC", "",
+    WS_CHILD or WS_VISIBLE or SS_LEFT or SS_NOPREFIX,
     314, 12, 560, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_DETALHE), inst, nil)
   hwndBtnStatusReproduzir = CreateWindowExW(0, "BUTTON", "Reproduzir Status desta pessoa",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
@@ -407,6 +485,7 @@ proc mostrarJanelaStatus(pai: HWND) =
     742, 500, 130, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_VOLUME), inst, nil)
   discard SendMessageW(hwndTrackVolumeStatus, TBM_SETRANGE_STATUS, 1, (0'i32 or (100'i32 shl 16)).LPARAM)
   discard SendMessageW(hwndTrackVolumeStatus, TBM_SETPOS_STATUS, 1, volumeReproducao.LPARAM)
+  desligarVisualStyles(hwndTrackVolumeStatus)
   hwndFecharStatus = CreateWindowExW(0, "BUTTON", "Fechar",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP,
     754, 564, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
@@ -416,19 +495,19 @@ proc mostrarJanelaStatus(pai: HWND) =
     discard SendMessageW(h, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
   discard SendMessageW(hwndJanelaStatus, WM_SIZE, 0, 0)
   atualizarBotoesPlayerStatus()
-  discard SetFocus(hwndListaStatus)
   discard ShowWindow(hwndJanelaStatus, SW_SHOW)
   discard UpdateWindow(hwndJanelaStatus)
+  discard SetFocus(hwndListaStatus)
 
 proc mostrarCarregandoStatus(ligado: bool) =
   carregandoStatus = ligado
   if hwndBarraStatus != 0:
     discard SendMessageW(hwndBarraStatus, PBM_SETMARQUEE_STATUS, ligado.WPARAM, 30)
     discard ShowWindow(hwndBarraStatus, if ligado: SW_SHOW else: SW_HIDE)
-  if hwndListaStatus != 0: discard EnableWindow(hwndListaStatus, not ligado)
+  # A lista e os botões do player ficam sempre habilitados: desabilitá-los os retira da ordem de
+  # Tab/setas, deixando-os inacessíveis para quem navega só por teclado/leitor de tela. Em vez
+  # disso, cada ação explica por fala quando ainda não pode ser executada.
   if ligado:
-    for h in [hwndBtnStatusReproduzir, hwndBtnStatusAnterior, hwndBtnStatusPausar, hwndBtnStatusProximo]:
-      if h != 0: discard EnableWindow(h, FALSE)
     if hwndTextoStatus != 0: setWinText(hwndTextoStatus, "Carregando Status do WhatsApp. Aguarde...")
   else:
     atualizarBotoesPlayerStatus()
@@ -444,6 +523,15 @@ proc abrirJanelaStatusCarregando*(pai: HWND) =
     discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
   falar("Carregando Status...")
 
+proc nomeDoContatoConhecido(chatId: string): string =
+  ## O WhatsApp Web às vezes não resolve o nome de quem postou um Status (principalmente em
+  ## ids novos "@lid"): ou devolve o id cru ("139071057850613@lid"), ou devolve o contato
+  ## errado (já vimos até o PRÓPRIO nome do usuário aparecer para Status de outra pessoa).
+  ## A lista de conversas já tem o nome certo pra esse mesmo id (veio da sincronia principal,
+  ## não de dentro da página) — usa ela como fonte confiável sempre que o id bater.
+  let idx = chatIds.find(chatId)
+  if idx >= 0 and idx < chatNomes.len: chatNomes[idx] else: ""
+
 proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[ItemStatusUi] =
   result = @[]
   try:
@@ -454,14 +542,22 @@ proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[Item
       let itens = resposta{"response"}
       if not itens.isNil and itens.kind == JArray:
         for item in itens.getElems():
+          let chatId = item{"chatId"}.getStr()
+          let nomeConhecido = nomeDoContatoConhecido(chatId)
+          let messageId = item{"messageId"}.getStr()
+          # "visto" vem de duas fontes: o que o próprio WhatsApp Web devolver (melhor esforço,
+          # pode não existir em toda versão) OU o que o LiteZapp já confirmou e guardou em
+          # disco (garantido, sobrevive a reiniciar o app).
           result.add ItemStatusUi(
-            contato: item{"contact"}.getStr("Contato"),
-            chatId: item{"chatId"}.getStr(),
+            contato: (if nomeConhecido.len > 0: nomeConhecido else: item{"contact"}.getStr("Contato")),
+            chatId: chatId,
             tipo: item{"type"}.getStr("Status"),
             texto: item{"text"}.getStr(),
             horario: item{"time"}.getStr(),
-            messageId: item{"messageId"}.getStr(),
-            media: item{"media"}.getBool(false))
+            t: item{"t"}.getBiggestInt(0),
+            messageId: messageId,
+            media: item{"media"}.getBool(false),
+            visto: item{"visto"}.getBool(false) or statusVistoLocal(messageId))
       let diag = resposta{"diag"}
       if not diag.isNil and diag.kind == JObject:
         let modelos = diag{"modelsFound"}.getInt(-1)
@@ -486,28 +582,72 @@ proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi] =
       gruposPorNome[chave] = grupoIx
       result.add GrupoStatusUi(contato: nome, indices: @[])
     result[grupoIx].indices.add i
+  for grupo in result.mitems:
+    # Dentro da mesma pessoa, do Status mais antigo pro mais novo (ordem da "história" dela).
+    grupo.indices.sort(proc (a, b: int): int = cmp(itens[a].t, itens[b].t))
+    # A pessoa só "desce" pra visualizados quando TODOS os Status dela já foram vistos -
+    # igual o WhatsApp de verdade decide.
+    grupo.visto = true
+    for ix in grupo.indices:
+      if not itens[ix].visto:
+        grupo.visto = false
+        break
+  # Lista de contatos: não vistos primeiro, vistos depois (cada grupo nessa ordem, do Status
+  # mais recente pro mais antigo) - como no próprio WhatsApp. Sem isso, quem chegou primeiro
+  # ficava preso no topo e as pessoas novas só apareciam no fim, obrigando a usar End; e quem
+  # já tinha sido visto não saía do meio dos não vistos.
+  result.sort(proc (a, b: GrupoStatusUi): int =
+    if a.visto != b.visto: return cmp(a.visto, b.visto)
+    let maisNovoA = itens[a.indices[^1]].t
+    let maisNovoB = itens[b.indices[^1]].t
+    cmp(maisNovoB, maisNovoA))
 
 proc mesclarStatus(novos: seq[ItemStatusUi]) =
   ## Junta com o que já está em itensStatus, sem duplicar (por messageId). Preserva o que a
   ## sincronia em tempo real (webhook) já capturou, mesmo que uma consulta HTTP incompleta/
   ## atrasada chegue depois - as duas fontes se complementam em vez de uma substituir a outra.
-  var vistos = initHashSet[string]()
-  for item in itensStatus:
-    if item.messageId.len > 0: vistos.incl item.messageId
+  ## Quando o messageId já existe, não descarta a atualização: se a consulta nova vier com
+  ## `visto = true` (por ex. a pessoa viu pelo CELULAR, fora do LiteZapp), isso precisa
+  ## "pegar" - senão cada nova sincronização ficava presa no estado da primeira vez que o
+  ## Status foi carregado, e por fora parecia que a aba nunca sincronizava de verdade.
+  var posPorId = initTable[string, int]()
+  for i, item in itensStatus:
+    if item.messageId.len > 0: posPorId[item.messageId] = i
   for item in novos:
-    if item.messageId.len > 0 and item.messageId in vistos: continue
-    if item.messageId.len > 0: vistos.incl item.messageId
+    if item.messageId.len > 0 and posPorId.hasKey(item.messageId):
+      if item.visto and not itensStatus[posPorId[item.messageId]].visto:
+        itensStatus[posPorId[item.messageId]].visto = true
+        marcarStatusVistoLocal(item.messageId)
+      continue
+    if item.messageId.len > 0: posPorId[item.messageId] = itensStatus.len
     itensStatus.add item
   gruposStatus = agruparStatus(itensStatus)
 
-proc renderizarListaStatus(selecionarPrimeiro: bool) =
+proc renderizarListaStatus(selecionarPrimeiro: bool, manterChatId: string = "") =
   if hwndListaStatus == 0: return
   discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
-  for grupo in gruposStatus:
-    listaAdicionar(hwndListaStatus, grupo.contato & "  (" & $grupo.indices.len & " status)")
-  if selecionarPrimeiro and itensStatus.len > 0:
+  var linhaDoChatId = -1
+  for ix, grupo in gruposStatus:
+    var linha = grupo.contato & "  (" & $grupo.indices.len & " status)"
+    if grupo.visto: linha &= " — visualizado"
+    listaAdicionar(hwndListaStatus, linha)
+    if manterChatId.len > 0 and linhaDoChatId < 0:
+      for i in grupo.indices:
+        if itensStatus[i].chatId == manterChatId:
+          linhaDoChatId = ix
+          break
+  if linhaDoChatId >= 0:
+    # Reordenou (ex.: acabou de ser visto e desceu) mas segue sendo o grupo em reprodução:
+    # mantém a seleção nele em vez de pular pro topo ou perder o lugar.
+    discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, linhaDoChatId.WPARAM, 0)
+    discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, linhaDoChatId.WPARAM, 0)
+    statusGrupoAtual = linhaDoChatId
+    atualizarTextoReproduzir()
+  elif selecionarPrimeiro and itensStatus.len > 0:
     discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
     atualizarDetalheStatus()
+  else:
+    atualizarTextoReproduzir()
   atualizarBotoesPlayerStatus()
 
 proc mostrarListaStatus*(pai: HWND, payload: string) =
@@ -527,10 +667,19 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
       if erro.len > 0: setWinText(hwndTextoStatus, erro)
       else: setWinText(hwndTextoStatus, "Nenhum Status ativo foi encontrado." & diagTxt)
   if hwndJanelaStatus != 0:
-    # A resposta chega enquanto a janela mostra "Carregando" há um tempo; força a repintura
-    # imediata de tudo (sem isso, em alguns casos os controles só atualizavam na tela depois
-    # de minimizar e restaurar a janela).
+    # A resposta chega enquanto a janela mostra "Carregando" há um tempo (agora ainda mais, com
+    # as tentativas no servidor); força a repintura imediata de tudo (sem isso, em alguns casos
+    # os controles só atualizavam na tela depois de minimizar e restaurar a janela).
     discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
+    # RedrawWindow só repinta; não basta para o Windows recompor a janela no DWM nem para o NVDA
+    # perceber a troca de conteúdo (LB_SETCURSEL programático não dispara evento de acessibilidade).
+    # SWP_FRAMECHANGED força a recomposição e SetFocus de novo na lista gera um WM_SETFOCUS "de
+    # verdade", que é o que o leitor de tela escuta — por isso bastava um Alt+Tab pra "destravar".
+    discard SetWindowPos(hwndJanelaStatus, 0, 0, 0, 0, 0,
+      SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED)
+    # SetFocus(mesmo controle) não gera WM_SETFOCUS de novo (o Windows ignora quando já é o
+    # focado) — por isso o aviso de foco pro leitor de tela via NotifyWinEvent, não SetFocus.
+    if hwndListaStatus != 0: notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListaStatus, OBJID_CLIENT, CHILDID_SELF)
 
 proc registrarStatusAoVivo*(payload: string) =
   ## Um Status novo chegou pelo webhook (tempo real), independente da janela estar aberta.
@@ -543,6 +692,20 @@ proc registrarStatusAoVivo*(payload: string) =
   if itensStatus.len == antes: return   # já tínhamos esse Status (duplicado pelo messageId)
   if hwndJanelaStatus == 0 or hwndListaStatus == 0 or statusGrupoAtual >= 0: return
   renderizarListaStatus(false)
+
+proc marcarItemAtualVistoEReordenar() =
+  ## Chamado só quando o WhatsApp confirma a visualização. Move a pessoa pra depois de quem
+  ## ainda não foi visto, na hora, sem esperar uma nova consulta ao servidor (que além de
+  ## lenta, nem sempre devolve esse estado de volta).
+  if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len: return
+  if statusIdxAtual < 0 or statusIdxAtual >= gruposStatus[statusGrupoAtual].indices.len: return
+  let ix = gruposStatus[statusGrupoAtual].indices[statusIdxAtual]
+  if itensStatus[ix].visto: return
+  itensStatus[ix].visto = true
+  marcarStatusVistoLocal(itensStatus[ix].messageId)
+  let chatIdAtual = itensStatus[ix].chatId
+  gruposStatus = agruparStatus(itensStatus)
+  renderizarListaStatus(false, chatIdAtual)
 
 proc aoStatusMedia*(payload: string) =
   let temItemAtual = statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len and
@@ -565,6 +728,7 @@ proc aoStatusMedia*(payload: string) =
       if tocarArquivoLocal(caminho, statusItemAtual().messageId, erro):
         statusAudioAtivo = true
         falar("Reproduzindo. Use Pausar, Anterior ou Próximo.")
+        if visualizado: marcarItemAtualVistoEReordenar()
       else:
         statusAudioAtivo = false
         let msg = "Erro ao reproduzir: " & erro
@@ -582,6 +746,7 @@ proc aoStatusMedia*(payload: string) =
         let aviso = if visualizado: "Mídia aberta no aplicativo padrão. Status marcado como visto."
                     else: "Mídia aberta. O WhatsApp não confirmou que o Status foi marcado como visto."
         falar(aviso)
+        if visualizado: marcarItemAtualVistoEReordenar()
   except CatchableError:
     let erro = "Não consegui interpretar o resultado ao abrir a mídia do Status."
     statusAudioAtivo = false
@@ -598,6 +763,7 @@ proc aoStatusVisto*(payload: string) =
     let texto = if ok: "Status marcado como visto." else: resposta{"message"}.getStr("O WhatsApp não confirmou a visualização.")
     if hwndTextoStatus != 0: setWinText(hwndTextoStatus, texto)
     falar(texto)
+    if ok: marcarItemAtualVistoEReordenar()
   except CatchableError:
     let erro = "Não consegui confirmar a visualização do Status."
     if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)

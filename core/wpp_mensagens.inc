@@ -358,11 +358,27 @@ proc rotuloMidiaPrevia(tipo, mime: string, duracao: int): string =
   of "revoked": "Mensagem apagada"
   else: (if ehAudio: "Mensagem de voz" & dur else: "")
 
-proc buscarUltimasMsgs(e: var Estado): Table[string, tuple[texto: string, deMim: bool, ack: int, autor: string]] =
+proc nomeConhecidoDoContato(e: var Estado, nomesPorId: Table[string, string], jid: string): string =
+  ## O nome de perfil de quem mandou (ex.: "Eduardo F.") pode ser bem diferente do nome que o
+  ## usuário já deu a essa pessoa na própria lista de conversas (ex.: "Eduardo Ferreira") -
+  ## prefere esse, quando a pessoa também aparece como conversa 1-a-1 conhecida.
+  if jid.len == 0: return ""
+  if nomesPorId.hasKey(jid): return nomesPorId[jid]
+  if jid.endsWith("@lid") and e.lidFone.hasKey(jid) and nomesPorId.hasKey(e.lidFone[jid]):
+    return nomesPorId[e.lidFone[jid]]
+  for lid, fone in e.lidFone:
+    if fone == jid and nomesPorId.hasKey(lid): return nomesPorId[lid]
+  ""
+
+proc buscarUltimasMsgs(e: var Estado, chatsConhecidos: seq[ChatInfo]):
+    Table[string, tuple[texto: string, deMim: bool, ack: int, autor: string]] =
   ## Para cada conversa, o texto (ou rótulo), se foi enviada por mim, o estado de entrega e, em
   ## grupo, quem enviou — como no WhatsApp.
   let r = api(e, HttpGet, rotaBase(e) & "/chats-last-messages", "", 15000)
   if falhou(r): return
+  var nomesPorId = initTable[string, string]()
+  for c in chatsConhecidos:
+    if not ehGrupo(c.id): nomesPorId[c.id] = c.nome
   try:
     let j = parseJson(r.corpo)
     let arr = j{"response"}
@@ -378,7 +394,18 @@ proc buscarUltimasMsgs(e: var Estado): Table[string, tuple[texto: string, deMim:
                   else: rotuloMidiaPrevia(it{"type"}.getStr(), it{"mimetype"}.getStr(""), it{"duration"}.getInt(0))
       let deMim = it{"fromMe"}.getBool(false)
       let ack = if deMim: ackDe(it) else: ACK_DESCONHECIDO
-      let autor = if deMim: "" else: limpar(it{"sender"}.getStr())
+      # "sender"/"senderId": nome e id de PERFIL de quem mandou. O nome de perfil (como a
+      # pessoa se autodenominou no WhatsApp) pode ser bem diferente do nome que o usuário deu
+      # a ela nos próprios contatos - por isso prefere o nome já conhecido (pela conversa 1-a-1
+      # com essa mesma pessoa) quando disponível, e só usa o de perfil como último recurso.
+      # Numa conversa individual isso é redundante (já se sabe quem mandou) e a linha acabava
+      # mostrando os dois nomes juntos ("Prê Irmã: Tamires Santesso: mensagem"); só importa
+      # mesmo em grupo, pra saber qual dos participantes enviou.
+      var autor = ""
+      if not deMim and ehGrupo(id):
+        let senderId = limpar(it{"senderId"}.getStr())
+        let nomeConhecido = nomeConhecidoDoContato(e, nomesPorId, senderId)
+        autor = if nomeConhecido.len > 0: nomeConhecido else: limpar(it{"sender"}.getStr())
       result[id] = (limpar(texto), deMim, ack, autor)
   except Exception: discard
 
@@ -455,7 +482,7 @@ proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
       result.add(ci)
     result.sort(proc (a, b: ChatInfo): int = cmp(b.t, a.t))
     if result.len > MAX_CONVERSAS: result.setLen(MAX_CONVERSAS)
-    let ultimas = buscarUltimasMsgs(e)
+    let ultimas = buscarUltimasMsgs(e, result)
     for i in 0 ..< result.len:
       if ultimas.hasKey(result[i].id):
         let u = ultimas[result[i].id]

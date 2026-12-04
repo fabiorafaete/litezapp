@@ -14,6 +14,12 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function envBool(name: string, fallback: boolean): boolean {
+  const value = env[name];
+  if (value === undefined) return fallback;
+  return value === '1' || value.toLowerCase() === 'true';
+}
+
 export default {
   secretKey: env.SECRET_KEY || 'THISISMYSECURETOKEN',
   host: env.HOST || 'http://localhost',
@@ -37,7 +43,11 @@ export default {
     // Bytes; media larger than this is not inlined as base64 (0 = no limit).
     autoDownloadMaxSize: envNumber('WEBHOOK_AUTO_DOWNLOAD_MAX_SIZE', 0),
     uploadS3: false,
-    readMessage: true,
+    // Por padrão NÃO marca as mensagens como lidas automaticamente ao chegarem pelo webhook:
+    // quem decide quando uma conversa foi lida é o cliente, ao abri-la explicitamente (envia
+    // seu próprio /send-seen nesse momento). Sem isto, toda mensagem nova já chegava "vista"
+    // no celular, mesmo sem o usuário ter aberto a conversa.
+    readMessage: envBool('WEBHOOK_READ_MESSAGE', false),
     allUnreadOnStart: false,
     listenAcks: true,
     onPresenceChanged: true,
@@ -83,6 +93,8 @@ export default {
     },
     headless: true, // lz-janela
     browserArgs: [
+      '--disable-renderer-accessibility',
+      '--disable-notifications',
       '--window-position=-2400,-2400',
       '--window-size=1000,700',
       '--disable-blink-features=AutomationControlled',
