@@ -8,6 +8,7 @@ from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrir
 from std/times import epochTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, textoNegativa
+from registro import registrarExcecao
 export msgacoes
 
 const
@@ -99,97 +100,101 @@ proc voltarStatus()
 proc alternarPausaStatus()
 
 proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
-  case msg
-  of WM_SIZE:
-    var rc: RECT
-    discard GetClientRect(hwnd, rc.addr)
-    let w = rc.right.int
-    let h = rc.bottom.int
-    let xDet = min(324, w div 3 + 24)
-    let wDet = w - xDet - 12
-    let bw = 110
-    mover(hwndBarraStatus, 12, 12, w - 24, 22)
-    mover(hwndListaStatus, 12, 44, min(300, w div 3), h - 96)
-    mover(hwndTextoStatus, xDet, 44, wDet, h - 192)
-    mover(hwndBtnStatusReproduzir, xDet, h - 140, wDet, 30)
-    let yBtn = h - 96
-    mover(hwndBtnStatusAnterior, xDet, yBtn, bw, 30)
-    mover(hwndBtnStatusPausar, xDet + bw + 8, yBtn, bw, 30)
-    mover(hwndBtnStatusProximo, xDet + 2 * (bw + 8), yBtn, bw, 30)
-    mover(hwndLblVolumeStatus, xDet + 3 * (bw + 8), yBtn, 70, 30)
-    mover(hwndTrackVolumeStatus, xDet + 3 * (bw + 8) + 74, yBtn, max(100, wDet - 3 * (bw + 8) - 74), 30)
-    mover(hwndFecharStatus, w - 132, h - 42, 120, 30)
-    return 0
-  of WM_COMMAND:
-    let id = (wParam and 0xFFFF).int
-    let code = ((wParam shr 16) and 0xFFFF).int
-    if id == ID_STATUS_LISTA and code == LBN_SELCHANGE_STATUS:
-      atualizarDetalheStatus()
-      atualizarBotoesPlayerStatus()
+  try:
+    case msg
+    of WM_SIZE:
+      var rc: RECT
+      discard GetClientRect(hwnd, rc.addr)
+      let w = rc.right.int
+      let h = rc.bottom.int
+      let xDet = min(324, w div 3 + 24)
+      let wDet = w - xDet - 12
+      let bw = 110
+      mover(hwndBarraStatus, 12, 12, w - 24, 22)
+      mover(hwndListaStatus, 12, 44, min(300, w div 3), h - 96)
+      mover(hwndTextoStatus, xDet, 44, wDet, h - 192)
+      mover(hwndBtnStatusReproduzir, xDet, h - 140, wDet, 30)
+      let yBtn = h - 96
+      mover(hwndBtnStatusAnterior, xDet, yBtn, bw, 30)
+      mover(hwndBtnStatusPausar, xDet + bw + 8, yBtn, bw, 30)
+      mover(hwndBtnStatusProximo, xDet + 2 * (bw + 8), yBtn, bw, 30)
+      mover(hwndLblVolumeStatus, xDet + 3 * (bw + 8), yBtn, 70, 30)
+      mover(hwndTrackVolumeStatus, xDet + 3 * (bw + 8) + 74, yBtn, max(100, wDet - 3 * (bw + 8) - 74), 30)
+      mover(hwndFecharStatus, w - 132, h - 42, 120, 30)
       return 0
-    if id == ID_STATUS_LISTA and code == LBN_DBLCLK_STATUS:
-      abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
+    of WM_COMMAND:
+      let id = (wParam and 0xFFFF).int
+      let code = ((wParam shr 16) and 0xFFFF).int
+      if id == ID_STATUS_LISTA and code == LBN_SELCHANGE_STATUS:
+        atualizarDetalheStatus()
+        atualizarBotoesPlayerStatus()
+        return 0
+      if id == ID_STATUS_LISTA and code == LBN_DBLCLK_STATUS:
+        abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
+        return 0
+      if id == ID_STATUS_REPRODUZIR:
+        abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
+        return 0
+      if id == ID_STATUS_ANTERIOR:
+        voltarStatus()
+        return 0
+      if id == ID_STATUS_PAUSAR:
+        alternarPausaStatus()
+        return 0
+      if id == ID_STATUS_PROXIMO:
+        avancarStatus()
+        return 0
+      if id == ID_STATUS_FECHAR:
+        discard DestroyWindow(hwnd)
+        return 0
+    of WM_HSCROLL:
+      if lParam != 0 and cast[HWND](lParam) == hwndTrackVolumeStatus:
+        let pos = SendMessageW(hwndTrackVolumeStatus, TBM_GETPOS_STATUS, 0, 0).int
+        discard definirVolumeReproducao(pos)
+        falar("Volume " & $pos & "%")
+        return 0
+    of WM_VKEYTOITEM:
+      # A lista envia esta mensagem quando recebe teclas, pois usa LBS_WANTKEYBOARDINPUT.
+      if (wParam.int and 0xFFFF) == VK_RETURN:
+        abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
+        return -2 # consome Enter para não mover o foco nem ativar outro controle
+      return -1
+    of WM_KEYDOWN:
+      if wParam == VK_ESCAPE:
+        discard DestroyWindow(hwnd)
+        return 0
+    of WM_SETFOCUS:
+      if hwndListaStatus != 0: discard SetFocus(hwndListaStatus)
       return 0
-    if id == ID_STATUS_REPRODUZIR:
-      abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
-      return 0
-    if id == ID_STATUS_ANTERIOR:
-      voltarStatus()
-      return 0
-    if id == ID_STATUS_PAUSAR:
-      alternarPausaStatus()
-      return 0
-    if id == ID_STATUS_PROXIMO:
-      avancarStatus()
-      return 0
-    if id == ID_STATUS_FECHAR:
+    of WM_CLOSE:
       discard DestroyWindow(hwnd)
       return 0
-  of WM_HSCROLL:
-    if lParam != 0 and cast[HWND](lParam) == hwndTrackVolumeStatus:
-      let pos = SendMessageW(hwndTrackVolumeStatus, TBM_GETPOS_STATUS, 0, 0).int
-      discard definirVolumeReproducao(pos)
-      falar("Volume " & $pos & "%")
+    of WM_DESTROY:
+      pararReproducao()
+      hwndJanelaStatus = 0
+      hwndListaStatus = 0
+      hwndTextoStatus = 0
+      hwndFecharStatus = 0
+      hwndBarraStatus = 0
+      hwndBtnStatusReproduzir = 0
+      hwndBtnStatusAnterior = 0
+      hwndBtnStatusPausar = 0
+      hwndBtnStatusProximo = 0
+      hwndLblVolumeStatus = 0
+      hwndTrackVolumeStatus = 0
+      carregandoStatus = false
+      statusGrupoAtual = -1
+      statusIdxAtual = -1
+      statusAudioAtivo = false
+      itensStatus.setLen(0)
+      gruposStatus.setLen(0)
+      voltarDaAbaStatus()
       return 0
-  of WM_VKEYTOITEM:
-    # A lista envia esta mensagem quando recebe teclas, pois usa LBS_WANTKEYBOARDINPUT.
-    if (wParam.int and 0xFFFF) == VK_RETURN:
-      abrirStatusDoGrupo(SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int)
-      return -2 # consome Enter para não mover o foco nem ativar outro controle
-    return -1
-  of WM_KEYDOWN:
-    if wParam == VK_ESCAPE:
-      discard DestroyWindow(hwnd)
-      return 0
-  of WM_SETFOCUS:
-    if hwndListaStatus != 0: discard SetFocus(hwndListaStatus)
-    return 0
-  of WM_CLOSE:
-    discard DestroyWindow(hwnd)
-    return 0
-  of WM_DESTROY:
-    pararReproducao()
-    hwndJanelaStatus = 0
-    hwndListaStatus = 0
-    hwndTextoStatus = 0
-    hwndFecharStatus = 0
-    hwndBarraStatus = 0
-    hwndBtnStatusReproduzir = 0
-    hwndBtnStatusAnterior = 0
-    hwndBtnStatusPausar = 0
-    hwndBtnStatusProximo = 0
-    hwndLblVolumeStatus = 0
-    hwndTrackVolumeStatus = 0
-    carregandoStatus = false
-    statusGrupoAtual = -1
-    statusIdxAtual = -1
-    statusAudioAtivo = false
-    itensStatus.setLen(0)
-    gruposStatus.setLen(0)
-    voltarDaAbaStatus()
-    return 0
-  else: discard
-  DefWindowProcW(hwnd, msg, wParam, lParam)
+    else: discard
+    DefWindowProcW(hwnd, msg, wParam, lParam)
+  except Exception:
+    registrarExcecao("Erro na janela de Status")
+    return DefWindowProcW(hwnd, msg, wParam, lParam)
 
 var
   hwndPai: HWND
