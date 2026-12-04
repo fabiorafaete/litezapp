@@ -72,8 +72,16 @@ proc cmdReagir(e: var Estado, payload: string) =
                         (if f[2].len > 0: "Reação enviada." else: "Reação removida."), "Falha ao reagir.")
 
 proc cmdResponder(e: var Estado, payload: string): ResEnvio =
-  let f = campos(payload, 4)
+  let f = payload.split(SEP_CAMPO)
   if f.len < 4 or f[3].len == 0: return reFalhou
-  let r = enviarParaChat(e, rotaBase(e) & ROTA_RESPONDER, %* {"message": f[3], "messageId": f[2]},
-                         f[0], f[1] == "1", 30000)
+  let chatId = f[0]
+  let grupo = f[1] == "1"
+  let quotedId = f[2]
+  let msg = f[3]
+  let mencoes = if f.len >= 5: parsearJidsCsv(f[4]) else: @[]
+  if mencoes.len > 0:
+    let rg = enviarMensagemComMencoes(e.cfg, chatId, grupo, msg, mencoes, quotedId, 30000)
+    return resultadoEnvio(e, respDeGrupo(rg), "Falha ao responder.", "Resposta enviada.")
+  let r = enviarParaChat(e, rotaBase(e) & ROTA_RESPONDER, %* {"message": msg, "messageId": quotedId},
+                         chatId, grupo, 30000)
   resultadoEnvio(e, r, "Falha ao responder.", "Resposta enviada.")

@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mensagens (
   id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, remetente TEXT NOT NULL, texto TEXT NOT NULL,
   hora TEXT NOT NULL, eu INTEGER NOT NULL, eh_audio INTEGER NOT NULL, t INTEGER NOT NULL,
-  ack INTEGER NOT NULL, t_ack INTEGER NOT NULL, duracao INTEGER NOT NULL, tipo TEXT NOT NULL);
+  ack INTEGER NOT NULL, t_ack INTEGER NOT NULL, duracao INTEGER NOT NULL, tipo TEXT NOT NULL,
+  mencionados TEXT NOT NULL DEFAULT '', mencoes_nomes TEXT NOT NULL DEFAULT '',
+  cit_autor TEXT NOT NULL DEFAULT '', cit_texto TEXT NOT NULL DEFAULT '',
+  cit_tipo TEXT NOT NULL DEFAULT '', cit_eu INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
 CREATE INDEX IF NOT EXISTS ix_msg_ligacoes ON mensagens (chat_id, t) WHERE tipo = 'call_log';
 CREATE TABLE IF NOT EXISTS sync_estado (chat_id TEXT PRIMARY KEY, ultimo_t INTEGER NOT NULL);
@@ -229,6 +232,24 @@ proc abrirUmaVez(recuperavel: var bool): string =
   execSql("PRAGMA cache_size = -8192;")       # 8 MB de páginas já decifradas em memória (padrão: 2 MB)
   emTransacao:
     execSql(ESQUEMA)
+    # Bancos antigos recebem as colunas de menções e citações sem perda de histórico.
+    var existentes = initHashSet[string]()
+    let stCol = preparar("PRAGMA table_info(mensagens);")
+    try:
+      while passo(stCol) == SQLITE_ROW:
+        existentes.incl col(stCol, 1)
+    finally:
+      fim(stCol)
+    for colSpec in [
+      ("mencionados", "TEXT NOT NULL DEFAULT ''"),
+      ("mencoes_nomes", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_autor", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_texto", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_tipo", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_eu", "INTEGER NOT NULL DEFAULT 0")
+    ]:
+      if colSpec[0] notin existentes:
+        execSql("ALTER TABLE mensagens ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
 
   # 3) Cabeçalho no disco nunca pode ser o de um SQLite comum.
   if cabecalhoEhTextoPlano(arq):
@@ -259,6 +280,18 @@ proc abrirBancoLeitura*(): bool =
     execSql("PRAGMA cache_size = -4096;")
     execSql("SELECT count(*) FROM sqlite_master;")   # falha se a chave não confere
     execSql("PRAGMA query_only = ON;")               # este leitor nunca grava
+    var temCitEu = false
+    let stCol = preparar("PRAGMA table_info(mensagens);")
+    try:
+      while passo(stCol) == SQLITE_ROW:
+        if col(stCol, 1) == "cit_eu":
+          temCitEu = true
+          break
+    finally:
+      fim(stCol)
+    if not temCitEu:
+      fecharBanco()
+      return false
     result = true
   except Exception:
     fecharBanco()
@@ -357,25 +390,44 @@ proc idParaBanco(chatId: string, m: MsgInfo): string =
   if m.id.len > 0: m.id
   else: "sint:" & chatId & ":" & $m.t & ":" & $hash(m.remetente & "\x1f" & m.texto)
 
+proc serializarMencionados(m: MsgInfo): string =
+  if m.mencionados.len > 0: m.mencionados.join(",") else: ""
+
+proc deserializarMencionados(s: string): seq[string] =
+  if s.len == 0: return
+  for item in s.split(','):
+    let t = item.strip()
+    if t.len > 0: result.add t
+
+proc ligarMsg(st: PStmt, chatId: string, m: MsgInfo) =
+  liga(st, 1, idParaBanco(chatId, m))
+  liga(st, 2, chatId)
+  liga(st, 3, m.remetente)
+  liga(st, 4, m.texto)
+  liga(st, 5, m.hora)
+  liga(st, 6, b(m.euMesmo))
+  liga(st, 7, b(m.ehAudio))
+  liga(st, 8, m.t)
+  liga(st, 9, int64(m.ack))
+  liga(st, 10, m.tAck)
+  liga(st, 11, int64(m.duracao))
+  liga(st, 12, m.tipo)
+  liga(st, 13, serializarMencionados(m))
+  liga(st, 14, m.mencoesNomes)
+  liga(st, 15, m.citAutor)
+  liga(st, 16, m.citTexto)
+  liga(st, 17, m.citTipo)
+  liga(st, 18, b(m.citEu))
+
 proc inserirMsgs(chatId: string, msgs: seq[MsgInfo]) =
   ## Sem transação própria: quem chama é que abre o BEGIN/COMMIT.
   let st = preparar("INSERT OR REPLACE INTO mensagens " &
-    "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo) " &
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+    "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
+    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu) " &
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
   try:
     for m in msgs:
-      liga(st, 1, idParaBanco(chatId, m))
-      liga(st, 2, chatId)
-      liga(st, 3, m.remetente)
-      liga(st, 4, m.texto)
-      liga(st, 5, m.hora)
-      liga(st, 6, b(m.euMesmo))
-      liga(st, 7, b(m.ehAudio))
-      liga(st, 8, m.t)
-      liga(st, 9, int64(m.ack))
-      liga(st, 10, m.tAck)
-      liga(st, 11, int64(m.duracao))
-      liga(st, 12, m.tipo)
+      ligarMsg(st, chatId, m)
       executar(st)
   finally:
     fim(st)
@@ -388,13 +440,16 @@ proc apagarMsgsDoChat(chatId: string) =
   finally:
     fim(st)
 
-const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo"
+const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
+                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu"
 
 proc msgDaLinha(st: PStmt): MsgInfo =
   result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
                    euMesmo: colI(st, 4) != 0, ehAudio: colI(st, 5) != 0, t: colI(st, 6),
                    ack: int(colI(st, 7)), tAck: colI(st, 8), duracao: int(colI(st, 9)),
-                   tipo: col(st, 10))
+                   tipo: col(st, 10), mencionados: deserializarMencionados(col(st, 11)),
+                   mencoesNomes: col(st, 12), citAutor: col(st, 13), citTexto: col(st, 14),
+                   citTipo: col(st, 15), citEu: colI(st, 16) != 0)
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
@@ -428,7 +483,10 @@ proc hashMsgs(msgs: seq[MsgInfo]): Hash =
   var h: Hash = 0
   for m in msgs:
     h = h !& hash(m.id) !& hash(m.texto) !& m.ack !& int(m.t) !& int(m.tAck) !&
-        m.duracao !& ord(m.ehAudio)
+        m.duracao !& ord(m.ehAudio) !& hash(m.mencoesNomes) !& hash(m.citTexto) !&
+        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& m.mencionados.len
+    for j in m.mencionados:
+      h = h !& hash(j)
   !$h
 
 proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
@@ -494,25 +552,18 @@ proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
   if msgs.len == 0: return
   emTransacao:
     let st = preparar("INSERT INTO mensagens " &
-      "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo) " &
-      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) " &
+      "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
+      "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu) " &
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
       "ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id, remetente=excluded.remetente, " &
       "texto=excluded.texto, hora=excluded.hora, eu=excluded.eu, eh_audio=excluded.eh_audio, " &
-      "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo")
+      "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo, " &
+      "mencionados=excluded.mencionados, mencoes_nomes=excluded.mencoes_nomes, " &
+      "cit_autor=excluded.cit_autor, cit_texto=excluded.cit_texto, " &
+      "cit_tipo=excluded.cit_tipo, cit_eu=excluded.cit_eu")
     try:
       for m in msgs:
-        liga(st, 1, idParaBanco(chatId, m))
-        liga(st, 2, chatId)
-        liga(st, 3, m.remetente)
-        liga(st, 4, m.texto)
-        liga(st, 5, m.hora)
-        liga(st, 6, b(m.euMesmo))
-        liga(st, 7, b(m.ehAudio))
-        liga(st, 8, m.t)
-        liga(st, 9, int64(m.ack))
-        liga(st, 10, m.tAck)
-        liga(st, 11, int64(m.duracao))
-        liga(st, 12, m.tipo)
+        ligarMsg(st, chatId, m)
         executar(st)
     finally:
       fim(st)

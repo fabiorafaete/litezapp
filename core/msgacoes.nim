@@ -3,8 +3,8 @@
 ## Sem controles de tela: recebe janela, conversa e mensagens por parâmetro e só dispara
 ## comandos ao thread do WPPConnect (a escolha do menu fica em msgmenu.nim).
 import winim/lean
-import std/[strutils, times, os]
-import acessibilidade, winutil, wppapi, encaminhar, msgstatus
+import std/[strutils, times, os, tables, sets]
+import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes
 
 type
   MsgUi* = object
@@ -15,6 +15,10 @@ type
     duracao*: int
     horaAck*: string
     chave*: string                     ## só nas mensagens locais ainda em envio
+    mencionados*: seq[string]          ## JIDs mencionados
+    mencoesNomes*: string              ## pares `jid=Nome` serializados
+    citAutor*, citTexto*, citTipo*: string
+    citEu*: bool
 
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz
@@ -195,24 +199,40 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
 # Dados, copiar
 # ---------------------------------------------------------------------------------------------
 
-proc linhasDados*(m: MsgUi, grupo: bool): seq[string] =
-  ## "Dados da mensagem" como no WhatsApp: uma linha por etapa alcançada.
+proc linhasDados*(m: MsgUi, grupo: bool,
+                  meusIds: HashSet[string] = initHashSet[string](),
+                  mapaExtra: Table[string, string] = initTable[string, string]()): seq[string] =
+  ## "Dados da mensagem" como no WhatsApp: uma linha por etapa alcançada + lista completa de menções.
   ## O servidor só informa o horário do envio e o da etapa mais recente; as etapas anteriores
   ## aparecem sem horário. Em grupo só existem "enviada" e "entregue".
-  let atual = normalizarAck(m.ack)
-  if atual == ACK_FALHA: return @["Falha no envio"]
-  if atual == ACK_RELOGIO: return @["Enviando"]
-  var a = if atual == ACK_DESCONHECIDO: ACK_ENVIADA else: atual
-  if grupo and a > ACK_ENTREGUE: a = ACK_ENTREGUE
-  let hAtual = if m.horaAck.len > 0: m.horaAck else: m.hora
-  proc linha(rot: string, etapa: int, horaEnvio: bool = false): string =
-    let h = if horaEnvio: m.hora elif etapa == a: hAtual else: ""
-    if h.len > 0: rot & " às " & h else: rot
-  result.add linha("Enviada", ACK_ENVIADA, true)
-  if a >= ACK_ENTREGUE: result.add linha("Entregue", ACK_ENTREGUE)
-  if a == ACK_LIDA or (a >= ACK_LIDA and not m.ehAudio): result.add linha("Lida", ACK_LIDA)
-  if a >= ACK_REPRODUZIDA and m.ehAudio: result.add linha("Reproduzida", ACK_REPRODUZIDA)
-  if m.duracao > 0: result.add "Duração: " & textoDuracao(m.duracao)
+  if m.euMesmo:
+    let atual = normalizarAck(m.ack)
+    if atual == ACK_FALHA:
+      result.add "Falha no envio"
+    elif atual == ACK_RELOGIO:
+      result.add "Enviando"
+    else:
+      var a = if atual == ACK_DESCONHECIDO: ACK_ENVIADA else: atual
+      if grupo and a > ACK_ENTREGUE: a = ACK_ENTREGUE
+      let hAtual = if m.horaAck.len > 0: m.horaAck else: m.hora
+      proc linha(rot: string, etapa: int, horaEnvio: bool = false): string =
+        let h = if horaEnvio: m.hora elif etapa == a: hAtual else: ""
+        if h.len > 0: rot & " às " & h else: rot
+      result.add linha("Enviada", ACK_ENVIADA, true)
+      if a >= ACK_ENTREGUE: result.add linha("Entregue", ACK_ENTREGUE)
+      if a == ACK_LIDA or (a >= ACK_LIDA and not m.ehAudio): result.add linha("Lida", ACK_LIDA)
+      if a >= ACK_REPRODUZIDA and m.ehAudio: result.add linha("Reproduzida", ACK_REPRODUZIDA)
+      if m.duracao > 0: result.add "Duração: " & textoDuracao(m.duracao)
+
+  if m.mencionados.len > 0:
+    var mapa = mapaExtra
+    preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
+    let res = resumoMencionados(m.mencionados, mapa, meusIds, completo = true)
+    if res.nomes.len > 0:
+      result.add "Mencionados (" & $res.nomes.len & "): " & res.nomes.join(", ")
+      if res.nomes.len > 1:
+        for nome in res.nomes:
+          result.add "  " & nome
 
 proc textoParaCopiar*(ms: seq[MsgUi]): string =
   var linhas: seq[string]
@@ -263,9 +283,12 @@ proc cancelarModoEnvio*() =
   modoEnvio = meNormal
   alvoEnvioId = ""
 
-proc enviarResposta*(chatId, msgId, texto: string) =
-  enviarComando(CMD_RESPONDER, chatId & SEP_CAMPO & (if ehGrupo(chatId): "1" else: "0") &
-    SEP_CAMPO & msgId & SEP_CAMPO & texto)
+proc enviarResposta*(chatId, msgId, texto: string, mencoesCsv: string = "") =
+  var payload = chatId & SEP_CAMPO & (if ehGrupo(chatId): "1" else: "0") &
+    SEP_CAMPO & msgId & SEP_CAMPO & texto
+  if mencoesCsv.len > 0:
+    payload &= SEP_CAMPO & mencoesCsv
+  enviarComando(CMD_RESPONDER, payload)
 
 proc enviarEdicao*(chatId, msgId, texto: string) =
   enviarComando(CMD_EDITAR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & texto)

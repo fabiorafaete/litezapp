@@ -59,14 +59,17 @@ proc limparConversasRemovidas(e: var Estado, chats: seq[ChatInfo]) =
     if id == e.chatId: emitirListaMsgsParaGui(id, @[])
   chatsAusentes = seguem
 
+proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.}
+
 proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
   e.falhas = 0
   conciliarSilencio(e)       # silêncio confirmado pelo servidor deixa de ser "escolha local" (vale o que o celular mudar)
-  e.chatsSync = chats
+  var chatsAtualizados = chats
+  e.chatsSync = chatsAtualizados
   e.idsBusca.setLen(0)
-  for c in chats: e.idsBusca.add c.id
+  for c in chatsAtualizados: e.idsBusca.add c.id
   var avisos = 0
-  for c in chats:
+  for idxChat, c in chatsAtualizados:
     let antes = e.naoLidas.getOrDefault(c.id, 0)
     if (not e.primeiraLista) and c.naoLidas > antes and avisos < 3:
       inc avisos
@@ -75,24 +78,35 @@ proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
       if ok2 and msgs.len > 0:
         let emCache = carregarCacheChat(c.id)
         gravarEAvisar(e, c.id, emCache, mesclarMensagens(emCache, msgs))
-        var ultima = ""
-        for m in msgs:
-          if not m.euMesmo: ultima = m.remetente & ": " & m.texto
-        if ultima.len > 0 and silencioEf(e, c.id) == 0:   # conversa silenciada: sem aviso nem som
-          enviarEvento(EV_NOVA, limpar(c.id) & SEP_CAMPO & (if ehGrupo(c.id): "1" else: "0") & SEP_CAMPO &
-                                limpar(c.nome) & SEP_CAMPO & limpar(ultima))
+        var ultimaIdx = -1
+        for i in countdown(msgs.high, 0):
+          if not msgs[i].euMesmo:
+            ultimaIdx = i
+            break
+        if ultimaIdx >= 0:
+          let mUlt = msgs[ultimaIdx]
+          if ehGrupo(c.id) and mUlt.mencionados.len > 0 and not e.grupoParticipantes.hasKey(c.id):
+            cmdParticipantesGrupo(e, c.id)
+          let ultima = formatarNotificacaoMsg(mUlt, e.meusIds)
+          if ultima.len > 0 and silencioEf(e, c.id) == 0:   # conversa silenciada: sem aviso nem som
+            enviarEvento(EV_NOVA, limpar(c.id) & SEP_CAMPO & (if ehGrupo(c.id): "1" else: "0") & SEP_CAMPO &
+                                  limpar(c.nome) & SEP_CAMPO & limpar(ultima))
+          if mUlt.mencionados.len > 0 or mUlt.citTexto.len > 0 or mUlt.citAutor.len > 0:
+            chatsAtualizados[idxChat].ultimaMsg = ultima
+            chatsAtualizados[idxChat].ultimoAutor = ""
     elif (not e.primeiraLista) and c.id != e.chatId and
          (c.naoLidas > antes or c.t > e.tVisto.getOrDefault(c.id, c.t)):
       e.syncPendente = true
     e.tVisto[c.id] = c.t
     e.naoLidas[c.id] = c.naoLidas
+  e.chatsSync = chatsAtualizados
   e.primeiraLista = false
-  let payloadChats = montarPayloadChats(e, chats)
+  let payloadChats = montarPayloadChats(e, chatsAtualizados)
   if payloadChats != e.listaSalva:
     e.listaSalva = payloadChats
     salvarListaChats(payloadChats)
   e.chatsAplicadas = true
-  limparConversasRemovidas(e, chats)
+  limparConversasRemovidas(e, chatsAtualizados)
   enviarEvento(EV_CHATS, payloadChats)
 
 proc atualizarChats(e: var Estado) =
@@ -189,7 +203,8 @@ proc executarBootstrap(e: var Estado): bool =
           if r.ok:
             try:
               let msgs = parsearArrayMsgs(parseJson(r.dado), job.grupo,
-                                          nomes.getOrDefault(job.id, parteUsuario(job.id)))
+                                          nomes.getOrDefault(job.id, parteUsuario(job.id)),
+                                          e.meusIds, nomesJidsGlobal)
               let consolidadas = mesclarMensagens(@[], msgs)
               var ultimoT = tChat.getOrDefault(job.id, 0'i64)
               if consolidadas.len > 0: ultimoT = max(ultimoT, consolidadas[^1].t)

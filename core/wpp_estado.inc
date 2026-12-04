@@ -98,6 +98,11 @@ type
     saidaProx: float
     okRecentes: seq[(string, int64)]  ## (chat + conteúdo, unix) dos envios confirmados: não contam como "o da tentativa incerta"
     emitirMsgsPendente: bool         ## a conversa aberta ainda não recebeu a lista completa do thread
+    grupoParticipantes: Table[string, seq[ParticipanteGrupo]] ## cache em memória de participantes por grupo
+    grupoSouAdmin: Table[string, bool]                         ## cache se usuário é admin no grupo
+    grupoPartConsulta: Table[string, float]                    ## timestamp da última busca na API por grupo
+    contatosAgenda: Table[string, RegistroContato]             ## agenda salva (/all-contacts) para priorizar nome salvo > perfil > número
+    agendaAtualizadaEm: float
     chamada: Monitor                 ## acompanhamento da ligação de voz/vídeo em curso (chamadas.nim)
     proxSondaLigacao: float          ## próxima consulta por ligação recebida quando não há ligação em curso
     meuUser: string                  ## número do próprio WhatsApp (sem @c.us)

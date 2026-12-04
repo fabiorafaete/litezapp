@@ -48,6 +48,12 @@ type
     guidItem: array[16, byte]
     hBalloonIcon: HICON
 
+  NotifyIconId = object                ## NOTIFYICONIDENTIFIER (para localizar o ícone via teclado/Aplicações)
+    cbSize: DWORD
+    hWnd: HWND
+    uID: UINT
+    guidItem: array[16, byte]
+
 var
   escondido*: bool = false             ## janela escondida na bandeja
   bandejaOk = false                    ## o ícone existe (só então é seguro esconder a janela)
@@ -58,6 +64,9 @@ var
 
 proc shellNotify(acao: DWORD, d: ptr DadosBandeja): WINBOOL
   {.stdcall, dynlib: "shell32", importc: "Shell_NotifyIconW".}
+
+proc shellNotifyRect(id: ptr NotifyIconId, rc: ptr RECT): HRESULT
+  {.stdcall, dynlib: "shell32", importc: "Shell_NotifyIconGetRect".}
 
 # ---- Texto seguro para dentro dos arrays do Windows ---------------------------------------------
 
@@ -124,6 +133,15 @@ proc removerBandeja*(hwnd: HWND) =
     registrarExcecao("Erro ao remover o ícone da bandeja")
   bandejaOk = false
 
+proc posicaoMenuBandeja(hwnd: HWND): POINT =
+  var nii = NotifyIconId(cbSize: sizeof(NotifyIconId).DWORD, hWnd: hwnd, uID: ID_BANDEJA.UINT)
+  var rc: RECT
+  if shellNotifyRect(addr nii, addr rc) == 0:
+    result.x = (rc.left + rc.right) div 2
+    result.y = (rc.top + rc.bottom) div 2
+  else:
+    discard GetCursorPos(addr result)
+
 proc menuBandeja(hwnd: HWND): AcaoBandeja =
   ## Menu do ícone (botão direito ou tecla Aplicativo): Abrir / Fechar aplicativo.
   result = abNenhuma
@@ -134,11 +152,12 @@ proc menuBandeja(hwnd: HWND): AcaoBandeja =
   try:
     discard AppendMenuW(m, MF_STRING, ID_MENU_ABRIR, "Abrir")
     discard AppendMenuW(m, MF_STRING, ID_MENU_FECHAR, "Fechar aplicativo")
-    var p: POINT
-    discard GetCursorPos(p.addr)
-    discard SetForegroundWindow(hwnd)     # sem isto o menu não fecha ao clicar fora dele
-    let cmd = TrackPopupMenu(m, TPM_RETURNCMD or TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, nil).int
-    discard PostMessageW(hwnd, WM_NULL, 0, 0)
+    let p = posicaoMenuBandeja(hwnd)
+    var alvo = if IsWindowEnabled(hwnd) != 0: hwnd else: GetLastActivePopup(hwnd)
+    if alvo == 0 or IsWindowEnabled(alvo) == 0: alvo = hwnd
+    discard SetForegroundWindow(alvo)     # sem isto o menu não fecha ao clicar fora dele
+    let cmd = TrackPopupMenu(m, TPM_RETURNCMD or TPM_RIGHTBUTTON, p.x, p.y, 0, alvo, nil).int
+    discard PostMessageW(alvo, WM_NULL, 0, 0)
     if cmd == ID_MENU_ABRIR: result = abAbrir
     elif cmd == ID_MENU_FECHAR: result = abFechar
   except Exception:
@@ -201,10 +220,23 @@ proc deveNotificar*(chatDaMsg, chatAberto: string, janelaEmUso: bool): bool =
   not (janelaEmUso and chatAberto.len > 0 and chatDaMsg == chatAberto)
 
 proc corpoDoAviso*(nome, texto: string, grupo: bool): string =
-  ## Corpo como no WhatsApp: em grupo "Fulano: texto"; em conversa individual só o texto.
+  ## Corpo como no WhatsApp: em grupo "Fulano: texto" / "Fulano mencionou ..."; em conversa individual sem repetir `nome`.
   result = texto
-  if not grupo and nome.len > 0 and texto.startsWith(nome & ": "):
-    result = texto[nome.len + 2 .. ^1]
+  if not grupo and nome.len > 0:
+    if texto.startsWith(nome & ": "):
+      return texto[nome.len + 2 .. ^1]
+    if texto.startsWith(nome & " respondeu ") or texto.startsWith(nome & " mencionou "):
+      return texto[nome.len + 1 .. ^1]
+
+proc textoFalaAviso*(nome, texto: string, grupo: bool): string =
+  ## Texto falado para nova mensagem em outra conversa, sem duplicar o nome em chats individuais.
+  if grupo:
+    return (if nome.len > 0: nome & ": " & texto else: texto)
+  if nome.len > 0 and (texto.startsWith(nome & ": ") or
+                       texto.startsWith(nome & " respondeu ") or
+                       texto.startsWith(nome & " mencionou ")):
+    return texto
+  if nome.len > 0: nome & ": " & texto else: texto
 
 proc mostrarAviso*(titulo, corpo: string): bool =
   ## Notificação do Windows: título = conversa, corpo = mensagem. false se não foi possível mostrar

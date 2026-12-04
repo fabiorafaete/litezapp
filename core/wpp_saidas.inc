@@ -12,7 +12,7 @@ proc tamanhoDoArquivo(caminho: string): string =
   except Exception: discard
 
 proc enfileirarSaida(e: var Estado, cmd: int, payload: string) =
-  let f = campos(payload, 4)
+  let f = payload.split(SEP_CAMPO)
   let rotulo =
     case cmd
     of CMD_ENVIAR: (if f.len > 2: f[2] else: "")
@@ -34,8 +34,7 @@ proc executarSaida(e: var Estado, s: Saida): ResEnvio =
 
 proc chaveSaida(s: Saida): string =
   ## Conteúdo que identifica o envio (a mesma coisa que o servidor devolve em texto da mensagem).
-  let n = if s.cmd == CMD_ENVIAR: 3 elif s.cmd == CMD_RESPONDER: 4 else: 5
-  let f = campos(s.payload, n)
+  let f = s.payload.split(SEP_CAMPO)
   case s.cmd
   of CMD_ENVIAR: s.chat & "|T|" & limpar(if f.len > 2: f[2] else: "").strip()
   of CMD_RESPONDER: s.chat & "|T|" & limpar(if f.len > 3: f[3] else: "").strip()

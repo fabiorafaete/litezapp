@@ -2,7 +2,7 @@
 ## WhatsApp. Aqui ficam: (1) a REGRA de quais opções existem para cada mensagem e (2) o popup
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
-import std/strutils
+import std/[strutils, tables, sets]
 import acessibilidade, winutil, msgacoes, linkregras
 
 type
@@ -47,7 +47,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   let deTerceiro = unica and not m.euMesmo
   let autor = if unica: autorDoId(m.id) else: ""
 
-  if unica and m.euMesmo and not ehApagada(m): result.add amDados                         # 1
+  if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
   if unica and not ehApagada(m): result.add amResponder                                    # 2
   if grupo and deTerceiro and autor.len > 0: result.add amResponderPrivado                 # 3
   if grupo and deTerceiro and autor.len > 0: result.add amAbrirConversa                    # 4
@@ -204,9 +204,12 @@ proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   of 1: oaParaTodos
   else: oaNenhuma
 
-proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool) =
-  ## "Dados da mensagem": uma linha por etapa. Só leitura: Esc ou Enter fecham, nada é "escolhido".
-  discard dialogoLista(pai, "Dados da mensagem", linhasDados(m, grupo), "Dados da mensagem.", false)
+proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
+                      meusIds: HashSet[string] = initHashSet[string](),
+                      mapaExtra: Table[string, string] = initTable[string, string]()) =
+  ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados. Só leitura: Esc ou Enter fecham.
+  discard dialogoLista(pai, "Dados da mensagem", linhasDados(m, grupo, meusIds, mapaExtra),
+                       "Dados da mensagem.", false)
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um

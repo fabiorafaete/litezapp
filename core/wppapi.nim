@@ -1,6 +1,6 @@
 import std/[httpclient, json, os, osproc, strutils, locks, times, tables, base64, uri, algorithm, sets]
 import winim/lean
-import sessao, msgstatus, dados, banco, midia, lotes, registro, progressoenvio
+import sessao, msgstatus, dados, banco, midia, lotes, registro, progressoenvio, mencoes, wppapi_grupos
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe
 export registro
@@ -51,6 +51,16 @@ proc cmdSair(e: var Estado) =
   e.ultimoEvMeusIds = ""
   esquecerMeuUsuarioWpp()
   meuNomeWpp = ""
+  nomesJidsGlobal.clear()
+  contatosAgendaGlobal.clear()
+  e.lidFone.clear()
+  lidFoneGlobal.clear()
+  lidFalhou.clear()
+  e.contatosAgenda.clear()
+  e.agendaAtualizadaEm = 0
+  e.grupoParticipantes.clear()
+  e.grupoSouAdmin.clear()
+  e.grupoPartConsulta.clear()
   enviarEvento(EV_MEUS_IDS, "")
   discard api(e, HttpPost, rotaBase(e) & "/logout-session", "{}", 30000)
   e.modo = mOciosa
@@ -127,6 +137,7 @@ proc threadWpp*() {.thread.} =
         of CMD_ADD_MEMBROS: cmdAdicionarMembros(e, s)
         of CMD_COMUNIDADE: cmdComunidade(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
+        of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
         of CMD_LIGAR: cmdLigar(e, s)
         of CMD_CHAMADA_ENTRADA: cmdChamadaEntrada(e, s)
         of CMD_CHAMADA_ATENDER: cmdChamadaAtender(e)

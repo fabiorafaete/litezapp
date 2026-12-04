@@ -56,28 +56,16 @@ proc arquivoLocalDaMidia(msgId: string): string =
     if fileExists(cand) and getFileSize(cand) > 64: return cand
   ""
 
+var
+  nomesJidsGlobal {.threadvar.}: Table[string, string]
+  contatosAgendaGlobal {.threadvar.}: Table[string, RegistroContato]
+
 proc normalizarBusca*(s: string): string =
-  result = newStringOfCap(s.len)
-  var i = 0
-  while i < s.len:
-    let c = s[i]
-    if c == '\xC3' and i + 1 < s.len:
-      var r = '\0'
-      case ord(s[i + 1])
-      of 0x80 .. 0x85, 0xA0 .. 0xA5: r = 'a'
-      of 0x87, 0xA7: r = 'c'
-      of 0x88 .. 0x8B, 0xA8 .. 0xAB: r = 'e'
-      of 0x8C .. 0x8F, 0xAC .. 0xAF: r = 'i'
-      of 0x91, 0xB1: r = 'n'
-      of 0x92 .. 0x96, 0xB2 .. 0xB6: r = 'o'
-      of 0x99 .. 0x9C, 0xB9 .. 0xBC: r = 'u'
-      else: discard
-      if r != '\0':
-        result.add r
-        i += 2
-        continue
-    result.add toLowerAscii(c)
-    inc i
+  normalizarTextoBusca(s)
+
+proc pareceNumero(s: string): bool = pareceTelefone(s)
+
+proc formatarFone(dig: string): string = formatarFoneLimpo(dig)
 
 proc tempoInicialAck(m: MsgInfo): int64 =
   if m.euMesmo and m.ack >= 0: m.t
@@ -211,30 +199,9 @@ proc usuarioDeNo(n: JsonNode): string =
     if result.len == 0: result = usuarioDeNo(n{"_serialized"})
   else: result = ""
 
-proc normalizarJid(id: string): string =
-  let t = id.strip()
-  if t.len == 0: return ""
-  let at = t.find('@')
-  if at > 0: t[0 ..< at].split(':')[0] & t[at .. ^1]
-  else: t.split(':')[0]
+proc normalizarJid(id: string): string = normalizarJidContato(id)
 
-proc jidDeNo(n: JsonNode, sufPadrao: string = ""): string =
-  if n.isNil: return ""
-  case n.kind
-  of JString:
-    let s = normalizarJid(n.getStr())
-    if s.len == 0: ""
-    elif '@' in s or sufPadrao.len == 0: s
-    else: s & sufPadrao
-  of JObject:
-    let s = normalizarJid(n{"_serialized"}.getStr())
-    if s.len > 0: return s
-    let u = n{"user"}.getStr().split(':')[0].strip()
-    let sv = n{"server"}.getStr().strip()
-    if u.len > 0 and sv.len > 0: u & "@" & sv
-    elif u.len > 0 and sufPadrao.len > 0: u & sufPadrao
-    else: u
-  else: ""
+proc jidDeNo(n: JsonNode, sufPadrao: string = ""): string = jidDeJson(n, sufPadrao)
 
 proc registrarMeuId(e: var Estado, id: string) =
   let norm = normalizarJid(id)
@@ -379,7 +346,8 @@ proc buscarUltimasMsgs(e: var Estado): Table[string, tuple[texto: string, deMim:
       let deMim = it{"fromMe"}.getBool(false)
       let ack = if deMim: ackDe(it) else: ACK_DESCONHECIDO
       let autor = if deMim: "" else: limpar(it{"sender"}.getStr())
-      result[id] = (limpar(texto), deMim, ack, autor)
+      let textoLimpo = limparMencoesNoTexto(texto, nomesJidsGlobal, e.meusIds)
+      result[id] = (limpar(textoLimpo), deMim, ack, autor)
   except Exception: discard
 
 proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
@@ -440,6 +408,11 @@ proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
           if cidContato.len > 0: registrarMeuId(e, cidContato)
           if ci.id.endsWith("@lid") and meuUser.len > 0:
             e.lidFone[ci.id] = meuUser & "@c.us"
+        if ci.nome.len > 0 and not pareceNumero(ci.nome):
+          let regAgenda = buscarRegistroAgenda(e.contatosAgenda, ci.id, parteUsuario(ci.id), e.lidFone)
+          let nomeFinalChat = if regAgenda.nomeSalvo.len > 0: regAgenda.nomeSalvo else: ci.nome
+          adicionarMapaNomes(nomesJidsGlobal, ci.id, nomeFinalChat)
+          if cidContato.len > 0: adicionarMapaNomes(nomesJidsGlobal, cidContato, nomeFinalChat)
       if ehGrupo(ci.id):
         let gm = c{"groupMetadata"}
         if not gm.isNil and gm.kind == JObject:
@@ -579,24 +552,30 @@ proc duracaoDe(m: JsonNode): int =
 var lidFoneGlobal {.threadvar.}: Table[string, string]
 var lidFalhou {.threadvar.}: Table[string, float]
 
-proc pareceNumero(s: string): bool =
-  let t = s.strip()
-  if t.len == 0: return false
-  for c in t:
-    if c notin Digits + {'+', ' ', '-', '(', ')', '.'}: return false
-  true
-
-proc formatarFone(dig: string): string =
-  if dig.len == 13 and dig.startsWith("55"):
-    "+55 " & dig[2 .. 3] & " " & dig[4 .. 8] & "-" & dig[9 .. 12]
-  elif dig.len == 12 and dig.startsWith("55"):
-    "+55 " & dig[2 .. 3] & " " & dig[4 .. 7] & "-" & dig[8 .. 11]
-  else:
-    "+" & dig
-
 proc nomeDoParticipante(m: JsonNode): string =
-  for n in [m{"sender", "name"}.getStr(), m{"sender", "pushname"}.getStr(), m{"notifyName"}.getStr(),
-            m{"sender", "verifiedName"}.getStr(), m{"sender", "shortName"}.getStr()]:
+  ## Prioridade estrita: 1) contato salvo na agenda; 2) nome do perfil no WhatsApp.
+  for id in [idDe(m{"author"}), idDe(m{"sender", "id"}), idDe(m{"participant"})]:
+    if id.len == 0 or ehGrupo(id): continue
+    let reg = buscarRegistroAgenda(contatosAgendaGlobal, id, "", lidFoneGlobal)
+    if reg.nomeSalvo.len > 0: return reg.nomeSalvo
+
+  let ehSalvo = m{"sender", "isMyContact"}.getBool(false) or
+                m{"sender", "isAddressBookContact"}.getBool(false)
+  let candsSalvo =
+    if ehSalvo: @[m{"sender", "name"}.getStr(), m{"sender", "shortName"}.getStr()]
+    else: @[m{"sender", "name"}.getStr()]
+  for n in candsSalvo:
+    let t = n.strip()
+    if t.len > 0 and not pareceNumero(t): return t
+
+  for id in [idDe(m{"author"}), idDe(m{"sender", "id"}), idDe(m{"participant"})]:
+    if id.len == 0 or ehGrupo(id): continue
+    let reg = buscarRegistroAgenda(contatosAgendaGlobal, id, "", lidFoneGlobal)
+    if reg.nomePerfil.len > 0: return reg.nomePerfil
+
+  for n in [m{"sender", "verifiedName"}.getStr(), m{"sender", "pushname"}.getStr(),
+            m{"notifyName"}.getStr(), m{"sender", "shortName"}.getStr(),
+            m{"sender", "formattedName"}.getStr()]:
     let t = n.strip()
     if t.len > 0 and not pareceNumero(t): return t
   ""
@@ -608,7 +587,7 @@ proc foneDoParticipante(m: JsonNode): string =
     if id.endsWith("@lid"):
       if not lidFoneGlobal.hasKey(id): continue
       base = lidFoneGlobal[id]
-    let u = parteUsuario(base)
+    let u = parteUsuarioJid(base)
     if u.len >= 8 and u.allCharsInSet(Digits): return u
   ""
 
@@ -618,6 +597,47 @@ proc remetenteDeGrupo(m: JsonNode): string =
   let fone = foneDoParticipante(m)
   if fone.len > 0: return formatarFone(fone)
   "Participante"
+
+proc registrandoNomesChat(mapa: var Table[string, string], m: JsonNode) =
+  let nome = nomeDoParticipante(m)
+  if nome.len == 0: return
+  for jid in [idDe(m{"author"}), idDe(m{"sender", "id"}), idDe(m{"participant"}), idDe(m{"from"})]:
+    if jid.len > 0 and not ehGrupo(jid):
+      # Contato salvo na agenda nunca é sobrescrito pelo pushname da mensagem.
+      let reg = buscarRegistroAgenda(contatosAgendaGlobal, jid, "", lidFoneGlobal)
+      let escolhido = if reg.nomeSalvo.len > 0: reg.nomeSalvo else: nome
+      adicionarMapaNomes(mapa, jid, escolhido)
+      if jid.endsWith("@lid") and lidFoneGlobal.hasKey(jid):
+        adicionarMapaNomes(mapa, lidFoneGlobal[jid], escolhido)
+
+proc extrairJidsMencionados(m: JsonNode): seq[string] =
+  let arr = m{"mentionedJidList"}
+  if arr.isNil or arr.kind != JArray: return
+  var vistos = initHashSet[string]()
+  for item in arr:
+    let j = jidDeNo(item, "@c.us")
+    if j.len > 0 and j notin vistos:
+      vistos.incl j
+      result.add j
+
+proc textoCitacaoDe(q: JsonNode): tuple[previa, tipo: string] =
+  if q.isNil or q.kind != JObject: return
+  result.tipo = q{"type"}.getStr("chat").toLowerAscii()
+  let legenda = q{"caption"}.getStr().strip()
+  let corpo = q{"body"}.getStr().strip()
+  case result.tipo
+  of "ptt", "audio":
+    result.previa = if legenda.len > 0: legenda else: rotuloPreviaMidia(result.tipo)
+  of "image", "video", "ptv", "document", "sticker":
+    result.previa = if legenda.len > 0: legenda else: rotuloPreviaMidia(result.tipo)
+  of "chat":
+    var ehAud = false
+    let t = textoDe(q, ehAud).strip()
+    result.previa = if t.len > 0: t else: corpo
+  else:
+    var ehAud = false
+    let t = textoDe(q, ehAud).strip()
+    result.previa = if t.len > 0: t elif legenda.len > 0: legenda else: rotuloPreviaMidia(result.tipo)
 
 var fixacoesLogadas {.threadvar.}: Table[string, bool]   ## notificações de fixação cujo JSON já foi para o log
 
@@ -633,7 +653,9 @@ proc logarNotificacaoFixacao(m: JsonNode) =
       escreverLog("FIXADAS: notificação de fixação | chat=" & idDe(m{"chatId"}) & " | t=" & $m{"t"}.getBiggestInt())
   except Exception: discard
 
-proc parsearArrayMsgs(j: JsonNode, grupo: bool, nomeChat: string): seq[MsgInfo] =
+proc parsearArrayMsgs(j: JsonNode, grupo: bool, nomeChat: string,
+                      meusIds: HashSet[string] = initHashSet[string](),
+                      mapaNomesInicial: Table[string, string] = initTable[string, string]()): seq[MsgInfo] =
   if j.isNil: return
   var arr: JsonNode = nil
   if j.kind == JArray: arr = j
@@ -643,6 +665,12 @@ proc parsearArrayMsgs(j: JsonNode, grupo: bool, nomeChat: string): seq[MsgInfo] 
         arr = j{k}
         break
   if arr.isNil or arr.kind != JArray: return
+
+  var mapaNomes = mapaNomesInicial
+  var indicePorId = initTable[string, int]()
+  for m in arr:
+    if m.kind != JObject: continue
+    registrandoNomesChat(mapaNomes, m)
 
   for m in arr:
     if m.kind != JObject: continue
@@ -678,6 +706,81 @@ proc parsearArrayMsgs(j: JsonNode, grupo: bool, nomeChat: string): seq[MsgInfo] 
         mi.remetente = nomeChat
       if mi.t > 0 and mi.t < 253402300799'i64:
         mi.hora = horaLocalCurta(mi.t)
+
+      # Menções (`mentionedJidList`)
+      for jMent in extrairJidsMencionados(m):
+        var jFinal = jMent
+        if jFinal.endsWith("@lid") and lidFoneGlobal.hasKey(jFinal):
+          let resLid = normalizarJidContato(lidFoneGlobal[jFinal])
+          if resLid.len > 0:
+            if jidEhMeu(resLid, meusIds):
+              jFinal = resLid
+            elif mapaNomes.hasKey(resLid) and not mapaNomes.hasKey(jFinal):
+              adicionarMapaNomes(mapaNomes, jFinal, mapaNomes[resLid])
+        if jFinal notin mi.mencionados:
+          mi.mencionados.add jFinal
+      mi.mencoesNomes = serializarMapaNomes(mapaNomes, mi.mencionados, meusIds)
+
+      # Resposta / citação (`quotedMsg` / `quotedMsgObj` / `quotedMsgId`)
+      var qObj = m{"quotedMsg"}
+      if qObj.isNil or qObj.kind != JObject:
+        qObj = m{"quotedMsgObj"}
+      if not qObj.isNil and qObj.kind != JObject:
+        qObj = nil
+      let citId = primeiroNaoVazio(
+        idDe(m{"quotedMsgId"}),
+        m{"quotedStanzaID"}.getStr(),
+        (if not qObj.isNil: idDe(qObj{"id"}) else: "")
+      )
+      let rawFrom = if not qObj.isNil: idDe(qObj{"from"}) else: ""
+      let citAutorJid = primeiroNaoVazio(
+        idDe(m{"quotedParticipant"}),
+        (if not qObj.isNil: idDe(qObj{"author"}) else: ""),
+        (if not qObj.isNil: idDe(qObj{"sender", "id"}) else: ""),
+        (if not qObj.isNil: idDe(qObj{"participant"}) else: ""),
+        (if rawFrom.len > 0 and not ehGrupo(rawFrom): rawFrom else: "")
+      )
+      if not qObj.isNil:
+        registrandoNomesChat(mapaNomes, qObj)
+        let qt = textoCitacaoDe(qObj)
+        mi.citTipo = qt.tipo
+        mi.citTexto = limparMencoesNoTexto(qt.previa, mapaNomes, meusIds)
+        mi.citEu = qObj{"fromMe"}.getBool(false) or citId.startsWith("true_") or
+                   (citAutorJid.len > 0 and (jidEhMeu(citAutorJid, meusIds) or
+                    (citAutorJid.endsWith("@lid") and lidFoneGlobal.hasKey(citAutorJid) and
+                     jidEhMeu(lidFoneGlobal[citAutorJid], meusIds))))
+        if mi.citEu:
+          mi.citAutor = "Você"
+        else:
+          var nomeCit = nomeDoParticipante(qObj)
+          if nomeCit.len == 0 and citAutorJid.len > 0:
+            nomeCit = resolverNomeJid(citAutorJid, mapaNomes, meusIds)
+          if nomeCit.len == 0 and not grupo:
+            nomeCit = nomeChat
+          mi.citAutor = nomeCit
+      elif citId.len > 0 or citAutorJid.len > 0:
+        mi.citEu = citId.startsWith("true_") or
+                   (citAutorJid.len > 0 and (jidEhMeu(citAutorJid, meusIds) or
+                    (citAutorJid.endsWith("@lid") and lidFoneGlobal.hasKey(citAutorJid) and
+                     jidEhMeu(lidFoneGlobal[citAutorJid], meusIds))))
+        if citId.len > 0 and indicePorId.hasKey(citId):
+          let refMsg = result[indicePorId[citId]]
+          mi.citEu = refMsg.euMesmo
+          mi.citAutor = if refMsg.euMesmo: "Você" else: refMsg.remetente
+          mi.citTipo = refMsg.tipo
+          mi.citTexto = refMsg.texto
+        else:
+          mi.citAutor = if mi.citEu: "Você"
+                        elif citAutorJid.len > 0: resolverNomeJid(citAutorJid, mapaNomes, meusIds)
+                        elif not grupo: nomeChat
+                        else: "Participante"
+          mi.citTexto = "[Mensagem]"
+
+      if mi.id.len > 0:
+        indicePorId[mi.id] = result.len
+        let partesId = mi.id.split('_')
+        if partesId.len >= 3 and partesId[2].len > 0 and not indicePorId.hasKey(partesId[2]):
+          indicePorId[partesId[2]] = result.len
       result.add(mi)
     except Exception:
       discard
@@ -697,6 +800,10 @@ proc resolverLidsAutores(e: var Estado, j: JsonNode) =
   var pendentes: seq[string]
   for m in arr:
     if m.kind != JObject: continue
+    for mentJid in extrairJidsMencionados(m):
+      if mentJid.endsWith("@lid") and not lidFoneGlobal.hasKey(mentJid) and mentJid notin pendentes and
+         epochTime() - lidFalhou.getOrDefault(mentJid, 0.0) > 600.0:
+        pendentes.add mentJid
     if nomeDoParticipante(m).len > 0 or foneDoParticipante(m).len > 0: continue
     for id in [idDe(m{"author"}), idDe(m{"sender", "id"})]:
       if id.endsWith("@lid") and id notin pendentes and
@@ -727,8 +834,12 @@ proc listarMsgs(e: var Estado, id: string, grupo: bool, nomeChat: string,
   if not ok: return
   try:
     let jm = parseJson(r.corpo)
-    if grupo: resolverLidsAutores(e, jm)
-    result = parsearArrayMsgs(jm, grupo, nomeChat)
+    if grupo:
+      if e.grupoParticipantes.hasKey(id):
+        for p in e.grupoParticipantes[id]:
+          registrarParticipanteNoMapa(nomesJidsGlobal, p)
+      resolverLidsAutores(e, jm)
+    result = parsearArrayMsgs(jm, grupo, nomeChat, e.meusIds, nomesJidsGlobal)
     result.sort(proc (a, b: MsgInfo): int = cmp(a.t, b.t))
   except Exception:
     ok = false
@@ -745,12 +856,27 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
       $m.ack & SEP_CAMPO &
       $m.duracao & SEP_CAMPO &
-      (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "")
+      (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "") & SEP_CAMPO &
+      limpar(m.mencionados.join(",")) & SEP_CAMPO &
+      limpar(m.mencoesNomes) & SEP_CAMPO &
+      limpar(m.citAutor) & SEP_CAMPO &
+      limpar(m.citTexto) & SEP_CAMPO &
+      limpar(m.citTipo) & SEP_CAMPO &
+      (if m.citEu: "1" else: "0")
     )
   chatId & SEP_GRUPO & regs.join($SEP_REG)
 
 proc emitirListaMsgsParaGui(chatId: string, msgs: seq[MsgInfo]) =
   enviarEvento(EV_MSGS, montarPayloadMsgs(chatId, msgs))
+
+proc formatarNotificacaoMsg*(m: MsgInfo, meusIds: HashSet[string]): string =
+  ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
+  var mapa = nomesJidsGlobal
+  preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
+  formatarTextoMsgComContexto(
+    "", m.remetente, m.texto, m.euMesmo, m.mencionados,
+    m.citAutor, m.citTexto, m.citTipo, m.citEu, false, "", mapa, meusIds
+  )
 
 proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
@@ -787,7 +913,10 @@ proc chaveDaMsg(m: MsgInfo): string =
 proc msgIgual(a, b: MsgInfo): bool =
   a.texto == b.texto and a.ack == b.ack and a.tAck == b.tAck and a.t == b.t and
   a.duracao == b.duracao and a.ehAudio == b.ehAudio and a.tipo == b.tipo and
-  a.hora == b.hora and a.remetente == b.remetente and a.euMesmo == b.euMesmo
+  a.hora == b.hora and a.remetente == b.remetente and a.euMesmo == b.euMesmo and
+  a.mencionados == b.mencionados and a.mencoesNomes == b.mencoesNomes and
+  a.citAutor == b.citAutor and a.citTexto == b.citTexto and
+  a.citTipo == b.citTipo and a.citEu == b.citEu
 
 proc gravarMesclado(chatId: string, antigas, novas: seq[MsgInfo]): bool =
   ## Persiste `novas` (= mesclarMensagens sobre `antigas`) e mantém a memória da conversa aberta.

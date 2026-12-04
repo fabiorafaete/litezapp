@@ -158,6 +158,62 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
   else: enviarEvento(EV_ENVIADO, $total & (if total == 1: " mensagem enviada" else: " mensagens enviadas") & " para " & $ok & (if ok == 1: " destinatário." else: " destinatários."))
   e.ultimoMsgs = 0
 
+proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
+  ## Sincroniza `/all-contacts` em memória (com cache de 5 min) garantindo prioridade
+  ## estrita de contato salvo na agenda > perfil > número em menções e citações.
+  if e.modo != mConectado: return
+  let agora = epochTime()
+  if not forcar and e.agendaAtualizadaEm > 0.0 and agora - e.agendaAtualizadaEm < 300.0:
+    return
+  let res = carregarContatosAgenda(e.cfg, e.lidFone)
+  if not res.ok: return
+  e.agendaAtualizadaEm = agora
+  e.contatosAgenda = res.contatos
+  contatosAgendaGlobal = res.contatos
+  for k, v in e.lidFone:
+    lidFoneGlobal[k] = v
+  for k, reg in res.contatos:
+    let melhor = escolherMelhorNome(reg.nomeSalvo, reg.nomePerfil, reg.numero, "")
+    if melhor.len > 0 and not pareceTelefone(melhor):
+      adicionarMapaNomes(nomesJidsGlobal, k, melhor)
+
+proc emitirParticipantesGrupo(groupId: string, souAdmin: bool,
+                                participantes: seq[ParticipanteGrupo]) =
+  var regs: seq[string]
+  for p in participantes:
+    regs.add(
+      limpar(p.jid) & SEP_CAMPO &
+      limpar(p.numero) & SEP_CAMPO &
+      limpar(p.nome) & SEP_CAMPO &
+      limpar(p.pushname) & SEP_CAMPO &
+      limpar(p.nomeExibicao) & SEP_CAMPO &
+      (if p.ehAdmin: "1" else: "0")
+    )
+  enviarEvento(EV_PARTICIPANTES_GRUPO,
+    groupId & SEP_GRUPO & (if souAdmin: "1" else: "0") & SEP_GRUPO & regs.join($SEP_REG))
+
+proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
+  let groupId = payload.strip()
+  if groupId.len == 0 or not ehGrupo(groupId): return
+  garantirMeusIdsWpp(e)
+  atualizarAgendaContatos(e)
+  if e.grupoParticipantes.hasKey(groupId):
+    emitirParticipantesGrupo(groupId, e.grupoSouAdmin.getOrDefault(groupId, false),
+                             e.grupoParticipantes[groupId])
+    if epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
+      return
+  if e.modo != mConectado: return
+  let res = buscarParticipantesGrupo(e.cfg, groupId, e.meusIds, e.lidFone, e.contatosAgenda)
+  if not res.ok: return
+  for k, v in e.lidFone:
+    lidFoneGlobal[k] = v
+  e.grupoPartConsulta[groupId] = epochTime()
+  e.grupoParticipantes[groupId] = res.participantes
+  e.grupoSouAdmin[groupId] = res.souAdmin
+  for p in res.participantes:
+    registrarParticipanteNoMapa(nomesJidsGlobal, p)
+  emitirParticipantesGrupo(groupId, res.souAdmin, res.participantes)
+
 proc cmdAbrir(e: var Estado, payload: string) =
   let f = campos(payload, 3)
   if f.len < 3: return
@@ -194,10 +250,12 @@ proc cmdAbrir(e: var Estado, payload: string) =
   if e.modo != mConectado: return
 
   cmdPresenca(e, e.chatId)
+  garantirMeusIdsWpp(e)
   if not e.chatGrupo:
-    garantirMeusIdsWpp(e)
     if ehMeuContato(e, e.chatId):
       registrarMeuId(e, e.chatId)
       emitirMeusIdsSeMudou(e)
+  else:
+    cmdParticipantesGrupo(e, e.chatId)
   discard api(e, HttpPost, rotaBase(e) & "/send-seen", $(%* {"phone": e.chatId, "isGroup": e.chatGrupo}), 10000)
   e.naoLidas[e.chatId] = 0

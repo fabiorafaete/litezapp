@@ -12,6 +12,8 @@ proc armarOuvintesLigacao(e: var Estado) =
   ## A 1ª consulta faz o navegador escutar o fim e o microfone das ligações; assim nada se perde se alguém ligar já.
   discard api(e, HttpPost, rotaBase(e) & "/call-state", "{}", 8000)
 
+proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.}
+
 proc entrarConectado(e: var Estado) =
   esquecerMemoriaChat()
   ultimaRetomadaEm = epochTime()
@@ -34,7 +36,10 @@ proc entrarConectado(e: var Estado) =
   e.syncAvisaFim = true
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   garantirMeusIdsWpp(e)
+  atualizarAgendaContatos(e)
   armarOuvintesLigacao(e)
+  if e.chatId.len > 0 and ehGrupo(e.chatId):
+    cmdParticipantesGrupo(e, e.chatId)
   e.ultimoChats = epochTime()
   if bancoPrecisaBootstrap():
     var concluiu = false
@@ -53,6 +58,8 @@ proc entrarConectado(e: var Estado) =
   if not e.chatsAplicadas:
     e.ultimoChats = epochTime()
     atualizarChats(e)
+  if e.chatId.len > 0 and ehGrupo(e.chatId):
+    cmdParticipantesGrupo(e, e.chatId)
 
 proc retomarConectado(e: var Estado) =
   ultimaRetomadaEm = epochTime()
@@ -71,7 +78,10 @@ proc retomarConectado(e: var Estado) =
   e.syncJaRodou = false
   e.histIniciado = false
   garantirMeusIdsWpp(e)
+  atualizarAgendaContatos(e)
   armarOuvintesLigacao(e)
+  if e.chatId.len > 0 and ehGrupo(e.chatId):
+    cmdParticipantesGrupo(e, e.chatId)
 
 proc acharPastaServidor(e: Estado): string =
   var cands: seq[string]
@@ -341,6 +351,7 @@ proc garantirServidor(e: var Estado, kind: int, payload: string): bool =
       "O wppconnect-server foi encontrado, mas não está instalado ou compilado. Na pasta dele, execute npm install e depois npm run build."
       else: "Pasta do wppconnect-server não encontrada.")
     return false
+  if e.cfg.pastaServidor.len == 0: e.cfg.pastaServidor = pasta
   let nodeInfo = nodeDisponivel()
   if not nodeInfo.disponivel:
     e.falhaServidor = fsFatal

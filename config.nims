@@ -16,6 +16,13 @@ for sub in ["", "opus", "opus/include", "opus/celt", "opus/silk", "opus/src"]:
 # 3) Biblioteca estática libopus.a (fica em utils/)
 switch("passL", "-L\"" & utils & "\"")
 
+# 4) Subsistema gráfico (sem console; permite rodar em segundo plano na bandeja) e otimizações de release
+switch("app", "gui")
+when defined(release):
+  switch("define", "lto")
+  switch("passC", "-ffunction-sections -fdata-sections")
+  switch("passL", "-Wl,--gc-sections -s -flto=auto")
+
 # Opcional: gerar o .exe numa pasta separada. As DLLs (sqlcipher.dll,
 # nvdaControllerClient64.dll etc.) precisam ficar ao lado do .exe.
 # switch("outdir", "bin")

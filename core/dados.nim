@@ -20,6 +20,10 @@ type
     tAck*: int64
     duracao*: int
     tipo*: string   ## tipo bruto do WPPConnect: chat, image, ptt, audio, video, document...
+    mencionados*: seq[string]      ## JIDs mencionados nesta mensagem (`mentionedJidList`)
+    mencoesNomes*: string          ## pares `jid=Nome` serializados para resolução sem rede
+    citAutor*, citTexto*, citTipo*: string
+    citEu*: bool
 
 proc dirDados*(): string =
   ## %LOCALAPPDATA%\ZapAcessivel (mesma pasta que o app já usava para cache).

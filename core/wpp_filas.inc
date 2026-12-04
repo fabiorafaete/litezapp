@@ -49,6 +49,7 @@ const
   CMD_ADD_MEMBROS*    = 41   ## chatId do grupo, números separados por vírgula
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM")
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
+  CMD_PARTICIPANTES_GRUPO* = 44 ## chatId do grupo: consulta participantes e papel Admin
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -80,6 +81,9 @@ const
   EV_FAVORITAS*     = 26   ## marcar(1/0) SEP_CAMPO ids que FALHARAM (a tela desfaz o estado otimista)
   EV_MIDIA_PROG*    = 28   ## alvo SEP_CAMPO pct (-1 = terminou) SEP_CAMPO texto SEP_CAMPO id real da mensagem (envio)
   EV_MEUS_IDS*      = 29   ## ids/números do próprio contato (separados por SEP_CAMPO)
+  EV_ATU_INICIO*    = 30   ## abre diálogo único de preparação ("Preparando o programa")
+  EV_ATU_FIM*       = 31   ## fecha diálogo único de preparação
+  EV_PARTICIPANTES_GRUPO* = 32 ## groupId SEP_GRUPO souAdmin(1/0) SEP_GRUPO regs (jid, numero, nome, push, exib, admin)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

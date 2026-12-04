@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, menuprincipal, segundoplano, sons
+import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons
 
 const
   ID_BTN_NUMERO  = 101
@@ -46,6 +46,7 @@ var
   ignorarProntoNode = false
   offlineCache = false         ## conversas exibidas a partir da lista salva (ainda reconectando)
   aguardandoConversas = false  ## conectou, mas a lista de conversas ainda não chegou
+  fechamentoConfirmado = false ## usuário já confirmou encerrar pelo diálogo de progresso
 
 proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
@@ -94,7 +95,6 @@ proc visibilidade() =
   let todos = @[hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndQrView, hwndBtnQrNovo, hwndBtnQrNum,
                 hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir,
                 hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar, hwndProg] & controlesChat()
-  for h in todos: discard ShowWindow(h, SW_HIDE)
   let ativos = case telaAtual
     of tCarregando: @[hwndLblStatus]
     of tSync: @[hwndLblStatus, hwndProg]
@@ -104,7 +104,12 @@ proc visibilidade() =
                   hwndEditCod, hwndBtnRepetir, hwndBtnVoltar]
     of tChat: controlesChatAtivos()
     of tAviso: @[hwndLblAviso, hwndEditAviso, hwndBtnAceitar]
-  for h in ativos: discard ShowWindow(h, SW_SHOW)
+  for h in todos:
+    let vis = h in ativos
+    discard ShowWindow(h, if vis: SW_SHOW else: SW_HIDE)
+    # Desabilita controles ocultos para que nenhum leitor de tela foque "Escrever mensagem" em tSync/tCarregando.
+    discard EnableWindow(h, if vis: TRUE else: FALSE)
+  if telaAtual == tChat: atualizarBotaoReproduzir()
 
 proc controlePadraoDaTela(): HWND =
   case telaAtual
@@ -195,6 +200,18 @@ const TEXTO_AVISO =
 
 proc arquivoAceite(): string = getAppDir() / "aceite.ok"
 
+proc orquestrarPreparacao(hPai: HWND) {.thread, gcsafe.} =
+  ## Ordem estrita: 1) módulos + configuração local unificados -> 2) só após concluir, checar API.
+  let (okMod, baixouMod) = garantirModulosWpp()
+  if not okMod or cancelando: return
+  prepararEAtualizar(hPai, baixouMod)
+
+proc cancelarPreparacaoPelaUI() =
+  fecharPausando = true
+  fechamentoConfirmado = true
+  progressoVisivel = false
+  cancelarOperacao(false)
+
 proc iniciarServicos(aposAceite: bool) =
   if servicosIniciados: return
   servicosIniciados = true
@@ -212,7 +229,7 @@ proc iniciarServicos(aposAceite: bool) =
       offlineCache = true
       mostrarTela(tChat, hwndListConv)
   createThread(thrWpp, threadWpp)
-  createThread(thrCheck, prepararEAtualizar, hwndMain)
+  createThread(thrCheck, orquestrarPreparacao, hwndMain)
 
 proc marcoDeProgresso(pct: int): int =
   ## Marcos dinâmicos para sincronização (Evita encher o buffer do leitor de tela)
@@ -252,30 +269,41 @@ proc tratarEvento(k: int, s: string) =
     setWinText(hwndLblStatus, s)
     falar(s)
   of EV_ERRO:
+    fecharProgresso()
+    progressoVisivel = false
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""
       pararReproducao()
       atualizarBotaoReproduzir()
     setWinText(hwndLblStatus, "Erro: " & s)
+    if telaAtual == tSync:
+      mostrarTela(tCarregando, hwndLblStatus)
     falar("Erro. " & s)
+  of EV_ATU_INICIO:
+    if not cancelando:
+      abrirProgresso(hwndMain, hFontUI, cancelarPreparacaoPelaUI)
+    else:
+      progressoVisivel = false
   of EV_ATU_PROGRESSO:
+    if cancelando: return
+    if not janelaProgressoAtiva():
+      abrirProgresso(hwndMain, hFontUI, cancelarPreparacaoPelaUI)
     let f = s.split(SEP_CAMPO, 2)
-    let (falarTexto, pct, msg) =
-      if f.len == 3: (f[0] == "1", (try: parseInt(f[1]) except ValueError: -1), f[2])
-      elif f.len == 2: (f[0] == "1", -1, f[1])
-      else: (false, -1, "")
-    if msg.len > 0:
-      setWinText(hwndLblStatus, msg)
-      if telaAtual != tSync:
-        mostrarTela(tSync, hwndLblStatus)
-      if pct >= 0:
-        discard SendMessageW(hwndProg, 0x0402, pct.WPARAM, 0)
-      if falarTexto and janelaAtiva() and not (pct == 100 and (leitorDeTelaAtivo() or nvdaAtivo())):
-        falar(msg, false)
+    let (falarTexto, pct) =
+      if f.len >= 2: (f[0] == "1", (try: parseInt(f[1]) except ValueError: -1))
+      else: (false, -1)
+    if pct >= 0:
+      atualizarProgresso(pct, falarTexto)
+  of EV_ATU_FIM:
+    fecharProgresso()
+    progressoVisivel = false
   of EV_ATUALIZACAO_PRONTA:
-    if telaAtual != tSync:
-      setWinText(hwndLblStatus, "Aguarde, preparando atualização...")
-      mostrarTela(tSync, hwndLblStatus)
+    if cancelando:
+      trabalhoEmAndamento = false
+      fecharProgresso()
+      progressoVisivel = false
+      return
+    abrirProgresso(hwndMain, hFontUI, cancelarPreparacaoPelaUI)
     iniciarJanelaEProcesso()
   of EV_PRONTO:
     if ignorarProntoNode:
@@ -368,6 +396,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_FAVORITAS: aoFavoritas(s)
   of EV_PRESENCA: atualizarStatusContato(s)
   of EV_MEUS_IDS: definirMeusContatos(s)
+  of EV_PARTICIPANTES_GRUPO: aoParticipantesGrupo(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)
@@ -421,7 +450,7 @@ proc tratarEvento(k: int, s: string) =
         # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
         # (o leitor de tela lê sozinho); se ela não puder ser mostrada, fala.
         if emUso or not mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1")):
-          falar(f[2] & ": " & f[3], false)
+          falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard
@@ -502,10 +531,13 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     of WM_BANDEJA:
       case tratarBandeja(hwnd, lParam)
-      of abAbrir: reaparecer()
+      of abAbrir:
+        reaparecer()
+        focarProgresso()
       of abFechar:
         fecharPausando = true         # igual ao item Fechar do menu: sai de vez e derruba o servidor
-        discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        if janelaProgressoAtiva(): pedirFecharProgresso()
+        else: discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
       of abNenhuma: discard
       return 0
     of WM_ABRIR_INSTANCIA:
@@ -549,24 +581,28 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         notificarRetomada()
       return 1
     of WM_CLOSE:
-      # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens.
-      # Fecha de verdade pelo item Fechar do menu, por "Fechar aplicativo" da bandeja, sem sessão
-      # conectada, com atualização em andamento ou sem ícone na bandeja.
-      if not fecharPausando and not trabalhoEmAndamento and telaAtual in {tChat, tSync} and
-         ocultarJanela(hwnd):
-        return 0
-      if trabalhoEmAndamento:
-        # Em vez de ignorar o Alt+F4 (a janela parecia travada), pergunta. "Não" é o botão padrão.
-        let resp = MessageBoxW(hwnd,
-          "Há uma atualização em andamento.\n\nDeseja cancelar e fechar o programa? " &
-          "A atualização será retomada na próxima vez que você abrir.",
-          "Atualização em andamento", MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2)
-        if resp != IDYES:
-          fecharPausando = false      # desistiu: o próximo fechamento volta a ser o comum
+      if not fechamentoConfirmado:
+        # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens.
+        if not fecharPausando and not trabalhoEmAndamento and telaAtual in {tChat, tSync} and
+           ocultarJanela(hwnd):
           return 0
-        cancelarAtualizacaoEmAndamento()
+        if trabalhoEmAndamento:
+          # Em vez de ignorar o Alt+F4 (a janela parecia travada), pergunta. "Não" é o botão padrão.
+          let resp = MessageBoxW(hwnd,
+            "A preparação do programa está em andamento.\n\nDeseja cancelar e fechar o programa? " &
+            "Ela será retomada na próxima vez que você abrir.",
+            "Preparando o programa", MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2)
+          if resp != IDYES:
+            fecharPausando = false      # desistiu: o próximo fechamento volta a ser o comum
+            return 0
+          fechamentoConfirmado = true
+          fecharProgresso()
+          progressoVisivel = false
+          cancelarOperacao(false)
       return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_DESTROY:
+      fecharProgresso()
+      progressoVisivel = false
       discard KillTimer(hwndMain, TIMER_AUDIO_ID)
       removerBandeja(hwnd)
       pararSons()
@@ -662,13 +698,22 @@ proc main() =
     while GetMessage(msg.addr, 0, 0, 0) > 0:
       try:
         let foco = GetFocus()
-        if foco != 0 and foco != hwndMain:
+        if foco != 0 and foco != hwndMain and not janelaProgressoAtiva() and IsWindowVisible(foco) != 0:
           ultimoControleFocado = foco
           if foco != ultimoFoco:
             ultimoFoco = foco
             if not leitorDeTelaAtivo():
               let d = descricaoFoco(foco)
               if d.len > 0: falar(d)
+
+        if janelaProgressoAtiva():
+          if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT, WM_CHAR.UINT] and
+             msg.wParam in [VK_ESCAPE.WPARAM, VK_TAB.WPARAM]:
+            focarProgresso()
+            continue
+          discard TranslateMessage(msg.addr)
+          discard DispatchMessage(msg.addr)
+          continue
 
         if telaAtual == tChat and tratarTeclaChat(msg, foco):
           continue

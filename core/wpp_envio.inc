@@ -58,10 +58,27 @@ proc resultadoEnvio(e: var Estado, r: Resp, falha, ok: string): ResEnvio =
   enviarEvento(EV_ERRO, erroFalado(r, falha))
   reFalhou
 
+proc respDeGrupo(r: RespGrupo): Resp =
+  Resp(recebeu: r.recebeu, codigo: r.codigo, corpo: r.corpo, erro: r.erro)
+
+proc parsearJidsCsv(csv: string): seq[string] =
+  if csv.len == 0: return
+  for j in csv.split(','):
+    let norm = normalizarJidContato(j)
+    if norm.len > 0 and norm notin result:
+      result.add norm
+
 proc cmdEnviar(e: var Estado, payload: string): ResEnvio =
-  let f = campos(payload, 3)
+  let f = payload.split(SEP_CAMPO)
   if f.len < 3: return reFalhou
-  let r = enviarParaChat(e, rotaBase(e) & "/send-message", %* {"message": f[2]}, f[0], f[1] == "1", 30000)
+  let chatId = f[0]
+  let grupo = f[1] == "1"
+  let msg = f[2]
+  let mencoes = if f.len >= 4: parsearJidsCsv(f[3]) else: @[]
+  if mencoes.len > 0:
+    let rg = enviarMensagemComMencoes(e.cfg, chatId, grupo, msg, mencoes, "", 30000)
+    return resultadoEnvio(e, respDeGrupo(rg), "Falha ao enviar mensagem.", "Mensagem enviada.")
+  let r = enviarParaChat(e, rotaBase(e) & "/send-message", %* {"message": msg}, chatId, grupo, 30000)
   resultadoEnvio(e, r, "Falha ao enviar mensagem.", "Mensagem enviada.")
 
 proc idDaRespostaEnvio(corpo: string): string =
