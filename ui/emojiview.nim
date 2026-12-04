@@ -335,7 +335,7 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
             else: focarBusca()
           else:
             if foco == hBusca: focarCategorias()
-            elif foco == hCats: focarListaEmojis()
+            elif foco == hCats: ativarCategoriaSelecionada()
             elif foco == hLista: focarCategorias()
             else: focarBusca()
           continue

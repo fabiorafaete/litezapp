@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -60,9 +60,11 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   if unica and not ehApagada(m): result.add amFixar                                        # 10
   if not algumaApagada: result.add amFavoritar                                             # 11
   if unica and podeEditar(m): result.add amEditar                                          # 12
-  if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 13
-  if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 14
-  result.add amApagar                                                                      # 15
+  if unica and not ehApagada(m) and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo")):
+    result.add amVisualizar                                                               # 13
+  if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
+  if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15
+  result.add amApagar                                                                      # 16
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
@@ -82,6 +84,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amFixar: (if fixada: "Desafixar" else: "Fixar")
   of amFavoritar: (if favorita: "Desfavoritar" else: "Favoritar")
   of amEditar: "Editar"
+  of amVisualizar: "Visualizar mídia"
   of amSalvar: "Salvar"
   of amDenunciar: "Denunciar"
   of amApagar: "Apagar\tDelete"

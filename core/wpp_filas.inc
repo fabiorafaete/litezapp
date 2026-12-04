@@ -50,6 +50,9 @@ const
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM")
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
   CMD_PARTICIPANTES_GRUPO* = 44 ## chatId do grupo: consulta participantes e papel Admin
+  CMD_LISTAR_STATUS*  = 45  ## lista os Status ativos sem abrir/visualizar mídia
+  CMD_ABRIR_STATUS_MEDIA* = 46 ## baixa uma mídia de Status e marca o Status como visto
+  CMD_MARCAR_STATUS_VISTO* = 47 ## chatId SEP_CAMPO statusId: marca um Status de texto como visto
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -84,6 +87,11 @@ const
   EV_ATU_INICIO*    = 30   ## abre diálogo único de preparação ("Preparando o programa")
   EV_ATU_FIM*       = 31   ## fecha diálogo único de preparação
   EV_PARTICIPANTES_GRUPO* = 32 ## groupId SEP_GRUPO souAdmin(1/0) SEP_GRUPO regs (jid, numero, nome, push, exib, admin)
+  EV_STATUS_LISTA*  = 33   ## JSON com Status ativos para a tela acessível
+  EV_STATUS_MEDIA*  = 34   ## JSON com o resultado da abertura de mídia de Status
+  EV_STATUS_VISTO*  = 35   ## JSON com o resultado de marcar Status como visto
+  EV_MIDIA_ABERTA*  = 36   ## JSON com o caminho local da prévia de foto/vídeo
+  EV_STATUS_AO_VIVO* = 37  ## JSON com um Status recebido em tempo real pelo webhook (status@broadcast)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

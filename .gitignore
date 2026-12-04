@@ -16,6 +16,17 @@ node_modules/
 nimcache/
 /bin/
 
+# Logs de execução (utils/registro.nim) — só é criado quando algo dá errado; pode conter dados do usuário
+# (aparece ao lado de qualquer .exe compilado, incluindo os de teste em tests/)
+log/
+
+# Autoatualização: arquivos de trabalho/estado criados em tempo de execução ao lado do .exe
+/atualizacoes_tmp/
+/atualizacao_pendente.flag
+/atualizacao_versao_pulada.txt
+/atualizacao_intervalo_fala.txt
+/main.old
+
 # Variáveis de ambiente locais
 .env
 .env.local

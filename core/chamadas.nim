@@ -51,8 +51,7 @@ const
   MAX_FALHAS_CONSULTA* = 6           ## consultas sem resposta seguidas até desistir da ligação
 
   # ---- Atalhos ---------------------------------------------------------------------------------
-  # Modificadores (valores do RegisterHotKey). Ctrl+Shift+letra não colide com o Windows nem com o AltGr
-  # do teclado ABNT2 (AltGr = Ctrl+Alt). Os atalhos globais só existem enquanto há ligação.
+  # Modificadores (valores do RegisterHotKey). Os atalhos globais só existem enquanto há ligação.
   MOD_ALT_CH*     = 0x0001
   MOD_CTRL_CH*    = 0x0002
   MOD_SHIFT_CH*   = 0x0004
@@ -70,14 +69,21 @@ type
     rotulo*: string   ## como falar
 
 const
-  # Dois conjuntos: se o primeiro já pertence a outro programa, o segundo é tentado.
-  ATALHOS_GLOBAIS*: array[AcaoAtalho, array[2, Atalho]] = [
-    atAtender: [Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('A'), rotulo: "Control Shift A"),
+  # Se um atalho já pertence a outro programa, os próximos conjuntos são tentados em ordem.
+  ATALHOS_GLOBAIS*: array[AcaoAtalho, array[3, Atalho]] = [
+    atAtender: [Atalho(mods: MOD_ALT_CH, tecla: ord('A'), rotulo: "Alt A"),
+                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('A'), rotulo: "Control Shift A"),
                 Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x78, rotulo: "Control Shift F9")],
-    atRecusar: [Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('R'), rotulo: "Control Shift R"),
+    atRecusar: [Atalho(mods: MOD_ALT_CH, tecla: ord('R'), rotulo: "Alt R"),
+                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('R'), rotulo: "Control Shift R"),
                 Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x79, rotulo: "Control Shift F10")],
     atMicrofone: [Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('D'), rotulo: "Control Shift D"),
-                  Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x7A, rotulo: "Control Shift F11")]]
+                  Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x7A, rotulo: "Control Shift F11"),
+                  Atalho(mods: 0, tecla: 0, rotulo: "")]]
+  QUANTIDADE_ATALHOS_GLOBAIS*: array[AcaoAtalho, int] = [
+    atAtender: 3,
+    atRecusar: 3,
+    atMicrofone: 2]
 
   ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)
   ROTULO_ATALHO_LIGAR_VOZ* = "Control L"          ## na conversa aberta (tratado em chatview.nim)

@@ -1,0 +1,153 @@
+## Fachada pública do módulo de autoatualização do LitZap — separado do resto do programa.
+## main.nim só chama estas procs e trata o WM_LZ_ATUALIZACAO (ver progresso.nim) e EV_PRONTO.
+import std/[os, strutils, options, atomics]
+import winim/lean
+import registro
+import github
+import download
+import instalador
+import progresso
+
+export progresso
+export instalador
+export github
+
+import versao as versaoApp
+
+const
+  DONO_REPO = "SEU_USUARIO"     ## TODO: preencher com o dono/organização do repositório no GitHub
+  NOME_REPO = "litezapp"
+  ARQ_VERSAO_PULADA = "atualizacao_versao_pulada.txt"
+
+type
+  RespostaUsuario* = enum ruAtualizarAgora, ruLembrarDepois, ruPularVersao
+  PerguntarAoUsuario* = proc(hwndOwner: HWND, atual, nova, notas: string): RespostaUsuario
+
+var
+  atualizacaoEmAndamentoFlag: Atomic[bool]
+  cancelamentoPedidoFlag: Atomic[bool]
+  pedidoFechamentoFlag: Atomic[bool]   ## true: instalou com sucesso, main.nim deve fechar esta instância
+  perguntarCb: PerguntarAoUsuario
+  hwndAtual: HWND = 0
+
+proc atualizacaoEmAndamento*(): bool = atualizacaoEmAndamentoFlag.load
+
+proc definirPerguntaUsuario*(cb: PerguntarAoUsuario) =
+  ## main.nim registra aqui a função que mostra o diálogo acessível (ui/dialogoatualizacao.nim).
+  perguntarCb = cb
+
+proc cancelarDownloadAtualizacao*() =
+  cancelamentoPedidoFlag.store(true)
+
+proc consumirPedidoFechamento*(): bool =
+  ## true uma única vez, assim que a atualização instala com sucesso e relança uma nova instância
+  ## já confirmada: main.nim deve fechar esta (a antiga) para não disputar a porta do servidor local
+  ## com a nova. Chamado a partir do laço da GUI ao drenar o WM_LZ_ATUALIZACAO (ver progresso.nim).
+  pedidoFechamentoFlag.exchange(false)
+
+proc versaoPulada(): string =
+  try: readFile(getAppDir() / ARQ_VERSAO_PULADA).strip()
+  except Exception: ""
+
+proc marcarVersaoPulada(v: string) =
+  try: writeFile(getAppDir() / ARQ_VERSAO_PULADA, v)
+  except Exception: discard
+
+proc nomeAtivoBinario(): string = "main.exe"
+proc nomeAtivoSums(): string = "SHA256SUMS"
+proc nomeAtivoAssinatura(): string = "SHA256SUMS.minisig"
+
+proc urlDoAtivo(release: github.ReleaseInfo, nome: string): string =
+  for a in release.ativos:
+    if a.nome == nome: return a.urlDownload
+  ""
+
+proc executarFluxo(manual: bool) =
+  {.cast(gcsafe).}:
+    if atualizacaoEmAndamentoFlag.exchange(true):
+      return   # já havia uma verificação/atualização em andamento
+    cancelamentoPedidoFlag.store(false)
+
+    try:
+      progresso.reportarFase("Verificando atualizações")
+      let releaseOpt = github.buscarUltimoRelease(DONO_REPO, NOME_REPO)
+      if releaseOpt.isNone:
+        if manual:
+          progresso.enviarProgresso("Não foi possível verificar atualizações agora. Tente novamente mais tarde.", true)
+        return
+      let release = releaseOpt.get()
+
+      if not github.haNovaVersao(versaoApp.VERSAO_APP, release):
+        if manual:
+          progresso.enviarProgresso("Você já está na versão mais recente do LitZap.", true)
+        return
+
+      if not manual and release.versao == versaoPulada():
+        return   # o usuário pediu para pular esta versão
+
+      if perguntarCb == nil:
+        escreverLog("Atualização: diálogo de confirmação não registrado; abortando por segurança.")
+        return
+      let resposta = perguntarCb(hwndAtual, versaoApp.VERSAO_APP, release.versao, release.notas)
+      case resposta
+      of ruLembrarDepois:
+        return
+      of ruPularVersao:
+        marcarVersaoPulada(release.versao)
+        return
+      of ruAtualizarAgora:
+        discard
+
+      let urlSums = urlDoAtivo(release, nomeAtivoSums())
+      let urlAssinatura = urlDoAtivo(release, nomeAtivoAssinatura())
+      let urlBinario = urlDoAtivo(release, nomeAtivoBinario())
+      if urlSums.len == 0 or urlAssinatura.len == 0 or urlBinario.len == 0:
+        escreverLog("Atualização: a release " & release.tag & " não tem os arquivos esperados.")
+        progresso.enviarProgresso("A atualização não pôde continuar: faltam arquivos na publicação.", true)
+        return
+
+      let cbProgresso = proc(fase: FaseDownload, baixado, total: int64) {.gcsafe.} =
+        {.cast(gcsafe).}:
+          case fase
+          of fdBaixando:
+            let pct = if total > 0: int(baixado * 100 div total) else: 0
+            let detalhe = $(baixado div 1_000_000) & " de " & $(max(total, 1) div 1_000_000) & " MB"
+            progresso.reportarPercentual("Baixando atualização", pct, detalhe)
+          of fdVerificandoAssinatura, fdVerificandoHash:
+            progresso.reportarFase("Verificando segurança do arquivo")
+
+      let res = download.baixarEVerificar(urlSums, urlAssinatura, urlBinario, nomeAtivoBinario(),
+                                           cbProgresso, addr cancelamentoPedidoFlag)
+      if not res.ok:
+        if res.erro == "CANCELADO":
+          progresso.enviarProgresso("Atualização cancelada.", true)
+        else:
+          progresso.enviarProgresso(res.erro, true)
+        return
+
+      progresso.reportarFase("Instalando")
+      let (ok, erro) = instalador.instalarEReiniciar(res.caminhoArquivo, versaoApp.VERSAO_APP)
+      if not ok:
+        progresso.enviarProgresso(erro, true)
+        return
+      progresso.enviarProgresso("Atualização concluída, reinicie o LitZap.", true)
+      ## A troca já relançou uma nova instância (verificada e confirmada). Avisa main.nim (via
+      ## consumirPedidoFechamento(), lido ao drenar o WM_LZ_ATUALIZACAO) para fechar esta instância
+      ## antiga e não deixar duas disputando a mesma porta do servidor local.
+      pedidoFechamentoFlag.store(true)
+      if hwndAtual != 0: discard PostMessageW(hwndAtual, progresso.WM_LZ_ATUALIZACAO, 0, 0)
+    finally:
+      atualizacaoEmAndamentoFlag.store(false)
+
+proc verificarAtualizacoesThread(args: tuple[hwnd: HWND, manual: bool]) {.thread.} =
+  progresso.definirJanelaProgresso(args.hwnd)
+  executarFluxo(args.manual)
+
+var thrAtu: Thread[tuple[hwnd: HWND, manual: bool]]
+
+proc verificarAtualizacoes*(hwnd: HWND, manual: bool) =
+  if atualizacaoEmAndamento(): return
+  hwndAtual = hwnd
+  progresso.definirJanelaProgresso(hwnd)
+  if thrAtu.running: return
+  createThread(thrAtu, verificarAtualizacoesThread, (hwnd, manual))

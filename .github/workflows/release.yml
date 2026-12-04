@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Nim
+        uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.2"
+
+      - name: Instalar dependências (winim)
+        run: nimble install -y
+
+      - name: Verificar que a tag corresponde a VERSAO_APP
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' atualizadorapp/versao.nim)
+          echo "Tag: $tag — VERSAO_APP: $versao"
+          if [ "$tag" != "$versao" ]; then
+            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em atualizadorapp/versao.nim."
+            exit 1
+          fi
+
+      - name: Compilar o LitZap (release)
+        run: nim c -d:release --app:gui -o:main.exe main.nim
+
+      - name: Montar a pasta da release
+        shell: bash
+        run: |
+          mkdir -p release
+          cp main.exe release/
+          cp sqlcipher.dll libssl-1_1-x64.dll libcrypto-1_1-x64.dll release/
+          cp -r lib release/lib
+
+      - name: Gerar SHA256SUMS
+        shell: bash
+        working-directory: release
+        run: |
+          sha256sum * > SHA256SUMS
+          # (sha256sum não entra nos hashes de si mesmo; refaz sem o próprio arquivo se já existir)
+
+      - name: Assinar SHA256SUMS com minisign
+        shell: bash
+        working-directory: release
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          curl -L -o minisign.zip https://github.com/jedisct1/minisign/releases/latest/download/minisign-win64.zip
+          unzip -j minisign.zip -d .
+          echo "$MINISIGN_SECRET_KEY" > minisign.key
+          if [ -n "$MINISIGN_PASSWORD" ]; then
+            echo "$MINISIGN_PASSWORD" | ./minisign.exe -S -s minisign.key -m SHA256SUMS
+          else
+            printf "\n" | ./minisign.exe -S -s minisign.key -m SHA256SUMS
+          fi
+          rm -f minisign.key minisign.exe minisign.zip
+
+      - name: Publicar assets na Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/main.exe
+            release/sqlcipher.dll
+            release/libssl-1_1-x64.dll
+            release/libcrypto-1_1-x64.dll
+            release/SHA256SUMS
+            release/SHA256SUMS.minisig

@@ -201,3 +201,144 @@ export async function sendVideoStorie(req: Request, res: Response) {
     returnError(req, res, error);
   }
 }
+
+/**
+ * Return the currently cached, unexpired WhatsApp status messages in the shape
+ * consumed by the LiteZapp native status window.
+ */
+export async function getStatusUpdates(req: Request, res: Response) {
+  try {
+    const response = await req.client.page.evaluate(async () => {
+      const wpp = (window as any).WPP;
+      const store = wpp?.whatsapp?.StatusV3Store ?? wpp?.whatsapp?.stores?.StatusV3Store;
+      if (!store) {
+        throw new Error('A lista de Status não está disponível nesta versão do WhatsApp Web.');
+      }
+      // WA-JS's getStatusList() currently reaches a WhatsApp Web helper that
+      // can throw when containsAnyUnreadStatus is absent. Wake the same store
+      // used by WhatsApp's Status view instead, then read its models directly.
+      try {
+        await store.sync?.();
+      } catch (_) {
+        // If sync is still settling, return whatever is already in the store.
+      }
+      const asModels = (value: any): any[] => {
+        if (Array.isArray(value)) return value;
+        if (Array.isArray(value?.models)) return value.models;
+        if (Array.isArray(value?._models)) return value._models;
+        return [];
+      };
+      // Prefer the collection's own unexpired view. Some WA Web builds expose
+      // a generic getModels() that is empty even while StatusV3Store has items.
+      const candidates: any[] = [];
+      for (const read of [
+        () => store.getUnexpired?.(),
+        () => store.getModelsArray?.(),
+        () => store.models,
+        () => store._models,
+        () => store.getModels?.(),
+      ]) {
+        try {
+          const items = asModels(read());
+          if (items.length > 0) {
+            candidates.push(...items);
+            break;
+          }
+        } catch (_) {
+          // Try the next compatible shape exposed by this WhatsApp Web build.
+        }
+      }
+      const models = candidates;
+      const loadAllMessages = async (status: any) => {
+        if (typeof status?.loadMore !== 'function') return;
+        for (let i = 0; i < 40 && !status.noEarlierMsgs; i++) {
+          const before = Number(status.msgsLength ?? status.msgs?.length ?? 0);
+          try {
+            await status.loadMore();
+          } catch (_) {
+            break;
+          }
+          const after = Number(status.msgsLength ?? status.msgs?.length ?? 0);
+          if (after <= before && !status.isLoading) break;
+        }
+      };
+      await Promise.all(models.map(loadAllMessages));
+      const toId = (value: any): string =>
+        value?._serialized || (typeof value?.toString === 'function' ? value.toString() : String(value ?? ''));
+      const rows: Array<{
+        contact: string;
+        chatId: string;
+        type: string;
+        text: string;
+        time: string;
+        messageId: string;
+        media: boolean;
+      }> = [];
+
+      for (const status of models) {
+        const chatId = toId(status?.id);
+        if (!chatId) continue;
+        const allMessages = status?.getAllMsgs?.();
+        const messages = asModels(allMessages).length > 0
+          ? asModels(allMessages)
+          : asModels(status?.msgs).length > 0
+            ? asModels(status.msgs)
+            : [];
+        for (const message of messages) {
+          const messageId = toId(message?.id);
+          if (!messageId) continue;
+          const type = String(message?.type ?? 'status');
+          const timeValue = Number(message?.t ?? 0);
+          const sender = message?.senderObj ?? status?.contact ?? {};
+          const contact = String(
+            message?.notifyName || sender?.formattedName || sender?.pushname || sender?.name || chatId,
+          );
+          const text = String(message?.caption || message?.body || message?.text || '');
+          const media = Boolean(
+            message?.isMedia || ['image', 'video', 'audio', 'ptt', 'document', 'sticker'].includes(type),
+          );
+          rows.push({
+            contact,
+            chatId,
+            type,
+            text,
+            time: timeValue > 0
+              ? new Date(timeValue * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+              : '',
+            messageId,
+            media,
+          });
+        }
+      }
+
+      return rows;
+    });
+
+    return res.status(200).json({ status: 'success', response });
+  } catch (error: any) {
+    req.logger.error('[status-updates] ' + String(error?.message || error));
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || 'Não foi possível carregar os Status do WhatsApp.',
+    });
+  }
+}
+
+/** Mark one status as viewed, after the user opens it in the native window. */
+export async function markStatusRead(req: Request, res: Response) {
+  const { chatId, statusId } = req.body ?? {};
+  if (typeof chatId !== 'string' || typeof statusId !== 'string' || !chatId || !statusId) {
+    return res.status(400).json({ status: 'error', message: 'chatId e statusId são obrigatórios.' });
+  }
+
+  try {
+    const response = await req.client.sendReadStatus(chatId, statusId);
+    return res.status(200).json({ status: 'success', response });
+  } catch (error: any) {
+    req.logger.error('[status-read] ' + String(error?.message || error));
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || 'O WhatsApp não confirmou a visualização do Status.',
+    });
+  }
+}

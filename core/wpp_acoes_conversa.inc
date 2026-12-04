@@ -74,6 +74,42 @@ proc baixarParaDisco(e: var Estado, msgId, pedida: string): bool =
   enviarEvento(EV_ERRO, msg)
   true
 
+const MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
+
+proc cmdVisualizarMidia(e: var Estado, msgId: string) =
+  ## Abre fotos e vídeos no visualizador padrão do Windows; o app só baixa o arquivo quando necessário.
+  let id = msgId.strip()
+  if id.len == 0: return
+  var caminho = arquivoLocalDaMidia(id)
+  if caminho.len > 0:
+    let ext = splitFile(caminho).ext.toLowerAscii()
+    if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".mov", ".m4v"]:
+      caminho = ""
+  if caminho.len == 0:
+    if offlineAgora(e): return
+    let r = tentarBaixarMidia(e, id, true)
+    if falhou(r):
+      enviarEvento(EV_ERRO, "Não foi possível baixar esta mídia para visualizar.")
+      return
+    var bytes, mime: string
+    if not decodificarRespostaMidia(r.corpo, bytes, mime):
+      enviarEvento(EV_ERRO, "O WhatsApp não retornou uma foto ou vídeo que possa ser visualizado.")
+      return
+    let m = mime.toLowerAscii()
+    let categoria = if m.startsWith("image/"): cmImagem
+                    elif m.startsWith("video/"): cmVideo
+                    else:
+                      enviarEvento(EV_ERRO, "A prévia está disponível para fotos e vídeos.")
+                      return
+    let rel = salvarBytes(id, mime, bytes, categoria)
+    if rel.len == 0:
+      enviarEvento(EV_ERRO, "Não foi possível guardar a mídia temporariamente para abrir.")
+      return
+    registrarMidias(@[RegMidia(msgId: id, chatId: chatDeMsgId(id), categoria: nomePasta(categoria),
+                               caminho: rel, bytes: int64(bytes.len))])
+    caminho = caminhoAbsoluto(rel)
+  enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": caminho}}))
+
 proc cmdSalvarMidia(e: var Estado, payload: string) =
   ## payload: msgId [SEP_CAMPO pasta escolhida pelo usuário]. Sem pasta (ou pasta que não deu para
   ## usar) grava em Downloads, como sempre foi.
@@ -81,6 +117,9 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
   let msgId = f[0].strip()
   if msgId.len == 0: return
   let pedida = if f.len > 1: f[1].strip() else: ""
+  if pedida == MODO_PREVIA_MIDIA:
+    cmdVisualizarMidia(e, msgId)
+    return
 
   var bytes, mime: string
   var extensao = ""

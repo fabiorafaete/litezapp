@@ -3,7 +3,7 @@
 import std/os
 
 # 1) Onde o compilador procura os módulos .nim (import ...)
-for pasta in ["ui", "core", "updater", "utils"]:
+for pasta in ["ui", "core", "updater", "utils", "atualizadorapp"]:
   switch("path", thisDir() / pasta)
 
 # 2) Cabeçalhos em C (miniaudio.h, opus.h, config.h) usados por audio.nim e opusdec.nim.
