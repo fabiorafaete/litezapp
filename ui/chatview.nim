@@ -32,7 +32,8 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações"]
+  ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações", "Status"]
+  ABA_STATUS = 5
 
 type
   ItemAba = object   # TCITEMW
@@ -1320,6 +1321,7 @@ var
   ligResumo: Table[string, LigGui]   ## conversa -> resumo das ligações (aba "Ligações")
   ligCarregadoEm: float
   ultimaAbaFiltro = -1
+  ultimaAbaConversas = 0
 
 proc carregarLigacoes() =
   ligResumo.clear()
@@ -1348,6 +1350,8 @@ proc aplicarFiltroConversas(manterId: string = "") =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
   let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  if aba != ABA_STATUS and aba >= 0 and aba < ABAS.len:
+    ultimaAbaConversas = aba
   var idSel = manterId
   if idSel.len == 0:
     let sel = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
@@ -1488,6 +1492,10 @@ proc tratarNotifyChat*(lParam: LPARAM): bool =
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
   if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
+    if SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+      discard SendMessageW(hwndTabs, TABM_DEF_SEL, ultimaAbaConversas.WPARAM, 0)
+      enviarComando(CMD_LISTAR_STATUS)
+      return true
     aplicarFiltroConversas()
     falar((if leitorDeTelaAtivo(): "" else: nomeAbaAtual() & ". ") & textoContagemConversas(), false)
     return true
