@@ -222,20 +222,33 @@ export async function getStatusUpdates(req: Request, res: Response) {
       } catch (_) {
         // If sync is still settling, return whatever is already in the store.
       }
-      const rawModels = typeof store.getModels === 'function'
-        ? store.getModels()
-        : Array.isArray(store._models)
-          ? store._models
-          : Array.isArray(store.models)
-            ? store.models
-            : typeof store.getUnexpired === 'function'
-              ? store.getUnexpired()
-              : store.getModelsArray?.() ?? [];
-      const models = Array.isArray(rawModels)
-        ? rawModels
-        : Array.isArray(rawModels?.models)
-          ? rawModels.models
-          : [];
+      const asModels = (value: any): any[] => {
+        if (Array.isArray(value)) return value;
+        if (Array.isArray(value?.models)) return value.models;
+        if (Array.isArray(value?._models)) return value._models;
+        return [];
+      };
+      // Prefer the collection's own unexpired view. Some WA Web builds expose
+      // a generic getModels() that is empty even while StatusV3Store has items.
+      const candidates: any[] = [];
+      for (const read of [
+        () => store.getUnexpired?.(),
+        () => store.getModelsArray?.(),
+        () => store.models,
+        () => store._models,
+        () => store.getModels?.(),
+      ]) {
+        try {
+          const items = asModels(read());
+          if (items.length > 0) {
+            candidates.push(...items);
+            break;
+          }
+        } catch (_) {
+          // Try the next compatible shape exposed by this WhatsApp Web build.
+        }
+      }
+      const models = candidates;
       const loadAllMessages = async (status: any) => {
         if (typeof status?.loadMore !== 'function') return;
         for (let i = 0; i < 40 && !status.noEarlierMsgs; i++) {
@@ -266,11 +279,11 @@ export async function getStatusUpdates(req: Request, res: Response) {
         const chatId = toId(status?.id);
         if (!chatId) continue;
         const allMessages = status?.getAllMsgs?.();
-        const messages = Array.isArray(allMessages)
-          ? allMessages
-          : Array.isArray(allMessages?.models)
-            ? allMessages.models
-            : status?.msgs?._models ?? status?.msgs ?? [];
+        const messages = asModels(allMessages).length > 0
+          ? asModels(allMessages)
+          : asModels(status?.msgs).length > 0
+            ? asModels(status.msgs)
+            : [];
         for (const message of messages) {
           const messageId = toId(message?.id);
           if (!messageId) continue;
