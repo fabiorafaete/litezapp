@@ -741,16 +741,21 @@ var
   urlDownloadZ: string
   versaoAlvo: string        ## versão do release escolhido (usada se o package.json vier sem versão válida)
   pastaServidorBase: string
-  trabalhoEmAndamento*: bool = false   ## true durante atualização/complementos (main.nim pergunta antes de fechar)
+  trabalhoEmAndamento* {.volatile.}: bool = false   ## true durante atualização/complementos (main.nim pergunta antes de fechar)
   cancelando {.volatile.}: bool = false   ## o usuário pediu para cancelar e fechar
-  pidFilho: DWORD = 0                     ## processo (npm/curl/npx) em execução, para poder encerrar a árvore
+  pidFilho {.volatile.}: DWORD = 0        ## processo (npm/curl/npx) em execução, para poder encerrar a árvore
   faseAtual = ""
   ultimoPct = -1
   ultimaDezena = -1
+  atualizacaoUnificada = false
 
 # ==============================================================================
 # Utilitários
 # ==============================================================================
+const
+  FASE_BAIXAR = "Baixando atualização"
+  FASE_INSTALAR = "Configurando o LiteZapp"
+
 proc arqPendente(): string = getAppDir() / "atualizacao_pendente.flag"
 
 proc gravarSeguro(caminho, conteudo: string) =
@@ -758,19 +763,48 @@ proc gravarSeguro(caminho, conteudo: string) =
   writeFile(caminho & ".tmp", conteudo)
   moveFile(caminho & ".tmp", caminho)
 
-proc reportar(fase: string, pct: int) =
-  ## Atualiza o texto da tela ("Baixando 37%") e fala a cada 10%. Roda na thread da GUI via evento.
+proc ativarEnvLeve(): tuple[uvPool, nodeOpts: string] =
+  ## Limita threads de I/O e heap do Node para não travar PCs fracos durante instalação/compilação.
+  result = (getEnv("UV_THREADPOOL_SIZE"), getEnv("NODE_OPTIONS"))
+  putEnv("PUPPETEER_SKIP_DOWNLOAD", "true")
+  putEnv("PUPPETEER_SKIP_CHROMIUM_DOWNLOAD", "true")
+  putEnv("HUSKY", "0")                    # "prepare: husky install" falha em pasta sem .git (ZIP do GitHub)
+  putEnv("HUSKY_SKIP_INSTALL", "1")
+  putEnv("npm_config_engine_strict", "false")   # engines do package.json só avisa, não bloqueia
+  putEnv("UV_THREADPOOL_SIZE", "2")
+  if result.nodeOpts.len == 0:
+    putEnv("NODE_OPTIONS", "--max-old-space-size=512")
+
+proc restaurarEnvLeve(prev: tuple[uvPool, nodeOpts: string]) =
+  for nome in ["PUPPETEER_SKIP_DOWNLOAD", "PUPPETEER_SKIP_CHROMIUM_DOWNLOAD",
+               "HUSKY", "HUSKY_SKIP_INSTALL", "npm_config_engine_strict"]:
+    delEnv(nome)
+  if prev.uvPool.len > 0: putEnv("UV_THREADPOOL_SIZE", prev.uvPool) else: delEnv("UV_THREADPOOL_SIZE")
+  if prev.nodeOpts.len > 0: putEnv("NODE_OPTIONS", prev.nodeOpts) else: delEnv("NODE_OPTIONS")
+
+proc reiniciarProgressoUnificado() =
   {.cast(gcsafe).}:
-    let p = clamp(pct, 0, 100)
-    if fase != faseAtual:
+    faseAtual = ""
+    ultimoPct = 0
+    ultimaDezena = -1
+    atualizacaoUnificada = true
+
+proc reportar(fase: string, pct: int) =
+  ## Atualiza a tela única ("1% - Baixando atualização do LiteZapp...") e fala na troca de etapa ou a cada 10%.
+  {.cast(gcsafe).}:
+    var p = clamp(pct, 0, 100)
+    if atualizacaoUnificada and ultimoPct >= 0 and p < ultimoPct:
+      p = ultimoPct
+    let mudouFase = fase != faseAtual
+    if mudouFase:
       faseAtual = fase
-      ultimoPct = -1
-      ultimaDezena = -1
-    if p == ultimoPct: return
+    if not mudouFase and p == ultimoPct: return
     ultimoPct = p
-    let falarAgora = (p div 10) != ultimaDezena
-    ultimaDezena = p div 10
-    enviarEvento(EV_ATU_PROGRESSO, (if falarAgora: "1" else: "0") & SEP_CAMPO & fase & " " & $p & "%")
+    let dezena = p div 10
+    let falarAgora = mudouFase or dezena != ultimaDezena or p == 100
+    ultimaDezena = dezena
+    let texto = fase & " " & $p & "%"
+    enviarEvento(EV_ATU_PROGRESSO, (if falarAgora: "1" else: "0") & SEP_CAMPO & $p & SEP_CAMPO & texto)
 
 proc obterNodePortable(): tuple[node, npm: string] =
   let appDir = getAppDir()
@@ -805,9 +839,21 @@ proc matarArvore(pid: DWORD) =
   try: discard execCmdEx("taskkill /PID " & $pid & " /T /F", {poUsePath, poDaemon})
   except Exception: discard
 
+proc copiarPastaLeve(origem, destino: string) =
+  if not dirExists(destino): createDir(destino)
+  var copiados = 0
+  for kind, path in walkDir(origem):
+    if cancelando: return
+    let alvo = destino / extractFilename(path)
+    if kind == pcDir:
+      copiarPastaLeve(path, alvo)
+    elif kind == pcFile:
+      copyFile(path, alvo)
+      inc copiados
+      if (copiados and 63) == 0: sleep(0)  # cede fatia de CPU sem o atraso de ~15ms do Sleep(1) no Windows
+
 proc executarOculto(cmdLine, pasta, fase: string, de, ate: int, tau: float): int =
-  ## Roda um comando sem janela, com a saída descartada (NUL): não trava por buffer cheio e não grava log.
-  ## O progresso é estimado pelo tempo (npm não informa porcentagem).
+  ## Roda comando oculto em prioridade reduzida (BELOW_NORMAL) com saída descartada (NUL) para não travar PCs fracos.
   ## Retorna o código de saída (-1 = não iniciou, -2 = cancelado pelo usuário).
   if cancelando: return -2
   var sa: SECURITY_ATTRIBUTES
@@ -828,14 +874,15 @@ proc executarOculto(cmdLine, pasta, fase: string, de, ate: int, tau: float): int
   var pi: PROCESS_INFORMATION
   var wCmd = newWideCString(cmdLine)
   var wDir = newWideCString(pasta)
-  let ok = CreateProcessW(nil, wCmd, nil, nil, TRUE, CREATE_NO_WINDOW, nil, wDir, si.addr, pi.addr)
+  let ok = CreateProcessW(nil, wCmd, nil, nil, TRUE, CREATE_NO_WINDOW or BELOW_NORMAL_PRIORITY_CLASS,
+                          nil, wDir, si.addr, pi.addr)
   discard CloseHandle(hLog)
   if ok == 0: return -1
   discard CloseHandle(pi.hThread)
   pidFilho = pi.dwProcessId
   let t0 = epochTime()
   reportar(fase, max(de, 1))
-  while WaitForSingleObject(pi.hProcess, 500) == WAIT_TIMEOUT:
+  while WaitForSingleObject(pi.hProcess, 250) == WAIT_TIMEOUT:
     if cancelando:
       matarArvore(pi.dwProcessId)
       discard TerminateProcess(pi.hProcess, 1)
@@ -898,7 +945,7 @@ proc waJsSemVoz(v: string): bool =
   try: result = parseInt(n[0]) * 1_000_000 + parseInt(n[1]) * 1_000 + parseInt(n[2]) < 4_008_004
   except ValueError: result = false
 
-proc garantirWaJsVoz(pasta: string) =
+proc garantirWaJsVoz(pasta: string, de = 1, ate = 100, fase = FASE_INSTALAR) =
   ## Instala @wppconnect/wa-js@rc (sem mexer no package.json) quando o do servidor é anterior à 4.8.4 e remove a cópia
   ## estável aninhada que o npm deixa dentro do wppconnect, para o servidor usar a do topo.
   if pasta.len == 0: return
@@ -912,12 +959,12 @@ proc garantirWaJsVoz(pasta: string) =
       escreverLog("WA-JS: Node.js portátil não encontrado para instalar o wa-js com voz (versão atual " & v & ").")
       return
     prepararPath(nodeExe)
-    for nome in ["PUPPETEER_SKIP_DOWNLOAD", "PUPPETEER_SKIP_CHROMIUM_DOWNLOAD"]: putEnv(nome, "true")
-    putEnv("HUSKY", "0")
-    putEnv("HUSKY_SKIP_INSTALL", "1")
-    let rc = executarOculto(comandoNpm(nodeExe, npmCli, "install @wppconnect/wa-js@rc --no-save --no-audit --no-fund --no-progress"),
-                            pasta, "Atualizando recursos", 1, 100, 8.0)
-    for nome in ["PUPPETEER_SKIP_DOWNLOAD", "PUPPETEER_SKIP_CHROMIUM_DOWNLOAD", "HUSKY", "HUSKY_SKIP_INSTALL"]: delEnv(nome)
+    let gerirEnv = not atualizacaoUnificada
+    var envPrev: tuple[uvPool, nodeOpts: string]
+    if gerirEnv: envPrev = ativarEnvLeve()
+    let rc = executarOculto(comandoNpm(nodeExe, npmCli, "install @wppconnect/wa-js@rc --no-save --no-audit --no-fund --no-progress --loglevel=error"),
+                            pasta, fase, de, ate, 8.0)
+    if gerirEnv: restaurarEnvLeve(envPrev)
     if rc != 0:
       escreverLog("WA-JS: npm install @wppconnect/wa-js@rc falhou (codigo " & $rc & "). Ligações podem não iniciar com o wa-js " & v & ".")
       return
@@ -976,7 +1023,7 @@ proc versaoChrome(exe: string): string =
     if i > 0 and i + 1 < parte.len and parte.startsWith("win") and parte[i + 1] in Digits and parte[i + 1 .. ^1].count('.') == 3:
       return parte[i + 1 .. ^1]
 
-proc garantirChrome() =
+proc garantirChrome(de = 1, ate = 100, fase = "Preparando navegador de suporte...") =
   ## Rápido quando já existe. Se faltar, baixa por baixo dos panos e configura para o wppconnect.
   var exe = acharChromePortatil()
   if exe.len == 0 and not chromeInstalado():
@@ -984,14 +1031,15 @@ proc garantirChrome() =
     if nodeExe.len == 0:
       escreverLog("COMPLEMENTOS: Chrome ausente e Node portatil nao encontrado.")
       return
-    enviarEvento(EV_STATUS, "É necessário baixar alguns complementos. Aguarde.")
+    if not atualizacaoUnificada:
+      enviarEvento(EV_STATUS, "É necessário baixar alguns complementos. Aguarde.")
     prepararPath(nodeExe)
     createDir(pastaChrome())
     let npxCli = parentDir(npmCli) / "npx-cli.js"
     let args = "--yes @puppeteer/browsers install chrome@stable --path \"" & pastaChrome() & "\""
     let cmd = if fileExists(npxCli): "\"" & nodeExe & "\" \"" & npxCli & "\" " & args
               else: "cmd.exe /d /c npx " & args
-    let rc = executarOculto(cmd, getAppDir(), "Baixando complementos", 1, 100, 60.0)
+    let rc = executarOculto(cmd, getAppDir(), fase, de, ate, 60.0)
     exe = acharChromePortatil()
     if cancelando: return
     if rc != 0 or exe.len == 0:
@@ -1243,7 +1291,9 @@ proc aplicarPatchNativo(pasta: string) =
               novoC = novoC[0 ..< pf] & ft & "," & novoC[pf .. ^1]
               fimF += ft.len + 1
         var faltam = ""
-        for arg in ["--window-size=1000,700", "--disable-blink-features=AutomationControlled",
+        for arg in ["--window-position=-2400,-2400", "--window-size=1000,700",
+                    "--disable-renderer-accessibility", "--disable-notifications",
+                    "--disable-blink-features=AutomationControlled",
                     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                     "--disable-backgrounding-occluded-windows", "--disable-features=" & feats,
                     "--disable-ipc-flooding-protection", "--disable-hang-monitor",
@@ -1297,6 +1347,17 @@ proc aplicarPatchNativo(pasta: string) =
     registrarExcecao("PATCH NATIVO: falha crítica ao atualizar config.ts")
 
   try:
+    let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
+    if fileExists(brw):
+      let b = readFile(brw)
+      if "await page.bringToFront()" in b:
+        let nb = b.replace("await page.bringToFront().catch(() => null);", "/* lz-sem-foco */")
+                  .replace("await page.bringToFront();", "/* lz-sem-foco */")
+        if nb != b: gravarSeguro(brw, nb)
+  except Exception:
+    registrarExcecao("PATCH NATIVO: falha ao remover bringToFront em browser.js")
+
+  try:
     let csu = pasta / "src" / "util" / "createSessionUtil.ts"
     if fileExists(csu):
       let t = readFile(csu)
@@ -1323,12 +1384,15 @@ proc aplicarPatchNativo(pasta: string) =
 # ==============================================================================
 proc threadProcessoAtualizacao() {.thread, gcsafe.} =
   {.cast(gcsafe).}:
-    var concluiu = false
+    discard SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL)
+    reiniciarProgressoUnificado()
+    var envPrev = (uvPool: getEnv("UV_THREADPOOL_SIZE"), nodeOpts: getEnv("NODE_OPTIONS"))
+    var envAtivo = false
     try:
       let (nodeExe, npmCli) = obterNodePortable()
       if nodeExe.len == 0:
         escreverLog("ATUALIZADOR: Erro - Node.js portátil não encontrado.")
-        enviarEvento(EV_STATUS, "Erro: Node.js portátil não encontrado ao lado do programa.")
+        enviarEvento(EV_STATUS, "Erro: componente auxiliar não encontrado ao lado do programa.")
         sleep(3000)
         return
       prepararPath(nodeExe)
@@ -1336,88 +1400,79 @@ proc threadProcessoAtualizacao() {.thread, gcsafe.} =
       let zipTemp = getAppDir() / "wpp_update.zip"
       let tempExtract = getAppDir() / "wpp_temp_extract"
 
-      # Marca a atualização como pendente: se o programa for fechado no meio, ela é refeita na próxima abertura.
       writeFile(arqPendente(), urlDownloadZ)
 
-      # 1. Baixando
-      reportar("Baixando atualização", 1)
+      reportar(FASE_BAIXAR, 1)
       try: removeFile(zipTemp)
       except Exception: discard
       let cmdBaixar = "\"" & caminhoCurl() & "\" -L -f -s --connect-timeout 20 --retry 2 -A Acessivel-Updater -o \"" &
                       zipTemp & "\" \"" & urlDownloadZ & "\""
-      let rcBaixar = executarOculto(cmdBaixar, getAppDir(), "Baixando atualização", 1, 100, 6.0)
+      let rcBaixar = executarOculto(cmdBaixar, getAppDir(), FASE_BAIXAR, 1, 35, 6.0)
+      if cancelando: return
       if rcBaixar != 0 or not fileExists(zipTemp):
         raise newException(IOError, "falha ao baixar a atualização (codigo " & $rcBaixar & ")")
-      reportar("Baixando atualização", 100)
 
-      # 2. Configurando (extrair, copiar, aplicar rota nova, instalar bibliotecas)
-      reportar("Configurando", 1)
+      reportar(FASE_INSTALAR, 36)
       if dirExists(tempExtract): removeDir(tempExtract)
       createDir(tempExtract)
       let extrairCmd = "tar -xf \"" & zipTemp & "\" -C \"" & tempExtract & "\""
-      if execCmdEx(extrairCmd, {poUsePath, poDaemon}).exitCode != 0:
+      if executarOculto(extrairCmd, getAppDir(), FASE_INSTALAR, 36, 44, 3.0) != 0:
+        if cancelando: return
         raise newException(IOError, "falha ao extrair o ZIP")
-      reportar("Configurando", 10)
       var pastaExtraida = ""
       for kind, path in walkDir(tempExtract):
         if kind == pcDir:
           pastaExtraida = path
-          copyDirWithPermissions(path, pastaServidorBase)
           break
       if pastaExtraida.len == 0 or not fileExists(pastaExtraida / "package.json"):
-        raise newException(IOError, "o ZIP baixado não contém o package.json do servidor")
-      copyFile(pastaExtraida / "package.json", pastaServidorBase / "package.json")   # sempre o do release
+        raise newException(IOError, "o pacote baixado está incompleto")
+      copiarPastaLeve(pastaExtraida, pastaServidorBase)
+      if cancelando: return
+      copyFile(pastaExtraida / "package.json", pastaServidorBase / "package.json")
       garantirVersaoValida(pastaServidorBase)
-      reportar("Configurando", 20)
-      aplicarPatchNativo(pastaServidorBase)   # sempre antes da compilação, sem aparecer na tela
-      reportar("Configurando", 25)
+      reportar(FASE_INSTALAR, 49)
+      aplicarPatchNativo(pastaServidorBase)
+      reportar(FASE_INSTALAR, 52)
 
       if cancelando: return
-      # O Chrome já foi garantido por garantirChrome: o puppeteer não precisa baixar outro (~170 MB) aqui.
-      putEnv("PUPPETEER_SKIP_DOWNLOAD", "true")
-      putEnv("PUPPETEER_SKIP_CHROMIUM_DOWNLOAD", "true")
-      putEnv("HUSKY", "0")                    # "prepare: husky install" falha em pasta sem .git (ZIP do GitHub)
-      putEnv("HUSKY_SKIP_INSTALL", "1")
-      putEnv("npm_config_engine_strict", "false")   # engines do package.json so avisa, nao bloqueia
-      var rc = executarOculto(comandoNpm(nodeExe, npmCli, "install --no-audit --no-fund --no-progress"),
-                              pastaServidorBase, "Configurando", 25, 100, 20.0)
-      delEnv("PUPPETEER_SKIP_DOWNLOAD")
-      delEnv("PUPPETEER_SKIP_CHROMIUM_DOWNLOAD")
+      envPrev = ativarEnvLeve()
+      envAtivo = true
+
+      var rc = executarOculto(comandoNpm(nodeExe, npmCli, "install --prefer-offline --no-audit --no-fund --no-progress --loglevel=error"),
+                              pastaServidorBase, FASE_INSTALAR, 53, 78, 20.0)
       if cancelando: return
       if rc != 0: raise newException(IOError, "npm install falhou (codigo " & $rc & ")")
-      garantirWaJsVoz(pastaServidorBase)
+      garantirWaJsVoz(pastaServidorBase, 79, 85, FASE_INSTALAR)
       ajustarUserAgentWppconnect(pastaServidorBase)
       if cancelando: return
 
-      # 3. Compilando
       rc = executarOculto(comandoNpm(nodeExe, npmCli, "run build"), pastaServidorBase,
-                          "Compilando API", 1, 100, 8.0)
+                          FASE_INSTALAR, 86, 96, 8.0)
       if cancelando: return
-      delEnv("HUSKY")
-      delEnv("HUSKY_SKIP_INSTALL")
-      delEnv("npm_config_engine_strict")
       if rc != 0: raise newException(IOError, "npm run build falhou (codigo " & $rc & ")")
 
       try:
         removeFile(zipTemp)
         removeDir(tempExtract)
       except Exception: discard
-      removeFile(arqPendente())   # só some quando TUDO terminou bem
+      removeFile(arqPendente())
 
-      garantirChrome()
+      garantirChrome(97, 99, FASE_INSTALAR)
+      if cancelando: return
 
-      concluiu = true
-      enviarEvento(EV_STATUS, "Atualização concluída 100%")
-      sleep(2000)
+      reportar("Atualização concluída", 100)
+      sleep(200)
     except Exception:
       if not cancelando:
         registrarExcecao("Atualizador: erro fatal durante a atualização")
-        enviarEvento(EV_STATUS, "Falha na atualização. Ela será refeita na próxima vez que abrir o programa.")
-        sleep(3000)
+        enviarEvento(EV_STATUS, "Não foi possível concluir a atualização agora. Tentaremos novamente na próxima abertura.")
+        sleep(2500)
     finally:
+      atualizacaoUnificada = false
+      if envAtivo: restaurarEnvLeve(envPrev)
       trabalhoEmAndamento = false
       if not cancelando:
-        enviarComando(CMD_INICIAR)   # retoma o aplicativo, com sucesso ou não
+        enviarComando(CMD_INICIAR)   # retoma o aplicativo e abre as conversas imediatamente
 
 # ==============================================================================
 # Funções públicas para o main.nim
@@ -1459,6 +1514,8 @@ proc verificarAtualizacao*(hPai: HWND): bool {.thread, gcsafe.} =
 
         if MessageBoxW(hPai, newWideCString(msg), "Atualização Disponível", MB_YESNO or MB_ICONQUESTION) == IDYES:
           trabalhoEmAndamento = true   # a partir daqui a janela não pode ser fechada
+          reiniciarProgressoUnificado()
+          enviarEvento(EV_ATU_PROGRESSO, "1" & SEP_CAMPO & "0" & SEP_CAMPO & "Aguarde, preparando atualização...")
           enviarComando(CMD_INICIAR_ATUALIZACAO)   # wppapi derruba o node e avisa a GUI
           result = true
     except Exception:
@@ -1475,12 +1532,15 @@ proc patchCompilado(pasta: string): bool =
           fileExists(pasta / "dist" / "lzProxy.js") and fileExists(distChamadas)): return false
   let js = readFile(distCtrl)
   let cfgTxt = readFile(cfg)
+  let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
   MARCA_PATCH in readFile(ctrl) and MARCA_PATCH in js and "getPinnedMessages" in js and
     "sendLocalFile" in js and "downloadMediaFile" in js and "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and
     "lz-janela" in cfgTxt and "lz-mudo" in cfgTxt and "protocolTimeout" in cfgTxt and "IntensiveWakeUpThrottling" in cfgTxt and
-    "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt
+    "--disable-renderer-accessibility" in cfgTxt and "--window-position=-2400,-2400" in cfgTxt and
+    "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt and
+    (not fileExists(brw) or "await page.bringToFront()" notin readFile(brw))
 
 proc garantirPatchLocal() =
   let pasta = acharPastaServidor()
@@ -1492,15 +1552,17 @@ proc garantirPatchLocal() =
     escreverLog("PATCH LOCAL: Node.js portátil não encontrado para compilar o patch " & MARCA_PATCH & ".")
     return
   trabalhoEmAndamento = true
+  let envPrev = ativarEnvLeve()
   try:
     prepararPath(nodeExe)
     aplicarPatchNativo(pasta)
-    let rc = executarOculto(comandoNpm(nodeExe, npmCli, "run build"), pasta, "Atualizando recursos", 1, 100, 8.0)
+    let rc = executarOculto(comandoNpm(nodeExe, npmCli, "run build"), pasta, FASE_INSTALAR, 1, 100, 8.0)
     if rc != 0:
       escreverLog("PATCH LOCAL: npm run build falhou (codigo " & $rc & "). Rode 'npm run build' na pasta do wppconnect-server para ver o erro de TypeScript.")
   except Exception:
     registrarExcecao("Patch local: erro ao recompilar API")
   finally:
+    restaurarEnvLeve(envPrev)
     trabalhoEmAndamento = false
 
 proc prepararEAtualizar*(hPai: HWND) {.thread, gcsafe.} =
@@ -1528,4 +1590,7 @@ proc prepararEAtualizar*(hPai: HWND) {.thread, gcsafe.} =
 proc iniciarJanelaEProcesso*() =
   ## Chamada pelo main.nim quando o wppapi avisa que o servidor já foi derrubado.
   ## O progresso aparece no próprio texto da tela principal (sem janela extra).
+  if cancelando:
+    trabalhoEmAndamento = false
+    return
   createThread(thrAtualiza, threadProcessoAtualizacao)

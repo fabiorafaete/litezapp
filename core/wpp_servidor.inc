@@ -240,7 +240,31 @@ proc garantirServidorParado(e: var Estado): bool =
     sleep(750)
   false
 
-var jobServidor: HANDLE = 0
+const
+  NOME_DESKTOP_OCULTO = "LiteZappBg"
+  ACESSO_DESKTOP_OCULTO = (DESKTOP_READOBJECTS or DESKTOP_CREATEWINDOW or DESKTOP_CREATEMENU or
+    DESKTOP_HOOKCONTROL or DESKTOP_ENUMERATE or DESKTOP_WRITEOBJECTS or DESKTOP_SWITCHDESKTOP or
+    STANDARD_RIGHTS_REQUIRED).ACCESS_MASK
+
+var
+  jobServidor: HANDLE = 0
+  hDesktopOculto: HDESK = 0
+
+proc garantirDesktopOculto(): HDESK =
+  ## Isola node.exe/Chrome em um desktop secundário para evitar anúncios de janela no JAWS/NVDA.
+  when defined(windows):
+    if hDesktopOculto == 0:
+      var wNome = newWideCString(NOME_DESKTOP_OCULTO)
+      hDesktopOculto = CreateDesktopW(wNome, nil, nil, 0, ACESSO_DESKTOP_OCULTO, nil)
+    hDesktopOculto
+  else:
+    0
+
+proc liberarDesktopOculto() =
+  when defined(windows):
+    if hDesktopOculto != 0:
+      discard CloseDesktop(hDesktopOculto)
+      hDesktopOculto = 0
 
 proc criarJobKillOnClose(): HANDLE =
   let h = CreateJobObjectW(nil, nil)
@@ -282,6 +306,9 @@ proc iniciarNodeOculto(exeNode, entryPoint, pasta: string,
   si.hStdInput = 0
   si.hStdOutput = hLog
   si.hStdError = hLog
+  var wDesk = newWideCString("WinSta0\\" & NOME_DESKTOP_OCULTO)
+  if garantirDesktopOculto() != 0:
+    si.lpDesktop = wDesk
 
   var pi: PROCESS_INFORMATION
   var wCmd = newWideCString("\"" & exeNode & "\" \"" & entryPoint & "\"")

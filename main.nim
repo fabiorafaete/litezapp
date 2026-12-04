@@ -263,19 +263,30 @@ proc tratarEvento(k: int, s: string) =
     setWinText(hwndLblStatus, "Erro: " & s)
     falar("Erro. " & s)
   of EV_ATU_PROGRESSO:
-    let f = s.split(SEP_CAMPO, 1)
-    if f.len == 2:
-      setWinText(hwndLblStatus, f[1])
-      if f[0] == "1" and janelaAtiva(): falar(f[1], false)
+    let f = s.split(SEP_CAMPO, 2)
+    let (falarTexto, pct, msg) =
+      if f.len == 3: (f[0] == "1", (try: parseInt(f[1]) except ValueError: -1), f[2])
+      elif f.len == 2: (f[0] == "1", -1, f[1])
+      else: (false, -1, "")
+    if msg.len > 0:
+      setWinText(hwndLblStatus, msg)
+      if telaAtual != tSync:
+        mostrarTela(tSync, hwndLblStatus)
+      if pct >= 0:
+        discard SendMessageW(hwndProg, 0x0402, pct.WPARAM, 0)
+      if falarTexto and janelaAtiva() and not (pct == 100 and (leitorDeTelaAtivo() or nvdaAtivo())):
+        falar(msg, false)
   of EV_ATUALIZACAO_PRONTA:
-    mostrarTela(tCarregando, hwndLblStatus, "Processo de atualização iniciado.")
+    if telaAtual != tSync:
+      setWinText(hwndLblStatus, "Aguarde, preparando atualização...")
+      mostrarTela(tSync, hwndLblStatus)
     iniciarJanelaEProcesso()
   of EV_PRONTO:
     if ignorarProntoNode:
       ignorarProntoNode = false
     else:
       atualizadorapp.confirmarInicializacaoOk()
-      if telaAtual == tCarregando or (telaAtual == tChat and offlineCache):
+      if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
         if telaAtual == tChat: limparEstadoChat()
         voltarParaLogin("Autenticação necessária. Escolha como conectar ao WhatsApp.")
         if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
@@ -338,7 +349,7 @@ proc tratarEvento(k: int, s: string) =
       aguardandoConversas = false
       mostrarTela(tChat, hwndListConv)
   of EV_CHATS_CACHE:
-    if telaAtual == tCarregando and not aguardandoConversas:
+    if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
       preencherChats(s, true)
       if chatIds.len > 0:
         offlineCache = true
