@@ -253,6 +253,8 @@ proc tratarEvento(k: int, s: string) =
     falar(s)
   of EV_STATUS_LISTA:
     mostrarListaStatus(hwndMain, s)
+  of EV_STATUS_AO_VIVO:
+    registrarStatusAoVivo(s)
   of EV_STATUS_MEDIA:
     aoStatusMedia(s)
   of EV_STATUS_VISTO:
@@ -477,7 +479,8 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       if wParam == TIMER_AUDIO_ID:
         verificarEsperaDownload()
         if verificarFimDeFaixa():
-          avancarFilaAudio()
+          if statusEstaTocando(): avancarStatus()
+          else: avancarFilaAudio()
       elif wParam == TIMER_ACEITE_ID:
         discard KillTimer(hwndMain, TIMER_ACEITE_ID)
         if telaAtual == tAviso and leitorDeTelaAtivo():

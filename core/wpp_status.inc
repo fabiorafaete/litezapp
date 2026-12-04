@@ -13,9 +13,14 @@ proc cmdListarStatus(e: var Estado) =
   if not statusSessaoConectada(e):
     enviarEvento(EV_STATUS_LISTA, "{\"status\":\"error\",\"message\":\"Não consegui confirmar a conexão do LiteZapp com o WhatsApp.\"}")
     return
-  let r = api(e, HttpGet, rotaBase(e) & ROTA_STATUS_ATIVOS, timeoutMs = 15000)
+  # A leitura dos Status no WhatsApp Web pode ser lenta quando há muitos contatos
+  # com Status ativo (cada um é lido e suas mensagens carregadas); por isso o prazo
+  # aqui é bem maior que o de outras chamadas.
+  let r = api(e, HttpGet, rotaBase(e) & ROTA_STATUS_ATIVOS, timeoutMs = 60000)
   if falhou(r):
-    let detalhe = detalheServidor(r)
+    var detalhe = detalheServidor(r)
+    if detalhe.len == 0 and r.erro.len > 0: detalhe = r.erro
+    if detalhe.len == 0: detalhe = "Não consegui carregar os Status agora."
     enviarEvento(EV_STATUS_LISTA, "{\"status\":\"error\",\"message\":" & $(%detalhe) & "}")
   else:
     enviarEvento(EV_STATUS_LISTA, r.corpo)
@@ -67,3 +72,4 @@ proc cmdMarcarStatusVisto(e: var Estado, payload: string) =
     enviarErroStatus(EV_STATUS_VISTO, if detalhe.len > 0: detalhe else: "O WhatsApp não confirmou a visualização.")
   else:
     enviarEvento(EV_STATUS_VISTO, r.corpo)
+

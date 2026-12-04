@@ -113,6 +113,51 @@ proc upTratarEvento(j: JsonNode, agora: float = epochTime()) =
       release(lockUp)
   except Exception: discard
 
+proc chatIdDoWebhook(j: JsonNode): string =
+  ## "from" é o chat de onde a mensagem veio; alguns builds mandam em "chatId"/"to".
+  for k in ["from", "chatId", "to"]:
+    let n = j{k}
+    if not n.isNil:
+      let s = idDe(n)
+      if s.len > 0: return s
+  ""
+
+proc tratarStatusAoVivo(j: JsonNode) =
+  ## Um Status de outro contato chegou pelo mesmo canal das mensagens normais (webhook
+  ## não filtra mais status@broadcast). Monta o mesmo formato que a tela de Status usa e
+  ## manda pra fila: isso evita depender só da consulta ao navegador, que fica vazia até
+  ## o WhatsApp Web "acordar" o armazenamento interno de Status sozinho.
+  try:
+    let idStr = idDoEvento(j{"id"})
+    if idStr.len == 0: return
+    let autorNode = buscaChave(j, ["author", "participant", "sender"])
+    var contato = ""
+    if not autorNode.isNil:
+      if autorNode.kind == JObject:
+        contato = autorNode{"pushname"}.getStr(autorNode{"formattedName"}.getStr(
+          autorNode{"name"}.getStr(autorNode{"id"}.getStr(idDe(autorNode{"id"})))))
+      elif autorNode.kind == JString:
+        contato = autorNode.getStr()
+    let chatIdAutor = idDe(buscaChave(j, ["author", "participant"]))
+    if contato.len == 0: contato = j{"notifyName"}.getStr("Contato")
+    let tipo = j{"type"}.getStr("status")
+    let texto = primeiroNaoVazio(j{"caption"}.getStr(), j{"body"}.getStr(), j{"content"}.getStr())
+    let media = j{"isMedia"}.getBool(tipo notin ["chat", "text"])
+    let corpo = %* {
+      "status": "success",
+      "response": [%* {
+        "contact": contato,
+        "chatId": (if chatIdAutor.len > 0: chatIdAutor else: contato),
+        "type": tipo,
+        "text": texto,
+        "time": "",
+        "messageId": idStr,
+        "media": media
+      }]
+    }
+    enviarEvento(EV_STATUS_AO_VIVO, $corpo)
+  except Exception: discard
+
 proc processarWebhook(corpo: string) =
   try:
     let j = parseJson(corpo)
@@ -124,7 +169,9 @@ proc processarWebhook(corpo: string) =
       tratarLigacaoRecebida(j)
       return
     if "presence" notin ev:
-      if ev == "onmessage": msgSinalizar()
+      if ev == "onmessage":
+        msgSinalizar()
+        if chatIdDoWebhook(j) == "status@broadcast": tratarStatusAoVivo(j)
       return
     let idStr = idDoEvento(j{"id"})
     if idStr.len == 0: return

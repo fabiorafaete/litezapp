@@ -545,6 +545,7 @@ var
   filaAudios*: seq[string]
   indiceFilaAtual*: int = -1
   msgIdTocandoAtual*: string = ""
+  volumeReproducao*: int = 100  ## 0..100, aplicado a cada novo som (voz, status) ao ser criado
 
 var
   gravacaoPausada* = false   ## gravação em pausa (Espaço): o microfone fica aberto mas nada é gravado
@@ -641,6 +642,13 @@ proc encerrarMotorAudio*() =
       engineOk = false
   except Exception:
     registrarExcecao("Erro ao encerrar o motor de áudio")
+
+proc definirVolumeReproducao*(vol: int): int =
+  ## Define o volume (0..100) do som em reprodução agora e dos próximos a serem criados.
+  volumeReproducao = max(0, min(100, vol))
+  if soundAtivo and soundPtr != nil:
+    ma_sound_set_volume(soundPtr, (volumeReproducao.float / 100.0).cfloat)
+  volumeReproducao
 
 proc pausarReproducao*(): bool =
   if tocando and not pausado and soundAtivo and soundPtr != nil:
@@ -813,6 +821,7 @@ proc montarSomPcm(pcm: pointer, frames: uint64, canais, taxa: uint32, erroOut: v
     erroOut = "Falha ao conectar áudio ao motor de som."
     return false
   ma_sound_set_pitch(sPtr, 1.0.cfloat)
+  ma_sound_set_volume(sPtr, (max(0, min(100, volumeReproducao)).float / 100.0).cfloat)
   abufPtr = bPtr
   abufAtivo = true
   soundPtr = sPtr
@@ -905,6 +914,7 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
     if ma_sound_init_from_file(enginePtr, caminho.cstring, MA_SOUND_FLAG_NO_SPATIALIZATION,
                                nil, nil, sPtr) == MA_SUCCESS:
       ma_sound_set_pitch(sPtr, 1.0.cfloat)
+      ma_sound_set_volume(sPtr, (max(0, min(100, volumeReproducao)).float / 100.0).cfloat)
       if ma_sound_start(sPtr) == MA_SUCCESS:
         soundPtr = sPtr
         soundAtivo = true
