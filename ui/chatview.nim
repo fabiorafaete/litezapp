@@ -526,6 +526,11 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
     if itensStatus.len == 0:
       if erro.len > 0: setWinText(hwndTextoStatus, erro)
       else: setWinText(hwndTextoStatus, "Nenhum Status ativo foi encontrado." & diagTxt)
+  if hwndJanelaStatus != 0:
+    # A resposta chega enquanto a janela mostra "Carregando" há um tempo; força a repintura
+    # imediata de tudo (sem isso, em alguns casos os controles só atualizavam na tela depois
+    # de minimizar e restaurar a janela).
+    discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
 
 proc registrarStatusAoVivo*(payload: string) =
   ## Um Status novo chegou pelo webhook (tempo real), independente da janela estar aberta.
