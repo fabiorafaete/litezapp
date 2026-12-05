@@ -24,6 +24,21 @@ type
     mencoesNomes*: string          ## pares `jid=Nome` serializados para resolução sem rede
     citAutor*, citTexto*, citTipo*: string
     citEu*: bool
+    transcricao*: string
+
+  StatusMetaInfo* = object
+    statusId*: string
+    authorJid*: string
+    contato*: string
+    timestamp*: int64
+    expiration*: int64
+    mediaType*: string
+    caption*: string
+    horario*: string
+    media*: bool
+    isViewed*: bool
+    corFundo*: uint32 = 0
+    corTexto*: uint32 = 0
 
 proc dirDados*(): string =
   ## %LOCALAPPDATA%\ZapAcessivel (mesma pasta que o app já usava para cache).

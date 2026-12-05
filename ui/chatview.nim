@@ -1,15 +1,15 @@
 ## Tela de Chat e Regras de Navegação Acessível Limpa.
 import winim/lean
-import winim/inc/commdlg
 import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
-import convmenu, convregras, emojiview, mencoes
+import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, textoNegativa
 from registro import registrarExcecao
-from dados import dirDados
+from dados import dirDados, StatusMetaInfo
+from banco import lerTranscricaoBanco, listarStatusLocal, DURACAO_STATUS_SEG
 export msgacoes
 
 const
@@ -52,11 +52,24 @@ type
     contato, chatId, tipo, texto, horario, messageId: string
     t: int64    ## quando o Status foi postado (epoch, segundos) - ordena a lista do mais novo pro mais antigo
     media: bool
-    visto: bool    ## já reproduzido/aberto (confirmado ao WhatsApp): desce pro fim da lista
+    visto: bool    ## já reproduzido/aberto (confirmado ao WhatsApp)
+    corFundo, corTexto: uint32
   GrupoStatusUi = object
     contato: string
     visto: bool    ## true só quando TODOS os status dela já foram vistos
     indices: seq[int]
+
+proc naoVistosDoGrupo(g: GrupoStatusUi, itens: seq[ItemStatusUi]): int =
+  for ix in g.indices:
+    if ix >= 0 and ix < itens.len and not itens[ix].visto:
+      inc result
+
+proc textoLinhaGrupoStatus(g: GrupoStatusUi, itens: seq[ItemStatusUi]): string =
+  let naoVistos = naoVistosDoGrupo(g, itens)
+  if naoVistos > 0:
+    g.contato & " — " & $naoVistos & (if naoVistos == 1: " não lida" else: " não lidas")
+  else:
+    g.contato & " — " & $g.indices.len & (if g.indices.len == 1: " lida" else: " lidas")
 
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
 proc setWindowThemeRaw(hwnd: HWND, pszSubAppName, pszSubIdList: pointer): clong
@@ -65,9 +78,9 @@ proc setWindowThemeRaw(hwnd: HWND, pszSubAppName, pszSubIdList: pointer): clong
 proc notifyWinEvent(event: DWORD, hwnd: HWND, idObject, idChild: int32)
   {.stdcall, dynlib: "user32", importc: "NotifyWinEvent".}
 let EVENT_OBJECT_FOCUS = DWORD(0x8005)
+let EVENT_OBJECT_NAMECHANGE = DWORD(0x800C)
 const
   OBJID_CLIENT = -4'i32
-  CHILDID_SELF = 0'i32
 
 proc desligarVisualStyles(hwnd: HWND) =
   ## Alguns temas visuais (XP/Aero/moderno) têm um defeito conhecido em controles trackbar
@@ -88,7 +101,7 @@ const
   ID_STATUS_PROXIMO = 247
   ID_STATUS_VOLUME = 248
   ID_STATUS_REPRODUZIR = 249
-  LB_ADDSTRING_STATUS = 0x0180
+  ID_STATUS_TEXTO = 250
   LB_RESETCONTENT_STATUS = 0x0184
   LB_SETCURSEL_STATUS = 0x0186
   LB_GETCURSEL_STATUS = 0x0188
@@ -103,8 +116,9 @@ const
   TBS_HORZ_STATUS = 0x0
   TBS_AUTOTICKS_STATUS = 0x1
 var
-  hwndJanelaStatus, hwndListaStatus, hwndTextoStatus, hwndFecharStatus: HWND
+  hwndJanelaStatus, hwndListaStatus, hwndCanvasStatus, hwndFecharStatus: HWND
   hwndBarraStatus: HWND
+  hwndLblTextoStatus, hwndEditTextoStatus: HWND
   hwndBtnStatusReproduzir: HWND
   hwndBtnStatusAnterior, hwndBtnStatusPausar, hwndBtnStatusProximo: HWND
   hwndLblVolumeStatus, hwndTrackVolumeStatus: HWND
@@ -113,9 +127,12 @@ var
   carregandoStatus = false
   statusGrupoAtual = -1        ## grupo (pessoa) selecionado para reprodução, -1 = nenhum
   statusIdxAtual = -1          ## índice dentro de gruposStatus[statusGrupoAtual].indices
-  statusAudioAtivo = false     ## true quando o item atual é áudio tocando pelo player interno
-  statusVistos: HashSet[string]   ## messageId dos Status já vistos; carregado 1x de disco
+  statusVistos: HashSet[string]   ## messageId dos Status já vistos (otimista + legado); sincronizado com SQLite
+  msgsVistasNestaSessao: HashSet[string] ## vistos durante a reprodução atual; só reordena ao trocar/fechar
   statusVistosCarregado = false
+  statusGruposVisiveis: seq[int] ## índices de gruposStatus mostrados em hwndListConv na aba Status
+  ultimoErroStatusLista = ""
+  statusSincronizadoUmaVez = false
 
 const ARQUIVO_STATUS_VISTOS = "status_vistos.json"
 
@@ -134,6 +151,13 @@ proc statusVistoLocal(messageId: string): bool =
   carregarStatusVistos()
   messageId in statusVistos
 
+proc salvarStatusVistos() =
+  try:
+    var arr = newJArray()
+    for m in statusVistos: arr.add(%m)
+    writeFile(dirDados() / ARQUIVO_STATUS_VISTOS, $arr)
+  except CatchableError: discard
+
 proc marcarStatusVistoLocal(messageId: string) =
   ## Grava na hora: é o que garante que, mesmo reiniciando o LiteZapp, o Status continua
   ## marcado como visto (a conta pode não devolver esse estado de volta de forma confiável).
@@ -141,11 +165,7 @@ proc marcarStatusVistoLocal(messageId: string) =
   carregarStatusVistos()
   if messageId in statusVistos: return
   statusVistos.incl messageId
-  try:
-    var arr = newJArray()
-    for m in statusVistos: arr.add(%m)
-    writeFile(dirDados() / ARQUIVO_STATUS_VISTOS, $arr)
-  except CatchableError: discard
+  salvarStatusVistos()
 
 proc mover(h: HWND, x, y, w, hh: int)
 proc atualizarDetalheStatus()
@@ -157,28 +177,40 @@ proc avancarStatus*()
 proc voltarStatus()
 proc alternarPausaStatus()
 
+proc posicionarControlesStatus(hwnd: HWND) =
+  if hwnd == 0: return
+  var rc: RECT
+  discard GetClientRect(hwnd, rc.addr)
+  let w = rc.right.int
+  let h = rc.bottom.int
+  let xDet = min(324, w div 3 + 24)
+  let wDet = w - xDet - 12
+  let bw = 110
+  mover(hwndBarraStatus, 12, 12, w - 24, 22)
+  mover(hwndListaStatus, 12, 44, min(300, w div 3), h - 96)
+  let comTexto = hwndEditTextoStatus != 0 and IsWindowVisible(hwndEditTextoStatus) != 0
+  if comTexto:
+    let altRot = 18
+    let altCaixa = 76
+    mover(hwndCanvasStatus, xDet, 44, wDet, max(120, h - 192 - altRot - altCaixa - 10))
+    mover(hwndLblTextoStatus, xDet, h - 140 - altRot - altCaixa - 6, wDet, altRot)
+    mover(hwndEditTextoStatus, xDet, h - 140 - altCaixa - 4, wDet, altCaixa)
+  else:
+    mover(hwndCanvasStatus, xDet, 44, wDet, max(120, h - 192))
+  mover(hwndBtnStatusReproduzir, xDet, h - 140, wDet, 30)
+  let yBtn = h - 96
+  mover(hwndBtnStatusAnterior, xDet, yBtn, bw, 30)
+  mover(hwndBtnStatusPausar, xDet + bw + 8, yBtn, bw, 30)
+  mover(hwndBtnStatusProximo, xDet + 2 * (bw + 8), yBtn, bw, 30)
+  mover(hwndLblVolumeStatus, xDet + 3 * (bw + 8), yBtn, 70, 30)
+  mover(hwndTrackVolumeStatus, xDet + 3 * (bw + 8) + 74, yBtn, max(100, wDet - 3 * (bw + 8) - 74), 30)
+  mover(hwndFecharStatus, w - 132, h - 42, 120, 30)
+
 proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   try:
     case msg
     of WM_SIZE:
-      var rc: RECT
-      discard GetClientRect(hwnd, rc.addr)
-      let w = rc.right.int
-      let h = rc.bottom.int
-      let xDet = min(324, w div 3 + 24)
-      let wDet = w - xDet - 12
-      let bw = 110
-      mover(hwndBarraStatus, 12, 12, w - 24, 22)
-      mover(hwndListaStatus, 12, 44, min(300, w div 3), h - 96)
-      mover(hwndTextoStatus, xDet, 44, wDet, h - 192)
-      mover(hwndBtnStatusReproduzir, xDet, h - 140, wDet, 30)
-      let yBtn = h - 96
-      mover(hwndBtnStatusAnterior, xDet, yBtn, bw, 30)
-      mover(hwndBtnStatusPausar, xDet + bw + 8, yBtn, bw, 30)
-      mover(hwndBtnStatusProximo, xDet + 2 * (bw + 8), yBtn, bw, 30)
-      mover(hwndLblVolumeStatus, xDet + 3 * (bw + 8), yBtn, 70, 30)
-      mover(hwndTrackVolumeStatus, xDet + 3 * (bw + 8) + 74, yBtn, max(100, wDet - 3 * (bw + 8) - 74), 30)
-      mover(hwndFecharStatus, w - 132, h - 42, 120, 30)
+      posicionarControlesStatus(hwnd)
       return 0
     of WM_COMMAND:
       let id = (wParam and 0xFFFF).int
@@ -216,8 +248,9 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
     of WM_HSCROLL:
       if lParam != 0 and cast[HWND](lParam) == hwndTrackVolumeStatus:
         let pos = SendMessageW(hwndTrackVolumeStatus, TBM_GETPOS_STATUS, 0, 0).int
-        discard definirVolumeReproducao(pos)
-        falar("Volume " & $pos & "%")
+        let v = definirVolumeReproducao(pos)
+        mpvDefinirVolume(v)
+        falar("Volume " & $v & "%")
         return 0
     of WM_VKEYTOITEM:
       # A lista envia esta mensagem quando recebe teclas, pois usa LBS_WANTKEYBOARDINPUT.
@@ -230,9 +263,9 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
         discard DestroyWindow(hwnd)
         return 0
     of WM_SETFOCUS:
-      # Só força o foco para a lista se ela puder realmente recebê-lo; caso contrário (ex.:
-      # ainda carregando) o foco "cai no vazio" e a janela parece travada até um Alt+Tab.
-      if hwndListaStatus != 0 and IsWindowEnabled(hwndListaStatus) != 0 and
+      if statusGrupoAtual >= 0 and hwndCanvasStatus != 0 and IsWindowVisible(hwndCanvasStatus) != 0:
+        discard SetFocus(hwndCanvasStatus)
+      elif hwndListaStatus != 0 and IsWindowEnabled(hwndListaStatus) != 0 and
          IsWindowVisible(hwndListaStatus) != 0:
         discard SetFocus(hwndListaStatus)
       return 0
@@ -240,10 +273,14 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
       discard DestroyWindow(hwnd)
       return 0
     of WM_DESTROY:
-      pararReproducao()
+      pararMidiaStatus()
+      destruirMpv()
+      limparCacheStatus()
       hwndJanelaStatus = 0
       hwndListaStatus = 0
-      hwndTextoStatus = 0
+      hwndCanvasStatus = 0
+      hwndLblTextoStatus = 0
+      hwndEditTextoStatus = 0
       hwndFecharStatus = 0
       hwndBarraStatus = 0
       hwndBtnStatusReproduzir = 0
@@ -253,11 +290,9 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
       hwndLblVolumeStatus = 0
       hwndTrackVolumeStatus = 0
       carregandoStatus = false
+      msgsVistasNestaSessao.clear()
       statusGrupoAtual = -1
       statusIdxAtual = -1
-      statusAudioAtivo = false
-      itensStatus.setLen(0)
-      gruposStatus.setLen(0)
       voltarDaAbaStatus()
       return 0
     else: discard
@@ -348,44 +383,146 @@ var
   textoContatoBase = ""            ## "Nome (visto por último)" que o item 0 mostra
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
+  aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever
 
 proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
 
-proc statusJanelaAberta*(): bool = hwndJanelaStatus != 0 and IsWindowVisible(hwndJanelaStatus) != 0
+proc definirVolumeStatus(vol: int): int =
+  let v = definirVolumeReproducao(vol)
+  mpvDefinirVolume(v)
+  if hwndTrackVolumeStatus != 0:
+    discard SendMessageW(hwndTrackVolumeStatus, TBM_SETPOS_STATUS, 1, v.LPARAM)
+  v
 
-proc processarMensagemStatus*(msg: ptr MSG): bool =
-  hwndJanelaStatus != 0 and IsDialogMessage(hwndJanelaStatus, msg) != 0
+proc ajustarVolumeComFala(delta: int): int =
+  result = definirVolumeStatus(volumeReproducao + delta)
+  falar("Volume " & $result & "%")
+
+proc statusJanelaAberta*(): bool = hwndJanelaStatus != 0 and IsWindowVisible(hwndJanelaStatus) != 0
 
 proc fecharJanelaStatus*() =
   if hwndJanelaStatus != 0: discard DestroyWindow(hwndJanelaStatus)
 
-proc textoStatusSeguro(item: ItemStatusUi): string =
-  let texto = item.texto.strip()
-  if texto.len == 0: return ""
-  # Algumas versões do WhatsApp devolvem a carga base64 da mídia em `body`.
-  # Não a despejamos no painel nem na lista; mostramos só uma indicação curta.
-  if texto.len > 256 and texto.allCharsInSet({'A'..'Z', 'a'..'z', '0'..'9', '+', '/', '=', '-', '_'}):
-    return "[conteúdo da mídia ocultado]"
-  if texto.len > 180: return texto[0 ..< 180] & "…"
-  texto
+proc processarMensagemStatus*(msg: ptr MSG): bool =
+  if hwndJanelaStatus == 0: return false
+  if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
+    let foco = GetFocus()
+    let naCaixaTexto = hwndEditTextoStatus != 0 and foco == hwndEditTextoStatus
+    let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
+    let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
+    let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
+    if msg.wParam == VK_ESCAPE:
+      fecharJanelaStatus()
+      return true
+    if msg.wParam == VK_TAB.WPARAM and not ctrlOn and not altOn:
+      let focoAtual =
+        if hwndCanvasStatus != 0 and GetParent(foco) == hwndCanvasStatus: hwndCanvasStatus
+        else: foco
+      var visiveis: seq[HWND]
+      for h in [
+        hwndListaStatus,
+        hwndCanvasStatus,
+        hwndEditTextoStatus,
+        hwndBtnStatusReproduzir,
+        hwndBtnStatusAnterior,
+        hwndBtnStatusPausar,
+        hwndBtnStatusProximo,
+        hwndTrackVolumeStatus,
+        hwndFecharStatus
+      ]:
+        if h != 0 and IsWindowVisible(h) != 0 and IsWindowEnabled(h) != 0:
+          visiveis.add h
+      if visiveis.len > 0:
+        let pos = visiveis.find(focoAtual)
+        let prox =
+          if pos < 0: 0
+          elif shiftOn: (pos - 1 + visiveis.len) mod visiveis.len
+          else: (pos + 1) mod visiveis.len
+        discard SetFocus(visiveis[prox])
+      return true
+    if ctrlOn and not altOn:
+      if msg.wParam == ord('A').WPARAM and not shiftOn and naCaixaTexto:
+        discard SendMessageW(hwndEditTextoStatus, EM_SETSEL, 0, -1)
+        return true
+      if msg.wParam == VK_RIGHT.WPARAM and not naCaixaTexto:
+        avancarStatus()
+        return true
+      if msg.wParam == VK_LEFT.WPARAM and not naCaixaTexto:
+        voltarStatus()
+        return true
+    elif not altOn:
+      if msg.wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM] and
+         (foco == hwndCanvasStatus or (playerTemMidiaTemporal() and foco == hwndListaStatus)):
+        if playerTemMidiaTemporal():
+          discard buscarPlayerStatus(if msg.wParam == VK_RIGHT.WPARAM: 5.0 else: -5.0)
+        return true
+      if not shiftOn and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM] and foco == hwndCanvasStatus:
+        if playerTemMidiaTemporal():
+          discard ajustarVolumeComFala(if msg.wParam == VK_UP.WPARAM: 5 else: -5)
+        return true
+      if not naCaixaTexto:
+        if msg.wParam == VK_SPACE.WPARAM and
+           foco notin [hwndBtnStatusReproduzir, hwndBtnStatusAnterior, hwndBtnStatusProximo, hwndFecharStatus]:
+          alternarPausaStatus()
+          return true
+        if msg.wParam == ord('R').WPARAM:
+          repetirLeituraStatus()
+          return true
+        if msg.wParam in [VK_PRIOR.WPARAM, ord('P').WPARAM]:
+          voltarStatus()
+          return true
+        if msg.wParam in [VK_NEXT.WPARAM, ord('N').WPARAM]:
+          avancarStatus()
+          return true
+  IsDialogMessage(hwndJanelaStatus, msg) != 0
 
-proc ehStatusDeAudio(item: ItemStatusUi): bool =
-  item.tipo.toLowerAscii() in ["ptt", "audio"]
+proc statusEstaTocando*(): bool = statusJanelaAberta() and statusGrupoAtual >= 0 and tocando
 
-proc statusEstaTocando*(): bool = statusAudioAtivo and tocando
+proc normalizarTextoCaixaWindows(s: string): string =
+  s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+
+proc atualizarCaixaTextoStatus() =
+  ## Exibe caixa de leitura (EDIT somente leitura) somente quando o Status tiver texto ou legenda.
+  if hwndEditTextoStatus == 0: return
+  let texto = normalizarTextoCaixaWindows(textoCaixaStatusAtual()).strip()
+  let temTexto = texto.len > 0
+  if temTexto:
+    if getWinText(hwndEditTextoStatus) != texto:
+      setWinText(hwndEditTextoStatus, texto)
+      discard SendMessageW(hwndEditTextoStatus, EM_SETSEL, 0, 0)
+    discard EnableWindow(hwndEditTextoStatus, TRUE)
+    if hwndLblTextoStatus != 0 and IsWindowVisible(hwndLblTextoStatus) == 0:
+      discard ShowWindow(hwndLblTextoStatus, SW_SHOW)
+    if IsWindowVisible(hwndEditTextoStatus) == 0:
+      discard ShowWindow(hwndEditTextoStatus, SW_SHOW)
+      posicionarControlesStatus(hwndJanelaStatus)
+  else:
+    if GetFocus() == hwndEditTextoStatus and hwndCanvasStatus != 0:
+      discard SetFocus(hwndCanvasStatus)
+    if getWinText(hwndEditTextoStatus).len > 0:
+      setWinText(hwndEditTextoStatus, "")
+    discard EnableWindow(hwndEditTextoStatus, FALSE)
+    if hwndLblTextoStatus != 0 and IsWindowVisible(hwndLblTextoStatus) != 0:
+      discard ShowWindow(hwndLblTextoStatus, SW_HIDE)
+    if IsWindowVisible(hwndEditTextoStatus) != 0:
+      discard ShowWindow(hwndEditTextoStatus, SW_HIDE)
+      posicionarControlesStatus(hwndJanelaStatus)
 
 proc atualizarBotoesPlayerStatus*() =
-  # Os botões permanecem sempre habilitados (ver mostrarCarregandoStatus) para continuarem
-  # alcançáveis por Tab/setas; cada handler avisa por fala quando a ação não é possível agora.
+  # Os botões permanecem sempre habilitados para continuarem alcançáveis por Tab/setas.
   if hwndBtnStatusPausar != 0:
-    setWinText(hwndBtnStatusPausar, if tocando and not pausado: "Pausar" else: "Reproduzir")
+    let rot =
+      if playerPodePausar(): (if playerStatusPausado(): "Retomar" else: "Pausar")
+      else: "Reproduzir"
+    setWinText(hwndBtnStatusPausar, rot)
+  atualizarCaixaTextoStatus()
 
 proc atualizarTextoReproduzir() =
   ## Nome do botão sempre reflete quem está selecionado na lista agora (ex.: "Reproduzir
   ## Status de Loanne"), já que ele é o próximo parada do Tab a partir da lista.
   if hwndBtnStatusReproduzir == 0: return
   let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
-  if grupoIx >= 0 and grupoIx < gruposStatus.len:
+  if gruposStatus.len > 0 and grupoIx >= 0 and grupoIx < gruposStatus.len:
     setWinText(hwndBtnStatusReproduzir, "Reproduzir Status de " & gruposStatus[grupoIx].contato)
   else:
     setWinText(hwndBtnStatusReproduzir, "Reproduzir Status desta pessoa")
@@ -393,81 +530,190 @@ proc atualizarTextoReproduzir() =
 proc atualizarDetalheStatus() =
   let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
   atualizarTextoReproduzir()
-  if grupoIx < 0 or grupoIx >= gruposStatus.len:
-    setWinText(hwndTextoStatus, "Selecione um contato na lista.")
+  if gruposStatus.len == 0:
+    exibirResumoStatus("Nenhum status disponível.")
     return
-  if grupoIx == statusGrupoAtual: return   # já está sendo reproduzido; não sobrescreve o detalhe
+  if grupoIx < 0 or grupoIx >= gruposStatus.len:
+    exibirResumoStatus("Selecione um contato na lista.")
+    return
+  if grupoIx == statusGrupoAtual: return   # já está sendo reproduzido; não sobrescreve o player
   let grupo = gruposStatus[grupoIx]
-  var texto = grupo.contato & " — " & $grupo.indices.len & " status\r\n\r\n"
+  let naoVistos = naoVistosDoGrupo(grupo, itensStatus)
+  let lidas = grupo.indices.len - naoVistos
+  var texto = grupo.contato & " — " &
+    (if naoVistos > 0:
+       $naoVistos & (if naoVistos == 1: " não lida" else: " não lidas") &
+       (if lidas > 0: ", " & $lidas & (if lidas == 1: " lida" else: " lidas") else: "")
+     else:
+       $grupo.indices.len & (if grupo.indices.len == 1: " lida" else: " lidas")) & "\r\n\r\n"
   for statusIx in grupo.indices:
     let item = itensStatus[statusIx]
-    texto.add (if item.horario.len > 0: item.horario & " — " else: "") & item.tipo & "\r\n"
-  texto.add "\r\nPressione Enter, ou use o botão Reproduzir Status, para tocar os Status desta pessoa em ordem."
-  setWinText(hwndTextoStatus, texto)
+    texto.add (if item.horario.len > 0: item.horario & " — " else: "") & rotuloTipoStatus(item.tipo) &
+      (if item.visto: " (lida)" else: "") & "\r\n"
+  texto.add "\r\nPressione Enter, ou use o botão Reproduzir Status, para tocar os Status desta pessoa."
+  exibirResumoStatus(texto)
 
-proc statusItemAtual(): ItemStatusUi =
-  itensStatus[gruposStatus[statusGrupoAtual].indices[statusIdxAtual]]
+proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi]
+proc renderizarListaStatus(selecionarPrimeiro: bool, manterChatId: string = "", avisoVazio: string = "")
+proc localizarStatusPosReagrupamento(msgIdAlvo, contatoAlvo: string)
+proc chatIdGrupoAtivo(fallback = ""): string
+proc podarStatusExpiradosMemoria(): bool {.discardable.}
+proc marcarStatusItemVisto(messageId: string)
+proc marcarItemAtualVistoEReordenar()
 
-proc tocarStatusAtual() =
-  let item = statusItemAtual()
-  let total = gruposStatus[statusGrupoAtual].indices.len
-  statusAudioAtivo = false
-  pararReproducao()
-  var texto = item.contato & " — Status " & $(statusIdxAtual + 1) & " de " & $total &
-    (if item.horario.len > 0: "\r\n" & item.horario else: "") & "\r\n" & item.tipo
-  let resumo = textoStatusSeguro(item)
-  if resumo.len > 0: texto.add "\r\n" & resumo
-  texto.add "\r\n\r\nCarregando..."
-  setWinText(hwndTextoStatus, texto)
+proc proximoItemStatusParaPrefetch(): tuple[chatId, messageId: string] =
+  if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len: return ("", "")
+  let grupo = gruposStatus[statusGrupoAtual]
+  if statusIdxAtual + 1 < grupo.indices.len:
+    let it = itensStatus[grupo.indices[statusIdxAtual + 1]]
+    if it.media: return (it.chatId, it.messageId)
+  elif statusGrupoAtual + 1 < gruposStatus.len and gruposStatus[statusGrupoAtual + 1].indices.len > 0:
+    let it = itensStatus[gruposStatus[statusGrupoAtual + 1].indices[0]]
+    if it.media: return (it.chatId, it.messageId)
+  ("", "")
+
+proc tocarStatusAtual(prefixoFala = "") =
+  if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len: return
+  let grupo = gruposStatus[statusGrupoAtual]
+  if statusIdxAtual < 0 or statusIdxAtual >= grupo.indices.len: return
+  let item = itensStatus[grupo.indices[statusIdxAtual]]
+  if item.t > 0 and item.t < int64(epochTime()) - DURACAO_STATUS_SEG:
+    let contatoAlvo = grupo.contato.toLowerAscii()
+    if podarStatusExpiradosMemoria():
+      localizarStatusPosReagrupamento("", contatoAlvo)
+      if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len or
+         gruposStatus[statusGrupoAtual].indices.len == 0:
+        falar("Este status expirou.")
+        fecharJanelaStatus()
+        return
+      if statusIdxAtual < 0 or statusIdxAtual >= gruposStatus[statusGrupoAtual].indices.len:
+        statusIdxAtual = 0
+      renderizarListaStatus(false, chatIdGrupoAtivo())
+      tocarStatusAtual(prefixoFala)
+      return
+  let total = grupo.indices.len
+  let prox = proximoItemStatusParaPrefetch()
+  if hwndJanelaStatus != 0:
+    setWinText(hwndJanelaStatus, "Status de " & item.contato & " (" & $(statusIdxAtual + 1) & " de " & $total & ")")
+  let focoMudou = hwndCanvasStatus != 0 and GetFocus() != hwndCanvasStatus
+  let caminhoCache =
+    if item.media and item.messageId.len > 0:
+      buscarCacheStatusWpp(item.messageId, pastaCacheStatus())
+    else: ""
+  iniciarItemStatus(
+    ItemPlayerStatus(
+      contato: item.contato,
+      chatId: item.chatId,
+      tipo: item.tipo,
+      texto: item.texto,
+      horario: item.horario,
+      messageId: item.messageId,
+      media: item.media,
+      jaVisto: item.visto,
+      corFundo: item.corFundo,
+      corTexto: item.corTexto,
+      indice: statusIdxAtual + 1,
+      total: total
+    ),
+    prox.chatId,
+    prox.messageId,
+    baixarMidiaStatusWpp,
+    prefixoFala,
+    focoMudou,
+    caminhoCache
+  )
   atualizarBotoesPlayerStatus()
-  if item.messageId.len == 0 or item.chatId.len == 0:
-    falar("O WhatsApp não forneceu um identificador válido para este Status.")
-    return
-  falar(item.contato & ", status " & $(statusIdxAtual + 1) & " de " & $total & ". " & item.tipo & ". Carregando.")
-  let corpo = %* {"messageId": item.messageId, "chatId": item.chatId}
-  if item.media:
-    enviarComando(CMD_ABRIR_STATUS_MEDIA, $corpo)
-  else:
-    enviarComando(CMD_MARCAR_STATUS_VISTO, item.chatId & SEP_CAMPO & item.messageId)
+
+proc podarStatusExpiradosMemoria(): bool {.discardable.} =
+  ## Remove imediatamente da UI qualquer Status cujo prazo de 24h acabou de vencer.
+  if itensStatus.len == 0: return false
+  let corte24h = int64(epochTime()) - DURACAO_STATUS_SEG
+  var ativos: seq[ItemStatusUi]
+  var mudou = false
+  for it in itensStatus:
+    if it.t > 0 and it.t < corte24h:
+      mudou = true
+      continue
+    ativos.add it
+  if mudou:
+    itensStatus = ativos
+    gruposStatus = agruparStatus(itensStatus)
+  mudou
 
 proc abrirStatusDoGrupo(grupoIx: int) =
+  discard podarStatusExpiradosMemoria()
+  if gruposStatus.len == 0:
+    falar("Nenhum status disponível.")
+    return
   if grupoIx < 0 or grupoIx >= gruposStatus.len:
     falar("Selecione um contato na lista antes de reproduzir.")
     return
-  statusGrupoAtual = grupoIx
+  let alvoContato = gruposStatus[grupoIx].contato.toLowerAscii()
+  let alvoChatId =
+    if gruposStatus[grupoIx].indices.len > 0: itensStatus[gruposStatus[grupoIx].indices[0]].chatId
+    else: ""
+  msgsVistasNestaSessao.clear()
+  gruposStatus = agruparStatus(itensStatus)
+  var novoIx = min(grupoIx, gruposStatus.high)
+  for i, g in gruposStatus:
+    if g.contato.toLowerAscii() == alvoContato:
+      novoIx = i
+      break
+  statusGrupoAtual = novoIx
   statusIdxAtual = 0
+  renderizarListaStatus(false, manterChatId = alvoChatId)
   tocarStatusAtual()
 
 proc avancarStatus*() =
-  if statusGrupoAtual < 0: return
+  if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len: return
   if statusIdxAtual + 1 < gruposStatus[statusGrupoAtual].indices.len:
     inc statusIdxAtual
     tocarStatusAtual()
+  elif statusGrupoAtual + 1 < gruposStatus.len:
+    let proxContato = gruposStatus[statusGrupoAtual + 1].contato.toLowerAscii()
+    let proxChatId =
+      if gruposStatus[statusGrupoAtual + 1].indices.len > 0:
+        itensStatus[gruposStatus[statusGrupoAtual + 1].indices[0]].chatId
+      else: ""
+    msgsVistasNestaSessao.clear()
+    gruposStatus = agruparStatus(itensStatus)
+    var novoIx = 0
+    for i, g in gruposStatus:
+      if g.contato.toLowerAscii() == proxContato:
+        novoIx = i
+        break
+    statusGrupoAtual = novoIx
+    statusIdxAtual = 0
+    renderizarListaStatus(false, manterChatId = proxChatId)
+    tocarStatusAtual("Próximo contato: " & gruposStatus[statusGrupoAtual].contato & ". ")
   else:
-    pararReproducao()
-    statusAudioAtivo = false
-    atualizarBotoesPlayerStatus()
-    falar("Fim dos Status de " & gruposStatus[statusGrupoAtual].contato & ".")
+    pararMidiaStatus()
+    falar("Fim dos status.")
+    fecharJanelaStatus()
 
 proc voltarStatus() =
   if statusGrupoAtual < 0 or statusIdxAtual <= 0:
-    falar("Não há Status anterior.")
+    falar("Não há status anterior.")
     return
   dec statusIdxAtual
   tocarStatusAtual()
 
 proc alternarPausaStatus() =
-  if not statusAudioAtivo:
-    falar("Não há áudio em reprodução.")
-    return
-  if pausado: discard retomarReproducao()
-  else: discard pausarReproducao()
+  if not alternarPausaPlayerStatus():
+    falar("Este status não pode ser pausado.")
   atualizarBotoesPlayerStatus()
 
-proc mostrarJanelaStatus(pai: HWND) =
+proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
   if hwndJanelaStatus != 0:
     discard SetForegroundWindow(hwndJanelaStatus)
     return
+  cbMarcarVisto = proc (chatId, messageId: string) =
+    marcarStatusItemVisto(messageId)
+    if chatId.len > 0 and messageId.len > 0:
+      enviarComando(CMD_MARCAR_STATUS_VISTO, chatId & SEP_CAMPO & messageId)
+  cbFimMidia = proc () = avancarStatus()
+  cbEstadoMudou = proc () = atualizarBotoesPlayerStatus()
+
   let inst = GetModuleHandle(nil)
   let nomeClasse = "LiteZappStatusView"
   var wc = WNDCLASSW(lpfnWndProc: wndProcStatus, hInstance: inst,
@@ -483,11 +729,13 @@ proc mostrarJanelaStatus(pai: HWND) =
   hwndListaStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
-  # Rótulo só de leitura, sem WS_TABSTOP: é informação para quem vê a tela, não uma parada do
-  # Tab. Quem navega por teclado/leitor de tela já ouve o mesmo texto por fala (falar()).
-  hwndTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "STATIC", "",
-    WS_CHILD or WS_VISIBLE or SS_LEFT or SS_NOPREFIX,
-    314, 12, 560, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_DETALHE), inst, nil)
+  hwndCanvasStatus = criarCanvasStatus(hwndJanelaStatus, inst, 314, 12, 560, 440, ID_STATUS_DETALHE)
+  hwndLblTextoStatus = CreateWindowExW(0, "STATIC", "Texto do status",
+    WS_CHILD or SS_LEFT, 314, 356, 560, 18, hwndJanelaStatus, 0, inst, nil)
+  hwndEditTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
+    WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    314, 376, 560, 76, hwndJanelaStatus, cast[HMENU](ID_STATUS_TEXTO), inst, nil)
+  discard EnableWindow(hwndEditTextoStatus, FALSE)
   hwndBtnStatusReproduzir = CreateWindowExW(0, "BUTTON", "Reproduzir Status desta pessoa",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
     314, 460, 560, 32, hwndJanelaStatus, cast[HMENU](ID_STATUS_REPRODUZIR), inst, nil)
@@ -509,47 +757,78 @@ proc mostrarJanelaStatus(pai: HWND) =
     WS_CHILD or WS_VISIBLE or WS_TABSTOP,
     754, 564, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
   discard SendMessageW(hwndListaStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
-  discard SendMessageW(hwndTextoStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
-  for h in [hwndBtnStatusReproduzir, hwndBtnStatusAnterior, hwndBtnStatusPausar, hwndBtnStatusProximo, hwndLblVolumeStatus, hwndFecharStatus]:
+  for h in [hwndLblTextoStatus, hwndEditTextoStatus, hwndBtnStatusReproduzir, hwndBtnStatusAnterior, hwndBtnStatusPausar, hwndBtnStatusProximo, hwndLblVolumeStatus, hwndFecharStatus]:
     discard SendMessageW(h, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
   discard SendMessageW(hwndJanelaStatus, WM_SIZE, 0, 0)
   atualizarBotoesPlayerStatus()
   discard ShowWindow(hwndJanelaStatus, SW_SHOW)
   discard UpdateWindow(hwndJanelaStatus)
-  discard SetFocus(hwndListaStatus)
+  if focarLista:
+    discard SetFocus(hwndListaStatus)
 
 proc mostrarCarregandoStatus(ligado: bool) =
   carregandoStatus = ligado
   if hwndBarraStatus != 0:
     discard SendMessageW(hwndBarraStatus, PBM_SETMARQUEE_STATUS, ligado.WPARAM, 30)
     discard ShowWindow(hwndBarraStatus, if ligado: SW_SHOW else: SW_HIDE)
-  # A lista e os botões do player ficam sempre habilitados: desabilitá-los os retira da ordem de
-  # Tab/setas, deixando-os inacessíveis para quem navega só por teclado/leitor de tela. Em vez
-  # disso, cada ação explica por fala quando ainda não pode ser executada.
   if ligado:
-    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, "Carregando Status do WhatsApp. Aguarde...")
+    if statusGrupoAtual < 0:
+      exibirResumoStatus("Carregando Status do WhatsApp. Aguarde...")
   else:
     atualizarBotoesPlayerStatus()
 
-proc abrirJanelaStatusCarregando*(pai: HWND) =
-  ## Abre (ou traz para frente) a janela de Status já mostrando a barra de carregamento,
-  ## sem esperar a resposta do servidor chegar para a janela aparecer.
-  let jaAberta = hwndJanelaStatus != 0
-  mostrarJanelaStatus(pai)
-  if hwndJanelaStatus == 0: return
-  mostrarCarregandoStatus(true)
-  if jaAberta:
-    discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
-  falar("Carregando Status...")
-
 proc nomeDoContatoConhecido(chatId: string): string =
-  ## O WhatsApp Web às vezes não resolve o nome de quem postou um Status (principalmente em
-  ## ids novos "@lid"): ou devolve o id cru ("139071057850613@lid"), ou devolve o contato
-  ## errado (já vimos até o PRÓPRIO nome do usuário aparecer para Status de outra pessoa).
-  ## A lista de conversas já tem o nome certo pra esse mesmo id (veio da sincronia principal,
-  ## não de dentro da página) — usa ela como fonte confiável sempre que o id bater.
+  ## A lista de conversas já traz o nome confiável do contato (resolve IDs @lid inconsistentes).
   let idx = chatIds.find(chatId)
   if idx >= 0 and idx < chatNomes.len: chatNomes[idx] else: ""
+
+proc renderizarStatusNaListaConv(erroVazio: string = "")
+proc textoContagemStatus(): string
+proc abrirJanelaStatusComGrupo(pai: HWND, grupoIx: int)
+
+proc carregarStatusDoBanco*(): bool =
+  ## Carga imediata do SQLite (`is_viewed ASC, timestamp DESC`) antes da sincronização em segundo plano.
+  let regs = listarStatusLocal()
+  if regs.len == 0: return false
+  let corte24h = int64(epochTime()) - DURACAO_STATUS_SEG
+  itensStatus.setLen(0)
+  for m in regs:
+    if m.timestamp > 0 and m.timestamp < corte24h: continue
+    let nomeConhecido = nomeDoContatoConhecido(m.authorJid)
+    itensStatus.add ItemStatusUi(
+      contato: (if nomeConhecido.len > 0: nomeConhecido else: m.contato),
+      chatId: m.authorJid,
+      tipo: m.mediaType,
+      texto: m.caption,
+      horario: m.horario,
+      t: m.timestamp,
+      messageId: m.statusId,
+      media: m.media,
+      visto: m.isViewed or statusVistoLocal(m.statusId),
+      corFundo: m.corFundo,
+      corTexto: m.corTexto
+    )
+  gruposStatus = agruparStatus(itensStatus)
+  gruposStatus.len > 0
+
+proc inicializarStatusCacheLocal*() =
+  ## Pré-carrega os Status válidos do banco ao conectar enquanto a sincronização ativa já roda.
+  if not statusSincronizadoUmaVez and itensStatus.len == 0:
+    discard carregarStatusDoBanco()
+
+proc abrirJanelaStatusComGrupo(pai: HWND, grupoIx: int) =
+  ## Abre a janela de Status diretamente no contato escolhido da lista principal.
+  let temGrupo = grupoIx >= 0 and grupoIx < gruposStatus.len
+  mostrarJanelaStatus(pai, focarLista = not temGrupo)
+  if hwndJanelaStatus == 0: return
+  mostrarCarregandoStatus(carregandoStatus)
+  renderizarListaStatus(false)
+  if temGrupo:
+    discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, grupoIx.WPARAM, 0)
+    discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, grupoIx.WPARAM, 0)
+    abrirStatusDoGrupo(grupoIx)
+  else:
+    atualizarDetalheStatus()
 
 proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[ItemStatusUi] =
   result = @[]
@@ -576,7 +855,9 @@ proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[Item
             t: item{"t"}.getBiggestInt(0),
             messageId: messageId,
             media: item{"media"}.getBool(false),
-            visto: item{"visto"}.getBool(false) or statusVistoLocal(messageId))
+            visto: item{"visto"}.getBool(false) or statusVistoLocal(messageId),
+            corFundo: uint32(item{"backgroundColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64),
+            corTexto: uint32(item{"textColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64))
       let diag = resposta{"diag"}
       if not diag.isNil and diag.kind == JObject:
         let modelos = diag{"modelsFound"}.getInt(-1)
@@ -586,6 +867,9 @@ proc analisarStatusPayload(payload: string, erro, diagTxt: var string): seq[Item
             $comMsgs & " com mensagens carregadas.)"
   except CatchableError:
     erro = "Não consegui interpretar a resposta da lista de Status."
+
+proc statusVistoParaOrdem(it: ItemStatusUi): bool =
+  it.visto and it.messageId notin msgsVistasNestaSessao
 
 proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi] =
   result = @[]
@@ -602,103 +886,219 @@ proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi] =
       result.add GrupoStatusUi(contato: nome, indices: @[])
     result[grupoIx].indices.add i
   for grupo in result.mitems:
-    # Dentro da mesma pessoa, do Status mais antigo pro mais novo (ordem da "história" dela).
-    grupo.indices.sort(proc (a, b: int): int = cmp(itens[a].t, itens[b].t))
-    # A pessoa só "desce" pra visualizados quando TODOS os Status dela já foram vistos -
-    # igual o WhatsApp de verdade decide.
+    # Igual ao WhatsApp: não lidas primeiro (mais recentes no topo) e já lidas para o final;
+    # quando todas são lidas, volta integralmente à ordem cronológica original (mais recentes no topo).
+    grupo.indices.sort(proc (a, b: int): int =
+      let va = statusVistoParaOrdem(itens[a])
+      let vb = statusVistoParaOrdem(itens[b])
+      if va != vb: return cmp(va, vb)
+      let ct = cmp(itens[b].t, itens[a].t)
+      if ct != 0: return ct
+      cmp(a, b))
     grupo.visto = true
     for ix in grupo.indices:
       if not itens[ix].visto:
         grupo.visto = false
         break
-  # Lista de contatos: não vistos primeiro, vistos depois (cada grupo nessa ordem, do Status
-  # mais recente pro mais antigo) - como no próprio WhatsApp. Sem isso, quem chegou primeiro
-  # ficava preso no topo e as pessoas novas só apareciam no fim, obrigando a usar End; e quem
-  # já tinha sido visto não saía do meio dos não vistos.
   result.sort(proc (a, b: GrupoStatusUi): int =
-    if a.visto != b.visto: return cmp(a.visto, b.visto)
-    let maisNovoA = itens[a.indices[^1]].t
-    let maisNovoB = itens[b.indices[^1]].t
-    cmp(maisNovoB, maisNovoA))
+    var aTodoLido = true
+    for ix in a.indices:
+      if not statusVistoParaOrdem(itens[ix]):
+        aTodoLido = false
+        break
+    var bTodoLido = true
+    for ix in b.indices:
+      if not statusVistoParaOrdem(itens[ix]):
+        bTodoLido = false
+        break
+    if aTodoLido != bTodoLido: return cmp(aTodoLido, bTodoLido)
+    let c = cmp(itens[b.indices[0]].t, itens[a.indices[0]].t)
+    if c != 0: return c
+    cmp(a.contato.toLowerAscii(), b.contato.toLowerAscii()))
 
-proc mesclarStatus(novos: seq[ItemStatusUi]) =
-  ## Junta com o que já está em itensStatus, sem duplicar (por messageId). Preserva o que a
-  ## sincronia em tempo real (webhook) já capturou, mesmo que uma consulta HTTP incompleta/
-  ## atrasada chegue depois - as duas fontes se complementam em vez de uma substituir a outra.
-  ## Quando o messageId já existe, não descarta a atualização: se a consulta nova vier com
-  ## `visto = true` (por ex. a pessoa viu pelo CELULAR, fora do LiteZapp), isso precisa
-  ## "pegar" - senão cada nova sincronização ficava presa no estado da primeira vez que o
-  ## Status foi carregado, e por fora parecia que a aba nunca sincronizava de verdade.
+proc mesclarStatus(novos: seq[ItemStatusUi], reconciliarAusentes = false): bool {.discardable.} =
+  ## Junta novidades sem perder o estado otimista local; na resposta completa, poda expirados/apagados.
+  let agora = int64(epochTime())
+  let corte24h = agora - DURACAO_STATUS_SEG
+  let margemWebhook = agora - 120'i64
+  var mudou = false
+
+  if reconciliarAusentes:
+    var idsSrv = initHashSet[string]()
+    for item in novos:
+      if item.messageId.len > 0: idsSrv.incl item.messageId
+    var filtrados: seq[ItemStatusUi]
+    for item in itensStatus:
+      if item.t > 0 and item.t < corte24h:
+        mudou = true
+        continue
+      if item.messageId.len > 0 and item.messageId notin idsSrv and item.t > 0 and item.t < margemWebhook:
+        mudou = true
+        continue
+      filtrados.add item
+    itensStatus = filtrados
+  else:
+    var ativos: seq[ItemStatusUi]
+    for item in itensStatus:
+      if item.t <= 0 or item.t >= corte24h: ativos.add item
+      else: mudou = true
+    itensStatus = ativos
+
   var posPorId = initTable[string, int]()
   for i, item in itensStatus:
     if item.messageId.len > 0: posPorId[item.messageId] = i
   for item in novos:
+    if item.t > 0 and item.t < corte24h: continue
     if item.messageId.len > 0 and posPorId.hasKey(item.messageId):
-      if item.visto and not itensStatus[posPorId[item.messageId]].visto:
-        itensStatus[posPorId[item.messageId]].visto = true
+      let ix = posPorId[item.messageId]
+      if item.visto and not itensStatus[ix].visto:
+        itensStatus[ix].visto = true
         marcarStatusVistoLocal(item.messageId)
+        mudou = true
       continue
     if item.messageId.len > 0: posPorId[item.messageId] = itensStatus.len
     itensStatus.add item
+    mudou = true
   gruposStatus = agruparStatus(itensStatus)
+  if reconciliarAusentes and statusVistos.len > 0:
+    var idsAtivos = initHashSet[string]()
+    for it in itensStatus:
+      if it.messageId.len > 0: idsAtivos.incl it.messageId
+    var removeuVisto = false
+    var mantidos = initHashSet[string]()
+    for sid in statusVistos:
+      if sid in idsAtivos: mantidos.incl sid
+      else: removeuVisto = true
+    if removeuVisto:
+      statusVistos = mantidos
+      salvarStatusVistos()
+  mudou
 
-proc renderizarListaStatus(selecionarPrimeiro: bool, manterChatId: string = "") =
+proc localizarStatusPosReagrupamento(msgIdAlvo, contatoAlvo: string) =
+  ## Mantém statusGrupoAtual e statusIdxAtual apontando para o item correto após reordenação.
+  if msgIdAlvo.len > 0:
+    for gIx, g in gruposStatus:
+      for sIx, itemIx in g.indices:
+        if itensStatus[itemIx].messageId == msgIdAlvo:
+          statusGrupoAtual = gIx
+          statusIdxAtual = sIx
+          return
+  if contatoAlvo.len > 0:
+    for gIx, g in gruposStatus:
+      if g.contato.toLowerAscii() == contatoAlvo:
+        statusGrupoAtual = gIx
+        if statusIdxAtual < 0 or statusIdxAtual >= g.indices.len:
+          statusIdxAtual = 0
+        return
+  statusGrupoAtual = -1
+  statusIdxAtual = -1
+
+proc renderizarListaStatus(selecionarPrimeiro: bool, manterChatId: string = "", avisoVazio: string = "") =
   if hwndListaStatus == 0: return
-  discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
-  var linhaDoChatId = -1
-  for ix, grupo in gruposStatus:
-    var linha = grupo.contato & "  (" & $grupo.indices.len & " status)"
-    if grupo.visto: linha &= " — visualizado"
-    listaAdicionar(hwndListaStatus, linha)
-    if manterChatId.len > 0 and linhaDoChatId < 0:
-      for i in grupo.indices:
-        if itensStatus[i].chatId == manterChatId:
-          linhaDoChatId = ix
-          break
-  if linhaDoChatId >= 0:
-    # Reordenou (ex.: acabou de ser visto e desceu) mas segue sendo o grupo em reprodução:
-    # mantém a seleção nele em vez de pular pro topo ou perder o lugar.
-    discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, linhaDoChatId.WPARAM, 0)
-    discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, linhaDoChatId.WPARAM, 0)
-    statusGrupoAtual = linhaDoChatId
-    atualizarTextoReproduzir()
-  elif selecionarPrimeiro and itensStatus.len > 0:
-    discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
-    atualizarDetalheStatus()
-  else:
-    atualizarTextoReproduzir()
+  discard SendMessageW(hwndListaStatus, WM_SETREDRAW, 0, 0)
+  try:
+    discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
+    if gruposStatus.len == 0:
+      let msgVazia = if avisoVazio.len > 0: avisoVazio else: "Nenhum status disponível."
+      listaAdicionar(hwndListaStatus, msgVazia)
+      discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
+      discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, 0, 0)
+      atualizarTextoReproduzir()
+    else:
+      var linhaDoChatId = -1
+      for ix, grupo in gruposStatus:
+        listaAdicionar(hwndListaStatus, textoLinhaGrupoStatus(grupo, itensStatus))
+        if manterChatId.len > 0 and linhaDoChatId < 0:
+          for i in grupo.indices:
+            if itensStatus[i].chatId == manterChatId:
+              linhaDoChatId = ix
+              break
+      if linhaDoChatId >= 0:
+        discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, linhaDoChatId.WPARAM, 0)
+        discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, linhaDoChatId.WPARAM, 0)
+        if statusGrupoAtual < 0: atualizarDetalheStatus()
+        else: atualizarTextoReproduzir()
+      elif selecionarPrimeiro:
+        discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
+        discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, 0, 0)
+        atualizarDetalheStatus()
+      else:
+        atualizarTextoReproduzir()
+  finally:
+    discard SendMessageW(hwndListaStatus, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndListaStatus, nil, TRUE)
   atualizarBotoesPlayerStatus()
 
+proc capturarReproducaoAtiva(): tuple[ativa: bool, msgId, contato: string] =
+  if statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len:
+    result.ativa = true
+    result.contato = gruposStatus[statusGrupoAtual].contato.toLowerAscii()
+    if statusIdxAtual >= 0 and statusIdxAtual < gruposStatus[statusGrupoAtual].indices.len:
+      result.msgId = itensStatus[gruposStatus[statusGrupoAtual].indices[statusIdxAtual]].messageId
+
+proc chatIdGrupoAtivo(fallback = ""): string =
+  if statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len and gruposStatus[statusGrupoAtual].indices.len > 0:
+    return itensStatus[gruposStatus[statusGrupoAtual].indices[0]].chatId
+  fallback
+
 proc mostrarListaStatus*(pai: HWND, payload: string) =
+  let rep = capturarReproducaoAtiva()
+  let selJanelaAntes =
+    if hwndListaStatus != 0: SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int else: -1
+  let chatIdSelJanela =
+    if selJanelaAntes >= 0 and selJanelaAntes < gruposStatus.len and gruposStatus[selJanelaAntes].indices.len > 0:
+      itensStatus[gruposStatus[selJanelaAntes].indices[0]].chatId
+    else: ""
+
   var erro = ""
   var diagTxt = ""
   let novos = analisarStatusPayload(payload, erro, diagTxt)
-  mesclarStatus(novos)
-  statusGrupoAtual = -1
-  statusIdxAtual = -1
-  statusAudioAtivo = false
-  mostrarJanelaStatus(pai)
-  mostrarCarregandoStatus(false)
-  if hwndListaStatus != 0:
-    setWinText(hwndTextoStatus, "")
-    renderizarListaStatus(true)
+  var mudou = false
+  if erro.len == 0:
+    mudou = mesclarStatus(novos, reconciliarAusentes = true)
+    ultimoErroStatusLista = ""
+  else:
+    ultimoErroStatusLista = erro
     if itensStatus.len == 0:
-      if erro.len > 0: setWinText(hwndTextoStatus, erro)
-      else: setWinText(hwndTextoStatus, "Nenhum Status ativo foi encontrado." & diagTxt)
+      gruposStatus = @[]
+      mudou = true
+  let estavaCarregando = carregandoStatus
+  carregandoStatus = false
+  statusSincronizadoUmaVez = true
+
+  let abaAtual = if hwndTabs != 0: SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int else: -1
+  if abaAtual == ABA_STATUS:
+    let estavaVazioCarregando = statusGruposVisiveis.len == 0
+    renderizarStatusNaListaConv(ultimoErroStatusLista)
+    if itensStatus.len == 0:
+      if estavaVazioCarregando or estavaCarregando:
+        falar(if erro.len > 0: erro else: "Nenhum status disponível.")
+    elif estavaVazioCarregando:
+      falar(textoContagemStatus(), false)
+
   if hwndJanelaStatus != 0:
-    # A resposta chega enquanto a janela mostra "Carregando" há um tempo (agora ainda mais, com
-    # as tentativas no servidor); força a repintura imediata de tudo (sem isso, em alguns casos
-    # os controles só atualizavam na tela depois de minimizar e restaurar a janela).
-    discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
-    # RedrawWindow só repinta; não basta para o Windows recompor a janela no DWM nem para o NVDA
-    # perceber a troca de conteúdo (LB_SETCURSEL programático não dispara evento de acessibilidade).
-    # SWP_FRAMECHANGED força a recomposição e SetFocus de novo na lista gera um WM_SETFOCUS "de
-    # verdade", que é o que o leitor de tela escuta — por isso bastava um Alt+Tab pra "destravar".
-    discard SetWindowPos(hwndJanelaStatus, 0, 0, 0, 0, 0,
-      SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED)
-    # SetFocus(mesmo controle) não gera WM_SETFOCUS de novo (o Windows ignora quando já é o
-    # focado) — por isso o aviso de foco pro leitor de tela via NotifyWinEvent, não SetFocus.
-    if hwndListaStatus != 0: notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListaStatus, OBJID_CLIENT, CHILDID_SELF)
+    if rep.ativa:
+      localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+    else:
+      statusGrupoAtual = -1
+      statusIdxAtual = -1
+    if estavaCarregando:
+      mostrarCarregandoStatus(false)
+    if hwndListaStatus != 0:
+      let msgVazia = if erro.len > 0: erro else: "Nenhum status disponível" & diagTxt
+      let chatManter = chatIdGrupoAtivo(chatIdSelJanela)
+      renderizarListaStatus(chatManter.len == 0, manterChatId = chatManter, avisoVazio = msgVazia)
+      if itensStatus.len == 0:
+        exibirResumoStatus(msgVazia)
+        if abaAtual != ABA_STATUS and estavaCarregando: falar(msgVazia)
+      elif erro.len > 0 and estavaCarregando:
+        falar("Exibindo status salvos. " & erro, false)
+    if estavaCarregando or mudou:
+      discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
+      discard SetWindowPos(hwndJanelaStatus, 0, 0, 0, 0, 0,
+        SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED)
+      if hwndListaStatus != 0 and not rep.ativa:
+        notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListaStatus, OBJID_CLIENT, 1)
 
 proc registrarStatusAoVivo*(payload: string) =
   ## Um Status novo chegou pelo webhook (tempo real), independente da janela estar aberta.
@@ -706,87 +1106,63 @@ proc registrarStatusAoVivo*(payload: string) =
   var diagTxt = ""
   let novos = analisarStatusPayload(payload, erro, diagTxt)
   if novos.len == 0: return
-  let antes = itensStatus.len
-  mesclarStatus(novos)
-  if itensStatus.len == antes: return   # já tínhamos esse Status (duplicado pelo messageId)
-  if hwndJanelaStatus == 0 or hwndListaStatus == 0 or statusGrupoAtual >= 0: return
-  renderizarListaStatus(false)
+  let rep = capturarReproducaoAtiva()
+  if not mesclarStatus(novos): return
+  if rep.ativa:
+    localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    renderizarStatusNaListaConv()
+  if hwndJanelaStatus != 0 and hwndListaStatus != 0:
+    renderizarListaStatus(false, chatIdGrupoAtivo())
+
+proc marcarStatusItemVisto(messageId: string) =
+  ## Marca um Status como visto por ID, preservando a seleção/reprodução ativa após reordenar.
+  if messageId.len == 0: return
+  var ixAlvo = -1
+  for i, item in itensStatus:
+    if item.messageId == messageId:
+      ixAlvo = i
+      break
+  if ixAlvo < 0 or itensStatus[ixAlvo].visto: return
+  itensStatus[ixAlvo].visto = true
+  marcarStatusVistoLocal(messageId)
+
+  let rep = capturarReproducaoAtiva()
+  let chatIdAlvo = itensStatus[ixAlvo].chatId
+  if rep.ativa:
+    msgsVistasNestaSessao.incl messageId
+
+  gruposStatus = agruparStatus(itensStatus)
+  if rep.ativa:
+    localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    renderizarStatusNaListaConv()
+  if hwndJanelaStatus != 0 and hwndListaStatus != 0:
+    renderizarListaStatus(false, chatIdGrupoAtivo(chatIdAlvo))
+    if not rep.ativa:
+      atualizarDetalheStatus()
 
 proc marcarItemAtualVistoEReordenar() =
-  ## Chamado só quando o WhatsApp confirma a visualização. Move a pessoa pra depois de quem
-  ## ainda não foi visto, na hora, sem esperar uma nova consulta ao servidor (que além de
-  ## lenta, nem sempre devolve esse estado de volta).
+  ## Marca o Status atual como visto e atualiza a contagem imediatamente.
   if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len: return
   if statusIdxAtual < 0 or statusIdxAtual >= gruposStatus[statusGrupoAtual].indices.len: return
   let ix = gruposStatus[statusGrupoAtual].indices[statusIdxAtual]
-  if itensStatus[ix].visto: return
-  itensStatus[ix].visto = true
-  marcarStatusVistoLocal(itensStatus[ix].messageId)
-  let chatIdAtual = itensStatus[ix].chatId
-  gruposStatus = agruparStatus(itensStatus)
-  renderizarListaStatus(false, chatIdAtual)
+  marcarStatusItemVisto(itensStatus[ix].messageId)
 
-proc aoStatusMedia*(payload: string) =
-  let temItemAtual = statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len and
-    statusIdxAtual >= 0 and statusIdxAtual < gruposStatus[statusGrupoAtual].indices.len
-  let ehAudio = temItemAtual and ehStatusDeAudio(statusItemAtual())
-  try:
-    let resposta = parseJson(payload)
-    if resposta{"status"}.getStr() != "success":
-      let erro = resposta{"message"}.getStr("Não consegui abrir a mídia deste Status.")
-      statusAudioAtivo = false
-      atualizarBotoesPlayerStatus()
-      if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
-      falar(erro)
-      return
-    let caminho = resposta{"response", "path"}.getStr()
-    let visualizado = resposta{"response", "visualizado"}.getBool(false)
-    if ehAudio:
-      pararReproducao()
-      var erro = ""
-      if tocarArquivoLocal(caminho, statusItemAtual().messageId, erro):
-        statusAudioAtivo = true
-        falar("Reproduzindo. Use Pausar, Anterior ou Próximo.")
-        if visualizado: marcarItemAtualVistoEReordenar()
-      else:
-        statusAudioAtivo = false
-        let msg = "Erro ao reproduzir: " & erro
-        if hwndTextoStatus != 0: setWinText(hwndTextoStatus, msg)
-        falar(msg)
-      atualizarBotoesPlayerStatus()
-    else:
-      let abriu = abrirArquivoMidia(hwndJanelaStatus, caminho)
-      statusAudioAtivo = false
-      atualizarBotoesPlayerStatus()
-      if not abriu.ok:
-        if hwndTextoStatus != 0: setWinText(hwndTextoStatus, abriu.mensagem)
-        falar(abriu.mensagem)
-      else:
-        let aviso = if visualizado: "Mídia aberta no aplicativo padrão. Status marcado como visto."
-                    else: "Mídia aberta. O WhatsApp não confirmou que o Status foi marcado como visto."
-        falar(aviso)
-        if visualizado: marcarItemAtualVistoEReordenar()
-  except CatchableError:
-    let erro = "Não consegui interpretar o resultado ao abrir a mídia do Status."
-    statusAudioAtivo = false
-    atualizarBotoesPlayerStatus()
-    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
-    falar(erro)
+proc aoStatusVistoExterno*(statusId: string) =
+  ## Atualiza a lista/contador quando um Status é marcado como visto no celular (onack).
+  marcarStatusItemVisto(statusId.strip())
 
 proc aoStatusVisto*(payload: string) =
-  statusAudioAtivo = false
-  atualizarBotoesPlayerStatus()
   try:
     let resposta = parseJson(payload)
-    let ok = resposta{"status"}.getStr() == "success"
-    let texto = if ok: "Status marcado como visto." else: resposta{"message"}.getStr("O WhatsApp não confirmou a visualização.")
-    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, texto)
-    falar(texto)
-    if ok: marcarItemAtualVistoEReordenar()
+    if resposta{"status"}.getStr() == "success":
+      let sid = resposta{"response", "statusId"}.getStr()
+      if sid.len > 0: marcarStatusItemVisto(sid)
+      else: marcarItemAtualVistoEReordenar()
   except CatchableError:
-    let erro = "Não consegui confirmar a visualização do Status."
-    if hwndTextoStatus != 0: setWinText(hwndTextoStatus, erro)
-    falar(erro)
+    discard
 
 proc aoMidiaPronta*(payload: string) =
   try:
@@ -819,6 +1195,17 @@ proc ehConversaPropria*(id: string): bool =
   if norm != id:
     let ixNorm = chatIds.find(norm)
     if ixNorm >= 0 and ixNorm < chatProprio.len and chatProprio[ixNorm]: return true
+  false
+
+proc conversaArquivada*(id: string): bool =
+  ## true quando a conversa (individual ou grupo) está marcada como arquivada na lista atual.
+  if id.len == 0: return false
+  let ix = chatIds.find(id)
+  if ix >= 0 and ix < chatArq.len: return chatArq[ix]
+  let norm = normalizarIdContato(id)
+  if norm.len > 0 and norm != id:
+    let ixNorm = chatIds.find(norm)
+    if ixNorm >= 0 and ixNorm < chatArq.len: return chatArq[ixNorm]
   false
 
 proc semOpcaoLigacao(): bool =
@@ -1750,8 +2137,86 @@ proc abrirChat(id, nome: string) =
 
   discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
 
+proc abaStatusAtiva*(): bool =
+  hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS
+
+proc rotuloBuscaAtual*(): string =
+  if abaStatusAtiva(): "Pesquisar status" else: "Pesquisar conversas"
+
+proc textoContagemStatus(): string =
+  if statusGruposVisiveis.len == 0:
+    if carregandoStatus: "Carregando status..."
+    elif ultimoErroStatusLista.len > 0: ultimoErroStatusLista
+    else: "Nenhum status disponível."
+  elif statusGruposVisiveis.len == 1: "1 contato com status."
+  else: $statusGruposVisiveis.len & " contatos com status."
+
+proc renderizarStatusNaListaConv(erroVazio: string = "") =
+  ## Exibe os Status diretamente na lista principal (no lugar das conversas) quando a aba Status está ativa.
+  discard podarStatusExpiradosMemoria()
+  if hwndLblConv != 0: setWinText(hwndLblConv, "Status")
+  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar status")
+  if hwndListConv == 0: return
+  let q = normalizarBusca(getWinText(hwndEditBusca).strip())
+  let selAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  let nomeSelAntes =
+    if selAntes >= 0 and selAntes < statusGruposVisiveis.len and statusGruposVisiveis[selAntes] < gruposStatus.len:
+      gruposStatus[statusGruposVisiveis[selAntes]].contato.toLowerAscii()
+    else: ""
+
+  chatVisiveis.setLen(0)
+  statusGruposVisiveis.setLen(0)
+  listaConvIds.setLen(0)
+  listaConvLinhas.setLen(0)
+
+  var linhas: seq[string]
+  var pos = 0
+  for ix, g in gruposStatus:
+    if q.len > 0 and q notin normalizarBusca(g.contato): continue
+    statusGruposVisiveis.add ix
+    linhas.add textoLinhaGrupoStatus(g, itensStatus)
+    if nomeSelAntes.len > 0 and g.contato.toLowerAscii() == nomeSelAntes:
+      pos = linhas.len - 1
+
+  let novas =
+    if linhas.len == 0:
+      @[if erroVazio.len > 0: erroVazio
+        elif carregandoStatus: "Carregando status..."
+        else: "Nenhum status disponível."]
+    else:
+      linhas
+
+  let totalAtual = SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int
+  if totalAtual == novas.len:
+    var igual = true
+    for i in 0 ..< totalAtual:
+      if listaTexto(hwndListConv, i) != novas[i]:
+        igual = false
+        break
+    if igual: return
+
+  discard SendMessageW(hwndListConv, WM_SETREDRAW, 0, 0)
+  try:
+    for l in novas: listaAdicionar(hwndListConv, l)
+    discard SendMessageW(hwndListConv, LB_SETCURSEL, (totalAtual + pos).WPARAM, 0)
+    for _ in 0 ..< totalAtual:
+      discard SendMessageW(hwndListConv, LB_DELETESTRING, 0, 0)
+    discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
+    discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
+    if nomeSelAntes.len == 0:
+      discard SendMessageW(hwndListConv, LB_SETTOPINDEX, 0, 0)
+  finally:
+    discard SendMessageW(hwndListConv, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndListConv, nil, TRUE)
+
 proc abrirConversaSelecionada*() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    if linha < 0 or linha >= statusGruposVisiveis.len:
+      falar(textoContagemStatus())
+      return
+    abrirJanelaStatusComGrupo(hwndPai, statusGruposVisiveis[linha])
+    return
   if linha < 0 or linha >= chatVisiveis.len:
     return
   let idx = chatVisiveis[linha]
@@ -1990,8 +2455,15 @@ proc aplicarFiltroConversas(manterId: string = "") =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
   let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  if aba != ABA_STATUS and aba >= 0 and aba < ABAS.len:
+  if aba == ABA_STATUS:
+    ultimaAbaFiltro = aba
+    renderizarStatusNaListaConv(ultimoErroStatusLista)
+    return
+  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
+  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
+  if aba >= 0 and aba < ABAS.len:
     ultimaAbaConversas = aba
+  statusGruposVisiveis.setLen(0)
   var idSel = manterId
   if idSel.len == 0:
     let sel = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
@@ -2102,8 +2574,9 @@ proc atualizarConversasComMeusContatos() =
   aplicarFiltroConversas(idSel)
 
 proc textoContagemConversas(): string =
-  let n = chatVisiveis.len
   let abaAtual = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  if abaAtual == ABA_STATUS: return textoContagemStatus()
+  let n = chatVisiveis.len
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
   if n == 0 and abaAtual == 3 and semBusca: "Nenhuma conversa arquivada."
   elif n == 0 and abaAtual == 4 and semBusca: "Nenhuma ligação registrada."
@@ -2121,6 +2594,10 @@ proc aoDigitarBusca() =
 proc dispararBuscaConteudo(anunciar: bool) =
   let q = getWinText(hwndEditBusca).strip()
   discard KillTimer(hwndPai, TIMER_BUSCA_ID)
+  if abaStatusAtiva():
+    aplicarFiltroConversas()
+    if anunciar: falar(textoContagemStatus())
+    return
   if q.len < 2:
     if anunciar: falar(textoContagemConversas())
     return
@@ -2146,34 +2623,59 @@ proc tratarTimerChat*(id: int): bool =
   false
 
 proc voltarDaAbaStatus() =
-  ## Ao fechar a janela de Status, devolve a aba de conversas à que estava selecionada antes.
-  if hwndTabs != 0:
-    discard SendMessageW(hwndTabs, TABM_DEF_SEL, ultimaAbaConversas.WPARAM, 0)
-
-proc tratarNotifyChat*(lParam: LPARAM): bool =
-  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Status).
-  if lParam == 0: return false
-  let nm = cast[ptr NMHDR](lParam)
-  if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
-    if SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
-      abrirJanelaStatusCarregando(hwndPai)
-      enviarComando(CMD_LISTAR_STATUS)
-      return true
+  ## Ao fechar a janela de Status, reordena vistos para o fim, atualiza a aba Status e devolve o foco.
+  msgsVistasNestaSessao.clear()
+  gruposStatus = agruparStatus(itensStatus)
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    renderizarStatusNaListaConv(ultimoErroStatusLista)
+    if hwndListConv != 0: discard SetFocus(hwndListConv)
+  elif chatIds.len > 0:
     aplicarFiltroConversas()
-    falar((if leitorDeTelaAtivo(): "" else: nomeAbaAtual() & ". ") & textoContagemConversas(), false)
-    return true
-  false
 
 proc listaConvProvisoria*(texto: string) =
   ## Lista de conversas com uma única linha informativa (ex.: "Carregando conversas."), para o leitor
   ## de tela não ler "desconhecido" numa lista vazia. Zera também o estado interno da lista, para
   ## nenhuma linha dela ser confundida com uma conversa real (Enter nela não abre nada).
   chatVisiveis.setLen(0)
+  statusGruposVisiveis.setLen(0)
   listaConvIds.setLen(0)
   listaConvLinhas.setLen(0)
   ultimoPayloadChats = ""
   discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
   listaAdicionar(hwndListConv, texto)
+  discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+
+proc aplicarSelecaoAba(anunciarSempre: bool) =
+  if hwndTabs == 0: return
+  if SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    ultimoErroStatusLista = ""
+    if not statusSincronizadoUmaVez or itensStatus.len == 0:
+      discard carregarStatusDoBanco()
+    if not carregandoStatus:
+      carregandoStatus = true
+      enviarComando(CMD_LISTAR_STATUS)
+    renderizarStatusNaListaConv()
+    falar((if anunciarSempre or not leitorDeTelaAtivo(): "Status. " else: "") & textoContagemStatus(), anunciarSempre)
+    return
+  aplicarFiltroConversas()
+  falar((if anunciarSempre or not leitorDeTelaAtivo(): nomeAbaAtual() & ". " else: "") & textoContagemConversas(), anunciarSempre)
+
+proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
+  ## Seleciona uma guia de filtro (Ctrl+1..Ctrl+9) e anuncia o filtro e a contagem.
+  if hwndTabs == 0 or idx < 0 or idx >= ABAS.len: return
+  discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
+  if focoAtual != 0 and focoAtual notin [hwndTabs, hwndListConv, hwndEditBusca] and hwndListConv != 0:
+    discard SetFocus(hwndListConv)
+  aplicarSelecaoAba(anunciarSempre = true)
+
+proc tratarNotifyChat*(lParam: LPARAM): bool =
+  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Arquivadas / Ligações / Status).
+  if lParam == 0: return false
+  let nm = cast[ptr NMHDR](lParam)
+  if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
+    aplicarSelecaoAba(anunciarSempre = false)
+    return true
+  false
 
 proc preencherChats*(payload: string, doCache: bool = false) =
   if payload == ultimoPayloadChats:
@@ -2310,13 +2812,18 @@ proc formatarLinhaBase(m: MsgUi): string =
   )
 
 proc formatarLinhaMsg(m: MsgUi): string =
-  ## Linha da mensagem + estado (fixada / favoritada), para o leitor de tela dizer sem abrir o menu.
+  ## Linha da mensagem + estado (fixada / favoritada / transcrição), para o leitor de tela dizer sem abrir o menu.
   result = formatarLinhaBase(m)
   if m.id.len == 0: return
   var marcas: seq[string]
   if estaFixada(m.id): marcas.add "fixada"
   if estaFavoritada(m.id): marcas.add "favoritada"
   if marcas.len > 0: result &= " (" & marcas.join(", ") & ")"
+  if msgEhVoz(m):
+    if m.transcricao.len > 0:
+      result &= " | Transcrição: " & m.transcricao
+    elif m.transcrevendo:
+      result &= " - Transcrevendo..."
 
 proc formatarRodapeMsg(m: MsgUi): string =
   # Em andamento, o rodapé mostra só o progresso; a linha com o nome do arquivo não muda.
@@ -2412,7 +2919,8 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
       citAutor: (if f.len >= 12: f[11] else: ""),
       citTexto: (if f.len >= 13: f[12] else: ""),
       citTipo: (if f.len >= 14: f[13] else: ""),
-      citEu: (f.len >= 15 and f[14] == "1")
+      citEu: (f.len >= 15 and f[14] == "1"),
+      transcricao: (if f.len >= 16: f[15] else: "")
     )
 
 proc mesmaMsg(a, b: MsgUi): bool =
@@ -2492,6 +3000,19 @@ proc preencherMsgs*(payload: string) =
     if todasMsgs[i].chave.len == 0:
       idUltimaAntes = todasMsgs[i].id
       break
+  var transAntigas = initTable[string, tuple[txt: string, emCurso: bool]]()
+  for m in todasMsgs:
+    if m.id.len > 0 and (m.transcricao.len > 0 or m.transcrevendo):
+      transAntigas[m.id] = (m.transcricao, m.transcrevendo)
+  for m in novas.mitems:
+    if m.id.len == 0: continue
+    if aguardandoAudioTranscricao.hasKey(m.id) or transcricaoEmAndamento(m.id):
+      m.transcrevendo = true
+    elif transAntigas.hasKey(m.id):
+      if m.transcricao.len == 0 and transAntigas[m.id].txt.len > 0:
+        m.transcricao = transAntigas[m.id].txt
+      if transAntigas[m.id].emCurso and m.transcricao.len == 0:
+        m.transcrevendo = true
   todasMsgs = novas
   # Mensagem nova de outra pessoa na conversa aberta, com a janela em uso: new-message-1.
   # (idUltimaAntes vazio = conversa recém-aberta ou histórico carregando: não toca.)
@@ -2529,6 +3050,95 @@ proc substituirLinha(r: int, texto: string) =
   if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndListMsg, nil, TRUE)
+
+proc atualizarEstadoTranscricaoUi(msgId, texto: string, emCurso: bool,
+                                  anunciarConclusao: bool = false, erroTexto: string = "") =
+  var achouNaLista = false
+  for m in todasMsgs.mitems:
+    if m.id == msgId:
+      m.transcrevendo = emCurso
+      if texto.len > 0: m.transcricao = texto
+  for i in 0 ..< msgsAtuais.len:
+    if msgsAtuais[i].id != msgId: continue
+    achouNaLista = true
+    msgsAtuais[i].transcrevendo = emCurso
+    if texto.len > 0: msgsAtuais[i].transcricao = texto
+    let r = linhaDaMsg(i)
+    if r >= 0:
+      let novaLinha = formatarLinhaCompleta(msgsAtuais[i])
+      substituirLinha(r, novaLinha)
+      if anunciarConclusao:
+        if GetFocus() == hwndListMsg and indiceMsgSelecionada() == i:
+          notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+          notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+          if texto.len > 0 and not leitorDeTelaAtivo():
+            falar(novaLinha, false)
+        elif texto.len > 0:
+          falar("Transcrição concluída: " & texto, false)
+    break
+  if anunciarConclusao:
+    if erroTexto.len > 0:
+      falar(erroTexto, false)
+    elif not achouNaLista and texto.len > 0:
+      falar("Transcrição concluída: " & texto, false)
+
+proc transcreverMensagemSelecionada*() =
+  ## Ctrl+T ou menu: inicia transcrição sob demanda ou exibe/anuncia o texto já salvo.
+  if not transcricaoDisponivel():
+    if not transcricaoAtivaNasConfigs():
+      falar("Ative a transcrição nas configurações de Conversas.")
+    else:
+      falar("O modelo de transcrição ainda não está disponível.")
+    return
+
+  let idx = indiceMsgSelecionada()
+  if idx < 0 or idx >= msgsAtuais.len: return
+  let m = msgsAtuais[idx]
+  if m.chave.len != 0 or m.id.len == 0 or not msgEhVoz(m) or ehApagada(m):
+    falar("Selecione uma mensagem de voz para transcrever.")
+    return
+
+  var pronta = m.transcricao.strip()
+  if pronta.len == 0:
+    pronta = lerTranscricaoBanco(m.id).strip()
+  if pronta.len > 0:
+    atualizarEstadoTranscricaoUi(m.id, pronta, false)
+    falar("Transcrição: " & pronta)
+    return
+
+  if m.transcrevendo or transcricaoEmAndamento(m.id) or aguardandoAudioTranscricao.hasKey(m.id):
+    falar("Transcrevendo...")
+    return
+
+  atualizarEstadoTranscricaoUi(m.id, "", true)
+  falar("Transcrevendo...")
+
+  let arq = caminhoCacheParaId(m.id)
+  if arq.len > 0:
+    if not solicitarTranscricao(m.id, chatAbertoId, arq, hwndPai):
+      atualizarEstadoTranscricaoUi(m.id, "", false, true, "Não foi possível iniciar a transcrição.")
+  else:
+    aguardandoAudioTranscricao[m.id] = chatAbertoId
+    enviarComando(CMD_PREFETCH_AUDIO, m.id)
+
+proc aoAudioParaTranscricao*(msgId, caminho: string) =
+  if not aguardandoAudioTranscricao.hasKey(msgId): return
+  let chatOrig = aguardandoAudioTranscricao[msgId]
+  aguardandoAudioTranscricao.del(msgId)
+  if caminho.len > 0 and fileExists(caminho):
+    if not solicitarTranscricao(msgId, chatOrig, caminho, hwndPai):
+      atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível iniciar a transcrição.")
+  else:
+    atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível baixar este áudio para transcrever.")
+
+proc tratarResultadosTranscricao*() =
+  var res: ResultadoTranscricao
+  while proximoResultadoTranscricao(res):
+    if res.ok and res.texto.len > 0:
+      atualizarEstadoTranscricaoUi(res.msgId, res.texto, false, true)
+    else:
+      let msgErro = if res.erro.len > 0: res.erro else: "Não foi possível transcrever o áudio."
+      atualizarEstadoTranscricaoUi(res.msgId, "", false, true, msgErro)
 
 proc aoSaida*(payload: string) =
   ## EV_SAIDA: estado de um envio. Só atualiza a linha na tela; nada é falado.
@@ -2704,6 +3314,17 @@ proc limparEstadoChat*() =
   proxSaidasMeta.setLen(0)
   alvoCitMeta = ("", "", "", false)
   progMidia.clear()
+  aguardandoAudioTranscricao.clear()
+  fecharJanelaStatus()
+  statusVistos.clear()
+  statusVistosCarregado = false
+  itensStatus.setLen(0)
+  gruposStatus.setLen(0)
+  statusGruposVisiveis.setLen(0)
+  ultimoErroStatusLista = ""
+  statusSincronizadoUmaVez = false
+  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
+  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
   ultimoPayloadMsgs = ""
   chatIds.setLen(0)
   chatNomes.setLen(0)
@@ -2930,11 +3551,12 @@ proc abrirMenuMensagem() =
       redesenharMsgsPorId(@[alvos[0].id])
   of amEditar: iniciarEdicao(alvos[0])
   of amVisualizar: visualizarMidia(alvos[0])
+  of amTranscrever: transcreverMensagemSelecionada()
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 proc abrirMenuLista() =
@@ -3188,10 +3810,10 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         else: ligarDaConversa(itemLigacao == 2)
       return true
 
-  # --- pesquisa de conversas ---
+  # --- pesquisa ---
   if foco == hwndEditBusca and not altOn and not ctrlOn:
     if msg.wParam == VK_DOWN:
-      if chatVisiveis.len > 0:
+      if chatVisiveis.len > 0 or statusGruposVisiveis.len > 0:
         discard SetFocus(hwndListConv)
         if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0:
           discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
@@ -3222,12 +3844,23 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListConv and msg.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn:
     if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
       discard SetFocus(hwndEditBusca)
-      falar("Pesquisar conversas.")
+      falar(rotuloBuscaAtual() & ".")
       return true
   if ctrlOn and not altOn and msg.wParam == ord('F').WPARAM and foco != hwndEditMsg:
     discard SetFocus(hwndEditBusca)
-    falar("Pesquisar conversas.")
+    falar(rotuloBuscaAtual() & ".")
     return true
+
+  if ctrlOn and not altOn and not shiftOn:
+    let k = msg.wParam.int
+    let abaIdx =
+      if k >= ord('1') and k <= ord('9'): k - ord('1')
+      elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
+      else: -1
+    if abaIdx >= 0 and abaIdx < ABAS.len:
+      if not repetidaTecla:
+        selecionarAbaPorIndice(abaIdx, foco)
+      return true
 
   if foco == hwndEditMsg and not altOn and
      ((ctrlOn and msg.wParam == ord('V').WPARAM) or (shiftOn and not ctrlOn and msg.wParam == VK_INSERT)):
@@ -3270,7 +3903,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       fixadasChat.setLen(0)
       atualizarFixadasUI()
       discard SetFocus(hwndListConv)
-      falar("Conversas.")
+      falar(if abaStatusAtiva(): "Status." else: "Conversas.")
       return true
 
   # --- emojis: Ctrl+Shift+E (não conflita com Ctrl+E de encaminhar) ---
@@ -3282,6 +3915,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     let repetida = (msg.lParam and (1 shl 30)) != 0
     if msg.wParam == ord('E').WPARAM and ctrlOn and not shiftOn:
       if not repetida: encaminharAlvos()
+      return true
+    if msg.wParam == ord('T').WPARAM and ctrlOn and not shiftOn:
+      if not repetida: transcreverMensagemSelecionada()
       return true
     if msg.wParam == VK_SPACE and ctrlOn:
       if not repetida: marcarMsgFocada()
@@ -3446,6 +4082,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         return true
 
   if msg.wParam == VK_F5:
+    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+      if not carregandoStatus:
+        carregandoStatus = true
+        enviarComando(CMD_LISTAR_STATUS)
+      falar("Atualizando status.")
+      return true
     enviarComando(CMD_ATUALIZAR)
     falar("Atualizando conversas.")
     return true

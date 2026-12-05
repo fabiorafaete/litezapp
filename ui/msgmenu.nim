@@ -3,13 +3,13 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
 import std/[strutils, tables, sets]
-import acessibilidade, winutil, msgacoes, linkregras
+import acessibilidade, winutil, msgacoes, linkregras, transcricao
 
 type
   AcaoMsg* = enum
     amNenhuma
     amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -39,10 +39,10 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   if alvos.len == 0: return
   let unica = alvos.len == 1
   var algumaApagada = false
-  var algumTexto = false
+  var algumCopiavel = false
   for m in alvos:
     if ehApagada(m): algumaApagada = true
-    if ehTexto(m) and not ehApagada(m): algumTexto = true
+    if podeCopiar(m): algumCopiavel = true
   let m = alvos[0]
   let deTerceiro = unica and not m.euMesmo
   let autor = if unica: autorDoId(m.id) else: ""
@@ -54,7 +54,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   if unica and m.chave.len == 0 and not ehApagada(m) and temLink(m.texto):                 # 5 (só com link)
     result.add amAbrirLink
     if not deveConfirmarAbertura(): result.add amConfirmarLinks                            # 6 (só se silenciou o aviso)
-  if algumTexto: result.add amCopiar                                                       # 7
+  if algumCopiavel: result.add amCopiar                                                    # 7
   if unica and not ehApagada(m): result.add amReagir                                       # 8
   if not algumaApagada: result.add amEncaminhar                                            # 9
   if unica and not ehApagada(m): result.add amFixar                                        # 10
@@ -62,6 +62,10 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   if unica and podeEditar(m): result.add amEditar                                          # 12
   if unica and not ehApagada(m) and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo")):
     result.add amVisualizar                                                               # 13
+  if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
+     m.texto.startsWith("Mensagem de voz") and m.transcricao.strip().len == 0 and
+     not m.transcrevendo and not transcricaoEmAndamento(m.id) and transcricaoDisponivel():
+    result.add amTranscrever
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15
   result.add amApagar                                                                      # 16
@@ -85,6 +89,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amFavoritar: (if favorita: "Desfavoritar" else: "Favoritar")
   of amEditar: "Editar"
   of amVisualizar: "Visualizar mídia"
+  of amTranscrever: "Transcrever mídia (Ctrl+T)"
   of amSalvar: "Salvar"
   of amDenunciar: "Denunciar"
   of amApagar: "Apagar\tDelete"

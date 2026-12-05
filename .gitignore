@@ -33,3 +33,10 @@ log/
 # Variáveis de ambiente locais
 .env
 .env.local
+
+# Modelos de transcrição baixados sob demanda em runtime
+/services/models/
+
+# Bibliotecas nativas versionadas para transcrição e player de status
+!/services/lib/
+!/services/lib/*.dll
