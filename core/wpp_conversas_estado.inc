@@ -63,6 +63,15 @@ proc contatoBloqueado(e: var Estado, id: string): bool =
     if reg.numero.len >= 8: numero = reg.numero
   numero in e.contatosBloqueados
 
+proc numeroContatoParaGrupo(e: var Estado, id: string): string =
+  if ehGrupo(id) or id == "status@broadcast": return
+  result = if id.endsWith("@lid"): "" else: parteUsuario(id)
+  let reg = buscarRegistroAgenda(e.contatosAgenda, id, result, e.lidFone)
+  if reg.numero.len >= 8: result = reg.numero
+  if result.len < 8 and e.lidFone.hasKey(id): result = parteUsuario(e.lidFone[id])
+  if result.len < 8 or not result.allCharsInSet(Digits) or result == e.meuUser:
+    result = ""
+
 proc silencioAtivo(v: int64, agora: int64): bool = v == -1 or v > agora
 
 proc conciliarSilencio(e: var Estado) =
@@ -101,7 +110,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
               limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
               $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO &
-              (if contatoBloqueado(e, c.id): "1" else: "0")
+              (if contatoBloqueado(e, c.id): "1" else: "0") & SEP_CAMPO &
+              limpar(numeroContatoParaGrupo(e, c.id))
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 

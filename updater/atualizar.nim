@@ -1,11 +1,11 @@
 ## atualizar.nim - Atualização da API + complementos (Chrome portátil) e patches nativos.
 import std/[json, os, osproc, strutils]
 import winim/lean
-import wppapi, patchmidia, patchchamadas, suporte_node
+import wppapi, patchmidia, patchchamadas, patchbloqueio, suporte_node
 
 const
   URL_RELEASE_API = "https://api.github.com/repos/wppconnect-team/wppconnect-server/releases/latest"
-  MARCA_PATCH = "pinV36"   ## igual ao ver: 'pinV36' do pinMessage; mude os dois juntos para forçar a recompilação
+  MARCA_PATCH = MARCA_BLOQUEIO   ## muda quando o overlay persistente do servidor muda
   PATCH_PRESENCA = """
 export async function getPresenceInfo(req: Request, res: Response) {
   const { phone } = req.params;
@@ -1010,6 +1010,25 @@ proc removerRota(r, handler: string): string =
     if a > 0 and result[a - 1] == '\n': dec a
     result = result[0 ..< a] & result[fim + 1 .. ^1]
 
+proc redirecionarHandler(r, original, novo: string): string =
+  let alvo = "DeviceController." & novo
+  if alvo in r: return r
+  r.replace("DeviceController." & original, alvo)
+
+proc garantirRotaBloqueio(r, metodo, rota, handler: string): string =
+  result = r
+  if ("'" & rota & "'") in result or ("\"" & rota & "\"") in result:
+    return
+  const marca = "const routes: Router = Router();"
+  let i = result.find(marca)
+  if i < 0:
+    escreverLog("PATCH BLOQUEIO: não foi possível adicionar a rota " & rota)
+    return
+  let pos = i + marca.len
+  let nova = "\n\nroutes." & metodo & "(" &
+    "'" & rota & "', verifyToken, statusConnection, DeviceController." & handler & "\n);"
+  result = result[0 ..< pos] & nova & result[pos .. ^1]
+
 proc inserirEmBrowserArgs(c: var string, texto: string): bool =
   ## Acrescenta `texto` no início da lista browserArgs do config.ts. false = lista não encontrada.
   const marca = "browserArgs: ["
@@ -1041,7 +1060,8 @@ proc aplicarPatchNativo(pasta: string) =
       let idx = c.find("export async function getPresenceInfo")
       if idx >= 0: c = c[0 ..< idx].strip()
       gravarSeguro(ctrl, c & "\n\n" & PATCH_PRESENCA & "\n\n" & PATCH_FIXADAS & "\n\n" & PATCH_MUTE_TS & "\n\n" & PATCH_COMUNIDADE_TS & "\n\n" & PATCH_ENVIO_LOCAL_TS & "\n\n" & PATCH_DOWNLOAD_TS &
-                   "\n\n" & PATCH_CHAMADAS_CTRL_TS & "\n")
+                   "\n\n" & PATCH_CHAMADAS_CTRL_TS & "\n\n" & PATCH_BLOQUEIO_TS &
+                   "\n\n" & PATCH_ULTIMAS_MENSAGENS_TS & "\n")
     else:
       escreverLog("PATCH NATIVO: arquivo ausente: " & ctrl)
   except Exception:
@@ -1052,6 +1072,14 @@ proc aplicarPatchNativo(pasta: string) =
       var r = readFile(rotas)
       let antes = r
       r = removerRota(r, "communityProbeWa")     # sonda temporária de versões anteriores do patch
+      r = redirecionarHandler(r, "getBlockList", "getBlockListLz")
+      r = redirecionarHandler(r, "blockContact", "blockContactLz")
+      r = redirecionarHandler(r, "unblockContact", "unblockContactLz")
+      r = redirecionarHandler(r, "getChatsLastMessages", "getChatsLastMessagesLz")
+      r = garantirRotaBloqueio(r, "get", "/api/:session/blocklist", "getBlockListLz")
+      r = garantirRotaBloqueio(r, "post", "/api/:session/block-contact", "blockContactLz")
+      r = garantirRotaBloqueio(r, "post", "/api/:session/unblock-contact", "unblockContactLz")
+      r = garantirRotaBloqueio(r, "get", "/api/:session/chats-last-messages", "getChatsLastMessagesLz")
       r = clonarRota(r, "DeviceController.getLastSeen", "last-seen", "presence-info", "getLastSeen", "getPresenceInfo")
       r = clonarRota(r, "DeviceController.getLastSeen", "last-seen", "pinned-messages", "getLastSeen", "getPinnedMessages")
       r = clonarRota(r, "DeviceController.pinChat", "pin-chat", "pin-message", "pinChat", "pinMessage")
@@ -1370,12 +1398,19 @@ proc patchCompilado(pasta: string): bool =
   let distCtrl = pasta / "dist" / "controller" / "deviceController.js"
   let distProg = pasta / "dist" / "lzProgresso.js"
   let distChamadas = pasta / "dist" / "lzChamadas.js"
+  let distRotas = pasta / "dist" / "routes" / "index.js"
   if not (fileExists(ctrl) and fileExists(cfg) and fileExists(distCtrl) and fileExists(distProg) and
-          fileExists(pasta / "dist" / "lzProxy.js") and fileExists(distChamadas)): return false
+          fileExists(pasta / "dist" / "lzProxy.js") and fileExists(distChamadas) and fileExists(distRotas)): return false
   let js = readFile(distCtrl)
+  let rotasJs = readFile(distRotas)
   let cfgTxt = readFile(cfg)
   let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
-  MARCA_PATCH in readFile(ctrl) and MARCA_PATCH in js and "getPinnedMessages" in js and
+  MARCA_PATCH in readFile(ctrl) and MARCA_PATCH in js and MARCA_BLOQUEIO in js and
+    "getBlockListLz" in js and "blockContactLz" in js and "unblockContactLz" in js and
+    "getChatsLastMessagesLz" in js and
+    "DeviceController.blockContactLz" in rotasJs and "DeviceController.unblockContactLz" in rotasJs and
+    "DeviceController.getChatsLastMessagesLz" in rotasJs and
+    "getPinnedMessages" in js and
     "sendLocalFile" in js and "downloadMediaFile" in js and "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and

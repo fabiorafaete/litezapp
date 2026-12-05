@@ -77,10 +77,8 @@ proc qrProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.st
       var bm: BITMAP
       discard GetObjectW(hbmQr, sizeof(BITMAP).int32, bm.addr)
       let lado = min(rc.right, rc.bottom).int
-      # escala INTEIRA: cada módulo do QR vira um bloco nítido (leitura mais confiável)
-      var esc = lado div max(bm.bmWidth.int, 1)
-      if esc < 1: esc = 1
-      let tam = (bm.bmWidth.int * esc).int32
+      # Mantém o QR quadrado e o reduz quando necessário para caber inteiro no espaço disponível.
+      let tam = min(lado, min(bm.bmWidth.int, bm.bmHeight.int)).int32
       let x = ((rc.right - tam) div 2).int32
       let y = ((rc.bottom - tam) div 2).int32
       let mem = CreateCompatibleDC(dc)

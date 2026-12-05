@@ -251,6 +251,95 @@ export async function listChats(req: Request, res: Response) {
   }
 }
 
+export async function getChatsLastMessages(req: Request, res: Response) {
+  const page = (req.client as any)?.page;
+  if (!page) {
+    return res.status(500).json({
+      status: 'error',
+      message: 'Página do WhatsApp Web indisponível',
+    });
+  }
+
+  try {
+    const response = await page.evaluate(async () => {
+      const W: any = (window as any).WPP;
+      const out: any[] = [];
+      if (!W?.chat) return out;
+
+      let chats: any[] = [];
+      try {
+        chats = (await W.chat.list({ count: 200 })) || [];
+      } catch (e) {}
+
+      for (const chat of chats) {
+        const id = chat?.id?._serialized || chat?.id;
+        if (!id) continue;
+
+        let message: any = null;
+        try {
+          message =
+            typeof chat?.getPreviewMessage === 'function'
+              ? chat.getPreviewMessage()
+              : chat?.previewMessage;
+        } catch (e) {}
+        if (!message) {
+          try {
+            message = chat?.msgs?.last?.();
+          } catch (e) {}
+        }
+        if (!message) {
+          const key = chat?.lastReceivedKey;
+          const messageId = key?._serialized || key?.id;
+          if (messageId) {
+            try {
+              message = W.whatsapp?.MsgStore?.get?.(messageId);
+            } catch (e) {}
+            if (!message) {
+              try {
+                message = await W.chat.getMessageById(messageId);
+              } catch (e) {}
+            }
+          }
+        }
+        if (!message) continue;
+
+        out.push({
+          id: String(id),
+          body: String(message.body || ''),
+          caption: String(message.caption || ''),
+          type: String(message.type || ''),
+          mimetype: String(message.mimetype || ''),
+          fromMe: !!message.id?.fromMe,
+          ack: message.ack ?? null,
+          duration: Number(message.duration || 0),
+          sender: String(
+            message.id?.fromMe
+              ? ''
+              : message.notifyName ||
+                  message.senderObj?.pushname ||
+                  message.senderObj?.formattedName ||
+                  message.senderObj?.name ||
+                  ''
+          ),
+          senderId: String(
+            message.id?.fromMe ? '' : message.author?._serialized || message.author || ''
+          ),
+        });
+      }
+      return out;
+    });
+
+    return res.status(200).json({ status: 'success', response });
+  } catch (error) {
+    req.logger.error(error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Error on get chats last messages',
+      error: String(error),
+    });
+  }
+}
+
 export async function getAllChatsWithMessages(req: Request, res: Response) {
   /**
    * #swagger.tags = ["Chat"]
@@ -537,9 +626,8 @@ export async function getBlockList(req: Request, res: Response) {
       schema: 'NERDWHATS_AMERICA'
      }
    */
-  const response = await req.client.getBlockList();
-
   try {
+    const response = await req.client.getBlockList();
     const blocked = response.map((contato: any) => {
       return { phone: contato ? contato.split('@')[0] : '' };
     });
@@ -553,6 +641,12 @@ export async function getBlockList(req: Request, res: Response) {
       error: e,
     });
   }
+}
+
+function normalizeBlocklistContactId(phone: unknown): string | null {
+  const digits = String(phone ?? '').split('@')[0].replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) return null;
+  return `${digits}@c.us`;
 }
 
 export async function deleteChat(req: Request, res: Response) {
@@ -1113,10 +1207,16 @@ export async function blockContact(req: Request, res: Response) {
       }
      }
    */
-  const { phone } = req.body;
+  const contactId = normalizeBlocklistContactId(req.body?.phone);
+  if (!contactId) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'A valid contact phone number is required',
+    });
+  }
 
   try {
-    await req.client.blockContact(`${phone}`);
+    await req.client.blockContact(contactId);
     res
       .status(200)
       .json({ status: 'success', response: { message: 'Contact blocked' } });
@@ -1161,10 +1261,16 @@ export async function unblockContact(req: Request, res: Response) {
       }
      }
    */
-  const { phone } = req.body;
+  const contactId = normalizeBlocklistContactId(req.body?.phone);
+  if (!contactId) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'A valid contact phone number is required',
+    });
+  }
 
   try {
-    await req.client.unblockContact(`${phone}`);
+    await req.client.unblockContact(contactId);
     res
       .status(200)
       .json({ status: 'success', response: { message: 'Contact UnBlocked' } });
@@ -3348,7 +3454,7 @@ function lzExtDe(nome: string, mime: string): string {
 }
 
 export async function downloadMediaFile(req: Request, res: Response) {
-  const { messageId, dir, base, progressUrl = '', progressTag = '', statusChatId = '', statusId = '' } = req.body || {};
+  const { messageId, dir, base, progressUrl = '', progressTag = '' } = req.body || {};
   if (!messageId || !dir || !base) {
     return res.status(400).json({ status: 'error', message: 'Parameters messageId, dir and base are required' });
   }
@@ -3375,24 +3481,6 @@ export async function downloadMediaFile(req: Request, res: Response) {
       let m: any = null;
       try { m = W.whatsapp?.MsgStore?.get?.(id); } catch (e) {}
       if (!m) { try { m = await W.chat.getMessageById(id); } catch (e) {} }
-      if (!m) {
-        try {
-          const store: any = W.whatsapp?.StatusV3Store;
-          let statuses: any[] = [];
-          const feed = await store?.getUnexpired?.();
-          if (Array.isArray(feed)) statuses = feed;
-          else if (Array.isArray(feed?.models)) statuses = feed.models;
-          if (!statuses.length) statuses = store?.getModelsArray?.() || store?.models || [];
-          for (const status of statuses) {
-            const items = await status?.getAllMsgs?.() || [];
-            const found = items.find((item: any) => {
-              const key: any = item?.id || item?.attributes?.id;
-              return (typeof key === 'string' ? key : String(key?._serialized || key?.toString?.() || '')) === id;
-            });
-            if (found) { m = found; break; }
-          }
-        } catch (e) {}
-      }
       if (!m) return null;
       const b64 = (v: any): string => {
         if (!v) return '';
@@ -3489,17 +3577,7 @@ export async function downloadMediaFile(req: Request, res: Response) {
     let destino = path.join(pasta, nomeBase + '.' + ext);
     for (let i = 1; fs.existsSync(destino) && i < 100; i++) destino = path.join(pasta, nomeBase + '_' + i + '.' + ext);
     fs.renameSync(tmp, destino);
-    let visualizado = false;
-    if (statusChatId && statusId) {
-      try {
-        await page.evaluate(async ({ chatId, id }: { chatId: string; id: string }) =>
-          (window as any).WPP.status.sendReadStatus(chatId, id), { chatId: String(statusChatId), id: String(statusId) });
-        visualizado = true;
-      } catch (e) {
-        req.logger.error('[status-read] ' + String(statusId) + ': ' + String((e as any)?.message || e));
-      }
-    }
-    return res.status(200).json({ status: 'success', response: { path: destino, bytes: fs.statSync(destino).size, mimetype: info.mime, visualizado } });
+    return res.status(200).json({ status: 'success', response: { path: destino, bytes: fs.statSync(destino).size, mimetype: info.mime } });
   } catch (error: any) {
     const http = error?.http;
     if (http === 404 || http === 410) {
@@ -3517,21 +3595,6 @@ export async function downloadMediaFile(req: Request, res: Response) {
   }
 }
 
-export async function markStatusRead(req: Request, res: Response) {
-  const { chatId, statusId } = req.body || {};
-  if (!chatId || !statusId) return res.status(400).json({ status: 'error', message: 'Parameters chatId and statusId are required' });
-  const page = (req.client as any)?.page;
-  if (!page) return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
-  try {
-    const response = await page.evaluate(async ({ chatId, statusId }: { chatId: string; statusId: string }) =>
-      (window as any).WPP.status.sendReadStatus(chatId, statusId), { chatId: String(chatId), statusId: String(statusId) });
-    return res.status(200).json({ status: 'success', response });
-  } catch (error: any) {
-    req.logger.error('[status-read] ' + String(statusId) + ': ' + String(error?.message || error));
-    return res.status(500).json({ status: 'error', message: error?.message || String(error) });
-  }
-}
-
 
 const lzCh: any = require('../lzChamadas');
 
@@ -3541,60 +3604,148 @@ export async function callAccept(req: Request, res: Response) { return lzCh.lzCh
 export async function callEnd(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'end'); }
 export async function callMute(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'mute'); }
 
-export async function getChatsLastMessages(req: Request, res: Response) {
-  // Lista de conversas (/all-chats) não traz o texto da última mensagem. chat.msgs.last() é a mensagem
-  // de fato mais recente (enviada OU recebida) — lastReceivedKey só rastreia a última RECEBIDA, o que
-  // mostra a mensagem errada quando a última do chat foi enviada por mim ou é mais nova que isso.
+
+export const LZ_BLOCKLIST_VER = 'lzBlocklistV3';
+
+function lzBlocklistContactId(phone: unknown): string | null {
+  const digits = String(phone ?? '').split('@')[0].replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) return null;
+  return `${digits}@c.us`;
+}
+
+export async function getBlockListLz(req: Request, res: Response) {
+  try {
+    const response = await req.client.getBlockList();
+    if (!Array.isArray(response)) throw new Error('Lista de bloqueio inválida');
+    const blocked = response.map((contact: any) => ({
+      phone: String(contact || '').split('@')[0],
+    }));
+    return res.status(200).json({ status: 'success', response: blocked });
+  } catch (error) {
+    req.logger.error(error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Error retrieving blocked contact list',
+      error: String(error),
+    });
+  }
+}
+
+async function lzChangeBlocklist(req: Request, res: Response, block: boolean) {
+  const contactId = lzBlocklistContactId(req.body?.phone);
+  if (!contactId) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'A valid contact phone number is required',
+    });
+  }
+  try {
+    if (block) {
+      // New WhatsApp Web chats can be keyed by LID. Blocking the PN version
+      // fails with "pn contact ... without a chat" even when that LID chat exists.
+      let targetId = String(req.body?.id || '');
+      if (!/^\d+@lid$/.test(targetId)) {
+        targetId = '';
+        const page = (req.client as any)?.page;
+        if (page) {
+          targetId = await page.evaluate(async (phone: string) => {
+            const W: any = (window as any).WPP;
+            const entry = await W?.contact?.getPnLidEntry?.(phone);
+            return String(entry?.lid?._serialized || '');
+          }, contactId);
+        }
+      }
+      const idToBlock = /^\d+@lid$/.test(targetId) ? targetId : contactId;
+      req.logger.info(`[blocklist] blocking ${contactId} using chat identity ${idToBlock}`);
+      await req.client.blockContact(idToBlock);
+    }
+    else await req.client.unblockContact(contactId);
+    return res.status(200).json({
+      status: 'success',
+      response: { message: block ? 'Contact blocked' : 'Contact unblocked' },
+    });
+  } catch (error) {
+    req.logger.error(error);
+    return res.status(500).json({
+      status: 'error',
+      message: block ? 'Error on block contact' : 'Error on unblock contact',
+      error: String(error),
+    });
+  }
+}
+
+export async function blockContactLz(req: Request, res: Response) {
+  return lzChangeBlocklist(req, res, true);
+}
+
+export async function unblockContactLz(req: Request, res: Response) {
+  return lzChangeBlocklist(req, res, false);
+}
+
+
+export async function getChatsLastMessagesLz(req: Request, res: Response) {
   const page = (req.client as any)?.page;
   if (!page) {
-    return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+    return res.status(500).json({
+      status: 'error',
+      message: 'Página do WhatsApp Web indisponível',
+    });
   }
   try {
     const response = await page.evaluate(async () => {
       const W: any = (window as any).WPP;
       const out: any[] = [];
       if (!W?.chat) return out;
-      let chats: any[] = [];
-      try { chats = (await W.chat.list({ count: 200 })) || []; } catch (e) { chats = []; }
-      for (const c of chats) {
-        const chatId = c?.id?._serialized || c?.id;
-        if (!chatId) continue;
-        // getPreviewMessage() é a mesma lógica que o próprio WhatsApp Web usa para decidir o que
-        // mostrar na lista de conversas (trata revogada, chamada etc.) — mais confiável que
-        // lastReceivedKey (só rastreia a última RECEBIDA) ou msgs.last() (pode estar desatualizado).
-        let m: any = null;
-        try { m = typeof c?.getPreviewMessage === 'function' ? c.getPreviewMessage() : c?.previewMessage; } catch (e) {}
-        if (!m) { try { m = c?.msgs?.last?.(); } catch (e) {} }
-        if (!m) {
-          const key = c?.lastReceivedKey;
-          const msgId = key?._serialized || key?.id;
-          if (msgId) {
-            try { m = W.whatsapp?.MsgStore?.get?.(msgId); } catch (e) {}
-            if (!m) { try { m = await W.chat.getMessageById(msgId); } catch (e) {} }
-          }
+      const chats = (await W.chat.list({ count: 200 })) || [];
+      for (const chat of chats) {
+        const id = chat?.id?._serialized || chat?.id;
+        if (!id) continue;
+        let message: any = null;
+        try {
+          message =
+            typeof chat?.getPreviewMessage === 'function'
+              ? chat.getPreviewMessage()
+              : chat?.previewMessage;
+        } catch (e) {}
+        if (!message) {
+          try {
+            message = chat?.msgs?.last?.();
+          } catch (e) {}
         }
-        if (!m) continue;
+        if (!message) continue;
         out.push({
-          id: String(chatId),
-          body: String(m.body || ''),
-          caption: String(m.caption || ''),
-          type: String(m.type || ''),
-          mimetype: String(m.mimetype || ''),
-          fromMe: !!m.id?.fromMe,
-          ack: m.ack ?? null,
-          duration: Number(m.duration || 0),
-          sender: String(m.id?.fromMe ? '' : (m.notifyName || m.senderObj?.pushname || m.senderObj?.formattedName || m.senderObj?.name || '')),
-          // Quem mandou, em grupo: o id serve pro cliente trocar esse nome de perfil pelo nome
-          // que o usuário já tem salvo pra essa pessoa (podem ser bem diferentes).
-          senderId: String(m.id?.fromMe ? '' : (m.author?._serialized || m.author || '')),
+          id: String(id),
+          body: String(message.body || ''),
+          caption: String(message.caption || ''),
+          type: String(message.type || ''),
+          mimetype: String(message.mimetype || ''),
+          fromMe: !!message.id?.fromMe,
+          ack: message.ack ?? null,
+          duration: Number(message.duration || 0),
+          sender: String(
+            message.id?.fromMe
+              ? ''
+              : message.notifyName ||
+                  message.senderObj?.pushname ||
+                  message.senderObj?.formattedName ||
+                  message.senderObj?.name ||
+                  ''
+          ),
+          senderId: String(
+            message.id?.fromMe ? '' : message.author?._serialized || message.author || ''
+          ),
         });
       }
       return out;
     });
-    res.status(200).json({ status: 'success', response });
+    return res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    res.status(500).json({ status: 'error', message: 'Error on get chats last messages', error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: 'Error on get chats last messages',
+      error: String(error),
+    });
   }
 }
 

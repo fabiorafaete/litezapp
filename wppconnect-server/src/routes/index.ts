@@ -410,7 +410,7 @@ routes.get(
   '/api/:session/chats-last-messages',
   verifyToken,
   statusConnection,
-  DeviceController.getChatsLastMessages
+  DeviceController.getChatsLastMessagesLz
 );
 
 routes.get(
@@ -910,19 +910,19 @@ routes.get(
   '/api/:session/blocklist',
   verifyToken,
   statusConnection,
-  DeviceController.getBlockList
+  DeviceController.getBlockListLz
 );
 routes.post(
   '/api/:session/block-contact',
   verifyToken,
   statusConnection,
-  DeviceController.blockContact
+  DeviceController.blockContactLz
 );
 routes.post(
   '/api/:session/unblock-contact',
   verifyToken,
   statusConnection,
-  DeviceController.unblockContact
+  DeviceController.unblockContactLz
 );
 
 // Device

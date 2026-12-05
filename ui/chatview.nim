@@ -324,6 +324,7 @@ var
   chatFix*: seq[bool]            ## conversa fixada
   chatGrupoFlags*: seq[string]   ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
   chatBloqueado*: seq[bool]
+  chatFones*: seq[string]       ## telefone real do contato para seleção de membros, inclusive conversas @lid
   chatProprio*: seq[bool]        ## conversa consigo mesmo (sem opções de chamada de voz/vídeo)
   chatUltimaMsg: seq[string]     ## prévia da última mensagem (texto, ou rótulo de mídia tipo "Foto")
   chatUltimaDeMim: seq[bool]     ## a última mensagem foi enviada por mim
@@ -345,7 +346,7 @@ var
   msgIdAguardandoDownload* = ""
   esperaDesde = 0'i64
   esperaAnunciada = true
-  itemLigacao = 0                  ## controle do nome do contato: 0 = nome e visto, 1 = chamada de voz, 2 = chamada de vídeo
+  itemLigacao = 0                  ## cabeçalho: 0 = nome, 1 = dados da conversa, 2 = voz, 3 = vídeo
   textoContatoBase = ""            ## "Nome (visto por último)" que o item 0 mostra
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
@@ -1566,9 +1567,17 @@ proc atalhoGravacao(foco: HWND) =
     enviarVozRevisada()   # gravação pronta (veio do botão): Ctrl+R envia
   ajustarFocoVoz(foco)
 
+proc telefoneDaConversa(): string =
+  let indice = chatIds.find(chatAbertoId)
+  if indice >= 0 and indice < chatFones.len and chatFones[indice].len > 0:
+    return chatFones[indice]
+  chatAbertoId.split('@')[0]
+
 proc textoItemContato(): string =
-  if itemLigacao == 1: ROTULO_ITEM_VOZ
-  elif itemLigacao == 2: ROTULO_ITEM_VIDEO
+  case itemLigacao
+  of 1: "Dados da conversa"
+  of 2: ROTULO_ITEM_VOZ
+  of 3: ROTULO_ITEM_VIDEO
   else: textoContatoBase
 
 proc mostrarItemContato() =
@@ -1595,7 +1604,7 @@ proc ligarDaConversa(video: bool) =
   solicitarLigacao(chatAbertoId, chatAbertoNome, video)
 
 proc navegarItemContato(delta: int) =
-  let maxItem = if semOpcaoLigacao(): 0 else: 2
+  let maxItem = if semOpcaoLigacao(): 1 else: 3
   let novo = max(0, min(maxItem, itemLigacao + delta))
   if novo == itemLigacao:
     falar(textoItemContato())
@@ -2216,6 +2225,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   var novosFix: seq[bool]
   var novosProprio: seq[bool]
   var novosBloqueados: seq[bool]
+  var novosFones: seq[string]
   var novosFlags, novosComTipo, novosComPai, novosComNome, novosComAnn: seq[string]
   var novosUltimaMsg: seq[string]
   var novosUltimaDeMim: seq[bool]
@@ -2247,6 +2257,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     novosComAnn.add(if f.len >= 11: f[10] else: "")
     novosProprio.add(f.len >= 12 and f[11] == "1")
     novosBloqueados.add(f.len >= 17 and f[16] == "1")
+    novosFones.add(if f.len >= 18: f[17] else: "")
     let ultimaMsg = if f.len >= 13: f[12] else: ""
     let ultimaDeMim = f.len >= 14 and f[13] == "1"
     var ultimoAck = ACK_DESCONHECIDO
@@ -2292,6 +2303,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   chatComAnn = novosComAnn
   chatProprio = novosProprio
   chatBloqueado = novosBloqueados
+  chatFones = novosFones
   chatUltimaMsg = novosUltimaMsg
   chatUltimaDeMim = novosUltimaDeMim
   chatUltimoAck = novosUltimoAck
@@ -2742,6 +2754,7 @@ proc limparEstadoChat*() =
   chatNaoLidas.setLen(0)
   chatProprio.setLen(0)
   chatBloqueado.setLen(0)
+  chatFones.setLen(0)
   chatUltimaMsg.setLen(0)
   chatUltimaDeMim.setLen(0)
   chatUltimoAck.setLen(0)
@@ -3025,10 +3038,15 @@ proc abrirMenuConversa() =
     return
   if acao == acAdicionarMembros:
     var numeros, nomesC: seq[string]
+    var vistos = initHashSet[string]()
     for j in 0 ..< chatIds.len:
-      if chatIds[j].endsWith("@c.us") and j < chatNomes.len:
-        numeros.add chatIds[j].split('@')[0]
-        nomesC.add chatNomes[j]
+      if j >= chatNomes.len or j >= chatFones.len: continue
+      let numero = chatFones[j]
+      if numero.len < 8 or numero in vistos: continue
+      vistos.incl numero
+      numeros.add numero
+      let nome = if chatNomes[j].strip().len > 0: chatNomes[j].strip() else: numero
+      nomesC.add nome & " (" & numero & ")"
     let marcados = escolherContatos(hwndPai, "Adicionar membros a " & info.nome, nomesC)
     var escolhidos: seq[string]
     for k in marcados:
@@ -3212,7 +3230,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('D').WPARAM and chamadaAtiva():
     if not repetidaTecla: alternarMicrofoneLigacao()
     return true
-  # Controle do nome do contato: as setas percorrem nome -> chamada de voz -> chamada de vídeo; Enter liga.
+  # Cabeçalho do contato: nome -> dados da conversa -> chamadas de voz e vídeo.
   if foco == hwndLblMsg and chatAbertoId.len > 0 and not ctrlOn and not altOn and not shiftOn:
     if msg.wParam == VK_RIGHT or msg.wParam == VK_DOWN:
       navegarItemContato(1)
@@ -3222,8 +3240,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
     if msg.wParam == VK_RETURN:
       if not repetidaTecla:
-        if itemLigacao == 0: falar(textoContatoBase)
-        else: ligarDaConversa(itemLigacao == 2)
+        case itemLigacao
+        of 0: falar(textoContatoBase)
+        of 1: mostrarDadosConversa(hwndPai, chatAbertoNome, chatAbertoId,
+                                    telefoneDaConversa(), ehGrupoId(chatAbertoId))
+        of 2, 3: ligarDaConversa(itemLigacao == 3)
+        else: discard
       return true
 
   # --- pesquisa de conversas ---

@@ -214,6 +214,17 @@ proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
   discard dialogoLista(pai, "Dados da mensagem", linhasDados(m, grupo, meusIds, mapaExtra),
                        "Dados da mensagem.", false)
 
+proc mostrarDadosConversa*(pai: HWND, nome, id, telefone: string, grupo: bool) =
+  ## Dados básicos da conversa, disponíveis pelo cabeçalho com teclado e leitor de tela.
+  let identificador = id.split('@')[0]
+  let linhas = @[
+    "Nome: " & (if nome.len > 0: nome else: "Sem nome"),
+    (if grupo: "Grupo" else: "Contato"),
+    (if grupo: "Identificador do grupo: " else: "Telefone: ") &
+      (if not grupo and telefone.len > 0: telefone else: identificador)
+  ]
+  discard dialogoLista(pai, "Dados da conversa", linhas, "Dados da conversa.", false)
+
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um
 # As REGRAS (o que é link, qual navegador, preferência) ficam em linkregras.nim; aqui só a tela.

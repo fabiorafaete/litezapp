@@ -69,7 +69,8 @@ proc doLayout(w, h: int) =
     mover(hwndBtnQr, (w - bw) div 2, y0 + bh + 20, bw, bh)
   of tQr:
     mover(hwndLblStatus, 20, 10, w - 40, 60)
-    mover(hwndQrView, 20, 76, w - 40, h - 76 - 80)
+    let ladoQr = max(1, min(w - 40, h - 160))
+    mover(hwndQrView, (w - ladoQr) div 2, (h - ladoQr) div 2, ladoQr, ladoQr)
     let bw = (w - 40 - 24) div 3
     mover(hwndBtnQrNovo, 20, h - 64, bw, 52)
     mover(hwndBtnQrNum, 20 + bw + 12, h - 64, bw, 52)

@@ -144,7 +144,6 @@ const
 proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.} =
   if e.modo != mConectado: return
   if epochTime() - e.bloqueadosAtualizadoEm < 60.0: return
-  e.bloqueadosAtualizadoEm = epochTime()
   let r = api(e, HttpGet, rotaBase(e) & ROTA_BLOCKLIST, "", 15000)
   if falhou(r): return
   try:
@@ -162,6 +161,7 @@ proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.} =
           mudou = true
           break
     e.contatosBloqueados = novos
+    e.bloqueadosAtualizadoEm = epochTime()
     if mudou: reenviarListaChats(e)
   except Exception:
     registrarExcecao("Erro ao ler lista de contatos bloqueados")
@@ -170,13 +170,23 @@ proc cmdListarContatosParaGrupo(e: var Estado, nomeGrupo: string) =
   if e.modo != mConectado:
     enviarEvento(EV_ERRO, "Conecte o WhatsApp antes de criar um grupo.")
     return
+  if e.chatsSync.len == 0: atualizarChats(e)
   atualizarAgendaContatos(e, true)
   var unicos = initTable[string, string]()
-  for _, reg in e.contatosAgenda:
-    let numero = reg.numero.strip()
+  for chat in e.chatsSync:
+    if ehGrupo(chat.id) or chat.id == "status@broadcast": continue
+    var numero = if chat.id.endsWith("@lid"): "" else: parteUsuario(chat.id)
+    let reg = buscarRegistroAgenda(e.contatosAgenda, chat.id, numero, e.lidFone)
+    if reg.numero.len >= 8: numero = reg.numero
+    if numero.len < 8 and e.lidFone.hasKey(chat.id):
+      numero = parteUsuario(e.lidFone[chat.id])
+    numero = numero.strip()
     if numero.len < 8 or not numero.allCharsInSet(Digits) or numero == e.meuUser: continue
-    let nome = escolherMelhorNome(reg.nomeSalvo, reg.nomePerfil, numero, numero)
-    if not unicos.hasKey(numero) or (unicos[numero] == numero and nome != numero):
+    var nome = reg.nomeSalvo.strip()
+    if nome.len == 0 or pareceTelefone(nome): nome = reg.nomePerfil.strip()
+    if nome.len == 0 or pareceTelefone(nome): nome = chat.nome.strip()
+    if nome.len == 0 or pareceTelefone(nome): nome = formatarFoneLimpo(numero)
+    if not unicos.hasKey(numero) or (pareceTelefone(unicos[numero]) and not pareceTelefone(nome)):
       unicos[numero] = nome
   var numeros: seq[string]
   for numero in unicos.keys: numeros.add numero
@@ -202,7 +212,9 @@ proc cmdBloquearContato(e: var Estado, payload: string) =
     enviarEvento(EV_ERRO, "Não consegui identificar o número deste contato.")
     return
   let rota = rotaBase(e) & (if bloquear: ROTA_BLOCK_CONTACT else: ROTA_UNBLOCK_CONTACT)
-  let corpo = %* {"phone": numero}
+  # Preserve the chat's original ID: on current WhatsApp Web, the chat can be keyed by @lid,
+  # while the blocklist endpoint still needs the corresponding phone number.
+  let corpo = %* {"phone": numero, "id": id}
   let r = api(e, HttpPost, rota, $corpo, 30000)
   if not respostaOk(r):
     logarFalhaServidor("BLOQUEAR_CONTATO", rota, corpo, r)
@@ -210,6 +222,7 @@ proc cmdBloquearContato(e: var Estado, payload: string) =
     return
   if bloquear: e.contatosBloqueados.incl numero
   else: e.contatosBloqueados.excl numero
+  e.bloqueadosAtualizadoEm = epochTime()
   reenviarListaChats(e)
   enviarEvento(EV_ACAO_OK, if bloquear: "Contato bloqueado." else: "Contato desbloqueado.")
 
