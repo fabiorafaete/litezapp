@@ -14,8 +14,16 @@
  * limitations under the License.
  */
 import { Chat } from '@wppconnect-team/wppconnect';
+import * as crypto from 'crypto';
 import { Request, Response } from 'express';
+import * as fs from 'fs';
+import * as https from 'https';
+import * as path from 'path';
+import { pipeline, Transform } from 'stream';
+import { URL } from 'url';
 
+import { lzChamada } from '../lzChamadas';
+import { lzProgresso, MedidorEnvio } from '../lzProgresso';
 import { deleteMessageWithResult } from '../util/deleteMessageWithResult';
 import { contactToArray, unlinkAsync } from '../util/functions';
 
@@ -322,7 +330,9 @@ export async function getChatsLastMessages(req: Request, res: Response) {
                   ''
           ),
           senderId: String(
-            message.id?.fromMe ? '' : message.author?._serialized || message.author || ''
+            message.id?.fromMe
+              ? ''
+              : message.author?._serialized || message.author || ''
           ),
         });
       }
@@ -644,7 +654,9 @@ export async function getBlockList(req: Request, res: Response) {
 }
 
 function normalizeBlocklistContactId(phone: unknown): string | null {
-  const digits = String(phone ?? '').split('@')[0].replace(/\D/g, '');
+  const digits = String(phone ?? '')
+    .split('@')[0]
+    .replace(/\D/g, '');
   if (digits.length < 8 || digits.length > 15) return null;
   return `${digits}@c.us`;
 }
@@ -2135,32 +2147,60 @@ export async function getStatus(req: Request, res: Response) {
 /** Lista Status ativos sem abrir a mídia nem emitir recibo de visualização. */
 export async function listStatusUpdates(req: Request, res: Response) {
   const page = (req.client as any).page;
-  if (!page) return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+  if (!page)
+    return res.status(500).json({
+      status: 'error',
+      message: 'Página do WhatsApp Web indisponível',
+    });
   try {
     const response = await page.evaluate(async () => {
       const W: any = (window as any).WPP;
       const store: any = W?.whatsapp?.StatusV3Store;
-      if (!store) throw new Error('A lista de Status não está disponível nesta versão do WhatsApp Web.');
+      if (!store)
+        throw new Error(
+          'A lista de Status não está disponível nesta versão do WhatsApp Web.'
+        );
       let statuses: any[] = [];
       try {
         const r = await store.getUnexpired?.();
         if (Array.isArray(r)) statuses = r;
         else if (r?.models) statuses = r.models;
       } catch (_) {}
-      if (!statuses.length) statuses = typeof store.getModelsArray === 'function' ? store.getModelsArray() : (store.models || []);
+      if (!statuses.length)
+        statuses =
+          typeof store.getModelsArray === 'function'
+            ? store.getModelsArray()
+            : store.models || [];
       const attrs = (x: any) => x?.attributes || x || {};
-      const wid = (x: any) => typeof x === 'string' ? x : (x?._serialized || x?.serialized || x?.$1 ||
-        (x && typeof x.toString === 'function' && x.toString() !== '[object Object]' ? x.toString() : ''));
+      const wid = (x: any) =>
+        typeof x === 'string'
+          ? x
+          : x?._serialized ||
+            x?.serialized ||
+            x?.$1 ||
+            (x &&
+            typeof x.toString === 'function' &&
+            x.toString() !== '[object Object]'
+              ? x.toString()
+              : '');
       const out: any[] = [];
       for (const status of statuses) {
         const s: any = attrs(status);
         const chatId = wid(s.id || s.chatId || s.contact);
-        if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@broadcast')) continue;
+        if (
+          !chatId ||
+          chatId === 'status@broadcast' ||
+          chatId.endsWith('@broadcast')
+        )
+          continue;
         let name = chatId.split('@')[0];
         try {
-          const chat: any = W.chat?.get?.(chatId) || W.whatsapp?.ChatStore?.get?.(chatId);
+          const chat: any =
+            W.chat?.get?.(chatId) || W.whatsapp?.ChatStore?.get?.(chatId);
           const c = attrs(chat);
-          name = String(c.name || c.formattedTitle || c.pushname || c.notifyName || name);
+          name = String(
+            c.name || c.formattedTitle || c.pushname || c.notifyName || name
+          );
         } catch (_) {}
         let msgs: any[] = [];
         try {
@@ -2173,14 +2213,45 @@ export async function listStatusUpdates(req: Request, res: Response) {
           if (out.length >= 80) break;
           const m: any = attrs(msg);
           const rawType = String(m.type || m.subtype || 'status');
-          const type = ({ chat: 'Texto', image: 'Foto', video: 'Vídeo', gif: 'GIF', audio: 'Áudio', ptt: 'Mensagem de voz', sticker: 'Figurinha' } as any)[rawType] || 'Status (' + rawType + ')';
-          const text = String(m.body || m.caption || m.text || '').slice(0, 500);
+          const type =
+            (
+              {
+                chat: 'Texto',
+                image: 'Foto',
+                video: 'Vídeo',
+                gif: 'GIF',
+                audio: 'Áudio',
+                ptt: 'Mensagem de voz',
+                sticker: 'Figurinha',
+              } as any
+            )[rawType] || 'Status (' + rawType + ')';
+          const text = String(m.body || m.caption || m.text || '').slice(
+            0,
+            500
+          );
           const ts = Number(m.t || m.timestamp || m.msgTimestamp || s.t || 0);
           const ms = ts > 1000000000000 ? ts : ts * 1000;
           const key: any = m.id;
-          const messageId = typeof key === 'string' ? key : String(key?._serialized || key?.toString?.() || '');
-          out.push({ contact: name, chatId, type, text, time: ts ? new Date(ms).toLocaleString('pt-BR') : '',
-            messageId, media: ['image', 'video', 'gif', 'audio', 'ptt', 'sticker'].includes(rawType) });
+          const messageId =
+            typeof key === 'string'
+              ? key
+              : String(key?._serialized || key?.toString?.() || '');
+          out.push({
+            contact: name,
+            chatId,
+            type,
+            text,
+            time: ts ? new Date(ms).toLocaleString('pt-BR') : '',
+            messageId,
+            media: [
+              'image',
+              'video',
+              'gif',
+              'audio',
+              'ptt',
+              'sticker',
+            ].includes(rawType),
+          });
         }
       }
       return out;
@@ -2188,7 +2259,9 @@ export async function listStatusUpdates(req: Request, res: Response) {
     res.status(200).json({ status: 'success', response });
   } catch (error: any) {
     req.logger.error(error);
-    res.status(500).json({ status: 'error', message: error?.message || String(error) });
+    res
+      .status(500)
+      .json({ status: 'error', message: error?.message || String(error) });
   }
 }
 
@@ -2535,7 +2608,12 @@ export async function getPresenceInfo(req: Request, res: Response) {
     const page = (req.client as any).page;
     const response = await page.evaluate(async (id0: string) => {
       const W: any = (window as any).WPP;
-      const out: any = { isOnline: null, lastSeen: null, state: null, tried: [] };
+      const out: any = {
+        isOnline: null,
+        lastSeen: null,
+        state: null,
+        tried: [],
+      };
       const ids: string[] = [];
       const add = (x: any) => {
         const s = x && (x._serialized || String(x));
@@ -2544,7 +2622,10 @@ export async function getPresenceInfo(req: Request, res: Response) {
       add(id0);
       try {
         const entry = await W.contact?.getPnLidEntry?.(id0);
-        if (entry) { add(entry.lid); add(entry.phoneNumber); }
+        if (entry) {
+          add(entry.lid);
+          add(entry.phoneNumber);
+        }
       } catch (e) {}
 
       const store = W.whatsapp?.PresenceStore;
@@ -2562,44 +2643,70 @@ export async function getPresenceInfo(req: Request, res: Response) {
             info.isOnline = p.isOnline ?? a.isOnline ?? null;
             info.type = p.chatstate?.type ?? a.state ?? null;
             if (out.lastSeen == null && info.t) out.lastSeen = Number(info.t);
-            if (out.isOnline == null && typeof info.isOnline === 'boolean') out.isOnline = info.isOnline;
+            if (out.isOnline == null && typeof info.isOnline === 'boolean')
+              out.isOnline = info.isOnline;
             if (out.state == null && info.type) out.state = String(info.type);
           }
           try {
             const f = W.chat?.getLastSeen;
             if (f) info.fnLast = await f.call(W.chat, id);
-          } catch (e) { info.fnLastErr = String(e); }
-          if (out.lastSeen == null && typeof info.fnLast === 'number') out.lastSeen = info.fnLast;
-        } catch (e) { info.err = String(e); }
+          } catch (e) {
+            info.fnLastErr = String(e);
+          }
+          if (out.lastSeen == null && typeof info.fnLast === 'number')
+            out.lastSeen = info.fnLast;
+        } catch (e) {
+          info.err = String(e);
+        }
         out.tried.push(info);
       }
-      if (out.lastSeen && out.lastSeen > 9999999999) out.lastSeen = Math.floor(out.lastSeen / 1000);
+      if (out.lastSeen && out.lastSeen > 9999999999)
+        out.lastSeen = Math.floor(out.lastSeen / 1000);
       return out;
     }, rawId);
     res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    res.status(500).json({ status: 'error', response: 'Error on get presence info', error: String(error) });
+    res.status(500).json({
+      status: 'error',
+      response: 'Error on get presence info',
+      error: String(error),
+    });
   }
 }
-
 
 export async function pinMessage(req: Request, res: Response) {
   const { phone, messageId, pin = true, duration = 'SevenDays' } = req.body;
   if (!messageId) {
-    return res.status(400).json({ status: 'error', message: 'Parameter messageId is required' });
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Parameter messageId is required' });
   }
   try {
     const page = (req.client as any).page;
     const response = await page.evaluate(
-      async (chatId: string, msgId: string, doPin: boolean, durNome: string) => {
+      async (
+        chatId: string,
+        msgId: string,
+        doPin: boolean,
+        durNome: string
+      ) => {
         const W: any = (window as any).WPP;
         if (!W?.chat) throw new Error('WPP.chat indisponível');
         // Em builds novas do WhatsApp Web o MsgKey expõe o id serializado como "$1" em vez de "_serialized".
         const sid = (k: any): string => {
-          try { return (typeof k === 'string' ? k : (k?._serialized ?? k?.$1 ?? '')) || ''; } catch (e) { return ''; }
+          try {
+            return (
+              (typeof k === 'string' ? k : k?._serialized ?? k?.$1 ?? '') || ''
+            );
+          } catch (e) {
+            return '';
+          }
         };
-        const curto = (e: any): string => String(e?.message || e).split('\n')[0].slice(0, 80);
+        const curto = (e: any): string =>
+          String(e?.message || e)
+            .split('\n')[0]
+            .slice(0, 80);
 
         // 1) Resolve a mensagem real. O id do app pode ter sufixo (_out/_in) que o WhatsApp Web não reconhece.
         const semSufixo = msgId.replace(/_(out|in)$/i, '');
@@ -2607,20 +2714,33 @@ export async function pinMessage(req: Request, res: Response) {
         let msg: any = null;
         for (const c of [msgId, semSufixo]) {
           if (msg) break;
-          try { const m = await W.chat.getMessageById(c); if (m && m.id) msg = m; } catch (e) {}
+          try {
+            const m = await W.chat.getMessageById(c);
+            if (m && m.id) msg = m;
+          } catch (e) {}
         }
         if (!msg && partes.length >= 3) {
           for (const cid of [partes[1], chatId]) {
             if (msg || !cid) continue;
             try {
               const msgs: any[] = await W.chat.getMessages(cid, { count: 300 });
-              msg = (msgs || []).find((m: any) => m?.id?.id === partes[2] || sid(m?.id) === semSufixo) || null;
+              msg =
+                (msgs || []).find(
+                  (m: any) =>
+                    m?.id?.id === partes[2] || sid(m?.id) === semSufixo
+                ) || null;
             } catch (e) {}
           }
         }
         if (!msg) {
           // Desafixar uma mensagem que já foi apagada: não há mais o que desafixar, a fixação some com ela.
-          if (!doPin) return { pinned: false, id: semSufixo, via: 'ausente', ver: 'pinV36' };
+          if (!doPin)
+            return {
+              pinned: false,
+              id: semSufixo,
+              via: 'ausente',
+              ver: 'pinV36',
+            };
           throw new Error('Mensagem não encontrada no WhatsApp Web: ' + msgId);
         }
         const idReal: string = sid(msg.id) || semSufixo;
@@ -2628,22 +2748,37 @@ export async function pinMessage(req: Request, res: Response) {
         // 2) Enums do WhatsApp Web (exportados pelo wa-js em WPP.whatsapp.enums).
         const enums: any = W.whatsapp?.enums || {};
         const enumDur: any = enums.PinExpiryDurationOption?.[durNome];
-        const tipoPin: any = doPin ? (enums.PIN_STATE?.PIN ?? 1) : (enums.PIN_STATE?.UNPIN ?? 2);
+        const tipoPin: any = doPin
+          ? enums.PIN_STATE?.PIN ?? 1
+          : enums.PIN_STATE?.UNPIN ?? 2;
         const okEnum: any = enums.SendMsgResult?.OK;
-        const sucesso = (via: string) => ({ pinned: doPin, id: idReal, via, ver: 'pinV36' });
+        const sucesso = (via: string) => ({
+          pinned: doPin,
+          id: idReal,
+          via,
+          ver: 'pinV36',
+        });
         const erros: string[] = [];
 
         // 3) Caminho principal (assinatura nova do WhatsApp Web): sendPinInChatMsg({ msg, pinType, pinExpiryDurationOption }).
         //    O pinMsg do wa-js 4.8.2 ainda chama com argumentos soltos e quebra no getChat.
-        const fnPin: any = W.whatsapp?.functions?.sendPinInChatMsg || W.whatsapp?.sendPinInChatMsg;
+        const fnPin: any =
+          W.whatsapp?.functions?.sendPinInChatMsg ||
+          W.whatsapp?.sendPinInChatMsg;
         if (typeof fnPin === 'function') {
-          for (const d of (doPin && enumDur !== undefined ? [enumDur, undefined] : [undefined])) {
+          for (const d of doPin && enumDur !== undefined
+            ? [enumDur, undefined]
+            : [undefined]) {
             try {
               const args: any = { msg, pinType: tipoPin };
               if (d !== undefined) args.pinExpiryDurationOption = d;
               const r: any = await fnPin(args);
               const resultado: any = r?.messageSendResult;
-              if (resultado !== undefined && okEnum !== undefined && resultado !== okEnum) {
+              if (
+                resultado !== undefined &&
+                okEnum !== undefined &&
+                resultado !== okEnum
+              ) {
                 erros.push('resultado ' + String(resultado));
                 continue;
               }
@@ -2659,17 +2794,36 @@ export async function pinMessage(req: Request, res: Response) {
         // 4) Reserva: pinMsg/unpinMsg do wa-js, para quando uma versão nova dele corrigir a chamada.
         try {
           let r: any;
-          if (doPin) r = enumDur !== undefined ? await W.chat.pinMsg(idReal, true, enumDur) : await W.chat.pinMsg(idReal, true);
-          else r = typeof W.chat.unpinMsg === 'function' ? await W.chat.unpinMsg(idReal) : await W.chat.pinMsg(idReal, false);
+          if (doPin)
+            r =
+              enumDur !== undefined
+                ? await W.chat.pinMsg(idReal, true, enumDur)
+                : await W.chat.pinMsg(idReal, true);
+          else
+            r =
+              typeof W.chat.unpinMsg === 'function'
+                ? await W.chat.unpinMsg(idReal)
+                : await W.chat.pinMsg(idReal, false);
           if (r !== false) return sucesso('wa-js');
           erros.push('wa-js: retornou false');
         } catch (e: any) {
           erros.push('wa-js: ' + curto(e));
         }
 
-        throw new Error('Não foi possível ' + (doPin ? 'fixar' : 'desafixar') + '. wajs=' + String(W.version || '?') +
-          ' wa=' + String((window as any).Debug?.VERSION || '?') + ' enumDur=' + (enumDur !== undefined) +
-          ' PIN_STATE=' + !!enums.PIN_STATE + '. Tentativas -> ' + erros.join(' | '));
+        throw new Error(
+          'Não foi possível ' +
+            (doPin ? 'fixar' : 'desafixar') +
+            '. wajs=' +
+            String(W.version || '?') +
+            ' wa=' +
+            String((window as any).Debug?.VERSION || '?') +
+            ' enumDur=' +
+            (enumDur !== undefined) +
+            ' PIN_STATE=' +
+            !!enums.PIN_STATE +
+            '. Tentativas -> ' +
+            erros.join(' | ')
+        );
       },
       String(phone || ''),
       messageId,
@@ -2679,14 +2833,20 @@ export async function pinMessage(req: Request, res: Response) {
     return res.status(200).json({ status: 'success', response });
   } catch (error: any) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: error?.message || String(error), error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || String(error),
+      error: String(error),
+    });
   }
 }
 
 export async function starMessageWa(req: Request, res: Response) {
   const { phone, messageId, star = true } = req.body;
   if (!messageId) {
-    return res.status(400).json({ status: 'error', message: 'Parameter messageId is required' });
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Parameter messageId is required' });
   }
   try {
     const page = (req.client as any).page;
@@ -2698,41 +2858,71 @@ export async function starMessageWa(req: Request, res: Response) {
         const chatDaMsg = partes.length >= 3 ? partes[1] : chatId;
         let msg: any = null;
         for (const c of [msgId, semSufixo]) {
-          try { const m = await W.chat.getMessageById(c); if (m && m.id) { msg = m; break; } } catch (e) {}
+          try {
+            const m = await W.chat.getMessageById(c);
+            if (m && m.id) {
+              msg = m;
+              break;
+            }
+          } catch (e) {}
         }
-        if (!msg) throw new Error('Mensagem não encontrada no WhatsApp Web: ' + msgId);
+        if (!msg)
+          throw new Error('Mensagem não encontrada no WhatsApp Web: ' + msgId);
         let chatModel: any = null;
-        try { chatModel = await W.chat.get(chatDaMsg); } catch (e) {}
+        try {
+          chatModel = await W.chat.get(chatDaMsg);
+        } catch (e) {}
 
         // A função antiga do wppconnect (sendStarMsgs) não existe mais. Procura as atuais pelo nome.
         const achar = (obj: any): [string, any][] => {
           const out: [string, any][] = [];
           try {
             for (const k of Object.keys(obj || {})) {
-              if (/star/i.test(k) && typeof obj[k] === 'function') out.push([k, obj[k]]);
+              if (/star/i.test(k) && typeof obj[k] === 'function')
+                out.push([k, obj[k]]);
             }
           } catch (e) {}
           return out;
         };
-        const fontes: [string, any][] = [['chat', W.chat], ['functions', W.whatsapp?.functions], ['whatsapp', W.whatsapp]];
+        const fontes: [string, any][] = [
+          ['chat', W.chat],
+          ['functions', W.whatsapp?.functions],
+          ['whatsapp', W.whatsapp],
+        ];
         const tentativasEstrela: string[] = [];
         const nomes: string[] = [];
         for (const [fonte, obj] of fontes) {
           for (const [nome, fn] of achar(obj)) {
             nomes.push(fonte + '.' + nome);
-            const formas: any[][] = [[chatModel, [msg], doStar], [[msg], doStar], [msg, doStar]];
+            const formas: any[][] = [
+              [chatModel, [msg], doStar],
+              [[msg], doStar],
+              [msg, doStar],
+            ];
             for (const args of formas) {
               try {
                 const r = await fn.apply(obj, args);
                 return { starred: doStar, via: fonte + '.' + nome, result: r };
               } catch (e: any) {
-                tentativasEstrela.push(fonte + '.' + nome + ': ' + String(e?.message || e).split('\n')[0]);
+                tentativasEstrela.push(
+                  fonte +
+                    '.' +
+                    nome +
+                    ': ' +
+                    String(e?.message || e).split('\n')[0]
+                );
               }
             }
           }
         }
-        throw new Error('Não foi possível ' + (doStar ? 'favoritar' : 'desfavoritar') + '. Funções encontradas: ' +
-          (nomes.join(', ') || 'nenhuma') + '. Tentativas -> ' + tentativasEstrela.slice(0, 6).join(' | '));
+        throw new Error(
+          'Não foi possível ' +
+            (doStar ? 'favoritar' : 'desfavoritar') +
+            '. Funções encontradas: ' +
+            (nomes.join(', ') || 'nenhuma') +
+            '. Tentativas -> ' +
+            tentativasEstrela.slice(0, 6).join(' | ')
+        );
       },
       String(phone || ''),
       messageId,
@@ -2741,7 +2931,11 @@ export async function starMessageWa(req: Request, res: Response) {
     return res.status(200).json({ status: 'success', response });
   } catch (error: any) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: error?.message || String(error), error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || String(error),
+      error: String(error),
+    });
   }
 }
 
@@ -2755,304 +2949,487 @@ export async function getPinnedMessages(req: Request, res: Response) {
     const page = (req.client as any).page;
     const limiteTotal = new Promise<never>((_, rejeitar) => {
       timer = setTimeout(
-        () => rejeitar(new Error('Tempo esgotado (' + LIMITE_TOTAL_MS + ' ms) lendo as fixadas no WhatsApp Web')),
+        () =>
+          rejeitar(
+            new Error(
+              'Tempo esgotado (' +
+                LIMITE_TOTAL_MS +
+                ' ms) lendo as fixadas no WhatsApp Web'
+            )
+          ),
         LIMITE_TOTAL_MS
       );
     });
-    const leitura: Promise<any> = page.evaluate(async (chatId: string, limTexto: number, limPasso: number) => {
-      try {
-        const W: any = (window as any).WPP;
-        const diag: any = { lido: false, cobreDesde: 0 };
-        const store = W?.whatsapp?.PinInChatStore;
+    const leitura: Promise<any> = page.evaluate(
+      async (chatId: string, limTexto: number, limPasso: number) => {
+        try {
+          const W: any = (window as any).WPP;
+          const diag: any = { lido: false, cobreDesde: 0 };
+          const store = W?.whatsapp?.PinInChatStore;
 
-        const ESGOTOU: any = { esgotou: true };
-        const comLimite = (fn: () => any, ms: number): Promise<any> => new Promise((resolve) => {
-          const t = setTimeout(() => resolve(ESGOTOU), ms);
-          Promise.resolve().then(fn).then(
-            (v: any) => { clearTimeout(t); resolve(v); },
-            () => { clearTimeout(t); resolve(null); }
-          );
-        });
-
-        const sid = (k: any): string => {
-          try {
-            if (!k) return '';
-            if (typeof k === 'string') return k;
-            return k._serialized || k.$1 || (typeof k.toString === 'function' && k.toString() !== '[object Object]' ? k.toString() : '');
-          } catch (e) { return ''; }
-        };
-
-        const idsChat = new Set<string>([chatId]);
-        const entry: any = await comLimite(() => W.contact?.getPnLidEntry?.(chatId), limPasso);
-        if (entry && entry !== ESGOTOU) {
-          if (entry.lid) idsChat.add(sid(entry.lid));
-          if (entry.phoneNumber) idsChat.add(sid(entry.phoneNumber));
-        }
-
-        const attrs = (it: any): any => it?.attributes || it;
-        const cidDe = (a: any): string => {
-          const direto = sid(a?.chatId) || sid(a?.parentMsgKey?.remote) || sid(a?.msgKey?.remote);
-          if (direto) return direto;
-          const pk = sid(a?.parentMsgKey) || sid(a?.msgKey) || sid(a?.id);
-          const p = pk.split('_');
-          return (p.length >= 3 && p[1].indexOf('@') >= 0) ? p[1] : '';
-        };
-        const colecao = W?.whatsapp?.PinInChatCollection;
-        const daConversa = (): any[] => {
-          const achados: any[] = [];
-          for (const fonte of [store, colecao]) {
-            if (!fonte) continue;
-            const todos: any[] = typeof fonte.getModelsArray === 'function'
-              ? fonte.getModelsArray()
-              : Array.isArray(fonte.models) ? fonte.models : [];
-            for (const it of todos) {
-              if (idsChat.has(cidDe(attrs(it))) && achados.indexOf(it) < 0) achados.push(it);
-            }
-          }
-          return achados;
-        };
-
-        // FONTE 1: PinInChatStore em memória (com Wid para @c.us e @lid)
-        let items = daConversa();
-        if (items.length === 0 && store) {
-          const wids: any[] = [];
-          for (const cid of Array.from(idsChat)) {
-            try {
-              const w = W.whatsapp?.WidFactory?.createWid?.(cid);
-              if (w) wids.push(w);
-            } catch (e) {}
-          }
-          for (const w of wids) {
-            if (items.length > 0) break;
-            for (const [nome, arg] of [['byChatId', w], ['findQuery', { chatId: w }]] as [string, any][]) {
-              if (items.length > 0 || typeof store[nome] !== 'function') continue;
-              const r = await comLimite(() => store[nome](arg), limPasso);
-              if (Array.isArray(r) && r.length > 0) items = r;
-            }
-            if (items.length === 0 && typeof store.find === 'function') await comLimite(() => store.find(w), limPasso);
-            if (items.length === 0) items = daConversa();
-          }
-        }
-
-        const tipoUnpin: any = W.whatsapp?.enums?.PIN_STATE?.UNPIN ?? 2;
-        const paraSeg = (v: any): number => {
-          const n = Number(v) || 0;
-          return n > 100000000000 ? Math.floor(n / 1000) : n;
-        };
-        const DURACOES = [86400, 604800, 2592000];
-        const segDur = (d: number): number => (DURACOES.indexOf(d / 1000) >= 0 ? d / 1000 : d);   // ms -> s
-        const ROTULOS: any = {
-          image: 'Imagem', video: 'Vídeo', ptt: 'Mensagem de voz', audio: 'Áudio', document: 'Documento',
-          sticker: 'Figurinha', location: 'Localização', vcard: 'Contato compartilhado', poll_creation: 'Enquete'
-        };
-
-        // FONTE 2: IndexedDB (model-storage -> stores de pin-in-chat)
-        const lerPinDoIndexedDB = (): Promise<{ ok: boolean, itens: any[] }> => new Promise((resolve) => {
-          const tmo = setTimeout(() => resolve({ ok: false, itens: [] }), limPasso);
-          const fim = (res: { ok: boolean, itens: any[] }) => { clearTimeout(tmo); resolve(res); };
-          const falha = () => fim({ ok: false, itens: [] });
-          try {
-            const req: any = (window as any).indexedDB.open('model-storage');
-            req.onupgradeneeded = () => { try { req.transaction.abort(); } catch (e) {} };
-            req.onerror = falha;
-            req.onsuccess = () => {
-              const db: any = req.result;
-              try {
-                const nomes: string[] = Array.from(db.objectStoreNames as any) as string[];
-                const pinNomes = nomes.filter((n: string) => /pin/i.test(n));
-                if (pinNomes.length === 0) { db.close(); return falha(); }
-                const pReq = (r: any): Promise<any> => new Promise((res) => { r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
-                (async () => {
-                  const achados: any[] = [];
-                  for (const nome of pinNomes) {
-                    const todos: any[] = await pReq(db.transaction(nome, 'readonly').objectStore(nome).getAll()) || [];
-                    for (const reg of todos) {
-                      if (reg && idsChat.has(cidDe(reg))) achados.push(reg);
-                    }
+          const ESGOTOU: any = { esgotou: true };
+          const comLimite = (fn: () => any, ms: number): Promise<any> =>
+            new Promise((resolve) => {
+              const t = setTimeout(() => resolve(ESGOTOU), ms);
+              Promise.resolve()
+                .then(fn)
+                .then(
+                  (v: any) => {
+                    clearTimeout(t);
+                    resolve(v);
+                  },
+                  () => {
+                    clearTimeout(t);
+                    resolve(null);
                   }
-                  db.close();
-                  fim({ ok: true, itens: achados });
-                })().catch(() => { try { db.close(); } catch (e) {} falha(); });
+                );
+            });
+
+          const sid = (k: any): string => {
+            try {
+              if (!k) return '';
+              if (typeof k === 'string') return k;
+              return (
+                k._serialized ||
+                k.$1 ||
+                (typeof k.toString === 'function' &&
+                k.toString() !== '[object Object]'
+                  ? k.toString()
+                  : '')
+              );
+            } catch (e) {
+              return '';
+            }
+          };
+
+          const idsChat = new Set<string>([chatId]);
+          const entry: any = await comLimite(
+            () => W.contact?.getPnLidEntry?.(chatId),
+            limPasso
+          );
+          if (entry && entry !== ESGOTOU) {
+            if (entry.lid) idsChat.add(sid(entry.lid));
+            if (entry.phoneNumber) idsChat.add(sid(entry.phoneNumber));
+          }
+
+          const attrs = (it: any): any => it?.attributes || it;
+          const cidDe = (a: any): string => {
+            const direto =
+              sid(a?.chatId) ||
+              sid(a?.parentMsgKey?.remote) ||
+              sid(a?.msgKey?.remote);
+            if (direto) return direto;
+            const pk = sid(a?.parentMsgKey) || sid(a?.msgKey) || sid(a?.id);
+            const p = pk.split('_');
+            return p.length >= 3 && p[1].indexOf('@') >= 0 ? p[1] : '';
+          };
+          const colecao = W?.whatsapp?.PinInChatCollection;
+          const daConversa = (): any[] => {
+            const achados: any[] = [];
+            for (const fonte of [store, colecao]) {
+              if (!fonte) continue;
+              const todos: any[] =
+                typeof fonte.getModelsArray === 'function'
+                  ? fonte.getModelsArray()
+                  : Array.isArray(fonte.models)
+                  ? fonte.models
+                  : [];
+              for (const it of todos) {
+                if (idsChat.has(cidDe(attrs(it))) && achados.indexOf(it) < 0)
+                  achados.push(it);
+              }
+            }
+            return achados;
+          };
+
+          // FONTE 1: PinInChatStore em memória (com Wid para @c.us e @lid)
+          let items = daConversa();
+          if (items.length === 0 && store) {
+            const wids: any[] = [];
+            for (const cid of Array.from(idsChat)) {
+              try {
+                const w = W.whatsapp?.WidFactory?.createWid?.(cid);
+                if (w) wids.push(w);
+              } catch (e) {}
+            }
+            for (const w of wids) {
+              if (items.length > 0) break;
+              for (const [nome, arg] of [
+                ['byChatId', w],
+                ['findQuery', { chatId: w }],
+              ] as [string, any][]) {
+                if (items.length > 0 || typeof store[nome] !== 'function')
+                  continue;
+                const r = await comLimite(() => store[nome](arg), limPasso);
+                if (Array.isArray(r) && r.length > 0) items = r;
+              }
+              if (items.length === 0 && typeof store.find === 'function')
+                await comLimite(() => store.find(w), limPasso);
+              if (items.length === 0) items = daConversa();
+            }
+          }
+
+          const tipoUnpin: any = W.whatsapp?.enums?.PIN_STATE?.UNPIN ?? 2;
+          const paraSeg = (v: any): number => {
+            const n = Number(v) || 0;
+            return n > 100000000000 ? Math.floor(n / 1000) : n;
+          };
+          const DURACOES = [86400, 604800, 2592000];
+          const segDur = (d: number): number =>
+            DURACOES.indexOf(d / 1000) >= 0 ? d / 1000 : d; // ms -> s
+          const ROTULOS: any = {
+            image: 'Imagem',
+            video: 'Vídeo',
+            ptt: 'Mensagem de voz',
+            audio: 'Áudio',
+            document: 'Documento',
+            sticker: 'Figurinha',
+            location: 'Localização',
+            vcard: 'Contato compartilhado',
+            poll_creation: 'Enquete',
+          };
+
+          // FONTE 2: IndexedDB (model-storage -> stores de pin-in-chat)
+          const lerPinDoIndexedDB = (): Promise<{
+            ok: boolean;
+            itens: any[];
+          }> =>
+            new Promise((resolve) => {
+              const tmo = setTimeout(
+                () => resolve({ ok: false, itens: [] }),
+                limPasso
+              );
+              const fim = (res: { ok: boolean; itens: any[] }) => {
+                clearTimeout(tmo);
+                resolve(res);
+              };
+              const falha = () => fim({ ok: false, itens: [] });
+              try {
+                const req: any = (window as any).indexedDB.open(
+                  'model-storage'
+                );
+                req.onupgradeneeded = () => {
+                  try {
+                    req.transaction.abort();
+                  } catch (e) {}
+                };
+                req.onerror = falha;
+                req.onsuccess = () => {
+                  const db: any = req.result;
+                  try {
+                    const nomes: string[] = Array.from(
+                      db.objectStoreNames as any
+                    ) as string[];
+                    const pinNomes = nomes.filter((n: string) =>
+                      /pin/i.test(n)
+                    );
+                    if (pinNomes.length === 0) {
+                      db.close();
+                      return falha();
+                    }
+                    const pReq = (r: any): Promise<any> =>
+                      new Promise((res) => {
+                        r.onsuccess = () => res(r.result);
+                        r.onerror = () => res(null);
+                      });
+                    (async () => {
+                      const achados: any[] = [];
+                      for (const nome of pinNomes) {
+                        const todos: any[] =
+                          (await pReq(
+                            db
+                              .transaction(nome, 'readonly')
+                              .objectStore(nome)
+                              .getAll()
+                          )) || [];
+                        for (const reg of todos) {
+                          if (reg && idsChat.has(cidDe(reg))) achados.push(reg);
+                        }
+                      }
+                      db.close();
+                      fim({ ok: true, itens: achados });
+                    })().catch(() => {
+                      try {
+                        db.close();
+                      } catch (e) {}
+                      falha();
+                    });
+                  } catch (e) {
+                    try {
+                      db.close();
+                    } catch (e2) {}
+                    falha();
+                  }
+                };
               } catch (e) {
-                try { db.close(); } catch (e2) {}
                 falha();
               }
-            };
-          } catch (e) {
-            falha();
-          }
-        });
+            });
 
-        if (items.length === 0) {
-          const idb = await lerPinDoIndexedDB();
-          if (idb.ok) {
-            items = idb.itens;
+          if (items.length === 0) {
+            const idb = await lerPinDoIndexedDB();
+            if (idb.ok) {
+              items = idb.itens;
+              diag.lido = true;
+            }
+          } else {
             diag.lido = true;
           }
-        } else {
-          diag.lido = true;
-        }
 
-        // FONTE 3 (fallback): notificações "pinned_message" no MsgStore
-        const extras: any[] = [];
-        if (items.length === 0 && !diag.lido) {
-          try {
-            const MS: any = W.whatsapp?.MsgStore;
-            const ehNotif = (m: any): boolean => {
-              const tp = String(attrs(m)?.type || '');
-              return tp === 'pinned_message' || tp === 'pin_message';
-            };
-            const doChat = (m: any): boolean => {
-              const a0 = attrs(m);
-              return idsChat.has(sid(a0?.id?.remote)) || idsChat.has(sid(a0?.from));
-            };
-            const msgsDaConversa = (): any[] => {
-              const todos: any[] = typeof MS?.getModelsArray === 'function' ? MS.getModelsArray() : (Array.isArray(MS?.models) ? MS.models : []);
-              return todos.filter(doChat);
-            };
-            let doChatAgora = msgsDaConversa();
-            let notifs: any[] = doChatAgora.filter(ehNotif);
-            const cacheScan: any = (window as any).__litePinScan || ((window as any).__litePinScan = {});
-            if (notifs.length === 0 && Date.now() - (cacheScan[chatId] || 0) > 60000) {
-              cacheScan[chatId] = Date.now();
-              const carregadas: any = await comLimite(() => W.chat.getMessages(chatId, { count: 100 }), limPasso);
-              if (Array.isArray(carregadas)) {
-                doChatAgora = msgsDaConversa();
-                notifs = doChatAgora.filter(ehNotif);
-                if (notifs.length === 0) notifs = carregadas.filter(ehNotif);
-              }
-            }
-            const tMin = doChatAgora.reduce((mn: number, m: any) => {
-              const tt = paraSeg(attrs(m)?.t);
-              return tt > 0 && (mn === 0 || tt < mn) ? tt : mn;
-            }, 0);
-            const resolver = async (cands: string[]): Promise<any> => {
-              for (const c of cands) {
-                let m: any = null;
-                try { m = MS?.get?.(c); } catch (e) {}
-                if (!m) {
-                  const r: any = await comLimite(() => W.chat.getMessageById(c), limTexto);
-                  if (r && r !== ESGOTOU) m = r;
+          // FONTE 3 (fallback): notificações "pinned_message" no MsgStore
+          const extras: any[] = [];
+          if (items.length === 0 && !diag.lido) {
+            try {
+              const MS: any = W.whatsapp?.MsgStore;
+              const ehNotif = (m: any): boolean => {
+                const tp = String(attrs(m)?.type || '');
+                return tp === 'pinned_message' || tp === 'pin_message';
+              };
+              const doChat = (m: any): boolean => {
+                const a0 = attrs(m);
+                return (
+                  idsChat.has(sid(a0?.id?.remote)) || idsChat.has(sid(a0?.from))
+                );
+              };
+              const msgsDaConversa = (): any[] => {
+                const todos: any[] =
+                  typeof MS?.getModelsArray === 'function'
+                    ? MS.getModelsArray()
+                    : Array.isArray(MS?.models)
+                    ? MS.models
+                    : [];
+                return todos.filter(doChat);
+              };
+              let doChatAgora = msgsDaConversa();
+              let notifs: any[] = doChatAgora.filter(ehNotif);
+              const cacheScan: any =
+                (window as any).__litePinScan ||
+                ((window as any).__litePinScan = {});
+              if (
+                notifs.length === 0 &&
+                Date.now() - (cacheScan[chatId] || 0) > 60000
+              ) {
+                cacheScan[chatId] = Date.now();
+                const carregadas: any = await comLimite(
+                  () => W.chat.getMessages(chatId, { count: 100 }),
+                  limPasso
+                );
+                if (Array.isArray(carregadas)) {
+                  doChatAgora = msgsDaConversa();
+                  notifs = doChatAgora.filter(ehNotif);
+                  if (notifs.length === 0) notifs = carregadas.filter(ehNotif);
                 }
-                if (m && attrs(m)?.id) return m;
               }
-              return null;
-            };
-            const limite30d = Math.floor(Date.now() / 1000) - 2592000;
-            const porAlvo: any = {};
-            let semAlvo = 0;
-            for (const n of notifs) {
-              const an = attrs(n);
-              const tn = paraSeg(an?.t);
-              if (tn > 0 && tn < limite30d) continue;
-              let alvo: any = null;
-              for (const kk of [n.pinParentKey, an?.pinParentKey, n.quotedMsgKey]) {
-                const ik = sid(kk);
-                if (!ik) continue;
-                const r0: any = await resolver([ik, ik.replace(/_(out|in)$/i, '')]);
-                if (r0 && sid(attrs(r0).id) !== sid(an?.id)) { alvo = r0; break; }
+              const tMin = doChatAgora.reduce((mn: number, m: any) => {
+                const tt = paraSeg(attrs(m)?.t);
+                return tt > 0 && (mn === 0 || tt < mn) ? tt : mn;
+              }, 0);
+              const resolver = async (cands: string[]): Promise<any> => {
+                for (const c of cands) {
+                  let m: any = null;
+                  try {
+                    m = MS?.get?.(c);
+                  } catch (e) {}
+                  if (!m) {
+                    const r: any = await comLimite(
+                      () => W.chat.getMessageById(c),
+                      limTexto
+                    );
+                    if (r && r !== ESGOTOU) m = r;
+                  }
+                  if (m && attrs(m)?.id) return m;
+                }
+                return null;
+              };
+              const limite30d = Math.floor(Date.now() / 1000) - 2592000;
+              const porAlvo: any = {};
+              let semAlvo = 0;
+              for (const n of notifs) {
+                const an = attrs(n);
+                const tn = paraSeg(an?.t);
+                if (tn > 0 && tn < limite30d) continue;
+                let alvo: any = null;
+                for (const kk of [
+                  n.pinParentKey,
+                  an?.pinParentKey,
+                  n.quotedMsgKey,
+                ]) {
+                  const ik = sid(kk);
+                  if (!ik) continue;
+                  const r0: any = await resolver([
+                    ik,
+                    ik.replace(/_(out|in)$/i, ''),
+                  ]);
+                  if (r0 && sid(attrs(r0).id) !== sid(an?.id)) {
+                    alvo = r0;
+                    break;
+                  }
+                }
+                if (!alvo) {
+                  semAlvo++;
+                  continue;
+                }
+                const idAlvo = sid(attrs(alvo).id);
+                if (!idAlvo || (porAlvo[idAlvo] && porAlvo[idAlvo].t >= tn))
+                  continue;
+                porAlvo[idAlvo] = {
+                  t: tn,
+                  tipo: an?.pinMessageType,
+                  dur: Number(an?.pinExpiryDuration) || 0,
+                };
               }
-              if (!alvo) { semAlvo++; continue; }
-              const idAlvo = sid(attrs(alvo).id);
-              if (!idAlvo || (porAlvo[idAlvo] && porAlvo[idAlvo].t >= tn)) continue;
-              porAlvo[idAlvo] = { t: tn, tipo: an?.pinMessageType, dur: Number(an?.pinExpiryDuration) || 0 };
-            }
-            for (const idAlvo of Object.keys(porAlvo)) {
-              const x = porAlvo[idAlvo];
-              if (x.tipo !== undefined && x.tipo === tipoUnpin) continue;
-              const dur = segDur(x.dur);
-              const expiresAt = DURACOES.indexOf(dur) >= 0 ? x.t + dur : x.t + 604800;
-              if (expiresAt > 0 && expiresAt < Math.floor(Date.now() / 1000)) continue;
-              extras.push({ id: idAlvo, pinnedAt: x.t, expiresAt });
-            }
-            if (doChatAgora.length > 0 && semAlvo === 0) { diag.lido = true; diag.cobreDesde = tMin; }
-          } catch (e) {}
-        }
-
-        // Consolida o último estado de cada mensagem
-        const agoraSeg = Math.floor(Date.now() / 1000);
-        const mapaAtivas: any = {};
-        for (const it of items) {
-          const a = attrs(it);
-          const msgId = sid(a?.parentMsgKey) || sid(a?.msgKey) || sid(a?.id);
-          if (!msgId) continue;
-          const pinnedAt = paraSeg(a?.senderTimestampMs || a?.timestamp || a?.t);
-          const prev = mapaAtivas[msgId];
-          if (prev && prev.pinnedAt > pinnedAt) continue;
-
-          const pinType = a?.pinType ?? a?.type;
-          if (pinType === tipoUnpin || String(pinType).toLowerCase() === 'unpin') {
-            mapaAtivas[msgId] = { unpin: true, pinnedAt };
-            continue;
+              for (const idAlvo of Object.keys(porAlvo)) {
+                const x = porAlvo[idAlvo];
+                if (x.tipo !== undefined && x.tipo === tipoUnpin) continue;
+                const dur = segDur(x.dur);
+                const expiresAt =
+                  DURACOES.indexOf(dur) >= 0 ? x.t + dur : x.t + 604800;
+                if (expiresAt > 0 && expiresAt < Math.floor(Date.now() / 1000))
+                  continue;
+                extras.push({ id: idAlvo, pinnedAt: x.t, expiresAt });
+              }
+              if (doChatAgora.length > 0 && semAlvo === 0) {
+                diag.lido = true;
+                diag.cobreDesde = tMin;
+              }
+            } catch (e) {}
           }
-          const dur = segDur(Number(a?.pinExpiryDuration || a?.pinExpiryTimestamp || a?.expiryTimestamp || 0));
-          let expiresAt = 0;
-          if (DURACOES.indexOf(dur) >= 0) expiresAt = pinnedAt > 0 ? pinnedAt + dur : 0;
-          else if (dur > 0) expiresAt = paraSeg(dur);
-          if (expiresAt > 0 && expiresAt < agoraSeg) continue;
-          mapaAtivas[msgId] = { id: msgId, pinnedAt, expiresAt };
-        }
-        const ativas: any[] = Object.keys(mapaAtivas).map((k: string) => mapaAtivas[k]).filter((x: any) => !x.unpin);
-        for (const x of extras) {
-          if (!ativas.some((y: any) => y.id === x.id)) ativas.push(x);
-        }
 
-        const lerTexto = async (msgId: string): Promise<any> => {
-          try {
-            let m: any = null;
-            try { m = W.whatsapp?.MsgStore?.get?.(msgId); } catch (e) {}
-            if (!m) {
-              m = await comLimite(() => W.chat.getMessageById(msgId), limTexto);
-              if (m === ESGOTOU) return null;
+          // Consolida o último estado de cada mensagem
+          const agoraSeg = Math.floor(Date.now() / 1000);
+          const mapaAtivas: any = {};
+          for (const it of items) {
+            const a = attrs(it);
+            const msgId = sid(a?.parentMsgKey) || sid(a?.msgKey) || sid(a?.id);
+            if (!msgId) continue;
+            const pinnedAt = paraSeg(
+              a?.senderTimestampMs || a?.timestamp || a?.t
+            );
+            const prev = mapaAtivas[msgId];
+            if (prev && prev.pinnedAt > pinnedAt) continue;
+
+            const pinType = a?.pinType ?? a?.type;
+            if (
+              pinType === tipoUnpin ||
+              String(pinType).toLowerCase() === 'unpin'
+            ) {
+              mapaAtivas[msgId] = { unpin: true, pinnedAt };
+              continue;
             }
-            if (!m) return null;
-            const tipo = String(m.type || '');
-            let text = '';
-            if (tipo === 'revoked') text = 'Mensagem apagada';
-            else if (tipo === 'chat') text = String(m.body || '');
-            else if (ROTULOS[tipo]) text = ROTULOS[tipo] + (m.caption ? ': ' + String(m.caption) : '');
-            else text = 'Mensagem';
-            const author = String(m.senderObj?.pushname || m.senderObj?.formattedName || m.notifyName || '');
-            return { text, author, fromMe: !!m.id?.fromMe };
-          } catch (e) { return null; }
-        };
-        const textos: any[] = await Promise.all(ativas.map((x: any) => lerTexto(x.id)));
+            const dur = segDur(
+              Number(
+                a?.pinExpiryDuration ||
+                  a?.pinExpiryTimestamp ||
+                  a?.expiryTimestamp ||
+                  0
+              )
+            );
+            let expiresAt = 0;
+            if (DURACOES.indexOf(dur) >= 0)
+              expiresAt = pinnedAt > 0 ? pinnedAt + dur : 0;
+            else if (dur > 0) expiresAt = paraSeg(dur);
+            if (expiresAt > 0 && expiresAt < agoraSeg) continue;
+            mapaAtivas[msgId] = { id: msgId, pinnedAt, expiresAt };
+          }
+          const ativas: any[] = Object.keys(mapaAtivas)
+            .map((k: string) => mapaAtivas[k])
+            .filter((x: any) => !x.unpin);
+          for (const x of extras) {
+            if (!ativas.some((y: any) => y.id === x.id)) ativas.push(x);
+          }
 
-        const out: any[] = ativas.map((x: any, i: number) => {
-          const t = textos[i];
-          return {
-            id: x.id, pinnedAt: x.pinnedAt, expiresAt: x.expiresAt,
-            text: String(t?.text || '').slice(0, 200), author: String(t?.author || '').slice(0, 80), fromMe: !!t?.fromMe
+          const lerTexto = async (msgId: string): Promise<any> => {
+            try {
+              let m: any = null;
+              try {
+                m = W.whatsapp?.MsgStore?.get?.(msgId);
+              } catch (e) {}
+              if (!m) {
+                m = await comLimite(
+                  () => W.chat.getMessageById(msgId),
+                  limTexto
+                );
+                if (m === ESGOTOU) return null;
+              }
+              if (!m) return null;
+              const tipo = String(m.type || '');
+              let text = '';
+              if (tipo === 'revoked') text = 'Mensagem apagada';
+              else if (tipo === 'chat') text = String(m.body || '');
+              else if (ROTULOS[tipo])
+                text =
+                  ROTULOS[tipo] + (m.caption ? ': ' + String(m.caption) : '');
+              else text = 'Mensagem';
+              const author = String(
+                m.senderObj?.pushname ||
+                  m.senderObj?.formattedName ||
+                  m.notifyName ||
+                  ''
+              );
+              return { text, author, fromMe: !!m.id?.fromMe };
+            } catch (e) {
+              return null;
+            }
           };
-        });
-        return JSON.stringify({ itens: out, diag });
-      } catch (e) {
-        return JSON.stringify({ itens: [], diag: { lido: false, erroNavegador: String(e) } });
-      }
-    }, phone, LIMITE_TEXTO_MS, LIMITE_PASSO_MS);
+          const textos: any[] = await Promise.all(
+            ativas.map((x: any) => lerTexto(x.id))
+          );
+
+          const out: any[] = ativas.map((x: any, i: number) => {
+            const t = textos[i];
+            return {
+              id: x.id,
+              pinnedAt: x.pinnedAt,
+              expiresAt: x.expiresAt,
+              text: String(t?.text || '').slice(0, 200),
+              author: String(t?.author || '').slice(0, 80),
+              fromMe: !!t?.fromMe,
+            };
+          });
+          return JSON.stringify({ itens: out, diag });
+        } catch (e) {
+          return JSON.stringify({
+            itens: [],
+            diag: { lido: false, erroNavegador: String(e) },
+          });
+        }
+      },
+      phone,
+      LIMITE_TEXTO_MS,
+      LIMITE_PASSO_MS
+    );
     leitura.catch(() => undefined);
 
     const bruto: any = await Promise.race([leitura, limiteTotal]);
     const r: any = typeof bruto === 'string' ? JSON.parse(bruto) : bruto;
     const itens: any[] = Array.isArray(r?.itens) ? r.itens : [];
     const diag: any = r?.diag || {};
-    if (diag.erroNavegador) req.logger.error('[pinned-messages] ' + phone + ': ' + diag.erroNavegador);
+    if (diag.erroNavegador)
+      req.logger.error(
+        '[pinned-messages] ' + phone + ': ' + diag.erroNavegador
+      );
     return res.status(200).json({ status: 'success', response: itens, diag });
   } catch (error: any) {
     const esgotou = /Tempo esgotado/.test(String(error?.message || error));
     req.logger.error(error);
-    return res.status(esgotou ? 504 : 500).json({ status: 'error', message: error?.message || String(error), error: String(error) });
+    return res.status(esgotou ? 504 : 500).json({
+      status: 'error',
+      message: error?.message || String(error),
+      error: String(error),
+    });
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
 
-
 export async function muteChatWa(req: Request, res: Response) {
   const { phone, isGroup = false, duration } = req.body;
   const segundos = Number(duration);
   if (!phone || !Number.isFinite(segundos) || segundos <= 0) {
-    return res.status(400).json({ status: 'error', message: 'Parameters phone and duration (seconds) are required' });
+    return res.status(400).json({
+      status: 'error',
+      message: 'Parameters phone and duration (seconds) are required',
+    });
   }
   try {
     const page = (req.client as any).page;
@@ -3064,7 +3441,11 @@ export async function muteChatWa(req: Request, res: Response) {
             const W: any = (window as any).WPP;
             if (!W?.chat?.mute) throw new Error('WPP.chat.mute indisponível');
             const r = await W.chat.mute(chatId, { duration: dur });
-            return { id: chatId, isMuted: !!r?.isMuted, expiration: r?.expiration ?? null };
+            return {
+              id: chatId,
+              isMuted: !!r?.isMuted,
+              expiration: r?.expiration ?? null,
+            };
           },
           `${contato}`,
           segundos
@@ -3074,14 +3455,20 @@ export async function muteChatWa(req: Request, res: Response) {
     return res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: (error as any)?.message || 'Error on mute chat', error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: (error as any)?.message || 'Error on mute chat',
+      error: String(error),
+    });
   }
 }
 
 export async function unmuteChatWa(req: Request, res: Response) {
   const { phone, isGroup = false } = req.body;
   if (!phone) {
-    return res.status(400).json({ status: 'error', message: 'Parameter phone is required' });
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Parameter phone is required' });
   }
   try {
     const page = (req.client as any).page;
@@ -3099,146 +3486,278 @@ export async function unmuteChatWa(req: Request, res: Response) {
     return res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: (error as any)?.message || 'Error on unmute chat', error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: (error as any)?.message || 'Error on unmute chat',
+      error: String(error),
+    });
   }
 }
-
 
 export const lzComunidadeC6 = 1; // versão do patch de comunidade: mude o nome (C4, C5...) junto com o check em patchCompilado
 export async function communityInfoWa(req: Request, res: Response) {
   const { phone, parent } = req.body;
   if (!phone || !parent) {
-    return res.status(400).json({ status: 'error', message: 'Parameters phone (avisos) and parent (comunidade) are required' });
+    return res.status(400).json({
+      status: 'error',
+      message: 'Parameters phone (avisos) and parent (comunidade) are required',
+    });
   }
   try {
     const page = (req.client as any).page;
-    const response = await page.evaluate(async (avisos: string, pai: string) => {
-      const W: any = (window as any).WPP;
-      const ws: any = W?.whatsapp;
-      const wid = (x: any): any => (x == null ? null : (x._serialized ?? (x.toString ? x.toString() : String(x))));
-      const itens = (a: any): any[] => {
-        if (a == null) return [];
-        if (Array.isArray(a)) return a;
-        if (a.models) return a.models;
-        if (a instanceof Map) return Array.from(a.values());
-        if (typeof a.forEach === 'function') { const r: any[] = []; a.forEach((v: any) => r.push(v)); return r; }
-        for (const k of ['subgroups', 'groups', 'linkedGroups', 'unjoinedSubgroups', 'data']) {
-          if (a[k] != null && a[k] !== a) { const r = itens(a[k]); if (r.length) return r; }
-        }
-        return [];
-      };
-      const resumo = (x: any): any => {
-        if (x == null) return { tipo: String(x) };
-        const o: any = { tipo: typeof x, ctor: x?.constructor?.name ?? null };
-        if (Array.isArray(x)) o.len = x.length;
-        else if (x.models) o.len = x.models.length;
-        else if (x instanceof Map) o.len = x.size;
-        else if (typeof x === 'object') o.chaves = Object.keys(x).slice(0, 12);
-        return o;
-      };
-      const tenta = async (f: () => any): Promise<any> => {
-        try { return await f(); } catch (e) { return null; }
-      };
-      const metaDe = (id: any): any => { try { return ws?.GroupMetadataStore?.get?.(String(id)); } catch (e) { return null; } };
-      const out: any = { avisos, parent: pai, souAdmin: null, joined: [], unjoined: [], erros: [] };
-      await tenta(() => W.group.ensureGroupAndParticipants(avisos));
-      if (pai !== avisos) await tenta(() => W.group.ensureGroupAndParticipants(pai));
-      const admAvisos = await tenta(() => W.group.iAmAdmin(avisos));
-      const admPai = pai !== avisos ? await tenta(() => W.group.iAmAdmin(pai)) : null;
-      const conhecidos = [admAvisos, admPai].filter((v: any) => typeof v === 'boolean');
-      out.souAdminAvisos = typeof admAvisos === 'boolean' ? admAvisos : null;
-      out.souAdminComunidade = typeof admPai === 'boolean' ? admPai : null;
-      out.souAdmin = conhecidos.length ? conhecidos.some((v: any) => v === true) : null;
-      const gm: any = metaDe(pai);
-      if (!gm) { out.erros.push('metadata da comunidade indisponível'); return out; }
-      const vistos = new Set<string>([String(avisos), String(pai)]);
-      for (const it of itens(gm.joinedSubgroups)) {
-        const id = String(wid(it?.id ?? it));
-        if (vistos.has(id)) continue;
-        vistos.add(id);
-        out.joined.push({ id, nome: metaDe(id)?.subject ?? it?.subject ?? it?.name ?? id });
-      }
-      out.diag = [];
-      const tentativas: Array<[string, () => any]> = [
-        ['getUnjoinedSubgroupsMetadata', () => gm.getUnjoinedSubgroupsMetadata()],
-        ['unjoinedSubgroupsQueryPromise', () => gm.unjoinedSubgroupsQueryPromise],
-        ['unjoinedSubgroups', () => gm.unjoinedSubgroups],
-        ['getSubgroupsMetadata', () => gm.getSubgroupsMetadata()],
-      ];
-      for (const [nome, fn] of tentativas) {
-        if (out.unjoined.length > 0) break;
-        try {
-          const r = await fn();
-          const lista = itens(r);
-          out.diag.push({ fn: nome, ...resumo(r), itens: lista.length });
-          for (const it of lista) {
-            const id = String(wid(it?.id ?? it?.groupJid ?? it?.jid ?? it));
-            if (vistos.has(id) || id === 'null' || !id.includes('@')) continue;
-            vistos.add(id);
-            out.unjoined.push({ id, nome: it?.subject ?? it?.name ?? it?.title ?? metaDe(id)?.subject ?? id });
+    const response = await page.evaluate(
+      async (avisos: string, pai: string) => {
+        const W: any = (window as any).WPP;
+        const ws: any = W?.whatsapp;
+        const wid = (x: any): any =>
+          x == null
+            ? null
+            : x._serialized ?? (x.toString ? x.toString() : String(x));
+        const itens = (a: any): any[] => {
+          if (a == null) return [];
+          if (Array.isArray(a)) return a;
+          if (a.models) return a.models;
+          if (a instanceof Map) return Array.from(a.values());
+          if (typeof a.forEach === 'function') {
+            const r: any[] = [];
+            a.forEach((v: any) => r.push(v));
+            return r;
           }
-        } catch (e) { out.diag.push({ fn: nome, erro: String((e as any)?.message || e) }); }
-      }
-      const w: any = window as any;
-      w.__lzCom = w.__lzCom || {};
-      if (out.unjoined.length === 0 && !(w.__lzCom[pai] && Date.now() - w.__lzCom[pai] < 120000)) {
-        w.__lzCom[pai] = Date.now();   // não repete a consulta a cada abertura da comunidade
-        // Consulta interna do WhatsApp Web (a mesma que a tela da comunidade faz): preenche os grupos não participantes.
-        const req: any = w.require;
-        const modulo = (n: string): any => { try { return req(n); } catch (e) { return null; } };
-        const comTempo = (p: any, ms: number): Promise<any> =>
-          Promise.race([Promise.resolve(p), new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), ms))]);
-        const nomeItem = (it: any, id: string): any => {
-          try { const v = modulo('WAWebUnjoinedSubgroupMetadataGetters')?.getSubject?.(it); if (v) return v; } catch (e) { /* segue */ }
-          return it?.subject ?? it?.name ?? it?.title ?? metaDe(id)?.subject ?? id;
-        };
-        const coletar = (lista: any[], origem: string) => {
-          for (const it of lista) {
-            const id = String(wid(it?.id ?? it?.groupJid ?? it?.jid ?? it));
-            if (vistos.has(id) || id === 'null' || !id.endsWith('@g.us')) continue;
-            vistos.add(id);
-            out.unjoined.push({ id, nome: nomeItem(it, id), origem });
+          for (const k of [
+            'subgroups',
+            'groups',
+            'linkedGroups',
+            'unjoinedSubgroups',
+            'data',
+          ]) {
+            if (a[k] != null && a[k] !== a) {
+              const r = itens(a[k]);
+              if (r.length) return r;
+            }
           }
+          return [];
         };
-        const consultas: Array<[string, string, any[]]> = [
-          ['WAWebQuerySubGroupAction', 'queryAndUpdateSubgroupsMetadata', [gm.id]],
-          ['WAWebMexFetchAllSubgroupsJob', 'mexFetchAllSubgroups', [gm.id]],
-          ['WAWebGroupQuerySubGroupsJob', 'querySubgroup', [gm.id]],
-          ['WAWebUpdateSubgroupsCommunityAction', 'getUnjoinedSubgroups', [gm.id]],
-        ];
-        for (const [mod, fn, args] of consultas) {
-          if (out.unjoined.length > 0) break;
-          const nomeCompleto = mod + '.' + fn;
+        const resumo = (x: any): any => {
+          if (x == null) return { tipo: String(x) };
+          const o: any = { tipo: typeof x, ctor: x?.constructor?.name ?? null };
+          if (Array.isArray(x)) o.len = x.length;
+          else if (x.models) o.len = x.models.length;
+          else if (x instanceof Map) o.len = x.size;
+          else if (typeof x === 'object')
+            o.chaves = Object.keys(x).slice(0, 12);
+          return o;
+        };
+        const tenta = async (f: () => any): Promise<any> => {
           try {
-            const m = modulo(mod);
-            if (!m || typeof m[fn] !== 'function') { out.diag.push({ fn: nomeCompleto, erro: 'função inexistente' }); continue; }
-            const r = await comTempo(m[fn](...args), 5000);
-            const lista = itens(r);
-            const entrada: any = { fn: nomeCompleto, ...resumo(r), itens: lista.length };
-            try { if (lista[0] != null) entrada.amostra = JSON.stringify(lista[0]).slice(0, 300); } catch (e) { /* referência circular */ }
-            out.diag.push(entrada);
-            // a consulta atualiza o armazenamento interno: lê de novo os não participantes
-            let nao2: any[] = [];
-            try { nao2 = itens(await gm.getUnjoinedSubgroupsMetadata()); } catch (e) { nao2 = []; }
-            if (nao2.length === 0) nao2 = itens(gm.unjoinedSubgroups);
-            coletar(nao2, 'armazenamento');
-            if (out.unjoined.length === 0) coletar(lista, nomeCompleto);
-          } catch (e) { out.diag.push({ fn: nomeCompleto, erro: String((e as any)?.message || e) }); }
+            return await f();
+          } catch (e) {
+            return null;
+          }
+        };
+        const metaDe = (id: any): any => {
+          try {
+            return ws?.GroupMetadataStore?.get?.(String(id));
+          } catch (e) {
+            return null;
+          }
+        };
+        const out: any = {
+          avisos,
+          parent: pai,
+          souAdmin: null,
+          joined: [],
+          unjoined: [],
+          erros: [],
+        };
+        await tenta(() => W.group.ensureGroupAndParticipants(avisos));
+        if (pai !== avisos)
+          await tenta(() => W.group.ensureGroupAndParticipants(pai));
+        const admAvisos = await tenta(() => W.group.iAmAdmin(avisos));
+        const admPai =
+          pai !== avisos ? await tenta(() => W.group.iAmAdmin(pai)) : null;
+        const conhecidos = [admAvisos, admPai].filter(
+          (v: any) => typeof v === 'boolean'
+        );
+        out.souAdminAvisos = typeof admAvisos === 'boolean' ? admAvisos : null;
+        out.souAdminComunidade = typeof admPai === 'boolean' ? admPai : null;
+        out.souAdmin = conhecidos.length
+          ? conhecidos.some((v: any) => v === true)
+          : null;
+        const gm: any = metaDe(pai);
+        if (!gm) {
+          out.erros.push('metadata da comunidade indisponível');
+          return out;
         }
-      }
-      return out;
-    }, `${phone}`, `${parent}`);
+        const vistos = new Set<string>([String(avisos), String(pai)]);
+        for (const it of itens(gm.joinedSubgroups)) {
+          const id = String(wid(it?.id ?? it));
+          if (vistos.has(id)) continue;
+          vistos.add(id);
+          out.joined.push({
+            id,
+            nome: metaDe(id)?.subject ?? it?.subject ?? it?.name ?? id,
+          });
+        }
+        out.diag = [];
+        const tentativas: Array<[string, () => any]> = [
+          [
+            'getUnjoinedSubgroupsMetadata',
+            () => gm.getUnjoinedSubgroupsMetadata(),
+          ],
+          [
+            'unjoinedSubgroupsQueryPromise',
+            () => gm.unjoinedSubgroupsQueryPromise,
+          ],
+          ['unjoinedSubgroups', () => gm.unjoinedSubgroups],
+          ['getSubgroupsMetadata', () => gm.getSubgroupsMetadata()],
+        ];
+        for (const [nome, fn] of tentativas) {
+          if (out.unjoined.length > 0) break;
+          try {
+            const r = await fn();
+            const lista = itens(r);
+            out.diag.push({ fn: nome, ...resumo(r), itens: lista.length });
+            for (const it of lista) {
+              const id = String(wid(it?.id ?? it?.groupJid ?? it?.jid ?? it));
+              if (vistos.has(id) || id === 'null' || !id.includes('@'))
+                continue;
+              vistos.add(id);
+              out.unjoined.push({
+                id,
+                nome:
+                  it?.subject ??
+                  it?.name ??
+                  it?.title ??
+                  metaDe(id)?.subject ??
+                  id,
+              });
+            }
+          } catch (e) {
+            out.diag.push({ fn: nome, erro: String((e as any)?.message || e) });
+          }
+        }
+        const w: any = window as any;
+        w.__lzCom = w.__lzCom || {};
+        if (
+          out.unjoined.length === 0 &&
+          !(w.__lzCom[pai] && Date.now() - w.__lzCom[pai] < 120000)
+        ) {
+          w.__lzCom[pai] = Date.now(); // não repete a consulta a cada abertura da comunidade
+          // Consulta interna do WhatsApp Web (a mesma que a tela da comunidade faz): preenche os grupos não participantes.
+          const req: any = w.require;
+          const modulo = (n: string): any => {
+            try {
+              return req(n);
+            } catch (e) {
+              return null;
+            }
+          };
+          const comTempo = (p: any, ms: number): Promise<any> =>
+            Promise.race([
+              Promise.resolve(p),
+              new Promise((_, rej) =>
+                setTimeout(() => rej(new Error('tempo esgotado')), ms)
+              ),
+            ]);
+          const nomeItem = (it: any, id: string): any => {
+            try {
+              const v = modulo(
+                'WAWebUnjoinedSubgroupMetadataGetters'
+              )?.getSubject?.(it);
+              if (v) return v;
+            } catch (e) {
+              /* segue */
+            }
+            return (
+              it?.subject ?? it?.name ?? it?.title ?? metaDe(id)?.subject ?? id
+            );
+          };
+          const coletar = (lista: any[], origem: string) => {
+            for (const it of lista) {
+              const id = String(wid(it?.id ?? it?.groupJid ?? it?.jid ?? it));
+              if (vistos.has(id) || id === 'null' || !id.endsWith('@g.us'))
+                continue;
+              vistos.add(id);
+              out.unjoined.push({ id, nome: nomeItem(it, id), origem });
+            }
+          };
+          const consultas: Array<[string, string, any[]]> = [
+            [
+              'WAWebQuerySubGroupAction',
+              'queryAndUpdateSubgroupsMetadata',
+              [gm.id],
+            ],
+            ['WAWebMexFetchAllSubgroupsJob', 'mexFetchAllSubgroups', [gm.id]],
+            ['WAWebGroupQuerySubGroupsJob', 'querySubgroup', [gm.id]],
+            [
+              'WAWebUpdateSubgroupsCommunityAction',
+              'getUnjoinedSubgroups',
+              [gm.id],
+            ],
+          ];
+          for (const [mod, fn, args] of consultas) {
+            if (out.unjoined.length > 0) break;
+            const nomeCompleto = mod + '.' + fn;
+            try {
+              const m = modulo(mod);
+              if (!m || typeof m[fn] !== 'function') {
+                out.diag.push({ fn: nomeCompleto, erro: 'função inexistente' });
+                continue;
+              }
+              const r = await comTempo(m[fn](...args), 5000);
+              const lista = itens(r);
+              const entrada: any = {
+                fn: nomeCompleto,
+                ...resumo(r),
+                itens: lista.length,
+              };
+              try {
+                if (lista[0] != null)
+                  entrada.amostra = JSON.stringify(lista[0]).slice(0, 300);
+              } catch (e) {
+                /* referência circular */
+              }
+              out.diag.push(entrada);
+              // a consulta atualiza o armazenamento interno: lê de novo os não participantes
+              let nao2: any[] = [];
+              try {
+                nao2 = itens(await gm.getUnjoinedSubgroupsMetadata());
+              } catch (e) {
+                nao2 = [];
+              }
+              if (nao2.length === 0) nao2 = itens(gm.unjoinedSubgroups);
+              coletar(nao2, 'armazenamento');
+              if (out.unjoined.length === 0) coletar(lista, nomeCompleto);
+            } catch (e) {
+              out.diag.push({
+                fn: nomeCompleto,
+                erro: String((e as any)?.message || e),
+              });
+            }
+          }
+        }
+        return out;
+      },
+      `${phone}`,
+      `${parent}`
+    );
     return res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: (error as any)?.message || 'Error on community info', error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: (error as any)?.message || 'Error on community info',
+      error: String(error),
+    });
   }
 }
 
 export async function communityJoinWa(req: Request, res: Response) {
   const { phone } = req.body;
   if (!phone) {
-    return res.status(400).json({ status: 'error', message: 'Parameter phone is required' });
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Parameter phone is required' });
   }
   try {
     const page = (req.client as any).page;
@@ -3247,38 +3766,65 @@ export async function communityJoinWa(req: Request, res: Response) {
       const codigo = await W.group.getInviteCode(gid);
       if (!codigo) throw new Error('sem código de convite para este grupo');
       const r: any = await W.group.join(codigo);
-      return { id: gid, pendente: !!(r && r.pendingApproval), resultado: r ?? null };
+      return {
+        id: gid,
+        pendente: !!(r && r.pendingApproval),
+        resultado: r ?? null,
+      };
     }, `${phone}`);
     return res.status(200).json({ status: 'success', response });
   } catch (error) {
     req.logger.error(error);
-    return res.status(500).json({ status: 'error', message: (error as any)?.message || 'Error on community join', error: String(error) });
+    return res.status(500).json({
+      status: 'error',
+      message: (error as any)?.message || 'Error on community join',
+      error: String(error),
+    });
   }
 }
 
-
-const lzProg: any = require('../lzProgresso');
-
 export async function sendLocalFile(req: Request, res: Response) {
-  const { phone, path: filePath, filename, caption = '', type = 'auto', progressUrl = '', progressTag = '' } = req.body || {};
+  const {
+    phone,
+    path: filePath,
+    filename,
+    caption = '',
+    type = 'auto',
+    progressUrl = '',
+    progressTag = '',
+  } = req.body || {};
   if (!phone || !filePath) {
-    return res.status(400).json({ status: 'error', message: 'Parameters phone and path are required' });
+    return res.status(400).json({
+      status: 'error',
+      message: 'Parameters phone and path are required',
+    });
   }
-  const fs = require('fs');
   if (!fs.existsSync(filePath)) {
-    return res.status(404).json({ status: 'error', message: 'Arquivo não encontrado no disco' });
+    return res
+      .status(404)
+      .json({ status: 'error', message: 'Arquivo não encontrado no disco' });
   }
   const page = (req.client as any)?.page;
   if (!page) {
-    return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+    return res.status(500).json({
+      status: 'error',
+      message: 'Página do WhatsApp Web indisponível',
+    });
   }
-  const inputId = '__wpp_up_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+  const inputId =
+    '__wpp_up_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
   const tag = String(progressTag || '');
-  const esperaMs = Math.max(0, Math.min(Number(req.body?.waitMs || 0), 7200000));
+  const esperaMs = Math.max(
+    0,
+    Math.min(Number(req.body?.waitMs || 0), 7200000)
+  );
   const inicioSeg = Math.floor(Date.now() / 1000);
   let tamArquivo = 0;
-  try { tamArquivo = fs.statSync(filePath).size; } catch (e) {}
-  const medidor: any = (progressUrl && tag) ? new lzProg.MedidorEnvio(progressUrl, tag, tamArquivo) : null;
+  try {
+    tamArquivo = fs.statSync(filePath).size;
+  } catch (e) {}
+  const medidor: any =
+    progressUrl && tag ? new MedidorEnvio(progressUrl, tag, tamArquivo) : null;
 
   let handle: any = null;
   let timerTick: any = null;
@@ -3294,40 +3840,74 @@ export async function sendLocalFile(req: Request, res: Response) {
   const limitar = async (p: Promise<any>, ms: number): Promise<any> => {
     let t: any = null;
     try {
-      return await Promise.race([p, new Promise((r) => { t = setTimeout(() => r(ESGOTOU), ms); })]);
-    } finally { if (t) clearTimeout(t); }
+      return await Promise.race([
+        p,
+        new Promise((r) => {
+          t = setTimeout(() => r(ESGOTOU), ms);
+        }),
+      ]);
+    } finally {
+      if (t) clearTimeout(t);
+    }
   };
 
   const lerMsg = async (): Promise<any> => {
-    const leitura: Promise<any> = page.evaluate((id: string, tg: string, desde: number, nome: string) => {
-      try {
-        const w: any = window as any;
-        const store: any = w.WPP?.whatsapp?.MsgStore;
-        if (!store) return null;
-        w.__lzUp = w.__lzUp || {};
-        const antes: string[] = (w.__lzSnap && w.__lzSnap[tg]) || [];
-        const chave = id || w.__lzUp[tg];
-        let m: any = chave ? store.get?.(chave) : null;
-        if (!m) {
-          const todas: any[] = store.getModelsArray ? store.getModelsArray() : [];
-          for (let i = todas.length - 1, n = 0; i >= 0 && n < 300; i--, n++) {
-            const x: any = todas[i];
-            if (!x?.id?.fromMe || !x.mediaData || Number(x.t || 0) < desde - 30) continue;
-            const sid = x.id?._serialized || String(x.id);
-            if (antes.indexOf(sid) >= 0) continue;
-            const fn = String(x.filename || '');
-            if (nome && fn && fn !== nome) continue;
-            m = x;
-            break;
+    const leitura: Promise<any> = page
+      .evaluate(
+        (id: string, tg: string, desde: number, nome: string) => {
+          try {
+            const w: any = window as any;
+            const store: any = w.WPP?.whatsapp?.MsgStore;
+            if (!store) return null;
+            w.__lzUp = w.__lzUp || {};
+            const antes: string[] = (w.__lzSnap && w.__lzSnap[tg]) || [];
+            const chave = id || w.__lzUp[tg];
+            let m: any = chave ? store.get?.(chave) : null;
+            if (!m) {
+              const todas: any[] = store.getModelsArray
+                ? store.getModelsArray()
+                : [];
+              for (
+                let i = todas.length - 1, n = 0;
+                i >= 0 && n < 300;
+                i--, n++
+              ) {
+                const x: any = todas[i];
+                if (
+                  !x?.id?.fromMe ||
+                  !x.mediaData ||
+                  Number(x.t || 0) < desde - 30
+                )
+                  continue;
+                const sid = x.id?._serialized || String(x.id);
+                if (antes.indexOf(sid) >= 0) continue;
+                const fn = String(x.filename || '');
+                if (nome && fn && fn !== nome) continue;
+                m = x;
+                break;
+              }
+              if (m) w.__lzUp[tg] = m.id?._serialized || String(m.id);
+            }
+            if (!m) return { achou: false };
+            const md: any = m.mediaData || {};
+            const tam = Number(m.size || md.size || md.fileSize || 0);
+            return {
+              achou: true,
+              id: m.id?._serialized || '',
+              ack: Number(m.ack),
+              estagio: String(md.mediaStage || ''),
+              tam: isFinite(tam) ? tam : 0,
+            };
+          } catch (e) {
+            return null;
           }
-          if (m) w.__lzUp[tg] = m.id?._serialized || String(m.id);
-        }
-        if (!m) return { achou: false };
-        const md: any = m.mediaData || {};
-        const tam = Number(m.size || md.size || md.fileSize || 0);
-        return { achou: true, id: m.id?._serialized || '', ack: Number(m.ack), estagio: String(md.mediaStage || ''), tam: isFinite(tam) ? tam : 0 };
-      } catch (e) { return null; }
-    }, idReal, tag, inicioSeg, String(filename || '')).catch(() => null);
+        },
+        idReal,
+        tag,
+        inicioSeg,
+        String(filename || '')
+      )
+      .catch(() => null);
     const m = await limitar(leitura, 2500);
     return m === ESGOTOU ? null : m;
   };
@@ -3338,7 +3918,10 @@ export async function sendLocalFile(req: Request, res: Response) {
     try {
       const m: any = await lerMsg();
       if (parar || !m) return;
-      if (!m.achou) { msgAusente++; return; }
+      if (!m.achou) {
+        msgAusente++;
+        return;
+      }
       msgAusente = 0;
       ackMsg = m.ack;
       estagio = m.estagio;
@@ -3360,41 +3943,61 @@ export async function sendLocalFile(req: Request, res: Response) {
   };
 
   try {
-    await page.evaluate((id: string, tg: string) => {
-      const inp = document.createElement('input');
-      inp.type = 'file';
-      inp.id = id;
-      inp.style.display = 'none';
-      document.body.appendChild(inp);
-      const w: any = window as any;
-      const ids: string[] = [];
-      try {
-        const store: any = w.WPP?.whatsapp?.MsgStore;
-        const todas: any[] = store?.getModelsArray ? store.getModelsArray() : [];
-        for (let i = todas.length - 1, n = 0; i >= 0 && n < 400; i--, n++) {
-          const x: any = todas[i];
-          if (x?.id?.fromMe && x.mediaData) ids.push(x.id?._serialized || String(x.id));
-        }
-      } catch (e) {}
-      w.__lzSnap = w.__lzSnap || {};
-      w.__lzSnap[tg] = ids;
-    }, inputId, tag);
+    await page.evaluate(
+      (id: string, tg: string) => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.id = id;
+        inp.style.display = 'none';
+        document.body.appendChild(inp);
+        const w: any = window as any;
+        const ids: string[] = [];
+        try {
+          const store: any = w.WPP?.whatsapp?.MsgStore;
+          const todas: any[] = store?.getModelsArray
+            ? store.getModelsArray()
+            : [];
+          for (let i = todas.length - 1, n = 0; i >= 0 && n < 400; i--, n++) {
+            const x: any = todas[i];
+            if (x?.id?.fromMe && x.mediaData)
+              ids.push(x.id?._serialized || String(x.id));
+          }
+        } catch (e) {}
+        w.__lzSnap = w.__lzSnap || {};
+        w.__lzSnap[tg] = ids;
+      },
+      inputId,
+      tag
+    );
 
     handle = await page.$('#' + inputId);
     if (!handle) throw new Error('Falha ao criar input de upload no navegador');
     await handle.uploadFile(filePath);
 
     if (medidor) {
-      timerTick = setInterval(() => { try { if (!parar) medidor.atualizar(estagio, idReal); } catch (e) {} }, 250);
+      timerTick = setInterval(() => {
+        try {
+          if (!parar) medidor.atualizar(estagio, idReal);
+        } catch (e) {}
+      }, 250);
     }
     if (medidor || esperaMs) {
-      timerMsg = setInterval(() => { amostrarMsg().catch(() => undefined); }, 500);
+      timerMsg = setInterval(() => {
+        amostrarMsg().catch(() => undefined);
+      }, 500);
     }
 
     const response = await page.evaluate(
-      async (id: string, chatId: string, fname: string, cap: string, tipo: string) => {
+      async (
+        id: string,
+        chatId: string,
+        fname: string,
+        cap: string,
+        tipo: string
+      ) => {
         const W: any = (window as any).WPP;
-        if (!W?.chat?.sendFileMessage) throw new Error('WPP.chat.sendFileMessage indisponível');
+        if (!W?.chat?.sendFileMessage)
+          throw new Error('WPP.chat.sendFileMessage indisponível');
         const inp = document.getElementById(id) as HTMLInputElement | null;
         const file = inp?.files?.[0];
         if (!file) throw new Error('Arquivo não carregado no navegador');
@@ -3420,57 +4023,95 @@ export async function sendLocalFile(req: Request, res: Response) {
     if (esperaMs) await esperarEnvio();
     return res.status(200).json({ status: 'success', response });
   } catch (error: any) {
-    req.logger.error('[send-local-file] ' + String(phone) + ' (' + String(filename || filePath) + '): ' + String(error?.message || error));
-    return res.status(500).json({ status: 'error', message: error?.message || String(error), error: String(error) });
+    req.logger.error(
+      '[send-local-file] ' +
+        String(phone) +
+        ' (' +
+        String(filename || filePath) +
+        '): ' +
+        String(error?.message || error)
+    );
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || String(error),
+      error: String(error),
+    });
   } finally {
     parar = true;
     if (timerTick) clearInterval(timerTick);
     if (timerMsg) clearInterval(timerMsg);
-    try { if (handle) await handle.dispose(); } catch (e) {}
     try {
-      await page.evaluate((id: string, tg: string) => {
-        const el = document.getElementById(id);
-        if (el) el.remove();
-        const w: any = window as any;
-        if (w.__lzUp) delete w.__lzUp[tg];
-        if (w.__lzSnap) delete w.__lzSnap[tg];
-      }, inputId, tag);
+      if (handle) await handle.dispose();
+    } catch (e) {}
+    try {
+      await page.evaluate(
+        (id: string, tg: string) => {
+          const el = document.getElementById(id);
+          if (el) el.remove();
+          const w: any = window as any;
+          if (w.__lzUp) delete w.__lzUp[tg];
+          if (w.__lzSnap) delete w.__lzSnap[tg];
+        },
+        inputId,
+        tag
+      );
     } catch (e) {}
   }
 }
-
 
 function lzExtDe(nome: string, mime: string): string {
   const m = /\.([A-Za-z0-9]{1,8})$/.exec(nome || '');
   if (m) return m[1].toLowerCase();
   const mapa: any = {
-    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4',
-    'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'application/pdf': 'pdf', 'application/zip': 'zip',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'video/mp4': 'mp4',
+    'audio/ogg': 'ogg',
+    'audio/mpeg': 'mp3',
+    'audio/mp4': 'm4a',
+    'application/pdf': 'pdf',
+    'application/zip': 'zip',
   };
-  const base = String(mime || '').split(';')[0].trim().toLowerCase();
+  const base = String(mime || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
   if (mapa[base]) return mapa[base];
   const p = base.split('/');
   return p.length === 2 && /^[a-z0-9]{1,5}$/.test(p[1]) ? p[1] : 'bin';
 }
 
 export async function downloadMediaFile(req: Request, res: Response) {
-  const { messageId, dir, base, progressUrl = '', progressTag = '' } = req.body || {};
+  const {
+    messageId,
+    dir,
+    base,
+    progressUrl = '',
+    progressTag = '',
+  } = req.body || {};
   if (!messageId || !dir || !base) {
-    return res.status(400).json({ status: 'error', message: 'Parameters messageId, dir and base are required' });
+    return res.status(400).json({
+      status: 'error',
+      message: 'Parameters messageId, dir and base are required',
+    });
   }
-  const fs = require('fs');
-  const path = require('path');
-  const https = require('https');
-  const crypto = require('crypto');
-  const { Transform, pipeline } = require('stream');
   const page = (req.client as any)?.page;
   if (!page) {
-    return res.status(500).json({ status: 'error', message: 'Página do WhatsApp Web indisponível' });
+    return res.status(500).json({
+      status: 'error',
+      message: 'Página do WhatsApp Web indisponível',
+    });
   }
   const pasta = String(dir);
-  const nomeBase = String(base).replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
+  const nomeBase = String(base)
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 80);
   if (!nomeBase || !path.isAbsolute(pasta) || !fs.existsSync(pasta)) {
-    return res.status(400).json({ status: 'error', message: 'Pasta de destino inválida' });
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Pasta de destino inválida' });
   }
   const tmp = path.join(pasta, nomeBase + '.' + Date.now() + '.part');
   let reqHttp: any = null;
@@ -3479,8 +4120,14 @@ export async function downloadMediaFile(req: Request, res: Response) {
     const info: any = await page.evaluate(async (id: string) => {
       const W: any = (window as any).WPP;
       let m: any = null;
-      try { m = W.whatsapp?.MsgStore?.get?.(id); } catch (e) {}
-      if (!m) { try { m = await W.chat.getMessageById(id); } catch (e) {} }
+      try {
+        m = W.whatsapp?.MsgStore?.get?.(id);
+      } catch (e) {}
+      if (!m) {
+        try {
+          m = await W.chat.getMessageById(id);
+        } catch (e) {}
+      }
       if (!m) return null;
       const b64 = (v: any): string => {
         if (!v) return '';
@@ -3490,32 +4137,60 @@ export async function downloadMediaFile(req: Request, res: Response) {
           let s = '';
           for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
           return btoa(s);
-        } catch (e) { return ''; }
+        } catch (e) {
+          return '';
+        }
       };
       return {
-        tipo: String(m.type || ''), mime: String(m.mimetype || ''), nome: String(m.filename || ''),
-        chave: b64(m.mediaKey), caminho: String(m.directPath || ''), url: String(m.clientUrl || m.deprecatedMms3Url || ''),
+        tipo: String(m.type || ''),
+        mime: String(m.mimetype || ''),
+        nome: String(m.filename || ''),
+        chave: b64(m.mediaKey),
+        caminho: String(m.directPath || ''),
+        url: String(m.clientUrl || m.deprecatedMms3Url || ''),
       };
     }, String(messageId));
 
     let alvo = '';
     try {
-      const { URL } = require('url');
       const u = new URL(String(info?.url || ''));
-      if (u.protocol === 'https:' && /\.whatsapp\.net$/i.test(u.hostname)) alvo = u.toString();
+      if (u.protocol === 'https:' && /\.whatsapp\.net$/i.test(u.hostname))
+        alvo = u.toString();
     } catch (e) {}
-    if (!alvo && info?.caminho && String(info.caminho).startsWith('/')) alvo = 'https://mmg.whatsapp.net' + info.caminho;
+    if (!alvo && info?.caminho && String(info.caminho).startsWith('/'))
+      alvo = 'https://mmg.whatsapp.net' + info.caminho;
     if (!info || !info.chave || !alvo) {
-      return res.status(409).json({ status: 'error', code: 'sem-campos', message: 'Mensagem sem dados de mídia para baixar direto' });
+      return res.status(409).json({
+        status: 'error',
+        code: 'sem-campos',
+        message: 'Mensagem sem dados de mídia para baixar direto',
+      });
     }
 
     const t = info.tipo;
-    const nomeChave = (t === 'image' || t === 'sticker') ? 'Image'
-      : (t === 'video' || t === 'gif') ? 'Video'
-      : (t === 'audio' || t === 'ptt') ? 'Audio' : 'Document';
-    const exp = Buffer.from(crypto.hkdfSync('sha256', Buffer.from(info.chave, 'base64'), Buffer.alloc(32), 'WhatsApp ' + nomeChave + ' Keys', 112));
+    const nomeChave =
+      t === 'image' || t === 'sticker'
+        ? 'Image'
+        : t === 'video' || t === 'gif'
+        ? 'Video'
+        : t === 'audio' || t === 'ptt'
+        ? 'Audio'
+        : 'Document';
+    const exp = Buffer.from(
+      crypto.hkdfSync(
+        'sha256',
+        Buffer.from(info.chave, 'base64'),
+        Buffer.alloc(32),
+        'WhatsApp ' + nomeChave + ' Keys',
+        112
+      )
+    );
     const iv = exp.subarray(0, 16);
-    const decipher = crypto.createDecipheriv('aes-256-cbc', exp.subarray(16, 48), iv);
+    const decipher = crypto.createDecipheriv(
+      'aes-256-cbc',
+      exp.subarray(16, 48),
+      iv
+    );
     const mac = crypto.createHmac('sha256', exp.subarray(48, 80));
     mac.update(iv);
 
@@ -3531,7 +4206,7 @@ export async function downloadMediaFile(req: Request, res: Response) {
       if (pct > ultimoPct && agora - ultimoEnvio >= 1000) {
         ultimoPct = pct;
         ultimoEnvio = agora;
-        lzProg.lzProgresso(progressUrl, progressTag, pct, 'baixando');
+        lzProgresso(progressUrl, progressTag, pct, 'baixando');
       }
     };
     const dec = new Transform({
@@ -3539,21 +4214,30 @@ export async function downloadMediaFile(req: Request, res: Response) {
         try {
           recebidos += chunk.length;
           const buf = cauda.length ? Buffer.concat([cauda, chunk]) : chunk;
-          if (buf.length <= 10) { cauda = Buffer.from(buf); return cb(); }
+          if (buf.length <= 10) {
+            cauda = Buffer.from(buf);
+            return cb();
+          }
           const util = buf.subarray(0, buf.length - 10);
           cauda = Buffer.from(buf.subarray(buf.length - 10));
           mac.update(util);
           const claro = decipher.update(util);
           avisar();
           cb(null, claro);
-        } catch (e) { cb(e); }
+        } catch (e) {
+          cb(e);
+        }
       },
       flush(cb: any) {
         try {
-          if (cauda.length !== 10) throw new Error('Arquivo incompleto recebido do WhatsApp');
-          if (!mac.digest().subarray(0, 10).equals(cauda)) throw new Error('Falha na verificação de integridade do arquivo');
+          if (cauda.length !== 10)
+            throw new Error('Arquivo incompleto recebido do WhatsApp');
+          if (!mac.digest().subarray(0, 10).equals(cauda))
+            throw new Error('Falha na verificação de integridade do arquivo');
           cb(null, decipher.final());
-        } catch (e) { cb(e); }
+        } catch (e) {
+          cb(e);
+        }
       },
     });
 
@@ -3561,7 +4245,9 @@ export async function downloadMediaFile(req: Request, res: Response) {
       reqHttp = https.get(alvo, { timeout: 60000 }, (resp: any) => {
         if (resp.statusCode !== 200) {
           resp.resume();
-          const er: any = new Error('O WhatsApp respondeu ' + resp.statusCode + ' ao baixar a mídia');
+          const er: any = new Error(
+            'O WhatsApp respondeu ' + resp.statusCode + ' ao baixar a mídia'
+          );
           er.http = resp.statusCode;
           return reject(er);
         }
@@ -3569,46 +4255,83 @@ export async function downloadMediaFile(req: Request, res: Response) {
         ws = fs.createWriteStream(tmp);
         pipeline(resp, dec, ws, (err: any) => (err ? reject(err) : resolve()));
       });
-      reqHttp.on('timeout', () => { reqHttp.destroy(new Error('Tempo esgotado ao baixar do WhatsApp')); });
+      reqHttp.on('timeout', () => {
+        reqHttp.destroy(new Error('Tempo esgotado ao baixar do WhatsApp'));
+      });
       reqHttp.on('error', reject);
     });
 
     const ext = lzExtDe(info.nome, info.mime);
     let destino = path.join(pasta, nomeBase + '.' + ext);
-    for (let i = 1; fs.existsSync(destino) && i < 100; i++) destino = path.join(pasta, nomeBase + '_' + i + '.' + ext);
+    for (let i = 1; fs.existsSync(destino) && i < 100; i++)
+      destino = path.join(pasta, nomeBase + '_' + i + '.' + ext);
     fs.renameSync(tmp, destino);
-    return res.status(200).json({ status: 'success', response: { path: destino, bytes: fs.statSync(destino).size, mimetype: info.mime } });
+    return res.status(200).json({
+      status: 'success',
+      response: {
+        path: destino,
+        bytes: fs.statSync(destino).size,
+        mimetype: info.mime,
+      },
+    });
   } catch (error: any) {
     const http = error?.http;
     if (http === 404 || http === 410) {
-      return res.status(410).json({ status: 'error', code: 'expirada', message: 'A mídia não está mais disponível no WhatsApp' });
+      return res.status(410).json({
+        status: 'error',
+        code: 'expirada',
+        message: 'A mídia não está mais disponível no WhatsApp',
+      });
     }
-    req.logger.error('[download-media-file] ' + String(messageId) + ': ' + String(error?.message || error));
-    return res.status(500).json({ status: 'error', message: error?.message || String(error), error: String(error) });
+    req.logger.error(
+      '[download-media-file] ' +
+        String(messageId) +
+        ': ' +
+        String(error?.message || error)
+    );
+    return res.status(500).json({
+      status: 'error',
+      message: error?.message || String(error),
+      error: String(error),
+    });
   } finally {
-    try { if (reqHttp) reqHttp.destroy(); } catch (e) {}
+    try {
+      if (reqHttp) reqHttp.destroy();
+    } catch (e) {}
     if (ws) {
-      try { if (!ws.destroyed) ws.destroy(); } catch (e) {}
+      try {
+        if (!ws.destroyed) ws.destroy();
+      } catch (e) {}
       await new Promise((r) => setTimeout(r, 200));
     }
-    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e) {}
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch (e) {}
   }
 }
 
-
-const lzCh: any = require('../lzChamadas');
-
-export async function callState(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'state'); }
-export async function callOffer(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'offer'); }
-export async function callAccept(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'accept'); }
-export async function callEnd(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'end'); }
-export async function callMute(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'mute'); }
-
+export async function callState(req: Request, res: Response) {
+  return lzChamada(req, res, 'state');
+}
+export async function callOffer(req: Request, res: Response) {
+  return lzChamada(req, res, 'offer');
+}
+export async function callAccept(req: Request, res: Response) {
+  return lzChamada(req, res, 'accept');
+}
+export async function callEnd(req: Request, res: Response) {
+  return lzChamada(req, res, 'end');
+}
+export async function callMute(req: Request, res: Response) {
+  return lzChamada(req, res, 'mute');
+}
 
 export const LZ_BLOCKLIST_VER = 'lzBlocklistV3';
 
 function lzBlocklistContactId(phone: unknown): string | null {
-  const digits = String(phone ?? '').split('@')[0].replace(/\D/g, '');
+  const digits = String(phone ?? '')
+    .split('@')[0]
+    .replace(/\D/g, '');
   if (digits.length < 8 || digits.length > 15) return null;
   return `${digits}@c.us`;
 }
@@ -3656,10 +4379,11 @@ async function lzChangeBlocklist(req: Request, res: Response, block: boolean) {
         }
       }
       const idToBlock = /^\d+@lid$/.test(targetId) ? targetId : contactId;
-      req.logger.info(`[blocklist] blocking ${contactId} using chat identity ${idToBlock}`);
+      req.logger.info(
+        `[blocklist] blocking ${contactId} using chat identity ${idToBlock}`
+      );
       await req.client.blockContact(idToBlock);
-    }
-    else await req.client.unblockContact(contactId);
+    } else await req.client.unblockContact(contactId);
     return res.status(200).json({
       status: 'success',
       response: { message: block ? 'Contact blocked' : 'Contact unblocked' },
@@ -3681,7 +4405,6 @@ export async function blockContactLz(req: Request, res: Response) {
 export async function unblockContactLz(req: Request, res: Response) {
   return lzChangeBlocklist(req, res, false);
 }
-
 
 export async function getChatsLastMessagesLz(req: Request, res: Response) {
   const page = (req.client as any)?.page;
@@ -3732,7 +4455,9 @@ export async function getChatsLastMessagesLz(req: Request, res: Response) {
                   ''
           ),
           senderId: String(
-            message.id?.fromMe ? '' : message.author?._serialized || message.author || ''
+            message.id?.fromMe
+              ? ''
+              : message.author?._serialized || message.author || ''
           ),
         });
       }
@@ -3748,4 +4473,3 @@ export async function getChatsLastMessagesLz(req: Request, res: Response) {
     });
   }
 }
-

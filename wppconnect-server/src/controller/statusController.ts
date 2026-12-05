@@ -210,9 +210,12 @@ export async function getStatusUpdates(req: Request, res: Response) {
   try {
     const response = await req.client.page.evaluate(async () => {
       const wpp = (window as any).WPP;
-      const store = wpp?.whatsapp?.StatusV3Store ?? wpp?.whatsapp?.stores?.StatusV3Store;
+      const store =
+        wpp?.whatsapp?.StatusV3Store ?? wpp?.whatsapp?.stores?.StatusV3Store;
       if (!store) {
-        throw new Error('A lista de Status não está disponível nesta versão do WhatsApp Web.');
+        throw new Error(
+          'A lista de Status não está disponível nesta versão do WhatsApp Web.'
+        );
       }
       // WA-JS's getStatusList() currently reaches a WhatsApp Web helper that
       // can throw when containsAnyUnreadStatus is absent. Wake the same store
@@ -272,7 +275,10 @@ export async function getStatusUpdates(req: Request, res: Response) {
       };
       await Promise.all(models.map(loadAllMessages));
       const toId = (value: any): string =>
-        value?._serialized || (typeof value?.toString === 'function' ? value.toString() : String(value ?? ''));
+        value?._serialized ||
+        (typeof value?.toString === 'function'
+          ? value.toString()
+          : String(value ?? ''));
       const rows: Array<{
         contact: string;
         chatId: string;
@@ -289,9 +295,10 @@ export async function getStatusUpdates(req: Request, res: Response) {
         const chatId = toId(status?.id);
         if (!chatId) continue;
         const allMessages = status?.getAllMsgs?.();
-        const messages = asModels(allMessages).length > 0
-          ? asModels(allMessages)
-          : asModels(status?.msgs).length > 0
+        const messages =
+          asModels(allMessages).length > 0
+            ? asModels(allMessages)
+            : asModels(status?.msgs).length > 0
             ? asModels(status.msgs)
             : [];
         for (const message of messages) {
@@ -301,11 +308,25 @@ export async function getStatusUpdates(req: Request, res: Response) {
           const timeValue = Number(message?.t ?? 0);
           const sender = message?.senderObj ?? status?.contact ?? {};
           const contact = String(
-            message?.notifyName || sender?.formattedName || sender?.pushname || sender?.name || chatId,
+            message?.notifyName ||
+              sender?.formattedName ||
+              sender?.pushname ||
+              sender?.name ||
+              chatId
           );
-          const text = String(message?.caption || message?.body || message?.text || '');
+          const text = String(
+            message?.caption || message?.body || message?.text || ''
+          );
           const media = Boolean(
-            message?.isMedia || ['image', 'video', 'audio', 'ptt', 'document', 'sticker'].includes(type),
+            message?.isMedia ||
+              [
+                'image',
+                'video',
+                'audio',
+                'ptt',
+                'document',
+                'sticker',
+              ].includes(type)
           );
           // Melhor esforço: se o WhatsApp Web expuser um indicador de "já visualizei este
           // Status" (o nome exato do campo varia entre versões e não há como confirmar sem
@@ -315,17 +336,27 @@ export async function getStatusUpdates(req: Request, res: Response) {
           let visto = false;
           try {
             visto = Boolean(
-              message?.isViewed ?? message?.viewed ?? status?.isRead ?? status?.viewed ?? false,
+              message?.isViewed ??
+                message?.viewed ??
+                status?.isRead ??
+                status?.viewed ??
+                false
             );
-          } catch (_) { /* melhor esforço: ignora e segue com false */ }
+          } catch (_) {
+            /* melhor esforço: ignora e segue com false */
+          }
           rows.push({
             contact,
             chatId,
             type,
             text,
-            time: timeValue > 0
-              ? new Date(timeValue * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-              : '',
+            time:
+              timeValue > 0
+                ? new Date(timeValue * 1000).toLocaleTimeString(undefined, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '',
             t: timeValue,
             messageId,
             media,
@@ -342,7 +373,8 @@ export async function getStatusUpdates(req: Request, res: Response) {
     req.logger.error('[status-updates] ' + String(error?.message || error));
     return res.status(500).json({
       status: 'error',
-      message: error?.message || 'Não foi possível carregar os Status do WhatsApp.',
+      message:
+        error?.message || 'Não foi possível carregar os Status do WhatsApp.',
     });
   }
 }
@@ -350,8 +382,16 @@ export async function getStatusUpdates(req: Request, res: Response) {
 /** Mark one status as viewed, after the user opens it in the native window. */
 export async function markStatusRead(req: Request, res: Response) {
   const { chatId, statusId } = req.body ?? {};
-  if (typeof chatId !== 'string' || typeof statusId !== 'string' || !chatId || !statusId) {
-    return res.status(400).json({ status: 'error', message: 'chatId e statusId são obrigatórios.' });
+  if (
+    typeof chatId !== 'string' ||
+    typeof statusId !== 'string' ||
+    !chatId ||
+    !statusId
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'chatId e statusId são obrigatórios.',
+    });
   }
 
   try {
@@ -361,7 +401,8 @@ export async function markStatusRead(req: Request, res: Response) {
     req.logger.error('[status-read] ' + String(error?.message || error));
     return res.status(500).json({
       status: 'error',
-      message: error?.message || 'O WhatsApp não confirmou a visualização do Status.',
+      message:
+        error?.message || 'O WhatsApp não confirmou a visualização do Status.',
     });
   }
 }

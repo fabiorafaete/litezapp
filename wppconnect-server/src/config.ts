@@ -112,8 +112,12 @@ export default {
       // lz-chamadas: áudio e microfone das ligações
       '--use-fake-ui-for-media-stream',
       '--autoplay-policy=no-user-gesture-required',
-      ...(process.env.LZ_USER_AGENT ? ['--user-agent=' + process.env.LZ_USER_AGENT] : []),
-      ...(process.env.LZ_PROXY === '1' ? ['--proxy-server=http://127.0.0.1:21471'] : []),
+      ...(process.env.LZ_USER_AGENT
+        ? ['--user-agent=' + process.env.LZ_USER_AGENT]
+        : []),
+      ...(process.env.LZ_PROXY === '1'
+        ? ['--proxy-server=http://127.0.0.1:21471']
+        : []),
       '--no-sandbox',
       '--aggressive-cache-discard',
       '--disable-cache',

@@ -99,7 +99,9 @@ export default class CreateSessionUtil {
       if (req.serverOptions.customUserDataDir) {
         req.serverOptions.createOptions.puppeteerOptions = {
           ...(req.serverOptions.createOptions.puppeteerOptions || {}),
-          ...({ ignoreDefaultArgs: ['--enable-automation', '--mute-audio'] } as any),
+          ...({
+            ignoreDefaultArgs: ['--enable-automation', '--mute-audio'],
+          } as any),
           userDataDir: path.resolve(
             req.serverOptions.customUserDataDir,
             session

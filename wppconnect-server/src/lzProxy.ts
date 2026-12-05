@@ -29,11 +29,17 @@ function destruir(...s: Array<net.Socket | undefined>): void {
   }
 }
 
-function aoConectar(req: http.IncomingMessage, cliente: net.Socket, cabeca: Buffer): void {
+function aoConectar(
+  req: http.IncomingMessage,
+  cliente: net.Socket,
+  cabeca: Buffer
+): void {
   cliente.on('error', () => undefined);
   const m = /^\[?([^\]]+?)\]?:(\d{1,5})$/.exec(String(req.url || ''));
   if (!m) {
-    try { cliente.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); } catch (e) {}
+    try {
+      cliente.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    } catch (e) {}
     return;
   }
   const host = m[1];
@@ -56,14 +62,24 @@ function aoConectar(req: http.IncomingMessage, cliente: net.Socket, cabeca: Buff
   cliente.setNoDelay(true);
   up.on('error', () => {
     if (!feito && !conectou) {
-      try { cliente.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'); } catch (e) {}
+      try {
+        cliente.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+      } catch (e) {}
     }
     encerrar();
   });
   up.on('close', encerrar);
-  up.on('end', () => { try { cliente.end(); } catch (e) {} });
+  up.on('end', () => {
+    try {
+      cliente.end();
+    } catch (e) {}
+  });
   cliente.on('close', encerrar);
-  cliente.on('end', () => { try { up.end(); } catch (e) {} });
+  cliente.on('end', () => {
+    try {
+      up.end();
+    } catch (e) {}
+  });
 
   up.once('connect', () => {
     if (feito) return;
@@ -81,24 +97,46 @@ function aoConectar(req: http.IncomingMessage, cliente: net.Socket, cabeca: Buff
   });
 }
 
-export function lzIniciarProxy(porta: number = 21471, host: string = '127.0.0.1'): Promise<boolean> {
+export function lzIniciarProxy(
+  porta: number = 21471,
+  host: string = '127.0.0.1'
+): Promise<boolean> {
   if (servidor) return Promise.resolve(escutando);
   return new Promise((resolve) => {
     let resolvido = false;
-    const fim = (ok: boolean) => { if (!resolvido) { resolvido = true; resolve(ok); } };
+    const fim = (ok: boolean) => {
+      if (!resolvido) {
+        resolvido = true;
+        resolve(ok);
+      }
+    };
     try {
       const s = http.createServer((rq, rs) => {
-        try { rs.writeHead(405, { Connection: 'close' }); rs.end(); } catch (e) {}
+        try {
+          rs.writeHead(405, { Connection: 'close' });
+          rs.end();
+        } catch (e) {}
       });
       s.on('connect', aoConectar);
-      s.on('clientError', (_e: any, sock: net.Socket) => { try { sock.destroy(); } catch (e) {} });
+      s.on('clientError', (_e: any, sock: net.Socket) => {
+        try {
+          sock.destroy();
+        } catch (e) {}
+      });
       s.on('error', (e: any) => {
         escutando = false;
-        try { console.error('[lzProxy] erro: ' + String(e?.message || e)); } catch (e2) {}
+        try {
+          console.error('[lzProxy] erro: ' + String(e?.message || e));
+        } catch (e2) {}
         fim(false);
       });
-      s.on('close', () => { escutando = false; });
-      s.listen(porta, host, () => { escutando = true; fim(true); });
+      s.on('close', () => {
+        escutando = false;
+      });
+      s.listen(porta, host, () => {
+        escutando = true;
+        fim(true);
+      });
       s.keepAliveTimeout = 0;
       servidor = s;
     } catch (e) {
@@ -108,6 +146,7 @@ export function lzIniciarProxy(porta: number = 21471, host: string = '127.0.0.1'
 }
 
 if (process.env.LZ_PROXY === '1') {
-  lzIniciarProxy(Number(process.env.LZ_PROXY_PORT || 21471)).catch(() => undefined);
+  lzIniciarProxy(Number(process.env.LZ_PROXY_PORT || 21471)).catch(
+    () => undefined
+  );
 }
-
