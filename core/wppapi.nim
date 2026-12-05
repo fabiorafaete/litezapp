@@ -46,6 +46,8 @@ proc cmdSair(e: var Estado) =
   e.convFix.clear()
   e.srvFixadas.clear()
   e.srvGrupo.clear()
+  e.contatosBloqueados.clear()
+  e.bloqueadosAtualizadoEm = 0
   e.meuUser = ""
   e.meusIds.clear()
   e.meuLidBuscado = false
@@ -139,6 +141,9 @@ proc threadWpp*() {.thread.} =
         of CMD_COMUNIDADE: cmdComunidade(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
         of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
+        of CMD_LISTAR_CONTATOS: cmdListarContatosParaGrupo(e, s)
+        of CMD_BLOQUEAR_CONTATO: cmdBloquearContato(e, s)
+        of CMD_CRIAR_GRUPO: cmdCriarGrupo(e, s)
         of CMD_LISTAR_STATUS: cmdListarStatus(e)
         of CMD_ABRIR_STATUS_MEDIA: cmdAbrirStatusMedia(e, s)
         of CMD_MARCAR_STATUS_VISTO: cmdMarcarStatusVisto(e, s)

@@ -136,6 +136,106 @@ const
   ROTA_FIXAR_CONVERSA = "/pin-chat"                 # {phone, isGroup, state, value}
   ROTA_SAIR_GRUPO     = "/leave-group"              # {groupId}
   ROTA_ADD_MEMBROS    = "/add-participant-group"    # {groupId, phone: [números]}
+  ROTA_BLOCK_CONTACT = "/block-contact"
+  ROTA_UNBLOCK_CONTACT = "/unblock-contact"
+  ROTA_BLOCKLIST = "/blocklist"
+  ROTA_CRIAR_GRUPO = "/create-group"
+
+proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.} =
+  if e.modo != mConectado: return
+  if epochTime() - e.bloqueadosAtualizadoEm < 60.0: return
+  e.bloqueadosAtualizadoEm = epochTime()
+  let r = api(e, HttpGet, rotaBase(e) & ROTA_BLOCKLIST, "", 15000)
+  if falhou(r): return
+  try:
+    let arr = parseJson(r.corpo){"response"}
+    if arr.isNil or arr.kind != JArray: return
+    var novos = initHashSet[string]()
+    for item in arr:
+      let phone = if item.kind == JString: item.getStr() else: item{"phone"}.getStr()
+      let num = parteUsuario(phone).strip()
+      if num.len > 0: novos.incl num
+    var mudou = novos.len != e.contatosBloqueados.len
+    if not mudou:
+      for numero in novos:
+        if numero notin e.contatosBloqueados:
+          mudou = true
+          break
+    e.contatosBloqueados = novos
+    if mudou: reenviarListaChats(e)
+  except Exception:
+    registrarExcecao("Erro ao ler lista de contatos bloqueados")
+
+proc cmdListarContatosParaGrupo(e: var Estado, nomeGrupo: string) =
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Conecte o WhatsApp antes de criar um grupo.")
+    return
+  atualizarAgendaContatos(e, true)
+  var unicos = initTable[string, string]()
+  for _, reg in e.contatosAgenda:
+    let numero = reg.numero.strip()
+    if numero.len < 8 or not numero.allCharsInSet(Digits) or numero == e.meuUser: continue
+    let nome = escolherMelhorNome(reg.nomeSalvo, reg.nomePerfil, numero, numero)
+    if not unicos.hasKey(numero) or (unicos[numero] == numero and nome != numero):
+      unicos[numero] = nome
+  var numeros: seq[string]
+  for numero in unicos.keys: numeros.add numero
+  numeros.sort()
+  var regs: seq[string]
+  for numero in numeros:
+    regs.add numero & SEP_CAMPO & limpar(unicos[numero])
+  enviarEvento(EV_CONTATOS, limpar(nomeGrupo) & SEP_GRUPO & regs.join($SEP_REG))
+
+proc cmdBloquearContato(e: var Estado, payload: string) =
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0: return
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Conecte o WhatsApp para bloquear ou desbloquear este contato.")
+    return
+  let bloquear = f[1] == "1"
+  let id = f[0]
+  var numero = parteUsuario(id)
+  if id.endsWith("@lid"):
+    let reg = buscarRegistroAgenda(e.contatosAgenda, id, "", e.lidFone)
+    if reg.numero.len >= 8: numero = reg.numero
+  if numero.len < 8 or not numero.allCharsInSet(Digits):
+    enviarEvento(EV_ERRO, "Não consegui identificar o número deste contato.")
+    return
+  let rota = rotaBase(e) & (if bloquear: ROTA_BLOCK_CONTACT else: ROTA_UNBLOCK_CONTACT)
+  let corpo = %* {"phone": numero}
+  let r = api(e, HttpPost, rota, $corpo, 30000)
+  if not respostaOk(r):
+    logarFalhaServidor("BLOQUEAR_CONTATO", rota, corpo, r)
+    enviarEvento(EV_ERRO, erroFalado(r, if bloquear: "Não foi possível bloquear o contato." else: "Não foi possível desbloquear o contato."))
+    return
+  if bloquear: e.contatosBloqueados.incl numero
+  else: e.contatosBloqueados.excl numero
+  reenviarListaChats(e)
+  enviarEvento(EV_ACAO_OK, if bloquear: "Contato bloqueado." else: "Contato desbloqueado.")
+
+proc cmdCriarGrupo(e: var Estado, payload: string) =
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].strip().len == 0:
+    enviarEvento(EV_ERRO, "Informe um nome para o grupo.")
+    return
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Conecte o WhatsApp antes de criar um grupo.")
+    return
+  var participantes: seq[string]
+  for numero in f[1].split(SEP_REG):
+    let n = numero.strip()
+    if n.len >= 8 and n.allCharsInSet(Digits) and n notin participantes: participantes.add n
+  if participantes.len == 0:
+    enviarEvento(EV_ERRO, "Escolha ao menos um contato para o grupo.")
+    return
+  let corpo = %* {"name": f[0].strip(), "participants": participantes}
+  let r = api(e, HttpPost, rotaBase(e) & ROTA_CRIAR_GRUPO, $corpo, 60000)
+  if not respostaOk(r):
+    logarFalhaServidor("CRIAR_GRUPO", ROTA_CRIAR_GRUPO, corpo, r)
+    enviarEvento(EV_ERRO, erroFalado(r, "Não foi possível criar o grupo."))
+    return
+  e.ultimoChats = 0
+  enviarEvento(EV_ACAO_OK, "Grupo " & f[0].strip() & " criado com sucesso.")
 
 proc cmdFixarConversa(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), fixar (1/0). Até 3 conversas fixadas; as fixadas ficam no topo da lista.

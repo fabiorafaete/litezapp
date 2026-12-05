@@ -71,6 +71,8 @@ type
     convFix: Table[string, bool]       ## escolhas feitas aqui: conversa -> fixada
     srvFixadas: HashSet[string]        ## fixadas segundo o servidor
     srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" pode adicionar membros, "2" não pode
+    contatosBloqueados: HashSet[string] ## números bloqueados segundo a lista do WhatsApp
+    bloqueadosAtualizadoEm: float
     srvCom: Table[string, string]      ## grupo -> "C|idComunidade" (avisos) ou "S|idComunidade" (subgrupo)
     comOculta: HashSet[string]         ## o próprio grupo-pai da comunidade: não aparece na lista (a comunidade é o grupo de avisos)
     comNomePai: Table[string, string]  ## idComunidade -> nome da comunidade

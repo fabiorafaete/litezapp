@@ -323,6 +323,7 @@ var
   chatSilAte*: seq[int64]        ## silenciada até: 0 = não, -1 = sempre, senão segundos Unix
   chatFix*: seq[bool]            ## conversa fixada
   chatGrupoFlags*: seq[string]   ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
+  chatBloqueado*: seq[bool]
   chatProprio*: seq[bool]        ## conversa consigo mesmo (sem opções de chamada de voz/vídeo)
   chatUltimaMsg: seq[string]     ## prévia da última mensagem (texto, ou rótulo de mídia tipo "Foto")
   chatUltimaDeMim: seq[bool]     ## a última mensagem foi enviada por mim
@@ -1643,6 +1644,33 @@ proc aoParticipantesGrupo*(payload: string) =
     if msgsAtuais.len > 0: redesenharMarcas(-1)
     if mencoesAberto: aoDigitarMsg()
 
+proc aoContatosGrupo*(payload: string) =
+  ## A resposta da agenda chega à interface; seleção múltipla funciona por teclado e leitor de tela.
+  let partes = payload.split(SEP_GRUPO, 1)
+  if partes.len < 2:
+    falar("Não consegui carregar os contatos.")
+    return
+  var numeros, nomes: seq[string]
+  for reg in partes[1].split(SEP_REG):
+    let f = reg.split(SEP_CAMPO, 1)
+    if f.len < 2 or f[0].len == 0: continue
+    numeros.add f[0]
+    nomes.add f[1] & " (" & f[0] & ")"
+  if numeros.len == 0:
+    falar("Não há contatos disponíveis para criar o grupo.")
+    return
+  let marcados = escolherContatos(hwndPai, "Contatos do grupo " & partes[0], nomes, "Criar grupo")
+  var escolhidos: seq[string]
+  for k in marcados:
+    if k >= 0 and k < numeros.len: escolhidos.add numeros[k]
+  if escolhidos.len == 0:
+    falar("Criação do grupo cancelada.")
+    discard SetFocus(hwndBtnOpcoesLista)
+    return
+  enviarComando(CMD_CRIAR_GRUPO, partes[0] & SEP_CAMPO & escolhidos.join($SEP_REG))
+  falar("Criando o grupo.")
+  discard SetFocus(hwndBtnOpcoesLista)
+
 proc atualizarStatusContato*(payload: string) =
   let f = payload.split(SEP_CAMPO, 1)
   if f.len < 2 or chatAbertoId.len == 0 or f[0] != chatAbertoId: return
@@ -2187,6 +2215,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   var novosSil: seq[int64]
   var novosFix: seq[bool]
   var novosProprio: seq[bool]
+  var novosBloqueados: seq[bool]
   var novosFlags, novosComTipo, novosComPai, novosComNome, novosComAnn: seq[string]
   var novosUltimaMsg: seq[string]
   var novosUltimaDeMim: seq[bool]
@@ -2217,6 +2246,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     novosComNome.add(if f.len >= 10: f[9] else: "")
     novosComAnn.add(if f.len >= 11: f[10] else: "")
     novosProprio.add(f.len >= 12 and f[11] == "1")
+    novosBloqueados.add(f.len >= 17 and f[16] == "1")
     let ultimaMsg = if f.len >= 13: f[12] else: ""
     let ultimaDeMim = f.len >= 14 and f[13] == "1"
     var ultimoAck = ACK_DESCONHECIDO
@@ -2261,6 +2291,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   chatComNome = novosComNome
   chatComAnn = novosComAnn
   chatProprio = novosProprio
+  chatBloqueado = novosBloqueados
   chatUltimaMsg = novosUltimaMsg
   chatUltimaDeMim = novosUltimaDeMim
   chatUltimoAck = novosUltimoAck
@@ -2710,6 +2741,7 @@ proc limparEstadoChat*() =
   chatLinhas.setLen(0)
   chatNaoLidas.setLen(0)
   chatProprio.setLen(0)
+  chatBloqueado.setLen(0)
   chatUltimaMsg.setLen(0)
   chatUltimaDeMim.setLen(0)
   chatUltimoAck.setLen(0)
@@ -2941,7 +2973,12 @@ proc abrirMenuLista() =
   ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
   ## (Arquivadas e Ligações ficam nas abas, junto de Todas, Não lidas e Grupos.)
   let acao = escolherAcaoLista(hwndPai)
-  if acao != alNenhuma: executarAcaoLista(hwndPai, acao)
+  if acao == alNovoGrupo:
+    let nome = perguntarNomeGrupo(hwndPai)
+    if nome.len > 0:
+      enviarComando(CMD_LISTAR_CONTATOS, nome.replace(SEP_GRUPO, ' ').replace(SEP_CAMPO, ' '))
+  elif acao != alNenhuma:
+    executarAcaoLista(hwndPai, acao)
   discard SetFocus(hwndBtnOpcoesLista)
 
 proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
@@ -2978,7 +3015,8 @@ proc abrirMenuConversa() =
                           arquivada: idx < chatArq.len and chatArq[idx],
                           silenciadaAte: (if idx < chatSilAte.len: chatSilAte[idx] else: 0'i64),
                           fixada: idx < chatFix.len and chatFix[idx], totalFixadas: totalFix,
-                          grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""))
+                          grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""),
+                          bloqueado: idx < chatBloqueado.len and chatBloqueado[idx])
   var duracao = dsNenhuma
   let acao = escolherAcaoConversa(hwndPai, info, duracao)
   var apagarMidias = false

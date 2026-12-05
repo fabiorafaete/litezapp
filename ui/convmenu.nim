@@ -3,6 +3,7 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em convregras.nim.
 ## O popup é o mesmo das mensagens (msgmenu.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
+import std/strutils
 import acessibilidade, winutil, msgacoes, msgmenu, convregras
 
 const
@@ -118,7 +119,8 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool): bool =
   discard SetForegroundWindow(pai)
   resultado == 1
 
-proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string]): seq[int] =
+proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string],
+                       textoConfirmar: string = "Adicionar"): seq[int] =
   ## Lista de contatos com marcação múltipla: Espaço marca/desmarca, Enter ou "Adicionar" confirma,
   ## Esc ou "Cancelar" fecha sem escolher. Devolve as posições marcadas (vazio = nada escolhido).
   if nomes.len == 0:
@@ -141,7 +143,7 @@ proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string]): seq[int] 
   let lst = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_MULTIPLESEL,
     12, 12, cw - 24, ch - 80, dlg, 0, 0, nil)
-  let btnOk = CreateWindowExW(0, "BUTTON", "Adicionar",
+  let btnOk = CreateWindowExW(0, "BUTTON", textoConfirmar,
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON, 12, ch - 56, (cw - 36) div 2, 36, dlg, 0, 0, nil)
   let btnCancel = CreateWindowExW(0, "BUTTON", "Cancelar",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, ch - 56, (cw - 36) div 2, 36, dlg, 0, 0, nil)
@@ -155,7 +157,8 @@ proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string]): seq[int] 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
   discard SetFocus(lst)
-  falar(titulo & ". " & $nomes.len & " contatos. Espaço marca ou desmarca, Enter adiciona, Esc cancela.")
+  falar(titulo & ". " & $nomes.len & " contatos. Espaço marca ou desmarca, Enter ou " &
+    textoConfirmar & " confirma, Esc cancela.")
 
   var resultado = 0          # 0 = aberto, 1 = adicionar, 2 = cancelar
   var msg: MSG
@@ -198,6 +201,59 @@ proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string]): seq[int] 
       var itens = newSeq[int32](n)
       let obtidos = SendMessageW(lst, LB_GETSELITEMS, n.WPARAM, cast[LPARAM](itens[0].addr)).int
       for k in 0 ..< min(obtidos, n): result.add int(itens[k])
+  discard EnableWindow(pai, TRUE)
+  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
+  discard SetForegroundWindow(pai)
+
+proc perguntarNomeGrupo*(pai: HWND): string =
+  ## Campo de nome com confirmação por teclado, Esc para cancelar e rótulos lidos pelo leitor de tela.
+  var rp: RECT
+  discard GetWindowRect(pai, rp.addr)
+  let larg = 420
+  let alt = 190
+  let x = rp.left + ((rp.right - rp.left) - larg) div 2
+  let y = rp.top + ((rp.bottom - rp.top) - alt) div 2
+  let dlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST, "#32770", "Criar grupo",
+    WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE, x.int32, y.int32, larg.int32, alt.int32, pai, 0, 0, nil)
+  if dlg == 0: return
+  var rc: RECT
+  discard GetClientRect(dlg, rc.addr)
+  let cw = rc.right - rc.left
+  let fonte = cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT))
+  let rotulo = CreateWindowExW(0, "STATIC", "Nome do grupo",
+    WS_CHILD or WS_VISIBLE or SS_LEFT, 12, 12, cw - 24, 24, dlg, 0, 0, nil)
+  let edNome = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or ES_AUTOHSCROLL, 12, 40, cw - 24, 30, dlg, 0, 0, nil)
+  let btnOk = CreateWindowExW(0, "BUTTON", "Continuar",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 92, (cw - 36) div 2, 36, dlg, 0, 0, nil)
+  let btnCancel = CreateWindowExW(0, "BUTTON", "Cancelar",
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 92, (cw - 36) div 2, 36, dlg, 0, 0, nil)
+  for h in [rotulo, edNome, btnOk, btnCancel]:
+    discard SendMessageW(h, WM_SETFONT, fonte, TRUE)
+  discard SendMessageW(edNome, EM_SETLIMITTEXT, 100, 0)
+  discard EnableWindow(pai, FALSE)
+  discard SetForegroundWindow(dlg)
+  discard SetFocus(edNome)
+  falar("Criar grupo. Digite o nome e pressione Continuar.")
+  var resultado = 0
+  var msg: MSG
+  while resultado == 0 and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    let foco = GetFocus()
+    if msg.message in [WM_KEYDOWN, WM_SYSKEYDOWN]:
+      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
+        resultado = 2
+        break
+      if msg.wParam == VK_RETURN:
+        if foco == btnCancel: resultado = 2
+        else: resultado = 1
+        break
+    if msg.message == WM_LBUTTONUP:
+      if msg.hwnd == btnOk: resultado = 1; break
+      if msg.hwnd == btnCancel: resultado = 2; break
+    if IsDialogMessage(dlg, msg.addr) != 0: continue
+    discard TranslateMessage(msg.addr)
+    discard DispatchMessage(msg.addr)
+  if resultado == 1: result = getWinText(edNome).strip()
   discard EnableWindow(pai, TRUE)
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
   discard SetForegroundWindow(pai)

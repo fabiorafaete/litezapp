@@ -20,6 +20,7 @@ type
     fixada*: bool
     totalFixadas*: int        ## quantas conversas estão fixadas agora (o limite é 3, como no WhatsApp)
     grupoFlags*: string       ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
+    bloqueado*: bool
 
   EfeitoConv* = object        ## o que mudou, para a tela atualizar na hora (o WPP confirma logo depois)
     mudouArq*: bool
@@ -54,7 +55,7 @@ proc contatoSalvo*(info: ConversaInfo): bool =
     if c notin {'0'..'9', '+', ' ', '-', '(', ')'}: return true
   false
 
-proc estaBloqueado*(info: ConversaInfo): bool = false
+proc estaBloqueado*(info: ConversaInfo): bool = info.bloqueado
 proc estaFixadaConv*(info: ConversaInfo): bool = info.fixada
 
 const LIMITE_CONVERSAS_FIXADAS* = 3
@@ -86,7 +87,7 @@ proc dadosComando(info: ConversaInfo, valor: string): string =
 
 proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   case acao
-  of alNovoGrupo: falar("Novo grupo: ainda não disponível.")
+  of alNovoGrupo: discard
   of alNovaComunidade: falar("Nova comunidade: ainda não disponível.")
   of alMarcarTodasLidas: falar("Marcar todas como lidas: ainda não disponível.")
   of alFavoritas: falar("Favoritas: ainda não disponível.")
@@ -98,7 +99,8 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
   ## thread do WPP; a confirmação falada chega de lá.
   case acao
   of acBloquear:
-    falar((if estaBloqueado(info): "Desbloquear" else: "Bloquear") & ": ainda não disponível.")
+    falar(if estaBloqueado(info): "Desbloqueando contato." else: "Bloqueando contato.")
+    enviarComando(CMD_BLOQUEAR_CONTATO, info.id & SEP_CAMPO & (if estaBloqueado(info): "0" else: "1"))
   of acAdicionarContato: falar("Adicionar aos contatos: ainda não disponível.")
   of acLimparConversa:
     falar("Aguarde, limpando a conversa em segundo plano.")

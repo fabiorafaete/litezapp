@@ -53,6 +53,9 @@ const
   CMD_LISTAR_STATUS*  = 45  ## lista os Status ativos sem abrir/visualizar mídia
   CMD_ABRIR_STATUS_MEDIA* = 46 ## baixa uma mídia de Status e marca o Status como visto
   CMD_MARCAR_STATUS_VISTO* = 47 ## chatId SEP_CAMPO statusId: marca um Status de texto como visto
+  CMD_LISTAR_CONTATOS* = 48 ## lista contatos da agenda para criar grupo
+  CMD_BLOQUEAR_CONTATO* = 49 ## idContato SEP_CAMPO bloquear(1/0)
+  CMD_CRIAR_GRUPO* = 50 ## nome SEP_CAMPO números separados por SEP_REG
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -92,6 +95,7 @@ const
   EV_STATUS_VISTO*  = 35   ## JSON com o resultado de marcar Status como visto
   EV_MIDIA_ABERTA*  = 36   ## JSON com o caminho local da prévia de foto/vídeo
   EV_STATUS_AO_VIVO* = 37  ## JSON com um Status recebido em tempo real pelo webhook (status@broadcast)
+  EV_CONTATOS*      = 38   ## nome do grupo SEP_GRUPO registros (número SEP_CAMPO nome)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

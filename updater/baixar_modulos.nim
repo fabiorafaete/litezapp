@@ -84,7 +84,7 @@ proc montarArgsNpm(pasta: string, omitirDev: bool): string =
   except Exception: discard
   let alvo = if pacote.len > 0: "install " & pacote else: "install"
   result = alvo & " --no-save --no-audit --no-fund --no-update-notifier --progress=false" &
-           " --prefer-offline --loglevel=http"
+           " --prefer-online --loglevel=http"
   if omitirDev: result.add(" --omit=dev")
 
 proc proporcao(piso, teto, feitos, total: int): int =

@@ -413,6 +413,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_PRESENCA: atualizarStatusContato(s)
   of EV_MEUS_IDS: definirMeusContatos(s)
   of EV_PARTICIPANTES_GRUPO: aoParticipantesGrupo(s)
+  of EV_CONTATOS: aoContatosGrupo(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)

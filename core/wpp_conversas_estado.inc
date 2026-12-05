@@ -56,6 +56,13 @@ proc silencioEf(e: var Estado, id: string): int64 =
   result = if e.convSil.hasKey(id): e.convSil[id] else: e.srvSilencio.getOrDefault(id, 0)
   if result > 0 and result <= agoraConv(): result = 0
 
+proc contatoBloqueado(e: var Estado, id: string): bool =
+  var numero = parteUsuario(id)
+  if id.endsWith("@lid"):
+    let reg = buscarRegistroAgenda(e.contatosAgenda, id, "", e.lidFone)
+    if reg.numero.len >= 8: numero = reg.numero
+  numero in e.contatosBloqueados
+
 proc silencioAtivo(v: int64, agora: int64): bool = v == -1 or v > agora
 
 proc conciliarSilencio(e: var Estado) =
@@ -93,7 +100,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if c.id in e.comAnuncio: "1" else: "") & SEP_CAMPO &
               (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
               limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
-              $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor)
+              $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO &
+              (if contatoBloqueado(e, c.id): "1" else: "0")
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 

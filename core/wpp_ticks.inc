@@ -76,6 +76,9 @@ proc tickConectado(e: var Estado) =
 
   tickSaidas(e)
 
+  if agora - e.bloqueadosAtualizadoEm >= 60.0:
+    atualizarContatosBloqueados(e)
+
   if agora - e.ultimoCheck > 15.0:
     e.ultimoCheck = agora
     let rd = redeAtual()

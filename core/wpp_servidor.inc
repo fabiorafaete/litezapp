@@ -13,6 +13,7 @@ proc armarOuvintesLigacao(e: var Estado) =
   discard api(e, HttpPost, rotaBase(e) & "/call-state", "{}", 8000)
 
 proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.}
+proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.}
 
 proc entrarConectado(e: var Estado) =
   esquecerMemoriaChat()
@@ -37,6 +38,7 @@ proc entrarConectado(e: var Estado) =
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   garantirMeusIdsWpp(e)
   atualizarAgendaContatos(e)
+  atualizarContatosBloqueados(e)
   armarOuvintesLigacao(e)
   if e.chatId.len > 0 and ehGrupo(e.chatId):
     cmdParticipantesGrupo(e, e.chatId)
@@ -79,6 +81,7 @@ proc retomarConectado(e: var Estado) =
   e.histIniciado = false
   garantirMeusIdsWpp(e)
   atualizarAgendaContatos(e)
+  atualizarContatosBloqueados(e)
   armarOuvintesLigacao(e)
   if e.chatId.len > 0 and ehGrupo(e.chatId):
     cmdParticipantesGrupo(e, e.chatId)
