@@ -373,7 +373,11 @@ proc garantirServidor(e: var Estado, kind: int, payload: string): bool =
                 "LZ_PROXY=" & (if proxyPedido: "1" else: "0") & "\r\nLZ_PROXY_PORT=" & $PORTA_PROXY & "\r\n" &
                 "WEBHOOK_URL=http://127.0.0.1:" & $PORTA_WEBHOOK & "/wpp\r\n" &
                 "WEBHOOK_ALLOWED_URLS=http://127.0.0.1:" & $PORTA_WEBHOOK & "\r\n" &
-                "WEBHOOK_AUTO_DOWNLOAD_MAX_SIZE=1\r\n")
+                "WEBHOOK_AUTO_DOWNLOAD_MAX_SIZE=1\r\n" &
+                # Mensagem só vira "lida" no WhatsApp quando o LiteZapp manda isso de propósito
+                # (ao abrir a conversa, em cmdAbrir). Sem isto, o próprio wppconnect-server marcava
+                # como lida toda mensagem nova assim que o webhook era entregue.
+                "WEBHOOK_READ_MESSAGE=false\r\n")
     except Exception: discard
 
     let entryPoint = if fileExists(pasta / "dist" / "server.js"): "dist" / "server.js"

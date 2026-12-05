@@ -524,8 +524,15 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_TIMER:
       if wParam == TIMER_AUDIO_ID:
         verificarEsperaDownload()
+        # Captura ANTES de verificarFimDeFaixa(): ela já chama pararSomAtual() (que zera
+        # `tocando`) quando a faixa termina, então checar statusEstaTocando() depois sempre
+        # dava falso e esse ramo nunca era tomado (Status de áudio não avançava sozinho, e o
+        # botão Pausar/Reproduzir ficava com o texto desatualizado ao terminar).
+        let eraStatus = statusEstaTocando()
         if verificarFimDeFaixa():
-          if statusEstaTocando(): avancarStatus()
+          if eraStatus:
+            avancarStatus()
+            atualizarBotoesPlayerStatus()
           else: avancarFilaAudio()
       elif wParam == TIMER_ACEITE_ID:
         discard KillTimer(hwndMain, TIMER_ACEITE_ID)

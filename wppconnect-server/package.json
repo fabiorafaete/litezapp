@@ -1,6 +1,6 @@
 {
   "name": "@wppconnect/server",
-  "version": "1.10.105",
+  "version": "2.10.106",
   "description": "Projeto feito para autenticar a automomacao do WhatsappWeb com multi-clientes de forma dinamica. Backend feito em Nodejs(express, socketio), FrontEnd (ReactJS)",
   "main": "dist/index.js",
   "files": [
@@ -48,7 +48,7 @@
   "packageManager": "yarn@4.14.1",
   "dependencies": {
     "@aws-sdk/client-s3": "3.1164.0",
-    "@babel/runtime": "^7.29.16",
+    "@babel/runtime": "^7.29.17",
     "@wppconnect-team/wppconnect": "^2.4.8",
     "archiver": "^7.0.1",
     "axios": "1.21.1",
@@ -75,14 +75,14 @@
     "winston": "^3.19.0"
   },
   "devDependencies": {
-    "@babel/cli": "^7.29.7",
-    "@babel/core": "^7.29.16",
-    "@babel/eslint-parser": "^7.29.13",
-    "@babel/eslint-plugin": "^7.29.7",
-    "@babel/node": "^7.29.7",
-    "@babel/plugin-transform-runtime": "^7.29.7",
-    "@babel/preset-env": "^7.29.14",
-    "@babel/preset-typescript": "^7.29.16",
+    "@babel/cli": "^7.29.17",
+    "@babel/core": "^7.29.17",
+    "@babel/eslint-parser": "^7.29.17",
+    "@babel/eslint-plugin": "^7.29.17",
+    "@babel/node": "^7.29.17",
+    "@babel/plugin-transform-runtime": "^7.29.17",
+    "@babel/preset-env": "^7.29.17",
+    "@babel/preset-typescript": "^7.29.17",
     "@commitlint/cli": "^20.5.3",
     "@commitlint/config-conventional": "^20.5.3",
     "@commitlint/cz-commitlint": "^20.5.3",
@@ -131,7 +131,7 @@
     "webpack-cli": "^6.0.1"
   },
   "resolutions": {
-    "@babel/plugin-transform-modules-systemjs": "7.29.16",
+    "@babel/plugin-transform-modules-systemjs": "7.29.17",
     "@conventional-changelog/git-client": "2.7.0",
     "@isaacs/brace-expansion": "5.0.1",
     "@ungap/structured-clone": "1.4.0",
@@ -182,13 +182,13 @@
     "ip-address": "10.7.6",
     "puppeteer": "25.13.0",
     "deepmerge": "file:vendor/deepmerge-4.3.2+wppconnect.1.tgz",
-    "glob@npm:^10.0.0": "14.0.6",
-    "glob@npm:^10.4.1": "14.0.6",
-    "glob@npm:^13.0.0": "14.0.6",
-    "glob@npm:^13.0.3": "14.0.6",
-    "glob@npm:^13.0.6": "14.0.6",
+    "glob@npm:^10.0.0": "14.0.7",
+    "glob@npm:^10.4.1": "14.0.7",
+    "glob@npm:^13.0.0": "14.0.7",
+    "glob@npm:^13.0.3": "14.0.7",
+    "glob@npm:^13.0.6": "14.0.7",
     "minimatch@npm:^11.0.0": "11.0.9",
-    "glob@npm:^14.0.3": "14.0.6"
+    "glob@npm:^14.0.3": "14.0.7"
   },
   "peerDependencies": {
     "crypto-js": "^4.2.0",

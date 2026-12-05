@@ -221,7 +221,7 @@
   resolved "https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz"
   integrity sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==
 
-"@babel/cli@^7.29.7":
+"@babel/cli@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/cli/-/cli-7.29.17.tgz"
   integrity sha512-gpMFi4PcwSeoODgv5Ed2Gxbz8EhTJoOzSSNsgZHgHQRbz1Shm7jMSHAsMHyM29bBQDOZ0xbvgnzIqZ4A1qxuQw==
@@ -251,7 +251,7 @@
   resolved "https://registry.npmjs.org/@babel/compat-data/-/compat-data-7.29.17.tgz"
   integrity sha512-pC/HCNB1loXYCLB9S7FDieWKJiXH8LJTUGFvVAm+7hWUKBjL07EcvVITNH9KlXdS/TTSbChZHZCYx/yag6LbRw==
 
-"@babel/core@^7.23.9", "@babel/core@^7.27.4", "@babel/core@^7.29.16":
+"@babel/core@^7.23.9", "@babel/core@^7.27.4", "@babel/core@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/core/-/core-7.29.17.tgz"
   integrity sha512-dP4g0UpATLviwEEb46bBaeL5MyW3q7LwqGoaQJvjXGS8tdpxckLtDTI9FBwA5ioVHnYoR2nRqCf1BmlMwbZV5A==
@@ -272,7 +272,7 @@
     json5 "^2.2.3"
     semver "^6.3.1"
 
-"@babel/eslint-parser@^7.29.13":
+"@babel/eslint-parser@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/eslint-parser/-/eslint-parser-7.29.17.tgz"
   integrity sha512-sJGKbE6JM6uJ89ISu/CElYDl1p1Ix3AMkH22iMlLhsPINmVIBxNLgTjQvGahCB0rTuzuH07M2LbHklVxFet9Qw==
@@ -281,7 +281,7 @@
     eslint-visitor-keys "^2.1.0"
     semver "^6.3.1"
 
-"@babel/eslint-plugin@^7.29.7":
+"@babel/eslint-plugin@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/eslint-plugin/-/eslint-plugin-7.29.17.tgz"
   integrity sha512-rg7KfJ3IemMZV4o3hjkymgx2MLLTg8iLu/FEr0kvBD0NCCNL6rJP7YxjBCQbecJ+ulgZY0i3jfbIS1LpIJObgA==
@@ -451,7 +451,7 @@
     "@babel/template" "^7.29.17"
     "@babel/types" "^7.29.17"
 
-"@babel/node@^7.29.7":
+"@babel/node@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/node/-/node-7.29.17.tgz"
   integrity sha512-H/XE2NyuE+yJ8zmmrC1/Nulo44Sto0XKU9gYTR4pKfTJezLjjXbQVcJtV9v/OwIX/biVFIGC8sF9KxsLxIhDCg==
@@ -987,7 +987,7 @@
   dependencies:
     "@babel/helper-plugin-utils" "^7.29.17"
 
-"@babel/plugin-transform-runtime@^7.29.7":
+"@babel/plugin-transform-runtime@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/plugin-transform-runtime/-/plugin-transform-runtime-7.29.17.tgz"
   integrity sha512-HK58VCV1C2SUxn6nVUCELHpZ8wsy7w4pSoZ4TkmFLeN1P4HzZpRdoq9v9DMRYBZD4+tyDoTqkyvU+sVbaiMrEA==
@@ -1077,7 +1077,7 @@
     "@babel/helper-create-regexp-features-plugin" "^7.29.17"
     "@babel/helper-plugin-utils" "^7.29.17"
 
-"@babel/preset-env@^7.29.14":
+"@babel/preset-env@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/preset-env/-/preset-env-7.29.17.tgz"
   integrity sha512-LQ72QZm7CZDM/jFE+iDkREhftXu1RIMYz3XZ0W47bgemlfp9vYlLIu/22LE/FwOopTSOIqMheuOgwMlxD/TI/Q==
@@ -1163,7 +1163,7 @@
     "@babel/types" "^7.4.4"
     esutils "^2.0.2"
 
-"@babel/preset-typescript@^7.29.16":
+"@babel/preset-typescript@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/preset-typescript/-/preset-typescript-7.29.17.tgz"
   integrity sha512-ry3D6biT5YX41N65zAZshkDpuCY++34ueyVceTnqDL/x8Xt9byMsbDSkBgpTljS5HSsFx4TZmbTLq8xwCN1TBw==
@@ -1185,7 +1185,7 @@
     pirates "^4.0.6"
     source-map-support "^0.5.16"
 
-"@babel/runtime@^7.29.16":
+"@babel/runtime@^7.29.17":
   version "7.29.17"
   resolved "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.17.tgz"
   integrity sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==
@@ -2829,9 +2829,9 @@
   integrity sha512-A9DVHdUPBjt+2jdvmeL2Svc4hivZ7pbCtOmWLhINLya+Z4PGipKtcJX3eI9Mja9kq/G7oaYtNRMxvayIGkxz9g==
 
 "@wppconnect/wa-version@^1.5.4472":
-  version "1.5.5267"
-  resolved "https://registry.npmjs.org/@wppconnect/wa-version/-/wa-version-1.5.5267.tgz"
-  integrity sha512-58YyPyaTMifdfvDBxRp1ntb4BT5JuH6FXlG6Lyf9bHrDxm0LSnExt8BDTaCY9dziGV8y1oou8aZej1Ei9DNwww==
+  version "1.5.5268"
+  resolved "https://registry.npmjs.org/@wppconnect/wa-version/-/wa-version-1.5.5268.tgz"
+  integrity sha512-Z3M5aY5zx6qAu3b4Vh+lC0S60chcVM6aW36H+f7AK8daCCWOgWJxRKFfbmMeiafR379zj8SKGTChVX3/WTH/OA==
   dependencies:
     node-fetch "^2.7.0"
     semver "^7.8.6"
@@ -3324,9 +3324,9 @@ bare-stream@^2.6.4:
     teex "^1.0.1"
 
 bare-url@^2.2.2:
-  version "2.6.0"
-  resolved "https://registry.npmjs.org/bare-url/-/bare-url-2.6.0.tgz"
-  integrity sha512-9wIg3AZclU+4ZW+SWNr1PFKWQf07RgY5BuVulMo2Ycbi+rQ7ZsAtRwTHu/o/0i2wkqVhiw7KifMMPZeoHt2uyQ==
+  version "2.7.0"
+  resolved "https://registry.npmjs.org/bare-url/-/bare-url-2.7.0.tgz"
+  integrity sha512-48b3W9LRAceBrmsMr5IbSyC1MedLDfhOUOmpnBhCBNCPskfFf+2Ruo0uGn17BxfLTjBavg4bfAOZKRXWRAF1gg==
   dependencies:
     bare-buffer "^3.0.0"
     bare-path "^3.0.0"
@@ -3337,9 +3337,9 @@ base64-js@^1.3.1:
   integrity sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==
 
 baseline-browser-mapping@^2.11.37:
-  version "2.11.41"
-  resolved "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.41.tgz"
-  integrity sha512-yjL/sZCpbpL0ocwmrUe1YFUelyMcifcByF4UYCBDyubFXQRs3lUjo9VoPKdjoFFhmzLAAGNJb1GBBCQJ6B4eyg==
+  version "2.11.42"
+  resolved "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.42.tgz"
+  integrity sha512-zZavzWoNo65+3gcv5AQetEgQ86Rbsge3QPe3wjQFjl1D4/mYzqreOR6DkE0SMMBqYr95w0mLi+69+V0SSeOStQ==
 
 basic-ftp@^5.0.2:
   version "5.3.1"
@@ -4494,9 +4494,9 @@ ee-first@1.1.1:
   integrity sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==
 
 electron-to-chromium@^1.5.486:
-  version "1.5.497"
-  resolved "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.497.tgz"
-  integrity sha512-6AOdatCqk0KqRbYrO2+ZfyE6I4ukT07lGc0uXBPapvIg4vZ00hg+8kdO19nL7PVfS2pQBTb9yzdt1efkz02vvw==
+  version "1.5.499"
+  resolved "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.499.tgz"
+  integrity sha512-KL/e9LV9Mob963lR3AGbdrOT5YhPpCLu/0cnZe0MQrFxo7mwOyLxNab48rqRNxSF9U4UAZnz/uzlhwP8dGGv7g==
 
 emittery@^0.13.1:
   version "0.13.1"

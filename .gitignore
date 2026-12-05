@@ -27,6 +27,9 @@ log/
 /atualizacao_intervalo_fala.txt
 /main.old
 
+# Marca que o usuário aceitou o termo de uso (criado em tempo de execução, não é código)
+/aceite.ok
+
 # Variáveis de ambiente locais
 .env
 .env.local

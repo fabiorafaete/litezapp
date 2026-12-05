@@ -3584,6 +3584,9 @@ export async function getChatsLastMessages(req: Request, res: Response) {
           ack: m.ack ?? null,
           duration: Number(m.duration || 0),
           sender: String(m.id?.fromMe ? '' : (m.notifyName || m.senderObj?.pushname || m.senderObj?.formattedName || m.senderObj?.name || '')),
+          // Quem mandou, em grupo: o id serve pro cliente trocar esse nome de perfil pelo nome
+          // que o usuário já tem salvo pra essa pessoa (podem ser bem diferentes).
+          senderId: String(m.id?.fromMe ? '' : (m.author?._serialized || m.author || '')),
         });
       }
       return out;
