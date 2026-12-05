@@ -1,7 +1,7 @@
 ## Módulo de Áudio Embutido (miniaudio.h + captura WASAPI + libopus externa + Media Foundation)
 import winim/lean
 import std/[os, strutils, base64, tables]
-import winutil, acessibilidade, registro, sons
+import winutil, acessibilidade, registro, sons, config
 import opusdec
 from midia import pastaCategoria, cmVoz
 
@@ -36,11 +36,34 @@ static char* g_capBuffer = NULL;
 static size_t g_capSize = 0;
 static size_t g_capCap = 0;
 static volatile int g_capPaused = 0;
+static volatile float g_capNivelAtual = 0.0f;     /* pico 0..1 do bloco mais recente, para o medidor */
+static char g_dispositivoEntradaPreferido[256] = ""; /* "" = padrão do sistema */
+
+/* ma_device/ma_engine guardam o PONTEIRO do contexto que recebem (não copiam) e o usam durante toda
+   a vida deles — por isso o contexto de cada um precisa ser global/persistente, nunca uma variável
+   local de função, senão o ponteiro fica pendurado (use-after-return) na primeira reprodução/captura
+   seguinte. g_capCtxValido/g_outCtxValido controlam se há um ma_context já inicializado para liberar
+   antes de criar outro. */
+static ma_context g_capCtx;
+static int g_capCtxValido = 0;
+static ma_context g_outCtx;
+static int g_outCtxValido = 0;
 
 void ma_capture_data_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
     if (!pInput || frameCount == 0 || g_capPaused) return;
     size_t bytes = (size_t)frameCount * pDevice->capture.channels * ma_get_bytes_per_sample(pDevice->capture.format);
-    
+
+    /* Pico do bloco (amostras s16 mono), para o medidor de volume do microfone na tela de Configurações. */
+    const int16_t* amostras = (const int16_t*)pInput;
+    ma_uint32 nAmostras = frameCount * pDevice->capture.channels;
+    int32_t pico = 0;   /* int32: -v de um int16_t no mínimo (-32768) não cabe de volta em int16_t */
+    for (ma_uint32 i = 0; i < nAmostras; i++) {
+        int32_t v = (int32_t)amostras[i];
+        int32_t a = v < 0 ? -v : v;
+        if (a > pico) pico = a;
+    }
+    g_capNivelAtual = (float)pico / 32768.0f;
+
     if (g_capSize + bytes > g_capCap) {
         size_t ncap = g_capCap ? g_capCap * 2 : 1024 * 64;
         while (g_capSize + bytes > ncap) ncap *= 2;
@@ -53,10 +76,96 @@ void ma_capture_data_callback(ma_device* pDevice, void* pOutput, const void* pIn
     g_capSize += bytes;
 }
 
+/* Preenche *pId com o id do dispositivo de áudio (playback=0 / capture=1) cujo nome é `nome`.
+   Retorna 1 se achou, 0 se não (nome vazio ou não encontrado: usa-se NULL = padrão do sistema). */
+static int lz_audio_achar_id(ma_context* ctx, int tipoCaptura, const char* nome, ma_device_id* pId) {
+    if (!nome || nome[0] == '\0') return 0;
+    ma_device_info* pPlayback; ma_uint32 nPlayback;
+    ma_device_info* pCapture; ma_uint32 nCapture;
+    if (ma_context_get_devices(ctx, &pPlayback, &nPlayback, &pCapture, &nCapture) != MA_SUCCESS) return 0;
+    ma_device_info* lista = tipoCaptura ? pCapture : pPlayback;
+    ma_uint32 n = tipoCaptura ? nCapture : nPlayback;
+    for (ma_uint32 i = 0; i < n; i++) {
+        if (strcmp(lista[i].name, nome) == 0) { *pId = lista[i].id; return 1; }
+    }
+    return 0;
+}
+
+/* Lista os nomes dos dispositivos (playback=0 / capture=1) em out[][256]; retorna a quantidade. */
+int lz_audio_listar_dispositivos(int tipoCaptura, char out[][256], int maxN) {
+    ma_context ctx;
+    if (ma_context_init(NULL, 0, NULL, &ctx) != MA_SUCCESS) return 0;
+    ma_device_info* pPlayback; ma_uint32 nPlayback;
+    ma_device_info* pCapture; ma_uint32 nCapture;
+    if (ma_context_get_devices(&ctx, &pPlayback, &nPlayback, &pCapture, &nCapture) != MA_SUCCESS) {
+        ma_context_uninit(&ctx);
+        return 0;
+    }
+    ma_device_info* lista = tipoCaptura ? pCapture : pPlayback;
+    ma_uint32 n = tipoCaptura ? nCapture : nPlayback;
+    int count = 0;
+    for (ma_uint32 i = 0; i < n && count < maxN; i++) {
+        strncpy(out[count], lista[i].name, 255);
+        out[count][255] = 0;
+        count++;
+    }
+    ma_context_uninit(&ctx);
+    return count;
+}
+
+/* Reinicia o motor de reprodução (ma_engine) usando o dispositivo de saída `nome` ("" = padrão).
+   Quem chama garante que nada está tocando nesse momento (ver audio.nim: definirDispositivoSaida).
+   Retorna 1 se o dispositivo PEDIDO (ou o padrão, quando nome == "") ficou de fato em uso; 2 se
+   `nome` não foi encontrado (desconectado) e o engine caiu para o padrão do sistema; 0 se nem o
+   padrão funcionou — sem motor de áudio até preaquecerMotorAudio tentar de novo. Em qualquer caso
+   que não seja 0, o engine sai desta função num estado utilizável. */
+int lz_audio_definir_saida(ma_engine* engine, const char* nome) {
+    /* ma_engine guarda o PONTEIRO do contexto (cfg.pContext), não uma cópia — por isso o
+       ma_context_init abaixo tem que ser direto em g_outCtx (endereço global estável), nunca numa
+       variável local, senão o engine fica com um ponteiro para memória da pilha já desfeita. */
+    int nomeVazio = (!nome || nome[0] == '\0');
+    ma_engine_uninit(engine);                 /* para de usar o contexto antigo (se havia) */
+    if (g_outCtxValido) { ma_context_uninit(&g_outCtx); g_outCtxValido = 0; }
+
+    static ma_device_id idGuardado;
+    int achouPedido = 0;
+    if (!nomeVazio && ma_context_init(NULL, 0, NULL, &g_outCtx) == MA_SUCCESS) {
+        g_outCtxValido = 1;
+        achouPedido = lz_audio_achar_id(&g_outCtx, 0, nome, &idGuardado);
+        if (!achouPedido) { ma_context_uninit(&g_outCtx); g_outCtxValido = 0; }
+    }
+
+    if (achouPedido) {
+        ma_engine_config cfg = ma_engine_config_init();
+        cfg.pContext = &g_outCtx;
+        cfg.pPlaybackDeviceID = &idGuardado;
+        if (ma_engine_init(&cfg, engine) == MA_SUCCESS) return 1;   /* dispositivo pedido, em uso */
+        ma_context_uninit(&g_outCtx);
+        g_outCtxValido = 0;
+    }
+
+    /* nome == "", ou o dispositivo pedido não existe mais, ou falhou ao abrir nele: cai no padrão
+       do sistema (contexto interno automático do próprio engine). */
+    ma_engine_config cfgPadrao = ma_engine_config_init();
+    if (ma_engine_init(&cfgPadrao, engine) == MA_SUCCESS) return nomeVazio ? 1 : 2;
+    return 0;
+}
+
+/* Define qual dispositivo de entrada start_miniaudio_capture deve abrir a partir de agora
+   ("" = padrão do sistema). Não afeta uma captura já em andamento. */
+void lz_audio_definir_entrada_preferida(const char* nome) {
+    if (!nome) nome = "";
+    strncpy(g_dispositivoEntradaPreferido, nome, sizeof(g_dispositivoEntradaPreferido) - 1);
+    g_dispositivoEntradaPreferido[sizeof(g_dispositivoEntradaPreferido) - 1] = 0;
+}
+
+float lz_audio_nivel_captura_atual(void) { return g_capNivelAtual; }
+
 int start_miniaudio_capture(void) {
     if (g_isCapturing) return -1;
     g_capSize = 0;
     g_capPaused = 0;
+    g_capNivelAtual = 0.0f;
     if (!g_capBuffer) {
         g_capCap = 1024 * 128;
         g_capBuffer = (char*)malloc(g_capCap);
@@ -70,12 +179,27 @@ int start_miniaudio_capture(void) {
     config.dataCallback     = ma_capture_data_callback;
     config.pUserData        = NULL;
 
-    if (ma_device_init(NULL, &config, &g_capDevice) != MA_SUCCESS) {
+    /* ma_device guarda o PONTEIRO do contexto, não uma cópia — por isso usa-se g_capCtx (endereço
+       global estável) em vez de uma variável local, e ele é liberado só no stop_miniaudio_capture
+       (depois do ma_device_uninit), nunca aqui. */
+    static ma_device_id idEntrada;
+    if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+    ma_context* pCtxEntrada = NULL;
+    if (ma_context_init(NULL, 0, NULL, &g_capCtx) == MA_SUCCESS) {
+        g_capCtxValido = 1;
+        pCtxEntrada = &g_capCtx;
+        if (lz_audio_achar_id(&g_capCtx, 1, g_dispositivoEntradaPreferido, &idEntrada))
+            config.capture.pDeviceID = &idEntrada;
+    }
+
+    if (ma_device_init(pCtxEntrada, &config, &g_capDevice) != MA_SUCCESS) {
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
         return -3;
     }
 
     if (ma_device_start(&g_capDevice) != MA_SUCCESS) {
         ma_device_uninit(&g_capDevice);
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
         return -4;
     }
 
@@ -88,7 +212,9 @@ size_t stop_miniaudio_capture(void** outData) {
     g_capPaused = 0;
     ma_device_stop(&g_capDevice);
     ma_device_uninit(&g_capDevice);
+    if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
     g_isCapturing = false;
+    g_capNivelAtual = 0.0f;
     *outData = g_capBuffer;
     size_t sz = g_capSize;
     g_capBuffer = NULL;
@@ -464,6 +590,9 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
 proc start_miniaudio_capture(): cint {.importc, nodecl.}
 proc stop_miniaudio_capture(outData: ptr pointer): csize_t {.importc, nodecl.}
 proc pause_miniaudio_capture(p: cint) {.importc, nodecl.}
+proc lz_audio_listar_dispositivos(tipoCaptura: cint, outNomes: pointer, maxN: cint): cint {.importc, nodecl.}
+proc lz_audio_definir_entrada_preferida(nome: cstring) {.importc, nodecl.}
+proc lz_audio_nivel_captura_atual(): cfloat {.importc, nodecl.}
 proc gravar_pcm_para_ogg_opus(filename: cstring, pcmData: ptr int16, totalSamples: csize_t, sampleRate: cint, channels: cint): cint {.importc, nodecl.}
 
 type
@@ -485,6 +614,7 @@ const
 
 proc ma_engine_init(pConfig: pointer, pEngine: ptr ma_engine): ma_result {.importc, header: "miniaudio.h".}
 proc ma_engine_uninit(pEngine: ptr ma_engine) {.importc, header: "miniaudio.h".}
+proc lz_audio_definir_saida(engine: ptr ma_engine, nome: cstring): cint {.importc, nodecl.}
 proc ma_sound_init_from_file(pEngine: ptr ma_engine, pFilePath: cstring, flags: ma_uint32,
                              pGroup: pointer, pFence: pointer, pSound: ptr ma_sound): ma_result {.importc, header: "miniaudio.h".}
 proc ma_sound_init_from_data_source(pEngine: ptr ma_engine, pDataSource: pointer, flags: ma_uint32,
@@ -553,6 +683,10 @@ var
 proc esticarVoz(velocidade: float, saida: var pointer, saidaFrames: var uint64): bool
 proc tocarEfeitoSistema*(caminho: string, volume: int): bool
 proc pcmEfeitosPreCarregar()
+proc motorAudioEmUso(): bool
+  ## true se o ma_engine está com algum som ativo agora — mensagem de voz/status (`tocando`) OU
+  ## efeito de sistema (notificação, toque de ligação — `efeitosAtivos`). Reinicializar o engine
+  ## (troca de dispositivo de saída) com qualquer um dos dois ativo invalidaria o ma_sound em uso.
 proc liberarEfeitosSistema()
 proc montarSomPcm(pcm: pointer, frames: uint64, canais, taxa: uint32, erroOut: var string): bool
 
@@ -597,6 +731,84 @@ proc preaquecerMotorAudio*() =
   tocadorSistema = tocarEfeitoSistema      # sons nativos (k70, k69, k67, new-message-1) tocam por aqui
   pcmEfeitosPreCarregar()
 
+# ---- Dispositivos de áudio (aba "Dispositivos de Som" das Configurações) ------------------------
+
+const MAX_DISPOSITIVOS = 32
+
+proc listarDispositivos(tipoCaptura: cint): seq[string] =
+  var buf = newSeq[byte](MAX_DISPOSITIVOS * 256)
+  let n = lz_audio_listar_dispositivos(tipoCaptura, buf[0].addr, MAX_DISPOSITIVOS.cint)
+  for i in 0 ..< n.int:
+    result.add $cast[cstring](buf[i * 256].addr)
+
+proc listarDispositivosSaida*(): seq[string] = listarDispositivos(0)
+proc listarDispositivosEntrada*(): seq[string] = listarDispositivos(1)
+
+proc definirDispositivoSaida*(nome: string): bool =
+  ## Troca o dispositivo de saída do motor de reprodução. "" = padrão do sistema. Recusa trocar
+  ## enquanto algo está tocando (ver nota em lz_audio_definir_saida, no bloco C): reinicializar o
+  ## engine com algo tocando invalidaria o ma_sound em uso.
+  ## Retorna true só quando o dispositivo PEDIDO (ou o padrão, se nome == "") ficou realmente em
+  ## uso — se `nome` não existir mais, a função C já recupera o padrão sozinha, mas aqui isso conta
+  ## como false, para quem chama não persistir um nome que não está de fato ativo.
+  if not engineOk or enginePtr == nil or motorAudioEmUso(): return false
+  let r = lz_audio_definir_saida(enginePtr, nome.cstring)
+  engineOk = r != 0
+  r == 1
+
+proc definirDispositivoEntrada*(nome: string) =
+  ## Dispositivo a usar na PRÓXIMA captura (gravação de voz, ou teste de microfone). "" = padrão.
+  ## Não afeta uma captura já em andamento.
+  lz_audio_definir_entrada_preferida(nome.cstring)
+
+proc nivelCapturaAtual*(): float =
+  ## Pico 0..1 do bloco de áudio mais recente, enquanto uma captura está ativa (ver `gravando`/
+  ## start_miniaudio_capture). Para o medidor de volume do microfone na tela de Configurações.
+  lz_audio_nivel_captura_atual().float
+
+var testandoMicrofone = false
+
+proc iniciarTesteMicrofone*(): bool =
+  ## Abre o microfone só para o medidor de volume da aba "Dispositivos de Som" — sem gravar
+  ## nenhuma mensagem de voz. Recusa se já há uma gravação real em andamento.
+  if gravando or testandoMicrofone: return false
+  if start_miniaudio_capture() != 0: return false
+  testandoMicrofone = true
+  true
+
+proc pararTesteMicrofone*() =
+  if not testandoMicrofone: return
+  var pcmData: pointer = nil
+  discard stop_miniaudio_capture(addr pcmData)   # descarta: é só teste, não vira mensagem
+  if pcmData != nil:
+    {.emit: "free(`pcmData`);".}
+  testandoMicrofone = false
+
+var saidaJaAvisada = ""   ## evita repetir o aviso de voz a cada 5s enquanto a troca fica bloqueada
+
+proc verificarDispositivosDesconectados*() =
+  ## Chamado periodicamente (ver main.nim): se o dispositivo de saída/entrada escolhido pelo usuário
+  ## não existe mais na lista atual, avisa por voz e volta ao padrão do sistema. Roda mesmo com a
+  ## tela de Configurações fechada. Nada customizado (ambos "" = padrão): sai sem nem enumerar os
+  ## dispositivos, para não gastar esse custo a cada 5s no caso comum.
+  let saida = config.dispositivoSaidaId()
+  let entrada = config.dispositivoEntradaId()
+  if saida.len == 0 and entrada.len == 0: return
+
+  if saida.len > 0 and saida notin listarDispositivosSaida():
+    if saida != saidaJaAvisada:
+      falar("Dispositivo " & saida & " desconectado. O padrão do sistema está em uso agora.")
+      saidaJaAvisada = saida   # avisa uma vez só; não repete a cada tick enquanto fica bloqueado
+    if definirDispositivoSaida(""):
+      config.definirDispositivoSaidaId("")
+      saidaJaAvisada = ""
+    # senão (algo tocando agora, ver definirDispositivoSaida): tenta de novo no próximo tick, em
+    # silêncio — a preferência salva não é apagada até a troca para o padrão realmente acontecer.
+  if entrada.len > 0 and entrada notin listarDispositivosEntrada():
+    config.definirDispositivoEntradaId("")
+    definirDispositivoEntrada("")
+    falar("Dispositivo " & entrada & " desconectado. O padrão do sistema está em uso agora.")
+
 proc pararSomAtual*() =
   if soundAtivo and soundPtr != nil:
     discard ma_sound_stop(soundPtr)
@@ -633,6 +845,7 @@ proc encerrarMotorAudio*() =
       if pcmSobra != nil:
         {.emit: "free(`pcmSobra`);".}
       gravando = false
+    pararTesteMicrofone()   # não deixa o microfone aberto se a janela de Configurações não fechou
     pararReproducao()
     liberarEfeitosSistema()
     if engineOk and enginePtr != nil:
@@ -953,6 +1166,9 @@ type
 var
   pcmEfeitos = initTable[string, PcmEfeito]()   ## arquivo -> PCM decodificado (fica na memória, é pequeno)
   efeitosAtivos: seq[EfeitoAtivo]
+
+proc motorAudioEmUso(): bool =
+  tocando or efeitosAtivos.len > 0
 
 proc decodificarEfeito(caminho: string, pe: var PcmEfeito): bool =
   if not fileExists(caminho): return false

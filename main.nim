@@ -4,6 +4,8 @@ import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos
 import atualizadorapp
 import dialogoatualizacao
+import tema
+import config
 
 const
   ID_BTN_NUMERO  = 101
@@ -19,6 +21,7 @@ const
   TIMER_AUDIO_ID = 1
   TIMER_ACEITE_ID = 4  # lê o aviso inicial depois que o leitor de tela terminar de anunciar a janela
   TIMER_AVISO_ID = 3   # fala "Aguarde, carregando." depois que o leitor de tela terminar de anunciar a janela
+  TIMER_DISPOSITIVOS_ID = 5   # verifica se o dispositivo de som escolhido ainda existe (aba Dispositivos de Som)
 
 type
   Tela = enum tCarregando, tLogin, tQr, tNumero, tChat, tAviso, tSync
@@ -234,7 +237,8 @@ proc iniciarServicos(aposAceite: bool) =
   createThread(thrWpp, threadWpp)
   createThread(thrCheck, orquestrarPreparacao, hwndMain)
   atualizadorapp.definirPerguntaUsuario(dialogoatualizacao.perguntarAtualizacaoDialogo)
-  atualizadorapp.verificarAtualizacoes(hwndMain, false)
+  if config.verificarAtualizacoesAuto():
+    atualizadorapp.verificarAtualizacoes(hwndMain, false)
 
 proc marcoDeProgresso(pct: int): int =
   ## Marcos dinâmicos para sincronização (Evita encher o buffer do leitor de tela)
@@ -466,9 +470,16 @@ proc tratarEvento(k: int, s: string) =
       if deveNotificar(f[0], chatAbertoId, emUso):
         tocarSom(if f[1] == "1": sGrupo else: sMensagem)
         # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
-        # (o leitor de tela lê sozinho); se ela não puder ser mostrada, fala.
-        if emUso or not mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1")):
+        # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
+        # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
+        # sempre acontece quando ela não foi mostrada, desligada ou não.
+        if emUso:
           falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+        else:
+          let mostrou = config.mostrarNotificacaoMensagem() and
+                        mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
+          if not mostrou:
+            falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard
@@ -544,12 +555,21 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         discard KillTimer(hwndMain, TIMER_AVISO_ID)
         if telaAtual == tCarregando and not aguardandoConversas:
           falar("Aguarde.", false)
+      elif wParam == TIMER_DISPOSITIVOS_ID:
+        verificarDispositivosDesconectados()
       else:
         discard tratarTimerChat(wParam.int)   # pesquisa de conversas (espera de 0,6 s)
       return 0
     of WM_NOTIFY:
       if telaAtual == tChat and tratarNotifyChat(lParam): return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
+    of WM_CTLCOLORSTATIC:
+      return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = false))
+    of WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX:
+      return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = true))
+    of WM_SETTINGCHANGE:
+      tema.recarregarSeSistema(lParam)   # ignora trocas de configuração do Windows que não são de tema
+      return 0
     of WM_WPP_EVENTO:
       var k = 0
       var s = ""
@@ -583,7 +603,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_COMMAND:
       let id = (wParam and 0xFFFF).int
       let code = ((wParam shr 16) and 0xFFFF).int
-      if tratarComandoMenu(hwnd, id): return 0
+      if tratarComandoMenu(hwnd, id, hFontUI): return 0
       if telaAtual == tChat and tratarComandoChat(id, code):
         return 0
       case id
@@ -619,9 +639,10 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 1
     of WM_CLOSE:
       if not fechamentoConfirmado:
-        # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens.
-        if not fecharPausando and not trabalhoEmAndamento and telaAtual in {tChat, tSync} and
-           ocultarJanela(hwnd):
+        # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens
+        # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
+        if config.minimizarBandejaAoFechar() and not fecharPausando and not trabalhoEmAndamento and
+           telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
           return 0
         if trabalhoEmAndamento:
           # Em vez de ignorar o Alt+F4 (a janela parecia travada), pergunta. "Não" é o botão padrão.
@@ -636,11 +657,17 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
           fecharProgresso()
           progressoVisivel = false
           cancelarOperacao(false)
+        elif config.confirmarAntesSair():
+          if MessageBoxW(hwnd, "Tem certeza que deseja sair do LiteZapp?", "Sair do LiteZapp",
+                          MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
+            fecharPausando = false   # desistiu: o próximo Alt+F4/X volta a só minimizar para a bandeja
+            return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_DESTROY:
       fecharProgresso()
       progressoVisivel = false
       discard KillTimer(hwndMain, TIMER_AUDIO_ID)
+      discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
       removerBandeja(hwnd)
       pararSons()
       encerrarMotorAudio()
@@ -723,12 +750,20 @@ proc main() =
     discard RegisterClassW(wc.addr)
     hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
       WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
+    tema.aplicarFundoJanela(hwndMain)
     criarControles(hInst)
     criarMenuPrincipal(hwndMain)
     discard registrarBandeja(hwndMain)
     carregarConfigSons()
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização
+    # Aplica os dispositivos escolhidos em Configurações > Dispositivos de Som (precisa vir depois
+    # de preaquecerMotorAudio, que é quem cria o motor de reprodução).
+    let dispSaida = config.dispositivoSaidaId()
+    if dispSaida.len > 0 and not definirDispositivoSaida(dispSaida):
+      config.definirDispositivoSaidaId("")   # não existe mais: não insiste nas próximas inicializações
+    definirDispositivoEntrada(config.dispositivoEntradaId())
     discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
+    discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
 
     definirJanela(hwndMain)
     discard ShowWindow(hwndMain, SW_SHOW)

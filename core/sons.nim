@@ -63,6 +63,7 @@ var
   caminhoNativoGuardado: array[Som, string]   ## evita consultar o disco a cada toque
   escolhas: array[Som, EscolhaSom]
   volumeGeral = 100                    ## 0..100
+  volLigacao = 100                     ## 0..100, só para sLigacao (toque da ligação recebida)
   configCarregada = false
   ultimoToque: array[Som, float]
 
@@ -142,6 +143,7 @@ proc escolhasPadrao() =
   for s in Som:
     escolhas[s] = EscolhaSom(arquivo: "", ativo: true)
   volumeGeral = 100
+  volLigacao = 100
 
 proc salvarConfigSons*() =
   ## Grava o sons.cfg. Nunca levanta erro: falha só vai para o log.
@@ -149,6 +151,7 @@ proc salvarConfigSons*() =
     createDir(pastaSons())
     var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"
     t.add "volume=" & $volumeGeral & "\n"
+    t.add "volume_ligacao=" & $volLigacao & "\n"
     for s in Som:
       let r = regras[s]
       if r.trocavel:
@@ -177,6 +180,10 @@ proc carregarConfigSons*() =
       let valor = l[p + 1 .. ^1].strip()
       if chave == "volume":
         try: volumeGeral = max(0, min(100, parseInt(valor)))
+        except ValueError: discard
+        continue
+      if chave == "volume_ligacao":
+        try: volLigacao = max(0, min(100, parseInt(valor)))
         except ValueError: discard
         continue
       for s in Som:
@@ -216,6 +223,10 @@ proc volumeSons*(): int =
   garantirConfig()
   volumeGeral
 
+proc volumeLigacao*(): int =
+  garantirConfig()
+  volLigacao
+
 proc definirSom*(s: Som, arquivo: string): bool =
   ## false se o som é nativo (não trocável) ou o nome é inválido.
   garantirConfig()
@@ -236,28 +247,38 @@ proc definirVolume*(v: int) =
   volumeGeral = max(0, min(100, v))
   salvarConfigSons()
 
+proc definirVolumeLigacao*(v: int) =
+  garantirConfig()
+  volLigacao = max(0, min(100, v))
+  salvarConfigSons()
+
 # ---- Tocar --------------------------------------------------------------------------------------
 
 proc pararSons*() =
   discard mciSendStringW("close " & ALIAS_MCI, nil, 0, 0)
 
-proc tocarArquivo(caminho: string): bool =
+proc tocarArquivo(caminho: string, vol: int): bool =
   ## Toca pelo MCI do Windows (wav, mp3, wma). Em segundo plano: volta na hora.
   pararSons()
   if mciSendStringW("open \"" & caminho & "\" alias " & ALIAS_MCI, nil, 0, 0) != 0:
     return false
-  discard mciSendStringW("setaudio " & ALIAS_MCI & " volume to " & $(volumeGeral * 10), nil, 0, 0)
+  discard mciSendStringW("setaudio " & ALIAS_MCI & " volume to " & $(vol * 10), nil, 0, 0)
   if mciSendStringW("play " & ALIAS_MCI, nil, 0, 0) != 0:
     pararSons()
     return false
   true
 
-proc tocarSom*(s: Som) =
+proc tocarSom*(s: Som, previa = false) =
   ## Toca o som da situação `s`, respeitando ativo, volume e cooldown. Se o arquivo não existe ou o
-  ## formato não toca, usa o beep do Windows. Nunca levanta erro.
+  ## formato não toca, usa um aviso sonoro de reserva (sons de mensagem: beep do Windows; nativos só
+  ## quando `previa` — a tela de Configurações passa `previa = true` para quem está testando sempre
+  ## ouvir alguma coisa, mesmo que o arquivo nativo esteja faltando no instalador — usando Beep() do
+  ## kernel32 em vez do MessageBeep porque este depende do esquema de sons do Windows e fica mudo se o
+  ## usuário não tiver nenhum som de sistema configurado). Nunca levanta erro.
   try:
     garantirConfig()
-    if not escolhas[s].ativo or volumeGeral <= 0: return
+    let vol = if s == sLigacao: volLigacao else: volumeGeral
+    if not escolhas[s].ativo or vol <= 0: return
     let agora = epochTime()
     if agora - ultimoToque[s] < regras[s].cooldown: return
     ultimoToque[s] = agora
@@ -272,11 +293,15 @@ proc tocarSom*(s: Som) =
         caminho = acharArquivo(regras[s].padrao)
     if regras[s].padrao.len == 0 and caminho.len == 0: return   # som ainda não definido: silêncio
     let tocou = caminho.len > 0 and
-                (if regras[s].nativo and tocadorSistema != nil: tocadorSistema(caminho, volumeGeral)
-                 else: tocarArquivo(caminho))
-    # Arquivo ausente ou formato que não toca: beep do Windows, mas só nos sons de mensagem. Sons nativos (inclusive o
-    # toque da ligação) ficam em silêncio, senão o bip do Windows soaria junto do toque do próprio WhatsApp.
-    if not tocou and not regras[s].nativo: discard MessageBeep(MB_OK)
+                (if regras[s].nativo and tocadorSistema != nil: tocadorSistema(caminho, vol)
+                 else: tocarArquivo(caminho, vol))
+    # Arquivo ausente ou formato que não toca: beep de reserva, mas só nos sons de mensagem (fora da
+    # prévia). Sons nativos (inclusive o toque da ligação) ficam em silêncio em uso normal, senão o
+    # aviso soaria junto do toque do próprio WhatsApp — na prévia da tela de Configurações, sempre
+    # avisa (Beep do kernel32: toca mesmo sem nenhum som de sistema configurado no Windows).
+    if not tocou:
+      if previa: discard Beep(750, 200)
+      elif not regras[s].nativo: discard MessageBeep(MB_OK)
   except Exception:
     registrarExcecao("Erro ao tocar som")
 
