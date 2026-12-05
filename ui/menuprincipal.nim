@@ -5,11 +5,13 @@
 import winim/lean
 import chatview
 import atualizadorapp
+import configuracoes
 
 const
   ID_MENU_DESCONECTAR* = 9001
   ID_MENU_FECHAR*      = 9002
   ID_MENU_VERIFICAR_ATUALIZACOES* = 9003
+  ID_MENU_CONFIGURACOES* = 9004
 
 var
   fecharPausando* = false     ## true quando o fechamento veio do item Fechar: derruba o servidor
@@ -20,6 +22,7 @@ proc criarMenuPrincipal*(hwnd: HWND) =
   hSubMenu = CreatePopupMenu()
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), "&Desconectar desse dispositivo")
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), "&Verificar atualizações")
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "&Configurações")
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), "&Fechar")
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), "&Menu principal")
   discard SetMenu(hwnd, barra)
@@ -31,13 +34,16 @@ proc habilitarDesconectar*(sim: bool) =
   let estado: UINT = if sim: MF_ENABLED else: MF_GRAYED
   discard EnableMenuItem(hSubMenu, UINT(ID_MENU_DESCONECTAR), UINT(MF_BYCOMMAND) or estado)
 
-proc tratarComandoMenu*(hwnd: HWND, id: int): bool =
+proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT): bool =
   ## true se o comando era do menu (e já foi tratado).
   if id == ID_MENU_DESCONECTAR:
     pedirDesconectar()
     return true
   if id == ID_MENU_VERIFICAR_ATUALIZACOES:
     atualizadorapp.verificarAtualizacoes(hwnd, true)
+    return true
+  if id == ID_MENU_CONFIGURACOES:
+    configuracoes.abrirConfiguracoes(hwnd, hFont)
     return true
   if id == ID_MENU_FECHAR:
     fecharPausando = true
