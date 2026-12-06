@@ -571,6 +571,12 @@ routes.post(
   DeviceController.pinChat
 );
 routes.post(
+  '/api/:session/call-share-audio',
+  verifyToken,
+  statusConnection,
+  DeviceController.callShareAudio
+);
+routes.post(
   '/api/:session/call-mute',
   verifyToken,
   statusConnection,

@@ -367,6 +367,7 @@ proc garantirServidor(e: var Estado, kind: int, payload: string): bool =
 
   let aindaSubindo = e.srvHandle != 0 and processoVivo(e.srvHandle) and (epochTime() - e.srvIniciadoEm) < 150.0
   if not aindaSubindo:
+    enviarEvento(EV_INICIANDO_SERVIDOR)   # a tela decide se fala (só na abertura do app)
     pararServidor(e)
     matarChromeOrfao(pasta)
     sleep(500)

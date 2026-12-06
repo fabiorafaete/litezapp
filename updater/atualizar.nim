@@ -1413,7 +1413,7 @@ proc patchCompilado(pasta: string): bool =
     "getPinnedMessages" in js and
     "sendLocalFile" in js and "downloadMediaFile" in js and "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
-    MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and
+    MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and "callShareAudio" in js and
     "lz-janela" in cfgTxt and "lz-mudo" in cfgTxt and "protocolTimeout" in cfgTxt and "IntensiveWakeUpThrottling" in cfgTxt and
     "--disable-renderer-accessibility" in cfgTxt and "--window-position=-2400,-2400" in cfgTxt and
     "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt and

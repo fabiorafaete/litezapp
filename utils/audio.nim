@@ -3,6 +3,7 @@ import winim/lean
 import std/[os, strutils, base64, tables]
 import winutil, acessibilidade, registro, sons, config
 import opusdec
+import capturaprocesso   # compartilhar áudio de um aplicativo na ligação (parado ao encerrar o motor)
 from midia import pastaCategoria, cmVoz
 
 # Configuração de inclusão de diretórios e linkagem com a biblioteca libopus pré-compilada (.a/.lib) e Media Foundation
@@ -839,6 +840,7 @@ proc pararReproducao*() =
 
 proc encerrarMotorAudio*() =
   try:
+    pararTodasCapturasCompartilhadas()
     if gravando:
       var pcmSobra: pointer = nil
       discard stop_miniaudio_capture(addr pcmSobra)

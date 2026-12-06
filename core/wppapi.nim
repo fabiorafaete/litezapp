@@ -2,6 +2,7 @@ import std/[httpclient, json, os, osproc, strutils, locks, times, tables, base64
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, lotes, registro, progressoenvio, mencoes, wppapi_grupos
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
+import capturaprocesso   # compartilhar o áudio de um aplicativo na ligação (wpp_compartilhar_audio.inc)
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe
 export registro
 
@@ -29,6 +30,7 @@ include "wpp_fixadas.inc"
 include "wpp_acoes_conversa.inc"
 include "wpp_conversas_cmd.inc"
 include "wpp_ligacoes.inc"
+include "wpp_compartilhar_audio.inc"
 include "wpp_status.inc"
 
 proc cmdSair(e: var Estado) =
@@ -94,6 +96,7 @@ proc threadWpp*() {.thread.} =
       if proximoComando(k, s):
         case k
         of CMD_ENCERRAR:
+          pararCompartilhamento(true)
           if s == "1":
             if e.modo in {mConectado, mReconectando, mLogin}: fecharSessao(e, 3000)
             pararServidor(e)
@@ -153,6 +156,7 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_ENCERRAR: cmdChamadaEncerrar(e, s == "1")
         of CMD_CHAMADA_MUDO: cmdChamadaMudo(e, s == "1")
         of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
+        of CMD_CHAMADA_COMPARTILHAR: cmdChamadaCompartilhar(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:

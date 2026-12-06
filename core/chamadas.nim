@@ -16,9 +16,11 @@
 ##   POST /api/{sessao}/call-end     {callId, recusar}
 ##   POST /api/{sessao}/call-mute    {callId, mudo}
 ##   POST /api/{sessao}/call-state   {}
+##   POST /api/{sessao}/call-share-audio {pcm: base64 de PCM s16 mono 48 kHz} ou {parar: true}
+##                                   -> ok, ouvindo (a mistura da página está puxando o áudio)
 ##   POST /api/{sessao}/reject-call  {callId}       (já existe no wppconnect-server)
 ## A ligação RECEBIDA não precisa de rota: o servidor já avisa pelo webhook com o evento "incomingcall".
-import std/[strutils, json]
+import std/[strutils, json, base64]
 
 const
   SEP_CH* = '\x1f'   ## separador dos campos do evento (igual ao SEP_CAMPO do wppapi)
@@ -39,6 +41,8 @@ const
   AUDIO_CANCELAR_ECO* = true         ## evita eco quando o som sai pelo alto-falante
   AUDIO_REDUZIR_RUIDO* = true
   AUDIO_GANHO_AUTOMATICO* = true
+  COMPARTILHAR_AUDIO_NA_CHAMADA* = true  ## prepara a mistura microfone + áudio compartilhado ao ligar/atender (só onde o
+                                         ## Windows captura áudio por aplicativo); false = microfone puro, como antes
 
   # ---- Tempos (segundos) -----------------------------------------------------------------------
   INTERVALO_CONSULTA_SEG* = 1.0      ## de quanto em quanto tempo o servidor é consultado durante a ligação
@@ -86,6 +90,7 @@ const
     atMicrofone: 2]
 
   ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)
+  ROTULO_ATALHO_COMPARTILHAR_JANELA* = "Control Shift C"   ## idem: abre o compartilhamento de áudio ou para
   ROTULO_ATALHO_LIGAR_VOZ* = "Control L"          ## na conversa aberta (tratado em chatview.nim)
   ROTULO_ATALHO_LIGAR_VIDEO* = "Control Shift L"
   ROTULO_ITEM_VOZ* = "Chamada de voz, " & ROTULO_ATALHO_LIGAR_VOZ           ## 1º item depois do nome (seta para o lado ou para baixo)
@@ -109,6 +114,7 @@ type
     aeFim      ## a ligação acabou
     aeNegada   ## pedido de atender/encerrar/microfone não cumprido: a ligação em curso continua
     aeNaoIniciou  ## pedido de ligar recusado (regra ou servidor): fechar a janela já aberta
+    aeCompartilhamento  ## compartilhamento de áudio começou/parou (compartilhando) com a frase em texto
 
   EventoChamada* = object
     acao*: AcaoEv
@@ -123,6 +129,7 @@ type
     duracaoSeg*: int           ## aeFim: tempo conectado
     resultado*: string         ## aeFim: canceled, missed, rejected, connected... (nomes do wa-js; vazio = não informado)
     texto*: string             ## aeNegada (ou fim sem detalhe): frase pronta para falar
+    compartilhando*: bool      ## aeCompartilhamento: o áudio de um aplicativo está indo para a ligação
 
 # ==============================================================================
 # Codificação dos eventos (thread do servidor / webhook  ->  janela)
@@ -132,7 +139,7 @@ proc bit(b: bool): string = (if b: "1" else: "0")
 proc codificar*(ev: EventoChamada): string =
   [$ord(ev.acao), ev.id, $ord(ev.direcao), bit(ev.video), bit(ev.grupo), ev.peer, ev.grupoId,
    $ord(ev.fase), bit(ev.mudo), bit(ev.porMim), bit(ev.conectou), $ev.duracaoSeg,
-   ev.resultado.replace(SEP_CH, ' '), ev.texto.replace(SEP_CH, ' ')].join($SEP_CH)
+   ev.resultado.replace(SEP_CH, ' '), ev.texto.replace(SEP_CH, ' '), bit(ev.compartilhando)].join($SEP_CH)
 
 proc inteiroEmFaixa(s: string, alto: int): int =
   try: result = parseInt(s)
@@ -140,15 +147,15 @@ proc inteiroEmFaixa(s: string, alto: int): int =
   if result < 0 or result > alto: result = -1
 
 proc decodificar*(s: string, ev: var EventoChamada): bool =
-  let f = s.split(SEP_CH, 13)
-  if f.len < 14: return false
+  let f = s.split(SEP_CH, 14)
+  if f.len < 15: return false
   let a = inteiroEmFaixa(f[0], ord(high(AcaoEv)))
   let d = inteiroEmFaixa(f[2], ord(high(Direcao)))
   let fa = inteiroEmFaixa(f[7], ord(high(Fase)))
   if a < 0 or d < 0 or fa < 0: return false
   ev = EventoChamada(acao: AcaoEv(a), id: f[1], direcao: Direcao(d), video: f[3] == "1", grupo: f[4] == "1",
                      peer: f[5], grupoId: f[6], fase: Fase(fa), mudo: f[8] == "1", porMim: f[9] == "1",
-                     conectou: f[10] == "1", resultado: f[12], texto: f[13])
+                     conectou: f[10] == "1", resultado: f[12], texto: f[13], compartilhando: f[14] == "1")
   try: ev.duracaoSeg = parseInt(f[11])
   except ValueError: ev.duracaoSeg = 0
   true
@@ -555,22 +562,53 @@ proc avancar*(m: var Monitor, s: Snapshot, agora: float): seq[EventoChamada] =
   result.add ev
   encerrarMonitor(m)
 
-proc opcoesAudio*(): JsonNode =
-  ## Como o microfone é pedido ao Chrome do servidor (vale para ligar e para atender).
-  %* {"dispositivo": AUDIO_DISPOSITIVO, "canais": AUDIO_CANAIS, "taxa": AUDIO_TAXA_HZ,
-     "eco": AUDIO_CANCELAR_ECO, "ruido": AUDIO_REDUZIR_RUIDO, "ganho": AUDIO_GANHO_AUTOMATICO}
+# ---- Compartilhamento de áudio na ligação (textos falados) --------------------------------------
+const
+  VOLUME_COMPARTILHAR_PADRAO* = 100          ## % do áudio do aplicativo na ligação
+  VOLUMES_COMPARTILHAR* = [25, 50, 75, 100, 125, 150, 200]
+  TEXTO_COMPARTILHAR_SEM_SUPORTE* = "Este Windows não permite compartilhar o áudio de um aplicativo. É preciso o Windows 11."
+  TEXTO_COMPARTILHAR_SEM_CHEGAR* = "O áudio compartilhado não está chegando na ligação. Ele só funciona em ligações " &
+                                   "feitas ou atendidas com esta versão do LiteZapp. Encerre e ligue de novo."
+  TEXTO_COMPARTILHAR_PAROU* = "Compartilhamento de áudio encerrado."
+  TEXTO_COMPARTILHAR_SEM_SERVIDOR* = "O compartilhamento de áudio parou: o servidor do WhatsApp não respondeu."
 
-proc dadosParaServidor*(alvo: string, video: bool): JsonNode =
+proc rotuloBotaoCompartilhar*(compartilhando: bool): string =
+  if compartilhando: "Parar compartilhamento de áudio" else: "Compartilhar áudio da área de trabalho..."
+
+proc textoCompartilhando*(fonte: string, comLeitor: bool): string =
+  "Compartilhando o áudio de " & fonte & (if comLeitor: ", com o NVDA" else: "") & "."
+
+proc textoFonteFechou*(fonte: string): string =
+  fonte & " foi fechado. O compartilhamento de áudio parou e a ligação continua."
+
+proc textoFalhaCaptura*(fonte: string, codigo: int): string =
+  "Não consegui capturar o áudio de " & fonte & ". Código " & $codigo & "."
+
+proc opcoesAudio*(misturar = false): JsonNode =
+  ## Como o microfone é pedido ao Chrome do servidor (vale para ligar e para atender).
+  ## misturar: a trilha enviada passa a ser microfone + áudio compartilhado (call-share-audio).
+  %* {"dispositivo": AUDIO_DISPOSITIVO, "canais": AUDIO_CANAIS, "taxa": AUDIO_TAXA_HZ,
+     "eco": AUDIO_CANCELAR_ECO, "ruido": AUDIO_REDUZIR_RUIDO, "ganho": AUDIO_GANHO_AUTOMATICO,
+     "misturar": misturar and COMPARTILHAR_AUDIO_NA_CHAMADA}
+
+proc dadosParaServidor*(alvo: string, video: bool, misturar = false): JsonNode =
   ## Corpo do POST call-offer: a política (limites) segue daqui, o servidor só a aplica.
   %* {"phone": alvo, "isVideo": video, "isGroup": classificarAlvo(alvo) == alvoGrupo,
      "maxParticipantes": MAX_PARTICIPANTES_GRUPO, "bloquearSoAdmin": BLOQUEAR_GRUPO_SO_ADMIN,
      "permitirProprio": PERMITIR_LIGAR_PARA_SI, "esperaMs": ESPERA_OFERTA_MS, "ajustarMic": true,
-     "usarInterface": true, "audio": opcoesAudio()}
+     "usarInterface": true, "audio": opcoesAudio(misturar)}
 
-proc dadosAtender*(id: string, video: bool): JsonNode =
+proc dadosAtender*(id: string, video: bool, misturar = false): JsonNode =
   ## Corpo do POST call-accept. Vídeo só abre a câmera se a regra permitir (e o servidor cai para só áudio se falhar).
   %* {"callId": id, "video": video and ATENDER_VIDEO_COM_CAMERA, "ajustarMic": true,
-     "audio": opcoesAudio()}
+     "audio": opcoesAudio(misturar)}
+
+proc dadosCompartilharAudio*(pcm: string): JsonNode =
+  ## Corpo do POST call-share-audio: um bloco de PCM s16 mono 48 kHz (ver capturaprocesso.lerBlocoMisturado).
+  %* {"pcm": encode(pcm)}
+
+proc dadosPararCompartilhamento*(): JsonNode =
+  %* {"parar": true}
 
 proc dadosEncerrar*(id: string, recusar: bool): JsonNode =
   %* {"callId": id, "recusar": recusar}

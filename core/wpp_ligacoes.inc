@@ -73,7 +73,7 @@ proc cmdLigar(e: var Estado, payload: string) =
     naoIniciouLigacao(perm.motivo, video)
     return
   e.chamada = iniciarMonitorSaida(alvo, video, epochTime())
-  let (r, a) = acaoChamada(e, "call-offer", dadosParaServidor(alvo, video), TEMPO_PEDIDO_HTTP_MS)
+  let (r, a) = acaoChamada(e, "call-offer", dadosParaServidor(alvo, video, suportaCompartilharAudio()), TEMPO_PEDIDO_HTTP_MS)
   if falhou(r) or not a.ok:
     e.chamada = Monitor()
     liberarChamada()
@@ -100,7 +100,7 @@ proc cmdChamadaEntrada(e: var Estado, payload: string) =
 
 proc cmdChamadaAtender(e: var Estado) =
   if not e.chamada.ativo or e.chamada.direcao != dirEntrada or e.chamada.fase != faseRecebendo: return
-  let (r, a) = acaoChamada(e, "call-accept", dadosAtender(e.chamada.id, e.chamada.video), 30000)
+  let (r, a) = acaoChamada(e, "call-accept", dadosAtender(e.chamada.id, e.chamada.video, suportaCompartilharAudio()), 30000)
   if falhou(r) or not a.ok:
     logarFalhaLigacao("call-accept", r, a)
     negarLigacao(textoFalhaPedido(r, a, true), dirEntrada, e.chamada.video)   # a ligação continua tocando

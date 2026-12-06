@@ -63,7 +63,8 @@ const
   ARQUIVO_PADRAO_TEXTO = "(arquivo padrão)"
   NOMES_SOM: array[Som, string] = [
     "Mensagem", "Grupo", "Ligação recebida", "Mensagem enviada",
-    "Início da gravação", "Envio da gravação", "Nova mensagem na conversa aberta"]
+    "Início da gravação", "Envio da gravação", "Nova mensagem na conversa aberta",
+    "WhatsApp conectado na abertura", "Conversas sincronizadas"]
   # Controles da aba Dispositivos de Som
   ID_CB_SAIDA           = 400
   ID_CB_ENTRADA         = 401

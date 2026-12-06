@@ -2,17 +2,18 @@
 ## Mantém página isolada (sem --disable-web-security/--disable-site-isolation-trials), headless sem --mute-audio e UA atual.
 
 const
-  MARCA_CHAMADAS* = "chamadaV23"   ## força recompilação do código de ligações quando atualizado
+  MARCA_CHAMADAS* = "chamadaV24"   ## força recompilação do código de ligações quando atualizado
 
   ROTAS_CHAMADA* = [("call-state", "callState"), ("call-offer", "callOffer"), ("call-accept", "callAccept"),
-                    ("call-end", "callEnd"), ("call-mute", "callMute")]
+                    ("call-end", "callEnd"), ("call-mute", "callMute"),
+                    ("call-share-audio", "callShareAudio")]
 
   ARGS_CHROME_CHAMADA* = ["--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
     ## Aceita microfone/câmera sem diálogo e permite áudio sem gesto. Nunca usar --use-fake-device-for-media-stream.
 
   PATCH_CHAMADAS_TS* = "import { Request, Response } from 'express';\n\nexport const LZ_CHAMADAS_VER = '" & MARCA_CHAMADAS & "';\n" & """
 
-type LzOp = 'state' | 'offer' | 'accept' | 'end' | 'mute';
+type LzOp = 'state' | 'offer' | 'accept' | 'end' | 'mute' | 'share';
 
 async function liberarPermissoes(page: any): Promise<void> {
   if (page.__lzPerm) return;
@@ -165,6 +166,29 @@ function vigiarConsentimento(page: any) {
   };
 }
 
+// Áudio compartilhado na ligação (call-share-audio): o LiteZapp envia PCM s16 mono 48 kHz em blocos curtos e a página
+// puxa a fila por lzPuxarAudio (binding do puppeteer: sem porta nova e sem a página acessar a rede local).
+const LIMITE_FILA_AUDIO = 48000; // bytes = 0,5 s; acima disso o mais antigo é descartado (atraso curto > fila longa)
+const filaAudio = (page: any): any => page.__lzAudio || (page.__lzAudio = { partes: [], bytes: 0, puxadoEm: 0 });
+async function garantirPonteAudio(page: any): Promise<boolean> {
+  if (page.__lzPonte) return true;
+  const fila = filaAudio(page);
+  try {
+    await page.exposeFunction('lzPuxarAudio', () => {
+      fila.puxadoEm = Date.now();
+      if (!fila.bytes) return '';
+      const b = Buffer.concat(fila.partes);
+      fila.partes = [];
+      fila.bytes = 0;
+      return b.toString('base64');
+    });
+    page.__lzPonte = true;
+  } catch (e: any) {
+    page.__lzPonte = /already exists/i.test(String((e && e.message) || e));
+  }
+  return !!page.__lzPonte;
+}
+
 export async function lzChamada(req: Request, res: Response, op: LzOp) {
   try {
     const page = (req.client as any)?.page;
@@ -172,9 +196,30 @@ export async function lzChamada(req: Request, res: Response, op: LzOp) {
       return res.status(200).json({ status: 'success', response: { ok: false, codigo: 'SEM_PAGINA' } });
     }
     const corpo: any = req.body || {};
+    if (op === 'share') {
+      // Não toca na página: só enche a fila que a mistura da página consome.
+      const fila = filaAudio(page);
+      if (corpo.parar) {
+        fila.partes = [];
+        fila.bytes = 0;
+        return res.status(200).json({ status: 'success', response: { ok: true } });
+      }
+      const ponte = await garantirPonteAudio(page);
+      let b: any = Buffer.from(String(corpo.pcm || ''), 'base64');
+      if (b.length % 2) b = b.subarray(0, b.length - 1);
+      if (b.length) {
+        fila.partes.push(b);
+        fila.bytes += b.length;
+        while (fila.bytes > LIMITE_FILA_AUDIO && fila.partes.length > 1) fila.bytes -= fila.partes.shift().length;
+      }
+      // ouvindo: a mistura da página puxou há pouco (a ligação começou com a mistura instalada).
+      const ouvindo = Date.now() - fila.puxadoEm < 1500;
+      return res.status(200).json({ status: 'success', response: ponte ? { ok: true, ouvindo } : { ok: false, codigo: 'SEM_PONTE' } });
+    }
     if (op === 'offer' || op === 'accept') {
       await liberarPermissoes(page);
       corpo.__gesto = await ativarGestoUsuario(page);
+      if (corpo.audio && corpo.audio.misturar) await garantirPonteAudio(page);
     }
     const rodar = (o: string): Promise<any> => comLimite(page.evaluate(async (operacao: string, a: any) => {
       const w: any = window as any;
@@ -258,6 +303,7 @@ export async function lzChamada(req: Request, res: Response, op: LzOp) {
             novo.mudo = false;
             novo.mudoAplicado = {};
             try { if (w.__lzMic) { w.__lzMic.trilhas = []; } } catch (e) {}
+            try { if (w.__lzMix) w.__lzMix.encerrar(); } catch (e) {}
           });
         } catch (e) {}
       }
@@ -279,6 +325,75 @@ export async function lzChamada(req: Request, res: Response, op: LzOp) {
             };
           } catch (e) {}
         }
+      }
+
+      // Mistura (cfg.misturar): a trilha entregue ao WhatsApp Web passa a ser microfone + áudio compartilhado pelo LiteZapp,
+      // num AudioContext. O microfone continua sendo a trilha original (o mudo por trilha segue igual); sem áudio
+      // compartilhado só o microfone passa. Qualquer falha devolve o stream original, sem mistura.
+      if (!w.__lzMix) {
+        const mx: any = { ctx: null, ganho: null, prox: 0, laco: 0, puxando: false };
+        w.__lzMix = mx;
+        const garantirCtx = (): any => {
+          if (mx.ctx && mx.ctx.state !== 'closed') return mx.ctx;
+          const AC: any = w.AudioContext || w.webkitAudioContext;
+          if (!AC) return null;
+          mx.ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' });
+          mx.ganho = mx.ctx.createGain();
+          mx.prox = 0;
+          return mx.ctx;
+        };
+        const tocar = (b64: string) => {
+          const ctx: any = mx.ctx;
+          if (!ctx || !b64) return;
+          const bin = atob(b64);
+          const n = bin.length >> 1;
+          if (!n) return;
+          const buf: any = ctx.createBuffer(1, n, 48000);
+          const d: any = buf.getChannelData(0);
+          for (let i = 0; i < n; i++) {
+            let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+            if (v >= 32768) v -= 65536;
+            d[i] = v / 32768;
+          }
+          const src: any = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(mx.ganho);
+          const agora = ctx.currentTime;
+          if (mx.prox < agora + 0.02 || mx.prox > agora + 0.6) mx.prox = agora + 0.08; // atrasou ou adiantou demais: realinha
+          src.start(mx.prox);
+          mx.prox += buf.duration;
+        };
+        const puxar = () => {
+          if (mx.puxando || typeof w.lzPuxarAudio !== 'function') return;
+          mx.puxando = true;
+          Promise.resolve(w.lzPuxarAudio())
+            .then((b64: any) => { try { tocar(String(b64 || '')); } catch (e) {} })
+            .catch(() => {})
+            .then(() => { mx.puxando = false; });
+        };
+        mx.misturar = (stream: any): any => {
+          const audio: any[] = stream.getAudioTracks();
+          if (!audio.length) return stream;
+          const ctx: any = garantirCtx();
+          if (!ctx) return stream;
+          const fonte: any = ctx.createMediaStreamSource(new MediaStream(audio));
+          const destino: any = ctx.createMediaStreamDestination();
+          fonte.connect(destino);
+          mx.ganho.connect(destino);
+          try { ctx.resume(); } catch (e) {}
+          if (!mx.laco) mx.laco = setInterval(puxar, 40);
+          const trilha: any = destino.stream.getAudioTracks()[0];
+          const pararTrilha = trilha.stop.bind(trilha);
+          trilha.stop = () => {   // parar a trilha mista solta também o microfone de verdade
+            try { pararTrilha(); fonte.disconnect(); mx.ganho.disconnect(destino); for (const t of audio) t.stop(); } catch (e) {}
+          };
+          return new MediaStream([trilha].concat(stream.getVideoTracks()));
+        };
+        mx.encerrar = () => {
+          try { if (mx.laco) clearInterval(mx.laco); if (mx.ctx) mx.ctx.close(); } catch (e) {}
+          mx.laco = 0;
+          mx.ctx = null;
+        };
       }
 
       // O getUserMedia da página pede o dispositivo padrão, 48 kHz, e guarda as trilhas (o mudo funciona antes de conectar).
@@ -312,6 +427,9 @@ export async function lzChamada(req: Request, res: Response, op: LzOp) {
               for (const t of stream.getAudioTracks()) mic.trilhas.push(t);
               if (est.mudo) for (const t of mic.trilhas) t.enabled = false;
             } catch (e) {}
+            if (c && c.audio && mic.cfg && mic.cfg.misturar) {
+              try { stream = w.__lzMix.misturar(stream); } catch (e) {}
+            }
             return stream;
           };
         }
@@ -682,4 +800,5 @@ export async function callOffer(req: Request, res: Response) { return lzCh.lzCha
 export async function callAccept(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'accept'); }
 export async function callEnd(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'end'); }
 export async function callMute(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'mute'); }
+export async function callShareAudio(req: Request, res: Response) { return lzCh.lzChamada(req, res, 'share'); }
 """

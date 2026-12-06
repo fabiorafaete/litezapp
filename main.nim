@@ -52,6 +52,9 @@ var
   offlineCache = false         ## conversas exibidas a partir da lista salva (ainda reconectando)
   aguardandoConversas = false  ## conectou, mas a lista de conversas ainda não chegou
   fechamentoConfirmado = false ## usuário já confirmou encerrar pelo diálogo de progresso
+  abrindoApp = false           ## da abertura até a primeira lista sincronizada: "Iniciando o WPP" só é falado aqui
+  aguardandoSincronia = false  ## a sessão conectou; o som de conversas sincronizadas ainda não tocou
+  sincroniaInicialLonga = false ## primeira sincronização completa (barra de progresso): o som espera o fim dela
 
 proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
@@ -221,6 +224,7 @@ proc cancelarPreparacaoPelaUI() =
 proc iniciarServicos(aposAceite: bool) =
   if servicosIniciados: return
   servicosIniciados = true
+  abrindoApp = true
   setWinText(hwndLblStatus, if aposAceite: "Preparando o LiteZapp. Aguarde..." else: "Aguarde, carregando...")
   if aposAceite:
     mostrarTela(tCarregando, hwndLblStatus,
@@ -271,6 +275,16 @@ proc reaparecer() =
   if estavaEscondida and telaAtual == tChat: enviarComando(CMD_ATUALIZAR)
 
 const TEXTO_SYNC_PARCIAL = "Não deu para sincronizar tudo agora. O restante continua em segundo plano."
+const TEXTO_INICIANDO_SERVIDOR = "Iniciando o WPP."
+const TEXTO_SINCRONIZANDO = "Sincronizando conversas."
+
+proc concluirSincronia() =
+  ## Primeira lista de conversas depois de conectar: som de conversas sincronizadas (na bandeja, silêncio).
+  if not aguardandoSincronia: return
+  aguardandoSincronia = false
+  sincroniaInicialLonga = false
+  abrindoApp = false
+  if not escondido: tocarSom(sConversasSincronizadas)
 
 proc tratarEvento(k: int, s: string) =
   case k
@@ -324,7 +338,15 @@ proc tratarEvento(k: int, s: string) =
       return
     abrirProgresso(hwndMain, hFontUI, cancelarPreparacaoPelaUI)
     iniciarJanelaEProcesso()
+  of EV_INICIANDO_SERVIDOR:
+    # Só na abertura do app e com a janela à vista; numa reconexão durante o uso o servidor sobe calado.
+    if abrindoApp and not escondido:
+      discard KillTimer(hwndMain, TIMER_AVISO_ID)   # o "Aguarde." genérico daria lugar a esta fala
+      if telaAtual == tCarregando: setWinText(hwndLblStatus, "Iniciando o WPP...")
+      falar(TEXTO_INICIANDO_SERVIDOR, false)
   of EV_PRONTO:
+    abrindoApp = false
+    aguardandoSincronia = false
     if ignorarProntoNode:
       ignorarProntoNode = false
     else:
@@ -366,6 +388,11 @@ proc tratarEvento(k: int, s: string) =
     qrJaMostrado = false
     limparQr()
     offlineCache = false
+    # A API carregou e a sessão conectou: som e "Sincronizando conversas"; o fim toca outro som (concluirSincronia).
+    aguardandoSincronia = true
+    sincroniaInicialLonga = false
+    if not escondido: tocarSom(sApiPronta)
+    let falaConectado = if s == "1": TEXTO_SINCRONIZANDO else: "Aguarde."
     if telaAtual != tChat:
       chatsPrimeiraCarga = true
       aguardandoConversas = true
@@ -375,15 +402,18 @@ proc tratarEvento(k: int, s: string) =
       # Evita o "desconhecido" do leitor de tela numa lista vazia: texto provisório até a lista chegar.
       listaConvProvisoria("Carregando conversas.")
 
-      setWinText(hwndLblStatus, "Aguarde...")
-      mostrarTela(tCarregando, hwndLblStatus, if s == "1": "Conectado." else: "Aguarde.")
-    elif s == "1":
-      falar("Conectado.", false)   # lista salva já aberta
+      setWinText(hwndLblStatus, if s == "1": "Sincronizando conversas..." else: "Aguarde...")
+      mostrarTela(tCarregando, hwndLblStatus, if escondido: "" else: falaConectado)
+    elif s == "1" and not escondido:
+      falar(TEXTO_SINCRONIZANDO, false)   # lista salva já aberta
   of EV_DESCONECTADO:
+    abrindoApp = false
+    aguardandoSincronia = false
     limparEstadoChat()
     voltarParaLogin(s)
     if escondido: reaparecer()        # sessão perdida em segundo plano: traz a janela para entrar de novo
   of EV_CHATS:
+    if not sincroniaInicialLonga: concluirSincronia()   # na sincronização completa, quem conclui é EV_BOOT_FIM
     if escondido: return              # na bandeja ninguém vê a lista: ela é pedida de novo ao reaparecer
     preencherChats(s)
     # Abre a lista mesmo que o aviso aguardandoConversas tenha se perdido (ex.: a lista salva já estava
@@ -437,6 +467,7 @@ proc tratarEvento(k: int, s: string) =
           atualizarBotaoReproduzir()
           falar("Erro ao reproduzir: " & erro)
   of EV_BOOT_PROGRESSO:
+    if aguardandoSincronia: sincroniaInicialLonga = true
     let f = s.split(SEP_CAMPO, 1)
     if f.len == 2:
       let pct = try: parseInt(f[0]) except ValueError: 0
@@ -451,6 +482,7 @@ proc tratarEvento(k: int, s: string) =
       if janelaAtiva() and passouMarco(pct, bootUltimaFala, bootUltimoPct):
         falar(f[1], false)
   of EV_BOOT_FIM:
+    concluirSincronia()
     bootUltimaFala = 0
     bootUltimoPct = 0
     let ativa = janelaAtiva()

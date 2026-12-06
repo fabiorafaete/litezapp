@@ -56,6 +56,7 @@ const
   CMD_LISTAR_CONTATOS* = 48 ## lista contatos da agenda para criar grupo
   CMD_BLOQUEAR_CONTATO* = 49 ## idContato SEP_CAMPO bloquear(1/0)
   CMD_CRIAR_GRUPO* = 50 ## nome SEP_CAMPO números separados por SEP_REG
+  CMD_CHAMADA_COMPARTILHAR* = 51 ## pid SEP_CAMPO pid do leitor (0) SEP_CAMPO volume % SEP_CAMPO nome; "" = parar
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -96,6 +97,7 @@ const
   EV_MIDIA_ABERTA*  = 36   ## JSON com o caminho local da prévia de foto/vídeo
   EV_STATUS_AO_VIVO* = 37  ## JSON com um Status recebido em tempo real pelo webhook (status@broadcast)
   EV_CONTATOS*      = 38   ## nome do grupo SEP_GRUPO registros (número SEP_CAMPO nome)
+  EV_INICIANDO_SERVIDOR* = 39  ## o processo do wppconnect-server está sendo iniciado agora (não estava no ar)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

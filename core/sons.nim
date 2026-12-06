@@ -22,6 +22,8 @@ type
     sGravacaoInicio  ## nativo k69: começou a gravar mensagem de voz
     sGravacaoEnvio   ## nativo k67: terminou a gravação e o áudio segue para envio
     sNovaNaConversa  ## nativo new-message-1: mensagem nova na conversa aberta
+    sApiPronta       ## abertura: o servidor do WhatsApp respondeu e a sessão conectou (começa a sincronizar)
+    sConversasSincronizadas  ## abertura: a lista de conversas terminou de sincronizar
 
   RegraSom = object
     chave: string      ## nome da linha no sons.cfg
@@ -42,7 +44,9 @@ const
     sEnviada:        RegraSom(chave: "enviada",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
     sGravacaoInicio: RegraSom(chave: "gravacao_inicio", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
     sGravacaoEnvio:  RegraSom(chave: "gravacao_envio",  padrao: "k67.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
-    sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true)]
+    sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true),
+    sApiPronta:      RegraSom(chave: "api_pronta",      padrao: "k4q",               trocavel: true, cooldown: 0.0),
+    sConversasSincronizadas: RegraSom(chave: "conversas_sincronizadas", padrao: "new-message-2", trocavel: true, cooldown: 0.0)]
   # Arquivos embutidos no executável (caminho relativo a este .nim).
   DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "sons_sistema"   # sempre ao lado deste .nim, em qualquer PC
   BYTES_K70 = staticRead(DIR_SONS_SISTEMA / "k70.ogg")

@@ -11,10 +11,12 @@
 ##   esperar o servidor); o pedido segue em segundo plano e a recusa, se houver, fecha a janela falando o motivo.
 ##
 ## Botões (iguais aos do WhatsApp):  recebendo: Atender, Recusar  |  chamando/tocando: Microfone ativado/desativado,
-##   Encerrar  |  em ligação: Microfone ativado/desativado (alterna e fala), Encerrar.
+##   Encerrar  |  em ligação: Microfone ativado/desativado (alterna e fala), Encerrar e
+##   Compartilhar áudio da área de trabalho... / Parar compartilhamento de áudio (diálogo em compartilharaudio.nim).
 ##
 ## Teclado:
-##   Na janela:            Tab alterna os botões, Enter aciona, Control D liga/desliga o microfone,
+##   Na janela:            Tab / Shift Tab percorrem os botões, Enter aciona, Control D liga/desliga o microfone,
+##                         Control Shift C compartilha o áudio de um aplicativo (ou para o compartilhamento),
 ##                         Esc recusa (tocando) ou cancela (chamando); Alt+F4 equivale a recusar/encerrar.
 ##   De qualquer programa: Alt A atende, Alt R recusa/encerra, Control Shift D microfone.
 ##                         Se Alt A/R já estiverem registrados por outro programa, tenta Control Shift A/R e depois F9/F10.
@@ -22,17 +24,19 @@
 ##                         Só existem enquanto a ligação está em curso.
 import winim/lean
 import std/[strutils, times]
-import chamadas, wppapi, sons, acessibilidade, registro
+import chamadas, wppapi, sons, acessibilidade, registro, compartilharaudio
+from capturaprocesso import suportaCompartilharAudio
 
 const
   NOME_CLASSE = "LiteZappChamada"
   ID_BTN_A = 301
   ID_BTN_B = 302
+  ID_BTN_C = 303   ## compartilhar áudio / parar
   ID_TIMER = 7
   TIMER_MS = 250
   ID_ATALHO_BASE = 9100
   LARG_CLIENTE = 480
-  ALT_CLIENTE = 270
+  ALT_CLIENTE = 340
   ESPERA_PEDIDO_SEG = 55.0   ## se o servidor não responder ao pedido de ligar, a janela fecha
 
 var
@@ -41,7 +45,9 @@ var
   ehProprio*: proc(id: string): bool {.nimcall.} = nil
     ## Quem conhece os contatos (chatview.nim): true quando o id é o do próprio usuário.
 
-  hwndJan, hwndTexto, hwndInfo, hwndDica, hwndBtnA, hwndBtnB: HWND
+  hwndJan, hwndTexto, hwndInfo, hwndDica, hwndBtnA, hwndBtnB, hwndBtnC: HWND
+  fonteJanela: HFONT
+  compartilhando = false                  ## o áudio de um aplicativo está indo (ou sendo ligado) para a ligação
   hwndRetorno: HWND                       ## janela que estava na frente quando a ligação abriu
   hwndPai: HWND                           ## janela principal do LiteZapp
   procOriginalBotao: WNDPROC
@@ -86,6 +92,8 @@ proc textoJanela(w: HWND, t: string) =
 
 proc visivel(w: HWND): bool = w != 0 and IsWindowVisible(w) != 0
 
+proc podeCompartilhar(): bool = cham.ativa and cham.fase == faseEmLigacao
+
 # ------------------------------------------------------------------------------------------------
 # Atalhos globais (só existem enquanto a ligação precisa deles)
 # ------------------------------------------------------------------------------------------------
@@ -118,6 +126,7 @@ proc textoDica(): string =
     if rotuloAtalho(atRecusar).len > 0: p.add "Recusar: " & rotuloAtalho(atRecusar)
   elif cham.ativa:
     if podeMudo(cham): p.add "Microfone: " & ROTULO_ATALHO_MICROFONE_JANELA
+    if podeCompartilhar(): p.add "Compartilhar áudio: " & ROTULO_ATALHO_COMPARTILHAR_JANELA
     if rotuloAtalho(atRecusar).len > 0:
       p.add "Encerrar: " & rotuloAtalho(atRecusar)
   p.join(". ")
@@ -149,6 +158,9 @@ proc posicionarBotoes() =
   discard ShowWindow(hwndBtnB, if b.len > 0: SW_SHOW else: SW_HIDE)
   if a.len > 0: textoJanela(hwndBtnA, a)
   if b.len > 0: textoJanela(hwndBtnB, b)
+  discard MoveWindow(hwndBtnC, 20, 194, largTotal.int32, 52, TRUE)
+  discard ShowWindow(hwndBtnC, if podeCompartilhar(): SW_SHOW else: SW_HIDE)
+  textoJanela(hwndBtnC, rotuloBotaoCompartilhar(compartilhando))
 
 proc atualizarTela() =
   if not janelaCriada: return
@@ -160,7 +172,8 @@ proc atualizarTela() =
   posicionarBotoes()
   segundoMostrado = -1
   let f = GetFocus()
-  if (f == hwndBtnA and not visivel(hwndBtnA)) or (f == hwndBtnB and not visivel(hwndBtnB)) or f == 0:
+  if (f == hwndBtnA and not visivel(hwndBtnA)) or (f == hwndBtnB and not visivel(hwndBtnB)) or
+     (f == hwndBtnC and not visivel(hwndBtnC)) or f == 0:
     discard SetFocus(if visivel(hwndBtnA): hwndBtnA else: hwndBtnB)
 
 proc trazerParaFrente() =
@@ -202,6 +215,9 @@ proc fecharLigacaoLocal(texto: string) =
   ## Encerra a ligação na tela: solta os atalhos, esconde a janela e fala o texto.
   pararToqueProprio()
   for a in AcaoAtalho: soltarAtalho(a)
+  if compartilhando: enviarComando(CMD_CHAMADA_COMPARTILHAR, "")   # a thread também para sozinha sem ligação
+  compartilhando = false
+  fecharCompartilhamentoAberto()
   cham = Chamada()
   pedindo = false
   atendendo = false
@@ -244,6 +260,31 @@ proc acaoMicrofone() =
     if cham.ativa: falar("Atenda a ligação para alterar o microfone.")
     return
   enviarComando(CMD_CHAMADA_MUDO, if cham.mudo: "0" else: "1")   # a fala confirma quando o servidor responde
+
+proc acaoCompartilhar() =
+  ## Abre o diálogo de compartilhamento ou, se já compartilha, para. A confirmação é falada quando o áudio
+  ## chega mesmo à ligação (aeCompartilhamento), não ao clicar.
+  if not podeCompartilhar():
+    if cham.ativa: falar("O compartilhamento de áudio fica disponível quando a ligação conecta.")
+    return
+  if compartilhando:
+    enviarComando(CMD_CHAMADA_COMPARTILHAR, "")
+    return
+  if not suportaCompartilharAudio():
+    falar(TEXTO_COMPARTILHAR_SEM_SUPORTE)
+    return
+  let esc = escolherCompartilhamento(hwndJan, fonteJanela)
+  if not podeCompartilhar(): return            # a ligação acabou com o diálogo aberto
+  if not esc.ok:
+    falar("Compartilhamento cancelado.", false)
+    return
+  let nome = esc.nome.replace(SEP_CH, ' ')
+  compartilhando = true
+  atualizarTela()
+  discard SetFocus(hwndBtnC)
+  falar("Ligando o compartilhamento de " & nome & ".", false)
+  enviarComando(CMD_CHAMADA_COMPARTILHAR,
+                $esc.pid & SEP_CH & $esc.pidLeitor & SEP_CH & $esc.volume & SEP_CH & nome)
 
 proc chamadaAtiva*(): bool = cham.ativa or pedindo
 
@@ -385,6 +426,11 @@ proc tratarEvento(ev: EventoChamada) =
   of aeFim: aoFim(ev)
   of aeNegada: aoNegada(ev)
   of aeNaoIniciou: aoNaoIniciou(ev)
+  of aeCompartilhamento:
+    if cham.ativa:
+      compartilhando = ev.compartilhando
+      if ev.texto.len > 0: falar(ev.texto)
+      atualizarTela()
 
 proc drenarEventos() =
   var s = ""
@@ -415,9 +461,17 @@ proc aoTimer() =
 # ------------------------------------------------------------------------------------------------
 # Janela e teclado
 # ------------------------------------------------------------------------------------------------
-proc focarOutroBotao(atual: HWND) =
-  let outro = if atual == hwndBtnA: hwndBtnB else: hwndBtnA
-  if visivel(outro): discard SetFocus(outro)
+proc focarOutroBotao(atual: HWND, voltar: bool) =
+  ## Tab vai para o próximo botão visível (Shift Tab, para o anterior), dando a volta.
+  let ordem = [hwndBtnA, hwndBtnB, hwndBtnC]
+  var i = 0
+  for k, h in ordem:
+    if h == atual: i = k
+  for _ in 1 .. ordem.len:
+    i = (if voltar: i + ordem.len - 1 else: i + 1) mod ordem.len
+    if visivel(ordem[i]):
+      discard SetFocus(ordem[i])
+      return
 
 proc procBotao(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Teclado dos botões: Control D, Enter, Esc e Tab (a janela não tem gerenciador de diálogo).
@@ -426,6 +480,9 @@ proc procBotao(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall
     if wp == ord('D').WPARAM and tecla(VK_CONTROL) and not tecla(VK_SHIFT) and not tecla(VK_MENU):
       if not repetida: acaoMicrofone()
       return 0
+    if wp == ord('C').WPARAM and tecla(VK_CONTROL) and tecla(VK_SHIFT) and not tecla(VK_MENU):
+      if not repetida: acaoCompartilhar()
+      return 0
     if wp == VK_RETURN.WPARAM:
       if not repetida: discard SendMessageW(hwnd, BM_CLICK, 0, 0)
       return 0
@@ -433,10 +490,10 @@ proc procBotao(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall
       if not repetida and cham.ativa and cham.fase in {faseRecebendo, faseChamando, faseTocando}: acaoEncerrar()
       return 0
     if wp == VK_TAB.WPARAM:
-      focarOutroBotao(hwnd)
+      focarOutroBotao(hwnd, tecla(VK_SHIFT))
       return 0
   elif msg == WM_CHAR:
-    if wp == VK_RETURN.WPARAM or wp == VK_ESCAPE.WPARAM or wp == VK_TAB.WPARAM or wp == 4:   # 4 = Control D
+    if wp == VK_RETURN.WPARAM or wp == VK_ESCAPE.WPARAM or wp == VK_TAB.WPARAM or wp == 4 or wp == 3:   # 4 = Control D, 3 = Control C
       return 0                                                                              # sem beep do Windows
   CallWindowProcW(procOriginalBotao, hwnd, msg, wp, lp)
 
@@ -459,6 +516,7 @@ proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
     if id == ID_BTN_A:
       if cham.fase == faseRecebendo: acaoAtender() else: acaoMicrofone()
     elif id == ID_BTN_B: acaoEncerrar()
+    elif id == ID_BTN_C: acaoCompartilhar()
     return 0
   of WM_CLOSE:
     # Alt+F4 / fechar: enquanto toca equivale a recusar; em ligação, a encerrar (FECHAR_JANELA_RECUSA).
@@ -501,17 +559,20 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
   hwndInfo = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   hwndBtnA = filho("BUTTON", "Atender", WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_A)
   hwndBtnB = filho("BUTTON", "Recusar", WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
+  hwndBtnC = filho("BUTTON", rotuloBotaoCompartilhar(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_C)
   hwndDica = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   discard MoveWindow(hwndTexto, 20, 16, (LARG_CLIENTE - 40).int32, 56, TRUE)
   discard MoveWindow(hwndInfo, 20, 76, (LARG_CLIENTE - 40).int32, 30, TRUE)
-  discard MoveWindow(hwndDica, 20, 200, (LARG_CLIENTE - 40).int32, 56, TRUE)
+  discard MoveWindow(hwndDica, 20, 258, (LARG_CLIENTE - 40).int32, 76, TRUE)
 
   let fonte = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                           CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, "Segoe UI")
-  for hc in [hwndTexto, hwndInfo, hwndBtnA, hwndBtnB, hwndDica]:
+  for hc in [hwndTexto, hwndInfo, hwndBtnA, hwndBtnB, hwndBtnC, hwndDica]:
     discard SendMessageW(hc, WM_SETFONT, cast[WPARAM](fonte), 1)
+  fonteJanela = fonte
   procOriginalBotao = cast[WNDPROC](SetWindowLongPtrW(hwndBtnA, GWLP_WNDPROC, cast[LONG_PTR](procBotao)))
   discard SetWindowLongPtrW(hwndBtnB, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
+  discard SetWindowLongPtrW(hwndBtnC, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
   janelaCriada = true
   hwndPai = pai
   definirJanelaChamada(hwndJan)
