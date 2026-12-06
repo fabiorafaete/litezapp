@@ -1,7 +1,7 @@
 ## atualizar.nim - Atualização da API + complementos (Chrome portátil) e patches nativos.
 import std/[json, os, osproc, strutils]
 import winim/lean
-import wppapi, patchmidia, patchchamadas, patchbloqueio, suporte_node
+import wppapi, patchmidia, patchchamadas, patchbloqueio, patchstatus, suporte_node
 
 const
   URL_RELEASE_API = "https://api.github.com/repos/wppconnect-team/wppconnect-server/releases/latest"
@@ -979,7 +979,7 @@ proc ajustarUserAgentWppconnect(pasta: string) =
     registrarExcecao("WPPCONNECT: não consegui ajustar o user agent")
 
 # ==============================================================================
-# Patch das rotas nativas (presença, mensagens fixadas, arquivo local e starMessage)
+# Patch das rotas nativas (presença, mensagens fixadas, arquivo local, chamadas e Status)
 # ==============================================================================
 proc clonarRota(r, marcador, deRota, paraRota, deHandler, paraHandler: string): string =
   if paraRota in r: return r
@@ -1040,6 +1040,7 @@ proc inserirEmBrowserArgs(c: var string, texto: string): bool =
 
 proc aplicarPatchNativo(pasta: string) =
   let ctrl = pasta / "src" / "controller" / "deviceController.ts"
+  let statusCtrl = pasta / "src" / "controller" / "statusController.ts"
   let rotas = pasta / "src" / "routes" / "index.ts"
   let cfg = pasta / "src" / "config.ts"
 
@@ -1048,8 +1049,9 @@ proc aplicarPatchNativo(pasta: string) =
       gravarSeguro(pasta / "src" / "lzProxy.ts", PATCH_PROXY_TS & "\n")
       gravarSeguro(pasta / "src" / "lzProgresso.ts", PATCH_PROGRESSO_TS & "\n")
       gravarSeguro(pasta / "src" / "lzChamadas.ts", PATCH_CHAMADAS_TS & "\n")
+      gravarSeguro(pasta / "src" / "lzStatus.ts", PATCH_STATUS_TS & "\n")
   except Exception:
-    registrarExcecao("PATCH NATIVO: falha ao gravar lzProxy.ts/lzProgresso.ts/lzChamadas.ts")
+    registrarExcecao("PATCH NATIVO: falha ao gravar lzProxy.ts/lzProgresso.ts/lzChamadas.ts/lzStatus.ts")
 
   try:
     if fileExists(ctrl):
@@ -1066,6 +1068,23 @@ proc aplicarPatchNativo(pasta: string) =
       escreverLog("PATCH NATIVO: arquivo ausente: " & ctrl)
   except Exception:
     registrarExcecao("PATCH NATIVO: falha crítica ao atualizar deviceController.ts")
+
+  try:
+    if fileExists(statusCtrl):
+      var cs = readFile(statusCtrl)
+      for marcadorIni in ["// --- LITEZAPP STATUS ---", "const lzSt: any = require('../lzStatus');",
+                          "/**\n * Return the currently cached, unexpired WhatsApp status messages",
+                          "/**\r\n * Return the currently cached, unexpired WhatsApp status messages",
+                          "export async function getStatusUpdates"]:
+        let idx = cs.find(marcadorIni)
+        if idx >= 0:
+          cs = cs[0 ..< idx].strip()
+          break
+      gravarSeguro(statusCtrl, cs & "\n\n// --- LITEZAPP STATUS ---\n" & PATCH_STATUS_CTRL_TS & "\n")
+    else:
+      escreverLog("PATCH NATIVO: arquivo ausente: " & statusCtrl)
+  except Exception:
+    registrarExcecao("PATCH NATIVO: falha crítica ao atualizar statusController.ts")
 
   try:
     if fileExists(rotas):
@@ -1092,6 +1111,8 @@ proc aplicarPatchNativo(pasta: string) =
       r = clonarRota(r, "DeviceController.starMessage", "star-message", "star-msg", "starMessage", "starMessageWa")
       for (rota, handler) in ROTAS_CHAMADA:    # call-state, call-offer, call-accept, call-end, call-mute
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
+      for stRota in ROTAS_STATUS:              # status-updates, status-read
+        r = clonarRota(r, stRota.marcador, stRota.deRota, stRota.rota, stRota.deHandler, stRota.paraHandler)
       if r != antes: gravarSeguro(rotas, r)
       if "send-local-file" notin r:
         escreverLog("PATCH NATIVO: rota send-local-file não foi registrada em " & rotas)
@@ -1103,6 +1124,11 @@ proc aplicarPatchNativo(pasta: string) =
       for (rota, _) in ROTAS_CHAMADA:
         if rota notin r:
           escreverLog("PATCH NATIVO: rota " & rota & " (ligações) não foi registrada em " & rotas)
+      for stRota in ROTAS_STATUS:
+        if stRota.rota notin r:
+          escreverLog("PATCH NATIVO: rota " & stRota.rota & " (status) não foi registrada em " & rotas)
+      if "chats-last-messages" notin r:
+        escreverLog("PATCH NATIVO: rota chats-last-messages não foi registrada em " & rotas)
     else:
       escreverLog("PATCH NATIVO: arquivo ausente: " & rotas)
   except Exception:
@@ -1394,14 +1420,21 @@ proc verificarAtualizacao*(hPai: HWND): bool {.thread, gcsafe.} =
 proc patchCompilado(pasta: string): bool =
   ## true se o patch está no .ts e também no dist compilado (um build que falhou deixa o dist sem as rotas).
   let ctrl = pasta / "src" / "controller" / "deviceController.ts"
+  let statusCtrl = pasta / "src" / "controller" / "statusController.ts"
+  let rotasTs = pasta / "src" / "routes" / "index.ts"
   let cfg = pasta / "src" / "config.ts"
   let distCtrl = pasta / "dist" / "controller" / "deviceController.js"
+  let distStatusCtrl = pasta / "dist" / "controller" / "statusController.js"
+  let distRotas = pasta / "dist" / "routes" / "index.js"
   let distProg = pasta / "dist" / "lzProgresso.js"
   let distChamadas = pasta / "dist" / "lzChamadas.js"
-  let distRotas = pasta / "dist" / "routes" / "index.js"
-  if not (fileExists(ctrl) and fileExists(cfg) and fileExists(distCtrl) and fileExists(distProg) and
-          fileExists(pasta / "dist" / "lzProxy.js") and fileExists(distChamadas) and fileExists(distRotas)): return false
+  let distStatus = pasta / "dist" / "lzStatus.js"
+  if not (fileExists(ctrl) and fileExists(statusCtrl) and fileExists(rotasTs) and fileExists(cfg) and
+          fileExists(distCtrl) and fileExists(distStatusCtrl) and fileExists(distRotas) and
+          fileExists(distProg) and fileExists(pasta / "dist" / "lzProxy.js") and
+          fileExists(distChamadas) and fileExists(distStatus)): return false
   let js = readFile(distCtrl)
+  let statusJs = readFile(distStatusCtrl)
   let rotasJs = readFile(distRotas)
   let cfgTxt = readFile(cfg)
   let brw = pasta / "node_modules" / "@wppconnect-team" / "wppconnect" / "dist" / "controllers" / "browser.js"
@@ -1410,10 +1443,13 @@ proc patchCompilado(pasta: string): bool =
     "getChatsLastMessagesLz" in js and
     "DeviceController.blockContactLz" in rotasJs and "DeviceController.unblockContactLz" in rotasJs and
     "DeviceController.getChatsLastMessagesLz" in rotasJs and
-    "getPinnedMessages" in js and
-    "sendLocalFile" in js and "downloadMediaFile" in js and "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
+    "getPinnedMessages" in js and "StatusV3Store" in js and
+    "sendLocalFile" in js and "downloadMediaFile" in js and
+    "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and "callShareAudio" in js and
+    MARCA_STATUS in readFile(distStatus) and "getStatusUpdates" in statusJs and "markStatusRead" in statusJs and
+    "status-updates" in rotasJs and "status-read" in rotasJs and "chats-last-messages" in rotasJs and
     "lz-janela" in cfgTxt and "lz-mudo" in cfgTxt and "protocolTimeout" in cfgTxt and "IntensiveWakeUpThrottling" in cfgTxt and
     "--disable-renderer-accessibility" in cfgTxt and "--window-position=-2400,-2400" in cfgTxt and
     "--disable-web-security" notin cfgTxt and "--disable-site-isolation-trials" notin cfgTxt and

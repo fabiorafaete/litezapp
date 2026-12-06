@@ -33,6 +33,8 @@ proc iniciarGdiplus*() =
   var si = GdiplusStartupInput(GdiplusVersion: 1)
   gdipOk = GdiplusStartup(gdipToken.addr, si.addr, nil) == 0
 
+proc gdiplusPronto*(): bool = gdipOk
+
 proc encerrarGdiplus*() =
   if hbmQr != 0: discard DeleteObject(hbmQr)
   if gdipOk: GdiplusShutdown(gdipToken)

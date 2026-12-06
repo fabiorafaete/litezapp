@@ -88,7 +88,7 @@ proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
           if ehGrupo(c.id) and mUlt.mencionados.len > 0 and not e.grupoParticipantes.hasKey(c.id):
             cmdParticipantesGrupo(e, c.id)
           let ultima = formatarNotificacaoMsg(mUlt, e.meusIds)
-          if ultima.len > 0 and silencioEf(e, c.id) == 0:   # conversa silenciada: sem aviso nem som
+          if ultima.len > 0 and silencioEf(e, c.id) == 0 and not arquivadaEf(e, c.id):   # silenciada ou arquivada: sem aviso nem som
             enviarEvento(EV_NOVA, limpar(c.id) & SEP_CAMPO & (if ehGrupo(c.id): "1" else: "0") & SEP_CAMPO &
                                   limpar(c.nome) & SEP_CAMPO & limpar(ultima))
           if mUlt.mencionados.len > 0 or mUlt.citTexto.len > 0 or mUlt.citAutor.len > 0:

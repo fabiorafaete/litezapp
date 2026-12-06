@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos
+import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -22,6 +22,7 @@ const
   TIMER_ACEITE_ID = 4  # lê o aviso inicial depois que o leitor de tela terminar de anunciar a janela
   TIMER_AVISO_ID = 3   # fala "Aguarde, carregando." depois que o leitor de tela terminar de anunciar a janela
   TIMER_DISPOSITIVOS_ID = 5   # verifica se o dispositivo de som escolhido ainda existe (aba Dispositivos de Som)
+  TIMER_TRANSC_OCIOSA_ID = 6
 
 type
   Tela = enum tCarregando, tLogin, tQr, tNumero, tChat, tAviso, tSync
@@ -273,6 +274,7 @@ proc reaparecer() =
   let estavaEscondida = escondido
   mostrarJanela(hwndMain)
   if estavaEscondida and telaAtual == tChat: enviarComando(CMD_ATUALIZAR)
+  if configJanelaAberta(): focarConfig()
 
 const TEXTO_SYNC_PARCIAL = "Não deu para sincronizar tudo agora. O restante continua em segundo plano."
 const TEXTO_INICIANDO_SERVIDOR = "Iniciando o WPP."
@@ -295,10 +297,10 @@ proc tratarEvento(k: int, s: string) =
     mostrarListaStatus(hwndMain, s)
   of EV_STATUS_AO_VIVO:
     registrarStatusAoVivo(s)
-  of EV_STATUS_MEDIA:
-    aoStatusMedia(s)
   of EV_STATUS_VISTO:
     aoStatusVisto(s)
+  of EV_STATUS_VISTO_EXT:
+    aoStatusVistoExterno(s)
   of EV_MIDIA_ABERTA:
     aoMidiaPronta(s)
   of EV_ERRO:
@@ -388,6 +390,7 @@ proc tratarEvento(k: int, s: string) =
     qrJaMostrado = false
     limparQr()
     offlineCache = false
+    inicializarStatusCacheLocal()
     # A API carregou e a sessão conectou: som e "Sincronizando conversas"; o fim toca outro som (concluirSincronia).
     aguardandoSincronia = true
     sincroniaInicialLonga = false
@@ -456,6 +459,7 @@ proc tratarEvento(k: int, s: string) =
       let msgId = f[0]
       let apenasCache = f[1] == "1"
       let caminho = f[3]
+      aoAudioParaTranscricao(msgId, caminho)
       if not apenasCache and msgId == msgIdAguardandoDownload:
         msgIdAguardandoDownload = ""
         var erro = ""
@@ -499,7 +503,7 @@ proc tratarEvento(k: int, s: string) =
     let f = s.split(SEP_CAMPO, 3)
     if f.len == 4:
       let emUso = janelaAtiva()
-      if deveNotificar(f[0], chatAbertoId, emUso):
+      if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, emUso):
         tocarSom(if f[1] == "1": sGrupo else: sMensagem)
         # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
         # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
@@ -527,7 +531,7 @@ proc descricaoFoco(h: HWND): string =
     else: "Histórico de mensagens"
   elif h == hwndListFix: descricaoFixadas()
   elif h == hwndEditMsg: "Escrever mensagem"
-  elif h == hwndEditBusca: "Pesquisar conversas"
+  elif h == hwndEditBusca: rotuloBuscaAtual()
   elif h == hwndTabs: nomeAbaAtual()
   elif h == hwndEditNum: "Número de telefone"
   elif h == hwndEditAviso: "Termo de aceite. " & getWinText(h)
@@ -560,11 +564,14 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         if f != 0 and f != hwndMain:
           ultimoControleFocado = f
         ultimoFoco = 0
+      elif configJanelaAberta():
+        focarConfig()
       else:
         restaurarFocoGlobal()
       return 0
     of WM_SETFOCUS:
-      restaurarFocoGlobal()
+      if configJanelaAberta(): focarConfig()
+      else: restaurarFocoGlobal()
       return 0
     of WM_TIMER:
       if wParam == TIMER_AUDIO_ID:
@@ -589,6 +596,8 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
           falar("Aguarde.", false)
       elif wParam == TIMER_DISPOSITIVOS_ID:
         verificarDispositivosDesconectados()
+      elif wParam == TIMER_TRANSC_OCIOSA_ID:
+        verificarOciosidadeTranscricao()
       else:
         discard tratarTimerChat(wParam.int)   # pesquisa de conversas (espera de 0,6 s)
       return 0
@@ -631,6 +640,18 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     of WM_ABRIR_INSTANCIA:
       reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
+      return 0
+    of WM_MODELO_TRANSCRICAO:
+      if wParam != 0:
+        if transcricaoAtivaNasConfigs():
+          falar("Componentes da transcrição prontos.", false)
+      else:
+        let detalhe = ultimoErroDownloadModelo()
+        if not detalhe.toLowerAscii().contains("cancelado"):
+          falar("Não foi possível baixar o componente de transcrição. Verifique sua conexão.", false)
+      return 0
+    of WM_TRANSCRICAO_MSG:
+      tratarResultadosTranscricao()
       return 0
     of WM_COMMAND:
       let id = (wParam and 0xFFFF).int
@@ -700,6 +721,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       progressoVisivel = false
       discard KillTimer(hwndMain, TIMER_AUDIO_ID)
       discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
+      discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
       removerBandeja(hwnd)
       pararSons()
       encerrarMotorAudio()
@@ -784,7 +806,7 @@ proc main() =
       WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
     tema.aplicarFundoJanela(hwndMain)
     criarControles(hInst)
-    criarMenuPrincipal(hwndMain)
+    criarMenuPrincipal(hwndMain, hFontUI)
     discard registrarBandeja(hwndMain)
     carregarConfigSons()
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização
@@ -796,6 +818,9 @@ proc main() =
     definirDispositivoEntrada(config.dispositivoEntradaId())
     discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
     discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
+    discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
+    if transcricaoAtivaNasConfigs() and not temModeloTranscricao():
+      discard garantirModeloTranscricao(hwndMain)
 
     definirJanela(hwndMain)
     discard ShowWindow(hwndMain, SW_SHOW)
@@ -812,7 +837,8 @@ proc main() =
     while GetMessage(msg.addr, 0, 0, 0) > 0:
       try:
         let foco = GetFocus()
-        if foco != 0 and foco != hwndMain and not janelaProgressoAtiva() and IsWindowVisible(foco) != 0:
+        if foco != 0 and foco != hwndMain and not janelaProgressoAtiva() and
+           not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:
           ultimoControleFocado = foco
           if foco != ultimoFoco:
             ultimoFoco = foco
@@ -845,9 +871,7 @@ proc main() =
           continue
 
         if statusJanelaAberta():
-          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
-            fecharJanelaStatus()
-          elif not processarMensagemStatus(msg.addr):
+          if not processarMensagemStatus(msg.addr):
             discard TranslateMessage(msg.addr)
             discard DispatchMessage(msg.addr)
           continue
@@ -901,6 +925,9 @@ proc main() =
 
       except Exception:
         registrarExcecao("Erro no laço de mensagens")
+    encerrarStatusPlayer()
+    encerrarDownloadModelo()
+    encerrarTranscricao()
     aguardarEncerramentoWpp(10.0)   # deixa o thread do WPPConnect fechar banco e servidor
     encerrarGdiplus()
   except Exception:

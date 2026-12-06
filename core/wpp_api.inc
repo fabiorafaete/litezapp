@@ -1,6 +1,52 @@
 # LiteZapp — Chamadas HTTP ao WPPConnect Server (token, api) e utilitários de texto/id.
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 
+type
+  BufTextoStatus = object
+    n: int
+    buf: array[512, char]
+
+var
+  lockCfgStatus: Lock
+  cfgSrvStatus: BufTextoStatus
+  cfgSesStatus: BufTextoStatus
+  cfgSecStatus: BufTextoStatus
+  cfgTokStatus: BufTextoStatus
+
+initLock(lockCfgStatus)
+
+proc gravarBufStatus(dst: var BufTextoStatus, s: string) =
+  dst.n = min(s.len, dst.buf.len)
+  if dst.n > 0:
+    copyMem(addr dst.buf[0], unsafeAddr s[0], dst.n)
+
+proc lerBufStatus(src: BufTextoStatus): string =
+  if src.n <= 0: return ""
+  result = newString(src.n)
+  copyMem(addr result[0], unsafeAddr src.buf[0], src.n)
+
+proc atualizarCfgStatus(cfg: Config) =
+  acquire(lockCfgStatus)
+  try:
+    gravarBufStatus(cfgSrvStatus, cfg.servidor)
+    gravarBufStatus(cfgSesStatus, cfg.sessao)
+    gravarBufStatus(cfgSecStatus, cfg.segredo)
+    gravarBufStatus(cfgTokStatus, cfg.token)
+  finally:
+    release(lockCfgStatus)
+
+proc snapshotCfgStatus(): Config =
+  acquire(lockCfgStatus)
+  try:
+    result = Config(
+      servidor: lerBufStatus(cfgSrvStatus),
+      sessao: lerBufStatus(cfgSesStatus),
+      segredo: lerBufStatus(cfgSecStatus),
+      token: lerBufStatus(cfgTokStatus)
+    )
+  finally:
+    release(lockCfgStatus)
+
 proc chamar(cfg: Config, metodo: HttpMethod, rota, corpo: string, timeoutMs: int): Resp =
   var c: HttpClient = nil
   try:
@@ -49,6 +95,7 @@ proc gerarToken(e: var Estado): string =
   except Exception:
     discard
   if e.cfg.token.len == 0: return "Resposta inesperada do servidor ao gerar o token."
+  atualizarCfgStatus(e.cfg)
   salvarConfig(e.cfg)
   ""
 

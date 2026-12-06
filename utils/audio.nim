@@ -998,7 +998,7 @@ proc arquivoEhOgg(caminho: string): bool =
     return false
 
 proc decodificarOggVorbis(bytes: string, pcm: var pointer, frames: var uint64,
-                          canais, taxa: var uint32): bool =
+                          canais, taxa: var uint32): bool {.gcsafe.} =
   ## OGG Vorbis (stb_vorbis) -> PCM s16 intercalado. O buffer vem de malloc e é liberado com mf_free_pcm (free).
   if bytes.len < 32 or bytes[0 .. 3] != "OggS": return false
   var ch, tx: cint
@@ -1012,6 +1012,66 @@ proc decodificarOggVorbis(bytes: string, pcm: var pointer, frames: var uint64,
     taxa = tx.uint32
     return true
   if saida != nil: mf_free_pcm(saida)
+  false
+
+proc decodificarAudioPara16kMono*(caminho: string, saida: var seq[float32], erro: var string): bool {.gcsafe.} =
+  ## Decodifica arquivo de áudio (OGG/Opus nativo em memória, ou Vorbis/Media Foundation) para 16 kHz mono float32.
+  saida.setLen(0)
+  erro = ""
+  if caminho.len == 0 or not fileExists(caminho):
+    erro = "Arquivo de áudio não encontrado."
+    return false
+
+  var cab = ""
+  try:
+    let f = open(caminho, fmRead)
+    defer: f.close()
+    cab = newString(64)
+    cab.setLen(max(f.readChars(cab), 0))
+  except CatchableError as e:
+    erro = "Não foi possível ler o áudio: " & e.msg
+    return false
+
+  if cab.len < 32:
+    erro = "Arquivo de áudio inválido ou vazio."
+    return false
+
+  if ehOggOpus(cab) or (cab.len >= 4 and cab[0 .. 3] == "OggS"):
+    var bytes = ""
+    try:
+      bytes = readFile(caminho)
+    except CatchableError as e:
+      erro = "Não foi possível ler o áudio: " & e.msg
+      return false
+    if ehOggOpus(bytes):
+      let r = decodificarOpus16kMono(bytes, saida)
+      if r == 0 and saida.len > 0:
+        return true
+      erro = mensagemErroOpus(r)
+      return false
+    var pcm: pointer = nil
+    var frames: uint64 = 0
+    var ch, rate: uint32 = 0
+    if decodificarOggVorbis(bytes, pcm, frames, ch, rate):
+      try:
+        saida = pcmInt16ParaMono16k(pcm, frames, ch, rate)
+      finally:
+        mf_free_pcm(pcm)
+      if saida.len > 0: return true
+
+  var wCaminho = newWideCString(caminho)
+  var pcm: pointer = nil
+  var frames: ma_uint64 = 0
+  var ch, rate: ma_uint32 = 0
+  let rc = mf_decode_file_to_pcm(cast[ptr WCHAR](wCaminho[0].addr), pcm.addr, frames.addr, ch.addr, rate.addr)
+  if rc == 0 and pcm != nil and frames > 0:
+    try:
+      saida = pcmInt16ParaMono16k(pcm, frames.uint64, ch.uint32, rate.uint32)
+    finally:
+      mf_free_pcm(pcm)
+    if saida.len > 0: return true
+
+  erro = "Formato de áudio não suportado para transcrição."
   false
 
 proc montarSomPcm(pcm: pointer, frames: uint64, canais, taxa: uint32, erroOut: var string): bool =

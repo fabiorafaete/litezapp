@@ -10,6 +10,7 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
+Ctrl+1 a Ctrl+6 — Troca rapidamente entre as guias (Todas, Não lidas, Grupos, Arquivadas, Ligações e Status).
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
@@ -18,6 +19,7 @@ Espaço — Pausa/retoma a gravação de voz.
 M ou Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+E — Encaminha as mensagens selecionadas.
+Ctrl+T — Transcreve a mensagem de voz selecionada.
 Delete — Apaga as mensagens selecionadas.
 Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
 V — Alterna a velocidade de reprodução da mensagem de áudio.

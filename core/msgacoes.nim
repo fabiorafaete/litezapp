@@ -19,6 +19,8 @@ type
     mencoesNomes*: string              ## pares `jid=Nome` serializados
     citAutor*, citTexto*, citTipo*: string
     citEu*: bool
+    transcricao*: string
+    transcrevendo*: bool
 
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz
@@ -55,6 +57,17 @@ proc ehTexto*(m: MsgUi): bool =
   true
 
 proc ehApagada*(m: MsgUi): bool = m.texto == "Mensagem apagada"
+
+proc textoCopiavel*(m: MsgUi): string =
+  ## Texto copiável da mensagem: texto comum ou transcrição salva de mensagem de voz.
+  if ehApagada(m): return ""
+  if ehTexto(m): return m.texto
+  if m.texto.startsWith("Mensagem de voz"):
+    return m.transcricao.strip()
+  ""
+
+proc podeCopiar*(m: MsgUi): bool =
+  textoCopiavel(m).len > 0
 
 proc ehMidia*(m: MsgUi): bool =
   ## Mídia que o servidor consegue baixar (para "Salvar").
@@ -237,9 +250,10 @@ proc linhasDados*(m: MsgUi, grupo: bool,
 proc textoParaCopiar*(ms: seq[MsgUi]): string =
   var linhas: seq[string]
   for m in ms:
-    if not ehTexto(m) or ehApagada(m): continue
-    if ms.len == 1: linhas.add m.texto
-    else: linhas.add "[" & m.hora & "] " & (if m.euMesmo: "Você" else: m.remetente) & ": " & m.texto
+    let txt = textoCopiavel(m)
+    if txt.len == 0: continue
+    if ms.len == 1: linhas.add txt
+    else: linhas.add "[" & m.hora & "] " & (if m.euMesmo: "Você" else: m.remetente) & ": " & txt
   linhas.join("\n")
 
 proc paraAreaDeTransferencia(pai: HWND, texto: string): bool =
@@ -354,18 +368,18 @@ proc todasFavoritadas*(ms: seq[MsgUi]): bool =
   true
 
 proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
-  ## Diálogo acessível: texto, três opções marcáveis (setas), "Fixar" (Enter) e "Cancelar" (Esc).
-  ## Abre com "7 dias" marcado, como no WhatsApp.
-  const rotulos = ["24 horas", "7 dias", "Sempre"]
-  const pergunta = "Escolha por quanto tempo a mensagem vai ficar fixada"
-  var rp: RECT
-  discard GetWindowRect(pai, rp.addr)
-  let larg = 440
-  let alt = 280
-  let x = rp.left + ((rp.right - rp.left) - larg) div 2
-  let y = rp.top + ((rp.bottom - rp.top) - alt) div 2
-  let dlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST, "#32770", "Fixar mensagem",
-    WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE, x.int32, y.int32, larg.int32, alt.int32, pai, 0, 0, nil)
+  ## Diálogo acessível: texto, três caixas exclusivas (mkCheck com ID único), "Fixar" e "Cancelar".
+  ## Abre com "7 dias" marcado, como no WhatsApp. Tab e setas percorrem; Espaço marca/desmarca.
+  const
+    rotulos = ["24 horas", "7 dias", "Sempre"]
+    pergunta = "Escolha por quanto tempo a mensagem vai ficar fixada"
+    ID_FIXAR_LBL    = 8101
+    ID_FIXAR_24H    = 8102
+    ID_FIXAR_7D     = 8103
+    ID_FIXAR_SEMPRE = 8104
+    ID_FIXAR_OK     = 8105
+    ID_FIXAR_CANCEL = 8106
+  let dlg = criarDialogoModal(pai, "Fixar mensagem", 440, 280)
   if dlg == 0:
     falar("Não foi possível abrir a escolha de duração.")
     return dfNenhuma
@@ -373,63 +387,96 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let ch = rc.bottom.int
+  let font = fontePadraoDialogo()
 
-  template criar(classe: string, texto: string, estilo: untyped, px, py, pw, ph: int): HWND =
-    CreateWindowExW(0, classe, texto, estilo, px.int32, py.int32, pw.int32, ph.int32, dlg, 0, 0, nil)
-
-  let lbl = criar("STATIC", pergunta, WS_CHILD or WS_VISIBLE or SS_LEFT, 16, 14, cw - 32, 44)
-  let r24 = criar("BUTTON", rotulos[0], WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_GROUP or BS_AUTORADIOBUTTON, 28, 66, cw - 56, 26)
-  let r7  = criar("BUTTON", rotulos[1], WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_AUTORADIOBUTTON, 28, 96, cw - 56, 26)
-  let rSe = criar("BUTTON", rotulos[2], WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_AUTORADIOBUTTON, 28, 126, cw - 56, 26)
+  let lbl = criarControleDlg(dlg, "STATIC", pergunta, SS_LEFT, 16, 14, cw - 32, 44, ID_FIXAR_LBL, font)
+  let c24 = mkCheck(dlg, rotulos[0], 28, 66, cw - 56, 26, ID_FIXAR_24H, false, font)
+  let c7  = mkCheck(dlg, rotulos[1], 28, 96, cw - 56, 26, ID_FIXAR_7D, true, font)
+  let cSe = mkCheck(dlg, rotulos[2], 28, 126, cw - 56, 26, ID_FIXAR_SEMPRE, false, font)
   let bw = 120
-  let btnOk = criar("BUTTON", "Fixar", WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_GROUP or BS_DEFPUSHBUTTON, cw - 16 - bw * 2 - 10, ch - 52, bw, 34)
-  let btnCancel = criar("BUTTON", "Cancelar", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON, cw - 16 - bw, ch - 52, bw, 34)
-  let radios = [r24, r7, rSe]
-  for h in [lbl, r24, r7, rSe, btnOk, btnCancel]:
-    if h != 0: discard SendMessageW(h, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
-  discard SendMessageW(r7, BM_SETCHECK, 1, 0)
+  let btnOk = criarControleDlg(dlg, "BUTTON", "Fixar",
+    WS_TABSTOP or BS_DEFPUSHBUTTON, cw - 16 - bw * 2 - 10, ch - 52, bw, 34, ID_FIXAR_OK, font)
+  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar",
+    WS_TABSTOP or BS_PUSHBUTTON, cw - 16 - bw, ch - 52, bw, 34, ID_FIXAR_CANCEL, font)
+  discard lbl
+  let checks = [c24, c7, cSe]
 
   proc escolhido(): DuracaoFixar =
-    if SendMessageW(r24, BM_GETCHECK, 0, 0) == 1: df24h
-    elif SendMessageW(rSe, BM_GETCHECK, 0, 0) == 1: dfSempre
-    else: df7d
+    if isChecked(c24): df24h
+    elif isChecked(c7): df7d
+    elif isChecked(cSe): dfSempre
+    else: dfNenhuma
+
+  proc anunciarControle(h: HWND) =
+    if leitorDeTelaAtivo(): return
+    for i, c in checks:
+      if h == c:
+        falar(rotulos[i] & (if isChecked(c): ", marcado" else: ", desmarcado"))
+        return
+    if h == btnOk: falar("Fixar")
+    elif h == btnCancel: falar("Cancelar")
+
+  proc aplicarExclusividade(alvo: HWND, falarAlteracao: bool) =
+    if alvo notin checks: return
+    if isChecked(alvo):
+      for c in checks:
+        if c != alvo: setChecked(c, false)
+    if falarAlteracao: anunciarControle(alvo)
 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
-  discard SetFocus(r7)
-  falar(pergunta & ". 7 dias, marcado. Use as setas para escolher, Enter para fixar, Esc para cancelar.")
+  discard SetFocus(c7)
+  if not leitorDeTelaAtivo():
+    falar(pergunta & ". 7 dias, marcado.")
 
   var res = dfNenhuma
-  var ultimaFala = "7 dias, marcado"   # já dito na abertura
   var msg: MSG
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      let foco = GetFocus()
-      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4): break
-      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and (foco == btnOk or foco == btnCancel)):
-        if foco != btnCancel: res = escolhido()
+      if (msg.wParam == VK_ESCAPE and (msg.lParam and (1 shl 30)) == 0) or
+         (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
         break
-    if msg.message == WM_LBUTTONUP and msg.hwnd == btnOk:
-      res = escolhido()
-      break
-    if msg.message == WM_LBUTTONUP and msg.hwnd == btnCancel: break
+      if msg.wParam == VK_DOWN or msg.wParam == VK_UP:
+        var pos = -1
+        for i, c in checks:
+          if foco == c: pos = i
+        if pos >= 0:
+          let prox = if msg.wParam == VK_DOWN: (pos + 1) mod checks.len
+                     else: (pos + checks.len - 1) mod checks.len
+          discard SetFocus(checks[prox])
+          anunciarControle(checks[prox])
+          continue
+      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and (foco == btnOk or foco == btnCancel)):
+        if (msg.lParam and (1 shl 30)) != 0: continue
+        if foco == btnCancel:
+          break
+        let sel = escolhido()
+        if sel != dfNenhuma:
+          res = sel
+          break
+        falar("Marque uma duração com a barra de espaço.")
+        continue
+    if msg.message == WM_LBUTTONUP:
+      if msg.hwnd == btnCancel: break
+      if msg.hwnd == btnOk:
+        let sel = escolhido()
+        if sel != dfNenhuma:
+          res = sel
+          break
+        falar("Marque uma duração com a barra de espaço.")
+        continue
     if IsDialogMessage(dlg, msg.addr) != 0:
-      # Tab, setas e Espaço: o Windows move o foco (e marca a opção). Sempre fala o novo foco com o estado
-      # ("24 horas, marcado" / "desmarcado"), como "Selecionada"/"Desmarcada" no Ctrl+Espaço da lista.
-      if msg.message == WM_KEYDOWN and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM, VK_LEFT.WPARAM,
-                                                      VK_RIGHT.WPARAM, VK_TAB.WPARAM, VK_SPACE.WPARAM]:
-        let nf = GetFocus()
-        var fala = ""
-        for i, h in radios:
-          if nf == h: fala = rotulos[i] & (if SendMessageW(h, BM_GETCHECK, 0, 0) == 1: ", marcado" else: ", desmarcado")
-        if nf == btnOk: fala = "Fixar"
-        elif nf == btnCancel: fala = "Cancelar"
-        if fala.len > 0 and (fala != ultimaFala or msg.wParam == VK_SPACE.WPARAM):
-          falar(fala)
-          ultimaFala = fala
-    else:
-      discard TranslateMessage(msg.addr)
-      discard DispatchMessage(msg.addr)
+      if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB:
+        anunciarControle(GetFocus())
+      elif msg.message == WM_KEYUP and msg.wParam == VK_SPACE and foco in checks:
+        aplicarExclusividade(foco, true)
+      continue
+    discard TranslateMessage(msg.addr)
+    discard DispatchMessage(msg.addr)
+    if (msg.message == WM_KEYUP and msg.wParam == VK_SPACE and foco in checks) or
+       (msg.message == WM_LBUTTONUP and msg.hwnd in checks):
+      aplicarExclusividade(if msg.message == WM_LBUTTONUP: msg.hwnd else: foco, true)
 
   discard EnableWindow(pai, TRUE)
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)

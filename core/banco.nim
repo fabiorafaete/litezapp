@@ -9,7 +9,7 @@
 ## - Gravação: exclusivo do thread do WPPConnect (conexão e estado são threadvar).
 ## - Leitura da interface: o thread da UI abre a SUA conexão somente leitura (abrirBancoLeitura)
 ##   para mostrar as últimas mensagens na hora; o WAL deixa leitor e gravador trabalharem juntos.
-import std/[os, strutils, tables, dynlib, hashes, algorithm, sets]
+import std/[os, strutils, tables, dynlib, hashes, algorithm, sets, times]
 import dados, cripto, midia
 
 const
@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS mensagens (
   ack INTEGER NOT NULL, t_ack INTEGER NOT NULL, duracao INTEGER NOT NULL, tipo TEXT NOT NULL,
   mencionados TEXT NOT NULL DEFAULT '', mencoes_nomes TEXT NOT NULL DEFAULT '',
   cit_autor TEXT NOT NULL DEFAULT '', cit_texto TEXT NOT NULL DEFAULT '',
-  cit_tipo TEXT NOT NULL DEFAULT '', cit_eu INTEGER NOT NULL DEFAULT 0);
+  cit_tipo TEXT NOT NULL DEFAULT '', cit_eu INTEGER NOT NULL DEFAULT 0,
+  transcricao TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
 CREATE INDEX IF NOT EXISTS ix_msg_ligacoes ON mensagens (chat_id, t) WHERE tipo = 'call_log';
 CREATE TABLE IF NOT EXISTS sync_estado (chat_id TEXT PRIMARY KEY, ultimo_t INTEGER NOT NULL);
@@ -36,6 +37,27 @@ CREATE TABLE IF NOT EXISTS midias (
   msg_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, categoria TEXT NOT NULL,
   caminho TEXT NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS hist_completo (chat_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS status_meta (
+  status_id TEXT PRIMARY KEY,
+  author_jid TEXT NOT NULL,
+  contato TEXT NOT NULL DEFAULT '',
+  timestamp INTEGER NOT NULL,
+  expiration INTEGER NOT NULL,
+  media_type TEXT NOT NULL DEFAULT '',
+  caption TEXT NOT NULL DEFAULT '',
+  horario TEXT NOT NULL DEFAULT '',
+  media INTEGER NOT NULL DEFAULT 0,
+  is_viewed INTEGER NOT NULL DEFAULT 0,
+  cor_fundo INTEGER NOT NULL DEFAULT 0,
+  cor_texto INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_status_meta_ordem ON status_meta (is_viewed ASC, timestamp DESC);
+CREATE INDEX IF NOT EXISTS ix_status_meta_exp ON status_meta (expiration);
+CREATE TABLE IF NOT EXISTS status_vistos_pendentes (
+  status_id TEXT PRIMARY KEY,
+  author_jid TEXT NOT NULL,
+  tentativas INTEGER NOT NULL DEFAULT 0,
+  criado_em INTEGER NOT NULL,
+  prox_tentativa INTEGER NOT NULL DEFAULT 0);
 """
 
 type
@@ -246,10 +268,21 @@ proc abrirUmaVez(recuperavel: var bool): string =
       ("cit_autor", "TEXT NOT NULL DEFAULT ''"),
       ("cit_texto", "TEXT NOT NULL DEFAULT ''"),
       ("cit_tipo", "TEXT NOT NULL DEFAULT ''"),
-      ("cit_eu", "INTEGER NOT NULL DEFAULT 0")
+      ("cit_eu", "INTEGER NOT NULL DEFAULT 0"),
+      ("transcricao", "TEXT NOT NULL DEFAULT ''")
     ]:
       if colSpec[0] notin existentes:
         execSql("ALTER TABLE mensagens ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
+    var colsStatus = initHashSet[string]()
+    let stColStatus = preparar("PRAGMA table_info(status_meta);")
+    try:
+      while passo(stColStatus) == SQLITE_ROW:
+        colsStatus.incl col(stColStatus, 1)
+    finally:
+      fim(stColStatus)
+    for colSpec in [("cor_fundo", "INTEGER NOT NULL DEFAULT 0"), ("cor_texto", "INTEGER NOT NULL DEFAULT 0")]:
+      if colSpec[0] notin colsStatus:
+        execSql("ALTER TABLE status_meta ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
 
   # 3) Cabeçalho no disco nunca pode ser o de um SQLite comum.
   if cabecalhoEhTextoPlano(arq):
@@ -280,16 +313,26 @@ proc abrirBancoLeitura*(): bool =
     execSql("PRAGMA cache_size = -4096;")
     execSql("SELECT count(*) FROM sqlite_master;")   # falha se a chave não confere
     execSql("PRAGMA query_only = ON;")               # este leitor nunca grava
-    var temCitEu = false
+    var temSchemaAtual = false
     let stCol = preparar("PRAGMA table_info(mensagens);")
     try:
       while passo(stCol) == SQLITE_ROW:
-        if col(stCol, 1) == "cit_eu":
-          temCitEu = true
+        if col(stCol, 1) == "transcricao":
+          temSchemaAtual = true
           break
     finally:
       fim(stCol)
-    if not temCitEu:
+    if temSchemaAtual:
+      temSchemaAtual = false
+      let stColSt = preparar("PRAGMA table_info(status_meta);")
+      try:
+        while passo(stColSt) == SQLITE_ROW:
+          if col(stColSt, 1) == "cor_fundo":
+            temSchemaAtual = true
+            break
+      finally:
+        fim(stColSt)
+    if not temSchemaAtual:
       fecharBanco()
       return false
     result = true
@@ -418,13 +461,14 @@ proc ligarMsg(st: PStmt, chatId: string, m: MsgInfo) =
   liga(st, 16, m.citTexto)
   liga(st, 17, m.citTipo)
   liga(st, 18, b(m.citEu))
+  liga(st, 19, m.transcricao)
 
 proc inserirMsgs(chatId: string, msgs: seq[MsgInfo]) =
   ## Sem transação própria: quem chama é que abre o BEGIN/COMMIT.
   let st = preparar("INSERT OR REPLACE INTO mensagens " &
     "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu) " &
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao) " &
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
   try:
     for m in msgs:
       ligarMsg(st, chatId, m)
@@ -441,7 +485,7 @@ proc apagarMsgsDoChat(chatId: string) =
     fim(st)
 
 const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu"
+                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao"
 
 proc msgDaLinha(st: PStmt): MsgInfo =
   result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
@@ -449,7 +493,7 @@ proc msgDaLinha(st: PStmt): MsgInfo =
                    ack: int(colI(st, 7)), tAck: colI(st, 8), duracao: int(colI(st, 9)),
                    tipo: col(st, 10), mencionados: deserializarMencionados(col(st, 11)),
                    mencoesNomes: col(st, 12), citAutor: col(st, 13), citTexto: col(st, 14),
-                   citTipo: col(st, 15), citEu: colI(st, 16) != 0)
+                   citTipo: col(st, 15), citEu: colI(st, 16) != 0, transcricao: col(st, 17))
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
@@ -484,10 +528,26 @@ proc hashMsgs(msgs: seq[MsgInfo]): Hash =
   for m in msgs:
     h = h !& hash(m.id) !& hash(m.texto) !& m.ack !& int(m.t) !& int(m.tAck) !&
         m.duracao !& ord(m.ehAudio) !& hash(m.mencoesNomes) !& hash(m.citTexto) !&
-        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& m.mencionados.len
+        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& hash(m.transcricao) !& m.mencionados.len
     for j in m.mencionados:
       h = h !& hash(j)
   !$h
+
+proc mesclarTranscricoesExistentes(chatId: string, msgs: seq[MsgInfo]): seq[MsgInfo] =
+  ## Preserva transcrições já salvas no SQLite mesmo se outro thread sincronizar o chat.
+  result = msgs
+  var salvas = initTable[string, string]()
+  let st = preparar("SELECT id, transcricao FROM mensagens WHERE chat_id = ? AND transcricao <> ''")
+  try:
+    liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW:
+      salvas[col(st, 0)] = col(st, 1)
+  finally:
+    fim(st)
+  if salvas.len == 0: return
+  for i in 0 ..< result.len:
+    if result[i].transcricao.len == 0 and result[i].id.len > 0 and salvas.hasKey(result[i].id):
+      result[i].transcricao = salvas[result[i].id]
 
 proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
   ## Troca TODAS as mensagens do chat pelas informadas (uma transação). Não grava se nada mudou
@@ -496,8 +556,9 @@ proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
   let h = hashMsgs(msgs)
   if hashesChat.hasKey(chatId) and hashesChat[chatId] == h: return
   emTransacao:
+    let preservadas = mesclarTranscricoesExistentes(chatId, msgs)
     apagarMsgsDoChat(chatId)
-    inserirMsgs(chatId, msgs)
+    inserirMsgs(chatId, preservadas)
   hashesChat[chatId] = h
 
 proc apagarConversaLocal*(chatId: string) =
@@ -535,8 +596,9 @@ proc gravarLote*(lote: seq[LoteChat]) =
     try:
       sy = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
       for c in lote:
+        let preservadas = mesclarTranscricoesExistentes(c.chatId, c.msgs)
         apagarMsgsDoChat(c.chatId)
-        inserirMsgs(c.chatId, c.msgs)
+        inserirMsgs(c.chatId, preservadas)
         liga(sy, 1, c.chatId)
         liga(sy, 2, c.ultimoT)
         executar(sy)
@@ -553,14 +615,15 @@ proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
   emTransacao:
     let st = preparar("INSERT INTO mensagens " &
       "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-      "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu) " &
-      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
+      "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao) " &
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
       "ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id, remetente=excluded.remetente, " &
       "texto=excluded.texto, hora=excluded.hora, eu=excluded.eu, eh_audio=excluded.eh_audio, " &
       "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo, " &
       "mencionados=excluded.mencionados, mencoes_nomes=excluded.mencoes_nomes, " &
       "cit_autor=excluded.cit_autor, cit_texto=excluded.cit_texto, " &
-      "cit_tipo=excluded.cit_tipo, cit_eu=excluded.cit_eu")
+      "cit_tipo=excluded.cit_tipo, cit_eu=excluded.cit_eu, " &
+      "transcricao=CASE WHEN excluded.transcricao <> '' THEN excluded.transcricao ELSE mensagens.transcricao END")
     try:
       for m in msgs:
         ligarMsg(st, chatId, m)
@@ -720,6 +783,279 @@ proc resumoLigacoes*(): seq[ResumoLigacao] =
     if atual.chatId.len > 0: result.add atual
   finally:
     fim(st)
+
+proc abrirBancoEscritaAux*(): bool =
+  ## Conexão RW leve para threads auxiliares (ex.: worker de transcrição). Não executa migrações.
+  if db != nil: return true
+  let arq = dirDados() / NOME_DB
+  if not fileExists(arq) or not fileExists(arquivoChave()): return false
+  try:
+    if carregarApi().len > 0: return false
+    let chaveHex = chaveDoBanco()
+    if api.cAbrir(arq.cstring, addr db, ABRIR_RW, nil) != 0:
+      fecharBanco()
+      return false
+    execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
+    execSql("PRAGMA busy_timeout = 2000;")
+    execSql("PRAGMA temp_store = MEMORY;")
+    execSql("PRAGMA cache_size = -2048;")
+    var temCol = false
+    let stCol = preparar("PRAGMA table_info(mensagens);")
+    try:
+      while passo(stCol) == SQLITE_ROW:
+        if col(stCol, 1) == "transcricao":
+          temCol = true
+          break
+    finally:
+      fim(stCol)
+    if not temCol:
+      fecharBanco()
+      return false
+    result = true
+  except Exception:
+    fecharBanco()
+    result = false
+
+proc salvarTranscricaoBanco*(msgId, texto: string): bool =
+  if msgId.len == 0 or texto.len == 0: return false
+  if not abrirBancoEscritaAux(): return false
+  try:
+    emTransacao:
+      let st = preparar("UPDATE mensagens SET transcricao = ? WHERE id = ?")
+      try:
+        liga(st, 1, texto)
+        liga(st, 2, msgId)
+        executar(st)
+      finally:
+        fim(st)
+    result = true
+  except Exception:
+    fecharBanco()
+    result = false
+
+proc lerTranscricaoBanco*(msgId: string): string =
+  if msgId.len == 0: return ""
+  if not abrirBancoLeitura(): return ""
+  try:
+    let st = preparar("SELECT transcricao FROM mensagens WHERE id = ? LIMIT 1")
+    try:
+      liga(st, 1, msgId)
+      if passo(st) == SQLITE_ROW: result = col(st, 0)
+    finally:
+      fim(st)
+  except Exception:
+    fecharBanco()
+    result = ""
+
+# ---------------------------------------------------------------- status (metadados 24h e recibos)
+
+const DURACAO_STATUS_SEG* = 86400'i64
+
+proc agoraUnixStatus(agora: int64): int64 {.inline.} =
+  if agora > 0: agora else: int64(epochTime())
+
+proc normalizarJanelaStatus*(ts, exp, agora: int64): tuple[ts, exp: int64] =
+  let base = agoraUnixStatus(agora)
+  let t = if ts > 0: ts else: base
+  let e = if exp > 0: exp else: t + DURACAO_STATUS_SEG
+  (t, e)
+
+proc limparStatusExpiradosSql(agora: int64) =
+  let tAgora = agoraUnixStatus(agora)
+  let corte24h = tAgora - DURACAO_STATUS_SEG
+  let stDel = preparar("DELETE FROM status_meta WHERE expiration <= ? OR timestamp < ?")
+  try:
+    liga(stDel, 1, tAgora)
+    liga(stDel, 2, corte24h)
+    executar(stDel)
+  finally:
+    fim(stDel)
+
+  let stPend = preparar("DELETE FROM status_vistos_pendentes WHERE criado_em < ? OR status_id NOT IN (SELECT status_id FROM status_meta)")
+  try:
+    liga(stPend, 1, corte24h)
+    executar(stPend)
+  finally:
+    fim(stPend)
+
+proc limparStatusExpiradosBanco*(agora: int64 = 0) =
+  if db == nil: return
+  emTransacao:
+    limparStatusExpiradosSql(agora)
+
+proc salvarStatusMetasBanco*(itens: seq[StatusMetaInfo], reconciliarAusentes = false, agora: int64 = 0) =
+  ## Persiste metadados de Status (sem mídias pesadas) e remove registros expirados (> 24h).
+  if db == nil: return
+  let tAgora = agoraUnixStatus(agora)
+  let corte24h = tAgora - DURACAO_STATUS_SEG
+  var idsAtivos = initHashSet[string]()
+  emTransacao:
+    let st = preparar("""
+      INSERT INTO status_meta
+        (status_id, author_jid, contato, timestamp, expiration, media_type, caption, horario, media, is_viewed, cor_fundo, cor_texto)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(status_id) DO UPDATE SET
+        author_jid = CASE WHEN excluded.author_jid <> '' THEN excluded.author_jid ELSE status_meta.author_jid END,
+        contato    = CASE WHEN excluded.contato <> '' THEN excluded.contato ELSE status_meta.contato END,
+        timestamp  = CASE WHEN excluded.timestamp > 0 THEN excluded.timestamp ELSE status_meta.timestamp END,
+        expiration = CASE WHEN excluded.expiration > 0 THEN excluded.expiration ELSE status_meta.expiration END,
+        media_type = CASE WHEN excluded.media_type <> '' THEN excluded.media_type ELSE status_meta.media_type END,
+        caption    = CASE WHEN excluded.caption <> '' THEN excluded.caption ELSE status_meta.caption END,
+        horario    = CASE WHEN excluded.horario <> '' THEN excluded.horario ELSE status_meta.horario END,
+        media      = MAX(status_meta.media, excluded.media),
+        is_viewed  = MAX(status_meta.is_viewed, excluded.is_viewed),
+        cor_fundo  = CASE WHEN excluded.cor_fundo <> 0 THEN excluded.cor_fundo ELSE status_meta.cor_fundo END,
+        cor_texto  = CASE WHEN excluded.cor_texto <> 0 THEN excluded.cor_texto ELSE status_meta.cor_texto END
+    """)
+    try:
+      for it in itens:
+        if it.statusId.len == 0: continue
+        let (ts, exp) = normalizarJanelaStatus(it.timestamp, it.expiration, tAgora)
+        if exp <= tAgora or ts < corte24h: continue
+        idsAtivos.incl it.statusId
+        liga(st, 1, it.statusId)
+        liga(st, 2, it.authorJid)
+        liga(st, 3, it.contato)
+        liga(st, 4, ts)
+        liga(st, 5, exp)
+        liga(st, 6, it.mediaType)
+        liga(st, 7, it.caption)
+        liga(st, 8, it.horario)
+        liga(st, 9, b(it.media))
+        liga(st, 10, b(it.isViewed))
+        liga(st, 11, int64(it.corFundo))
+        liga(st, 12, int64(it.corTexto))
+        executar(st)
+    finally:
+      fim(st)
+
+    if reconciliarAusentes:
+      # Remove Status que o autor apagou antes das 24h (mantendo 2 min de margem para webhooks recém-chegados).
+      var obsoletos: seq[string]
+      let margemWebhook = tAgora - 120'i64
+      let stIds = preparar("SELECT status_id, timestamp FROM status_meta")
+      try:
+        while passo(stIds) == SQLITE_ROW:
+          let sid = col(stIds, 0)
+          let ts = colI(stIds, 1)
+          if sid notin idsAtivos and ts < margemWebhook:
+            obsoletos.add sid
+      finally:
+        fim(stIds)
+      if obsoletos.len > 0:
+        let stRm = preparar("DELETE FROM status_meta WHERE status_id = ?")
+        try:
+          for sid in obsoletos:
+            liga(stRm, 1, sid)
+            executar(stRm)
+        finally:
+          fim(stRm)
+
+    limparStatusExpiradosSql(tAgora)
+
+proc marcarStatusVistoBanco*(statusId, authorJid: string, enfileirarRecibo = true, agora: int64 = 0) =
+  if db == nil or statusId.len == 0: return
+  let tAgora = agoraUnixStatus(agora)
+  emTransacao:
+    let stUp = preparar("UPDATE status_meta SET is_viewed = 1 WHERE status_id = ?")
+    try:
+      liga(stUp, 1, statusId)
+      executar(stUp)
+    finally:
+      fim(stUp)
+    if enfileirarRecibo and authorJid.len > 0:
+      let stIns = preparar("""
+        INSERT OR IGNORE INTO status_vistos_pendentes (status_id, author_jid, tentativas, criado_em, prox_tentativa)
+        VALUES (?, ?, 0, ?, 0)
+      """)
+      try:
+        liga(stIns, 1, statusId)
+        liga(stIns, 2, authorJid)
+        liga(stIns, 3, tAgora)
+        executar(stIns)
+      finally:
+        fim(stIns)
+
+proc confirmarReciboStatusBanco*(statusId: string) =
+  if db == nil or statusId.len == 0: return
+  emTransacao:
+    let st = preparar("DELETE FROM status_vistos_pendentes WHERE status_id = ?")
+    try:
+      liga(st, 1, statusId)
+      executar(st)
+    finally:
+      fim(st)
+
+proc adiarReciboStatusBanco*(statusId: string, proxTentativa: int64, maxTentativas = 12) =
+  if db == nil or statusId.len == 0: return
+  emTransacao:
+    let st = preparar("UPDATE status_vistos_pendentes SET tentativas = tentativas + 1, prox_tentativa = ? WHERE status_id = ?")
+    try:
+      liga(st, 1, proxTentativa)
+      liga(st, 2, statusId)
+      executar(st)
+    finally:
+      fim(st)
+    let stPrune = preparar("DELETE FROM status_vistos_pendentes WHERE status_id = ? AND tentativas >= ?")
+    try:
+      liga(stPrune, 1, statusId)
+      liga(stPrune, 2, int64(maxTentativas))
+      executar(stPrune)
+    finally:
+      fim(stPrune)
+
+proc listarRecibosStatusPendentesBanco*(limite = 5, agora: int64 = 0): seq[tuple[statusId, authorJid: string]] =
+  if db == nil: return
+  let tAgora = agoraUnixStatus(agora)
+  let st = preparar("""
+    SELECT status_id, author_jid FROM status_vistos_pendentes
+    WHERE prox_tentativa <= ?
+    ORDER BY criado_em ASC
+    LIMIT ?
+  """)
+  try:
+    liga(st, 1, tAgora)
+    liga(st, 2, int64(limite))
+    while passo(st) == SQLITE_ROW:
+      result.add (col(st, 0), col(st, 1))
+  finally:
+    fim(st)
+
+proc listarStatusLocal*(agora: int64 = 0): seq[StatusMetaInfo] =
+  ## Lê metadados de Status ativos no SQLite ordenados por `is_viewed ASC, timestamp DESC`.
+  if not abrirBancoLeitura(): return
+  let tAgora = agoraUnixStatus(agora)
+  let corte24h = tAgora - DURACAO_STATUS_SEG
+  try:
+    let st = preparar("""
+      SELECT status_id, author_jid, contato, timestamp, expiration, media_type, caption, horario, media, is_viewed, cor_fundo, cor_texto
+      FROM status_meta
+      WHERE expiration > ? AND timestamp >= ?
+      ORDER BY is_viewed ASC, timestamp DESC
+    """)
+    try:
+      liga(st, 1, tAgora)
+      liga(st, 2, corte24h)
+      while passo(st) == SQLITE_ROW:
+        result.add StatusMetaInfo(
+          statusId: col(st, 0),
+          authorJid: col(st, 1),
+          contato: col(st, 2),
+          timestamp: colI(st, 3),
+          expiration: colI(st, 4),
+          mediaType: col(st, 5),
+          caption: col(st, 6),
+          horario: col(st, 7),
+          media: colI(st, 8) != 0,
+          isViewed: colI(st, 9) != 0,
+          corFundo: uint32(colI(st, 10) and 0xFFFFFFFF'i64),
+          corTexto: uint32(colI(st, 11) and 0xFFFFFFFF'i64)
+        )
+    finally:
+      fim(st)
+  except Exception:
+    fecharBanco()
+    result.setLen(0)
 
 # ---------------------------------------------------------------- logout
 

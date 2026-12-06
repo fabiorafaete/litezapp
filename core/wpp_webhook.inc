@@ -122,11 +122,30 @@ proc chatIdDoWebhook(j: JsonNode): string =
       if s.len > 0: return s
   ""
 
+proc enfileirarStatusWebhook(it: StatusMetaInfo) {.gcsafe.}
+proc enfileirarAckStatusWebhook(statusId: string) {.gcsafe.}
+
+proc limparCaptionStatus(s: string): string =
+  let t = s.strip()
+  if t.len > 256 and t.allCharsInSet({'A'..'Z', 'a'..'z', '0'..'9', '+', '/', '=', '-', '_'}):
+    return ""
+  if t.len <= 240: return t
+  var corte = 240
+  while corte > 0 and (ord(t[corte]) and 0xC0) == 0x80:
+    dec corte
+  t[0 ..< corte] & "…"
+
+proc timestampWebhookStatus(j: JsonNode): int64 =
+  for k in ["t", "timestamp"]:
+    let n = j{k}
+    if not n.isNil and n.kind in {JInt, JFloat}:
+      var v = n.getBiggestInt(0)
+      if v > 9999999999'i64: v = v div 1000
+      if v > 0: return v
+  int64(epochTime())
+
 proc tratarStatusAoVivo(j: JsonNode) =
-  ## Um Status de outro contato chegou pelo mesmo canal das mensagens normais (webhook
-  ## não filtra mais status@broadcast). Monta o mesmo formato que a tela de Status usa e
-  ## manda pra fila: isso evita depender só da consulta ao navegador, que fica vazia até
-  ## o WhatsApp Web "acordar" o armazenamento interno de Status sozinho.
+  ## Captura Status recebido via webhook (status@broadcast), persiste só metadados (24h) e notifica a UI.
   try:
     let idStr = idDoEvento(j{"id"})
     if idStr.len == 0: return
@@ -141,21 +160,54 @@ proc tratarStatusAoVivo(j: JsonNode) =
     let chatIdAutor = idDe(buscaChave(j, ["author", "participant"]))
     if contato.len == 0: contato = j{"notifyName"}.getStr("Contato")
     let tipo = j{"type"}.getStr("status")
-    let texto = primeiroNaoVazio(j{"caption"}.getStr(), j{"body"}.getStr(), j{"content"}.getStr())
+    let texto = limparCaptionStatus(primeiroNaoVazio(j{"caption"}.getStr(), j{"body"}.getStr(), j{"content"}.getStr()))
     let media = j{"isMedia"}.getBool(tipo notin ["chat", "text"])
+    let ts = timestampWebhookStatus(j)
+    let corFundo = uint32(j{"backgroundColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64)
+    let corTexto = uint32(j{"textColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64)
+    let jidAutor = if chatIdAutor.len > 0: chatIdAutor else: contato
+    enfileirarStatusWebhook(StatusMetaInfo(
+      statusId: idStr,
+      authorJid: jidAutor,
+      contato: contato,
+      timestamp: ts,
+      expiration: ts + DURACAO_STATUS_SEG,
+      mediaType: tipo,
+      caption: texto,
+      horario: "",
+      media: media,
+      isViewed: false,
+      corFundo: corFundo,
+      corTexto: corTexto
+    ))
     let corpo = %* {
       "status": "success",
       "response": [%* {
         "contact": contato,
-        "chatId": (if chatIdAutor.len > 0: chatIdAutor else: contato),
+        "chatId": jidAutor,
         "type": tipo,
         "text": texto,
         "time": "",
+        "t": ts,
         "messageId": idStr,
-        "media": media
+        "media": media,
+        "backgroundColor": corFundo,
+        "textColor": corTexto
       }]
     }
     enviarEvento(EV_STATUS_AO_VIVO, $corpo)
+  except Exception: discard
+
+proc tratarAckStatusAoVivo(j: JsonNode) =
+  ## Captura visualização de Status feita em outro dispositivo (ex.: celular) via evento onack.
+  try:
+    let ack = j{"ack"}.getInt(0)
+    if ack < 3: return
+    let idStr = idDoEvento(j{"id"})
+    if idStr.len == 0: return
+    enfileirarAckStatusWebhook(idStr)
+    statusSinalizar()
+    enviarEvento(EV_STATUS_VISTO_EXT, idStr)
   except Exception: discard
 
 proc processarWebhook(corpo: string) =
@@ -172,6 +224,8 @@ proc processarWebhook(corpo: string) =
       if ev == "onmessage":
         msgSinalizar()
         if chatIdDoWebhook(j) == "status@broadcast": tratarStatusAoVivo(j)
+      elif ev == "onack":
+        if chatIdDoWebhook(j) == "status@broadcast": tratarAckStatusAoVivo(j)
       return
     let idStr = idDoEvento(j{"id"})
     if idStr.len == 0: return
