@@ -8,6 +8,13 @@ type
     mtNunca = "nunca"
     mtManualmente = "manualmente"
 
+  MotorTranscricao* = enum
+    ## Onde a mensagem de voz é transcrita: no computador (Whisper) ou num serviço online com chave de API.
+    moLocal = "local"
+    moGemini = "gemini"
+    moOpenAI = "openai"
+    moGroq = "groq"
+
   IdiomaTranscricao* = object
     nome*: string
     codigo*: string
@@ -20,6 +27,7 @@ type
   ConfigLiteZapp* = object
     transcricaoModo*: ModoTranscricao
     transcricaoIdioma*: string
+    transcricaoMotor*: MotorTranscricao
     notifMensagens*: ConfigNotifGrupo
     notifGrupos*: ConfigNotifGrupo
 
@@ -52,6 +60,7 @@ proc configPadrao*(): ConfigLiteZapp =
   ConfigLiteZapp(
     transcricaoModo: mtNunca,
     transcricaoIdioma: "pt",
+    transcricaoMotor: moLocal,
     notifMensagens: ConfigNotifGrupo(sons: true, alertas: true, previas: true),
     notifGrupos: ConfigNotifGrupo(sons: true, alertas: true, previas: true)
   )
@@ -77,8 +86,27 @@ proc rotuloModoTranscricao*(modo: ModoTranscricao): string =
   of mtNunca: "Nunca"
   of mtManualmente: "Manualmente"
 
+proc rotuloMotorTranscricao*(motor: MotorTranscricao): string =
+  case motor
+  of moLocal: "Offline, no computador (Whisper)"
+  of moGemini: "Online: Google Gemini"
+  of moOpenAI: "Online: OpenAI"
+  of moGroq: "Online: Groq"
+
+proc motorOnline*(motor: MotorTranscricao): bool = motor != moLocal
+
 proc resumoTranscricao*(cfg: ConfigLiteZapp): string =
-  rotuloModoTranscricao(cfg.transcricaoModo) & " · " & nomeIdiomaPorCodigo(cfg.transcricaoIdioma)
+  rotuloModoTranscricao(cfg.transcricaoModo) & " · " & nomeIdiomaPorCodigo(cfg.transcricaoIdioma) &
+    " · " & rotuloMotorTranscricao(cfg.transcricaoMotor)
+
+const TEXTO_SEM_PREVIA* = "Nova mensagem"   ## no lugar do texto quando a prévia está desligada
+
+proc regraNotificacao*(cfg: ConfigLiteZapp, grupo: bool): ConfigNotifGrupo =
+  if grupo: cfg.notifGrupos else: cfg.notifMensagens
+
+proc textoDaNotificacao*(cfg: ConfigLiteZapp, grupo: bool, texto: string): string =
+  ## Prévia desligada: o aviso (falado ou do Windows) diz só que chegou mensagem, sem o conteúdo.
+  if regraNotificacao(cfg, grupo).previas: texto else: TEXTO_SEM_PREVIA
 
 proc parseBoolCfg(val: string, padrao: bool): bool =
   let v = val.strip().toLowerAscii()
@@ -89,6 +117,13 @@ proc parseBoolCfg(val: string, padrao: bool): bool =
 proc parseModoCfg(val: string): ModoTranscricao =
   if val.strip().toLowerAscii() == "manualmente": mtManualmente
   else: mtNunca
+
+proc parseMotorCfg(val: string): MotorTranscricao =
+  case val.strip().toLowerAscii()
+  of "gemini": moGemini
+  of "openai": moOpenAI
+  of "groq": moGroq
+  else: moLocal
 
 proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
   if configCarregada and not forcarDisco:
@@ -108,6 +143,7 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
       case k
       of "transcricao.modo": configCache.transcricaoModo = parseModoCfg(v)
       of "transcricao.idioma": configCache.transcricaoIdioma = codigoIdiomaValido(v)
+      of "transcricao.motor": configCache.transcricaoMotor = parseMotorCfg(v)
       of "notif.mensagens.sons": configCache.notifMensagens.sons = parseBoolCfg(v, true)
       of "notif.mensagens.alertas": configCache.notifMensagens.alertas = parseBoolCfg(v, true)
       of "notif.mensagens.previas": configCache.notifMensagens.previas = parseBoolCfg(v, true)
@@ -135,6 +171,7 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
       "# LiteZapp - configuracoes do aplicativo\n" &
       "transcricao.modo=" & $normalizada.transcricaoModo & "\n" &
       "transcricao.idioma=" & normalizada.transcricaoIdioma & "\n" &
+      "transcricao.motor=" & $normalizada.transcricaoMotor & "\n" &
       "notif.mensagens.sons=" & bStr(normalizada.notifMensagens.sons) & "\n" &
       "notif.mensagens.alertas=" & bStr(normalizada.notifMensagens.alertas) & "\n" &
       "notif.mensagens.previas=" & bStr(normalizada.notifMensagens.previas) & "\n" &

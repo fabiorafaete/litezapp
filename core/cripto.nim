@@ -62,6 +62,13 @@ proc desproteger(dado: string): string =
     raise newException(IOError, "DPAPI não conseguiu abrir a chave do banco (outro usuário do Windows?).")
   blobParaString(bOut)
 
+proc protegerTexto*(dado: string): string =
+  ## DPAPI da conta do Windows (outros segredos locais, ex.: chaves de API da transcrição online).
+  proteger(dado)
+
+proc abrirTextoProtegido*(dado: string): string =
+  desproteger(dado)
+
 proc paraHex(s: string): string =
   for c in s: result.add toHex(ord(c), 2).toLowerAscii()
 

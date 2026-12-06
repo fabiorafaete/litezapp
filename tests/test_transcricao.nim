@@ -1,5 +1,5 @@
 import std/[unittest, os, osproc, strutils, math]
-import opusdec, transcricao, modelo_transcricao, configregras, msgacoes, msgmenu
+import opusdec, transcricao, modelo_transcricao, configregras, msgacoes, msgmenu, chavesapi
 
 suite "transcricao":
   test "reamostragem em memória 48kHz estéreo para 16kHz mono float32":
@@ -32,6 +32,17 @@ suite "transcricao":
       cfg.transcricaoModo = mtNunca
       check salvarConfigApp(cfg)
       check not transcricaoDisponivel()
+      # A opção aparece mesmo desligada: ao usar, ela explica o que falta e leva à configuração.
+      check amTranscrever in acoesDisponiveis(@[MsgUi(id: "m0", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true)], false)
+
+      # Online sem chave salva: ainda indisponível (e não pede o modelo offline)
+      caminhoChavesPersonalizado = dirTmp / "chaves.dat"
+      cfg.transcricaoModo = mtManualmente
+      cfg.transcricaoMotor = moGroq
+      check salvarConfigApp(cfg)
+      check not transcricaoDisponivel()
+      check not transcricaoUsaModeloLocal()
+      cfg.transcricaoMotor = moLocal
 
       # Só ativar na config não basta sem o modelo ggml-small-q8_0.bin
       cfg.transcricaoModo = mtManualmente
@@ -61,6 +72,7 @@ suite "transcricao":
       check textoParaCopiar(@[vozJaTranscrita, msgTexto]).contains("Ana: Oi, tudo bem?")
     finally:
       caminhoConfigPersonalizado = ""
+      caminhoChavesPersonalizado = ""
       definirPastaModelosPersonalizada("")
       if dirExists(dirTmp): removeDir(dirTmp)
 

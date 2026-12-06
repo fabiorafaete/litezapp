@@ -64,7 +64,8 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
     result.add amVisualizar                                                               # 13
   if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
      m.texto.startsWith("Mensagem de voz") and m.transcricao.strip().len == 0 and
-     not m.transcrevendo and not transcricaoEmAndamento(m.id) and transcricaoDisponivel():
+     not m.transcrevendo and not transcricaoEmAndamento(m.id):
+    # Sempre aparece na mensagem de voz: se faltar algo (desligada, modelo ou chave), a ação explica e leva à configuração.
     result.add amTranscrever
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15

@@ -2,7 +2,7 @@
 import winim/lean
 import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
-import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer
+import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -3125,20 +3125,36 @@ proc atualizarEstadoTranscricaoUi(msgId, texto: string, emCurso: bool,
     elif not achouNaLista and texto.len > 0:
       falar("Transcrição concluída: " & texto, false)
 
+proc explicarTranscricaoIndisponivel() =
+  ## Diz o que falta para transcrever e oferece abrir a configuração certa (Sim/Não lido pelo leitor de tela).
+  if transcricaoAtivaNasConfigs() and transcricaoUsaModeloLocal() and downloadModeloEmAndamento():
+    falar("O modelo de transcrição ainda está sendo baixado. Logo estará pronto.")
+    return
+  let motivo =
+    if not transcricaoAtivaNasConfigs(): "A transcrição de mensagens de voz está desligada."
+    elif not transcricaoUsaModeloLocal(): "Falta a chave de API do serviço de transcrição online."
+    else: "O modelo de transcrição offline ainda não foi baixado."
+  let r = MessageBoxW(hwndPai, motivo & " Abrir as configurações de transcrição agora?",
+                      "Transcrever mídia", (MB_YESNO or MB_ICONQUESTION).UINT)
+  if r == IDYES:
+    abrirTranscricoesPelaMensagem(hwndPai)
+    if transcricaoDisponivel():
+      falar("Transcrição pronta. Aperte Control T na mensagem de voz.", false)
+  discard SetFocus(hwndListMsg)
+
 proc transcreverMensagemSelecionada*() =
   ## Ctrl+T ou menu: inicia transcrição sob demanda ou exibe/anuncia o texto já salvo.
-  if not transcricaoDisponivel():
-    if not transcricaoAtivaNasConfigs():
-      falar("Ative a transcrição nas configurações de Conversas.")
-    else:
-      falar("O modelo de transcrição ainda não está disponível.")
-    return
-
   let idx = indiceMsgSelecionada()
   if idx < 0 or idx >= msgsAtuais.len: return
   let m = msgsAtuais[idx]
   if m.chave.len != 0 or m.id.len == 0 or not msgEhVoz(m) or ehApagada(m):
     falar("Selecione uma mensagem de voz para transcrever.")
+    return
+
+  var jaSalva = m.transcricao.strip()
+  if jaSalva.len == 0: jaSalva = lerTranscricaoBanco(m.id).strip()
+  if jaSalva.len == 0 and not transcricaoDisponivel():
+    explicarTranscricaoIndisponivel()
     return
 
   var pronta = m.transcricao.strip()

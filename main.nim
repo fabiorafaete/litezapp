@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao
+import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao, configregras
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -504,18 +504,23 @@ proc tratarEvento(k: int, s: string) =
     if f.len == 4:
       let emUso = janelaAtiva()
       if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, emUso):
-        tocarSom(if f[1] == "1": sGrupo else: sMensagem)
+        # Regras de Configurações do WhatsApp > Notificações, separadas para conversas e grupos.
+        let grupo = f[1] == "1"
+        let cfgApp = carregarConfigApp()
+        let regra = regraNotificacao(cfgApp, grupo)
+        let texto = textoDaNotificacao(cfgApp, grupo, f[3])
+        if regra.sons: tocarSom(if grupo: sGrupo else: sMensagem)
         # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
-        # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
-        # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
-        # sempre acontece quando ela não foi mostrada, desligada ou não.
+        # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral
+        # ou os alertas em Notificações. Essas opções só controlam a notificação visual do Windows —
+        # o aviso falado (acessibilidade) sempre acontece quando ela não foi mostrada.
         if emUso:
-          falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+          falar(textoFalaAviso(f[2], texto, grupo), false)
         else:
-          let mostrou = config.mostrarNotificacaoMensagem() and
-                        mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
+          let mostrou = config.mostrarNotificacaoMensagem() and regra.alertas and
+                        mostrarAviso(f[2], corpoDoAviso(f[2], texto, grupo))
           if not mostrou:
-            falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+            falar(textoFalaAviso(f[2], texto, grupo), false)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard
@@ -819,7 +824,7 @@ proc main() =
     discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
     discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
     discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
-    if transcricaoAtivaNasConfigs() and not temModeloTranscricao():
+    if transcricaoAtivaNasConfigs() and transcricaoUsaModeloLocal() and not temModeloTranscricao():
       discard garantirModeloTranscricao(hwndMain)
 
     definirJanela(hwndMain)

@@ -6,7 +6,8 @@ suite "configregras":
     let cfg = configPadrao()
     check cfg.transcricaoModo == mtNunca
     check cfg.transcricaoIdioma == "pt"
-    check resumoTranscricao(cfg) == "Nunca · Português"
+    check resumoTranscricao(cfg) == "Nunca · Português · Offline, no computador (Whisper)"
+    check cfg.transcricaoMotor == moLocal
     check cfg.notifMensagens.sons
     check cfg.notifMensagens.alertas
     check cfg.notifMensagens.previas
@@ -34,6 +35,7 @@ suite "configregras":
       var cfg = configPadrao()
       cfg.transcricaoModo = mtManualmente
       cfg.transcricaoIdioma = "es"
+      cfg.transcricaoMotor = moGroq
       cfg.notifMensagens.sons = false
       cfg.notifGrupos.previas = false
       check salvarConfigApp(cfg)
@@ -41,7 +43,8 @@ suite "configregras":
       let lida = carregarConfigApp(forcarDisco = true)
       check lida.transcricaoModo == mtManualmente
       check lida.transcricaoIdioma == "es"
-      check resumoTranscricao(lida) == "Manualmente · Español"
+      check lida.transcricaoMotor == moGroq
+      check resumoTranscricao(lida) == "Manualmente · Español · Online: Groq"
       check not lida.notifMensagens.sons
       check lida.notifMensagens.alertas
       check lida.notifMensagens.previas
@@ -51,3 +54,14 @@ suite "configregras":
     finally:
       caminhoConfigPersonalizado = ""
       if fileExists(arq): removeFile(arq)
+
+  test "regras de notificação: som, alerta e prévia por tipo de conversa":
+    var cfg = configPadrao()
+    check regraNotificacao(cfg, false).sons
+    check textoDaNotificacao(cfg, false, "Ana: oi") == "Ana: oi"
+    cfg.notifGrupos.previas = false
+    cfg.notifMensagens.alertas = false
+    check textoDaNotificacao(cfg, true, "Bia: segredo") == TEXTO_SEM_PREVIA
+    check textoDaNotificacao(cfg, false, "Ana: oi") == "Ana: oi"
+    check not regraNotificacao(cfg, false).alertas
+    check regraNotificacao(cfg, true).alertas

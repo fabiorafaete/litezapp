@@ -2,7 +2,7 @@
 ## Worker thread única sequencial (Channel + PostMessage), decodificação PCM 16 kHz em RAM e SQLCipher.
 import winim/lean
 import std/[os, osproc, strutils, unicode, sets, math]
-import audio, banco, configregras, modelo_transcricao, opusdec, registro
+import audio, banco, configregras, modelo_transcricao, opusdec, registro, chavesapi, transcricao_online
 
 when not defined(cpu64):
   {.error: "Os deslocamentos binários da whisper.dll exigem compilação 64 bits.".}
@@ -51,6 +51,8 @@ type
     chatId: string
     caminhoAudio: string
     idioma: string
+    motor: MotorTranscricao
+    chave: string
     hwndAlvo: HWND
 
   ResultadoTranscricao* = object
@@ -130,8 +132,15 @@ proc modeloTranscricaoExiste*(): bool =
   arquivoModeloValido(caminhoModeloPadrao())
 
 proc transcricaoDisponivel*(): bool =
-  ## Habilita transcrição somente com configuração ativada e ggml-small-q8_0.bin presente.
-  transcricaoAtivaNasConfigs() and modeloTranscricaoExiste()
+  ## Offline: configuração ativada e ggml-small-q8_0.bin presente. Online: ativada e chave de API salva.
+  let cfg = carregarConfigApp()
+  if cfg.transcricaoModo == mtNunca: return false
+  if motorOnline(cfg.transcricaoMotor): temChaveApi(cfg.transcricaoMotor)
+  else: modeloTranscricaoExiste()
+
+proc transcricaoUsaModeloLocal*(): bool =
+  ## Só o modo offline precisa do modelo Whisper baixado.
+  not motorOnline(carregarConfigApp().transcricaoMotor)
 
 proc transcricaoEmAndamento*(msgId: string): bool =
   msgId.len > 0 and (msgId in ativosIds)
@@ -428,6 +437,19 @@ proc processarPedidoTranscricao(api: var WhisperApi, ctx: var pointer,
       result.erro = if erro.len > 0: erro else: "Não foi possível decodificar o áudio."
     elif not audioTemFala(amostras):
       result.erro = "Nenhuma fala reconhecida neste áudio."
+    elif motorOnline(pedido.motor):
+      let entrada = apararSilencioBordas(amostras)
+      amostras.setLen(0)
+      var texto = ""
+      if transcreverOnline(pedido.motor, pedido.chave, entrada, pedido.idioma, texto, erro):
+        texto = limparTextoTranscricao(texto)
+      if texto.len > 0:
+        result.ok = true
+        result.texto = texto
+        if not salvarTranscricaoBanco(pedido.msgId, texto):
+          escreverLog("TRANSCRIÇÃO: não foi possível persistir no SQLite a mensagem " & pedido.msgId)
+      else:
+        result.erro = if erro.len > 0: erro else: "Nenhuma fala reconhecida neste áudio."
     elif not garantirContextoWhisper(api, ctx, erro):
       result.erro = erro
     else:
@@ -486,7 +508,10 @@ proc solicitarTranscricao*(msgId, chatId, caminhoAudio: string, hwndAlvo: HWND):
   if msgId.len == 0 or caminhoAudio.len == 0: return false
   if msgId in ativosIds: return false
   ativosIds.incl(msgId)
-  let idiomaCfg = codigoIdiomaValido(carregarConfigApp().transcricaoIdioma)
+  let cfg = carregarConfigApp()
+  let idiomaCfg = codigoIdiomaValido(cfg.transcricaoIdioma)
+  let motor = cfg.transcricaoMotor
+  let chave = chaveApi(motor)
 
   try:
     garantirWorker()
@@ -496,6 +521,8 @@ proc solicitarTranscricao*(msgId, chatId, caminhoAudio: string, hwndAlvo: HWND):
       chatId: chatId,
       caminhoAudio: caminhoAudio,
       idioma: idiomaCfg,
+      motor: motor,
+      chave: chave,
       hwndAlvo: hwndAlvo
     ))
     contextoPodeEstarAtivo = true
