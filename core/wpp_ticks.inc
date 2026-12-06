@@ -48,6 +48,7 @@ proc tickLogin(e: var Estado) =
 
 proc tickSync(e: var Estado) {.gcsafe.}
 proc tickSaidas(e: var Estado) {.gcsafe.}
+proc tickStatus(e: var Estado) {.gcsafe.}
 
 var proxRefreshMsg = 0.0
 
@@ -75,6 +76,7 @@ proc tickConectado(e: var Estado) =
     e.setOnlineFeito = false
 
   tickSaidas(e)
+  tickStatus(e)
 
   if agora - e.bloqueadosAtualizadoEm >= 60.0:
     atualizarContatosBloqueados(e)

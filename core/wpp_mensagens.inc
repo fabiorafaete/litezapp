@@ -74,6 +74,7 @@ proc tempoInicialAck(m: MsgInfo): int64 =
 proc reconciliarAck(velha, nova: MsgInfo): MsgInfo =
   result = nova
   if result.duracao == 0: result.duracao = velha.duracao
+  if result.transcricao.len == 0: result.transcricao = velha.transcricao
   if not nova.euMesmo: return
   if nova.ack == ACK_DESCONHECIDO:
     result.ack = velha.ack
@@ -889,7 +890,8 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       limpar(m.citAutor) & SEP_CAMPO &
       limpar(m.citTexto) & SEP_CAMPO &
       limpar(m.citTipo) & SEP_CAMPO &
-      (if m.citEu: "1" else: "0")
+      (if m.citEu: "1" else: "0") & SEP_CAMPO &
+      limpar(m.transcricao)
     )
   chatId & SEP_GRUPO & regs.join($SEP_REG)
 
@@ -943,7 +945,8 @@ proc msgIgual(a, b: MsgInfo): bool =
   a.hora == b.hora and a.remetente == b.remetente and a.euMesmo == b.euMesmo and
   a.mencionados == b.mencionados and a.mencoesNomes == b.mencoesNomes and
   a.citAutor == b.citAutor and a.citTexto == b.citTexto and
-  a.citTipo == b.citTipo and a.citEu == b.citEu
+  a.citTipo == b.citTipo and a.citEu == b.citEu and
+  a.transcricao == b.transcricao
 
 proc gravarMesclado(chatId: string, antigas, novas: seq[MsgInfo]): bool =
   ## Persiste `novas` (= mesclarMensagens sobre `antigas`) e mantém a memória da conversa aberta.

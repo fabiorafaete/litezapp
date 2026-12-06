@@ -227,6 +227,23 @@ proc msgConsumirDirty(): bool =
   finally:
     release(lockPres)
 
+var statusDirty = false
+
+proc statusSinalizar() =
+  acquire(lockPres)
+  try:
+    statusDirty = true
+  finally:
+    release(lockPres)
+
+proc statusConsumirDirty(): bool =
+  acquire(lockPres)
+  try:
+    result = statusDirty
+    statusDirty = false
+  finally:
+    release(lockPres)
+
 proc textoDoCache(ids: openArray[string], agora: float): string =
   var melhorT = 0.0
   for id in ids:

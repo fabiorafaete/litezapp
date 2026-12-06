@@ -72,6 +72,9 @@ proc cmdSair(e: var Estado) =
   e.syncPendente = false
   try: limparTudoLocal()
   except Exception: discard
+  while canalStatusWebhook.tryRecv().dataAvailable: discard
+  while canalStatusAckWebhook.tryRecv().dataAvailable: discard
+  resetarSyncStatus()
   enviarEvento(EV_DESCONECTADO, "Sessão encerrada com sucesso.")
 
 proc threadWpp*() {.thread.} =
@@ -87,6 +90,7 @@ proc threadWpp*() {.thread.} =
     enviarEvento(EV_ERRO, erroBanco)
     return
   var e = Estado(cfg: carregarConfig(), modo: mOciosa, naoLidas: initTable[string, int](), primeiraLista: true)
+  atualizarCfgStatus(e.cfg)
   while true:
     try:
       var k = 0
@@ -145,7 +149,6 @@ proc threadWpp*() {.thread.} =
         of CMD_BLOQUEAR_CONTATO: cmdBloquearContato(e, s)
         of CMD_CRIAR_GRUPO: cmdCriarGrupo(e, s)
         of CMD_LISTAR_STATUS: cmdListarStatus(e)
-        of CMD_ABRIR_STATUS_MEDIA: cmdAbrirStatusMedia(e, s)
         of CMD_MARCAR_STATUS_VISTO: cmdMarcarStatusVisto(e, s)
         of CMD_LIGAR: cmdLigar(e, s)
         of CMD_CHAMADA_ENTRADA: cmdChamadaEntrada(e, s)

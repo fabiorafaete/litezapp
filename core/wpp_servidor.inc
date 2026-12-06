@@ -14,9 +14,11 @@ proc armarOuvintesLigacao(e: var Estado) =
 
 proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.}
 proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.}
+proc resetarSyncStatus() {.gcsafe.}
 
 proc entrarConectado(e: var Estado) =
   esquecerMemoriaChat()
+  resetarSyncStatus()
   ultimaRetomadaEm = epochTime()
   chatsAusentes.clear()
   ausentesMsg.clear()
@@ -64,6 +66,7 @@ proc entrarConectado(e: var Estado) =
     cmdParticipantesGrupo(e, e.chatId)
 
 proc retomarConectado(e: var Estado) =
+  resetarSyncStatus()
   ultimaRetomadaEm = epochTime()
   chatsAusentes.clear()
   ausentesMsg.clear()

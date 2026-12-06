@@ -91,11 +91,11 @@ const
   EV_ATU_FIM*       = 31   ## fecha diálogo único de preparação
   EV_PARTICIPANTES_GRUPO* = 32 ## groupId SEP_GRUPO souAdmin(1/0) SEP_GRUPO regs (jid, numero, nome, push, exib, admin)
   EV_STATUS_LISTA*  = 33   ## JSON com Status ativos para a tela acessível
-  EV_STATUS_MEDIA*  = 34   ## JSON com o resultado da abertura de mídia de Status
   EV_STATUS_VISTO*  = 35   ## JSON com o resultado de marcar Status como visto
   EV_MIDIA_ABERTA*  = 36   ## JSON com o caminho local da prévia de foto/vídeo
   EV_STATUS_AO_VIVO* = 37  ## JSON com um Status recebido em tempo real pelo webhook (status@broadcast)
   EV_CONTATOS*      = 38   ## nome do grupo SEP_GRUPO registros (número SEP_CAMPO nome)
+  EV_STATUS_VISTO_EXT* = 39 ## statusId visto externamente (ex.: no celular via onack)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

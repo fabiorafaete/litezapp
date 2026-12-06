@@ -229,6 +229,7 @@ proc cmdBaixarAudio(e: var Estado, payload: string, apenasCache: bool) =
 
   if e.midiaFalhou.hasKey(msgId) and epochTime() - e.midiaFalhou[msgId] < 600.0:
     if not apenasCache: enviarEvento(EV_ERRO, "Este áudio não está mais disponível para download no WhatsApp.")
+    else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
     return
 
   var r = tentarBaixarMidia(e, msgId, not apenasCache)
@@ -236,16 +237,19 @@ proc cmdBaixarAudio(e: var Estado, payload: string, apenasCache: bool) =
     e.midiaFalhou[msgId] = epochTime()
     if "Decrypt file error" in r.corpo: e.midiaFalhou[msgId] = epochTime() + 1.0e9
     if not apenasCache: enviarEvento(EV_ERRO, "Não foi possível baixar este áudio. O WhatsApp pode não ter mais a mídia disponível.")
+    else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
     return
 
   var bytes, mime: string
   if not decodificarRespostaMidia(r.corpo, bytes, mime):
     if not apenasCache: enviarEvento(EV_ERRO, "O servidor não retornou os dados deste áudio.")
+    else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
     return
 
   let rel = salvarBytes(msgId, mime, bytes, cmVoz)
   if rel.len == 0:
     if not apenasCache: enviarEvento(EV_ERRO, "Não foi possível salvar este áudio no computador.")
+    else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
     return
   registrarMidias(@[RegMidia(msgId: msgId, chatId: chatDeMsgId(msgId), categoria: nomePasta(cmVoz),
                              caminho: rel, bytes: int64(bytes.len))])

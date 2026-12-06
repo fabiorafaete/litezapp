@@ -4,7 +4,7 @@
 ## PATCH_ENVIO_LOCAL_TS e PATCH_DOWNLOAD_TS   -> fim de src/controller/deviceController.ts
 
 const
-  MARCA_MIDIA* = "midiaV3"   ## força recompilação do código de mídia quando atualizado
+  MARCA_MIDIA* = "midiaV4"   ## força recompilação do código de mídia quando atualizado
 
   PATCH_PROXY_TS* = """
 import * as http from 'http';
@@ -421,6 +421,24 @@ export async function downloadMediaFile(req: Request, res: Response) {
       let m: any = null;
       try { m = W.whatsapp?.MsgStore?.get?.(id); } catch (e) {}
       if (!m) { try { m = await W.chat.getMessageById(id); } catch (e) {} }
+      if (!m) {
+        try {
+          const store: any = W.whatsapp?.StatusV3Store;
+          let statuses: any[] = [];
+          const feed = await store?.getUnexpired?.();
+          if (Array.isArray(feed)) statuses = feed;
+          else if (Array.isArray(feed?.models)) statuses = feed.models;
+          if (!statuses.length) statuses = store?.getModelsArray?.() || store?.models || [];
+          for (const status of statuses) {
+            const items = await status?.getAllMsgs?.() || [];
+            const found = items.find((item: any) => {
+              const key: any = item?.id || item?.attributes?.id;
+              return (typeof key === 'string' ? key : String(key?._serialized || key?.toString?.() || '')) === id;
+            });
+            if (found) { m = found; break; }
+          }
+        } catch (e) {}
+      }
       if (!m) return null;
       const b64 = (v: any): string => {
         if (!v) return '';
