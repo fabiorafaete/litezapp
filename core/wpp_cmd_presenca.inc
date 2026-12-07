@@ -4,7 +4,7 @@
 proc cmdPresenca(e: var Estado, payload: string) =
   if e.modo != mConectado: return
   let chatId = payload.strip()
-  if chatId.len == 0 or ehGrupo(chatId): return
+  if chatId.len == 0 or ehGrupo(chatId) or ehCanal(chatId): return   # canal não tem presença
 
   var statusEnviado = ""
   block:

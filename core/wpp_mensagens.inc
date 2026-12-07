@@ -378,6 +378,28 @@ proc buscarUltimasMsgs(e: var Estado, chatsConhecidos: seq[ChatInfo]):
       result[id] = (limpar(textoLimpo), deMim, ack, autor)
   except Exception: discard
 
+proc ehCanal(id: string): bool = id.endsWith("@newsletter")
+
+proc listarCanais(e: var Estado): seq[ChatInfo] =
+  ## Canais que o usuário segue (aba "Canais"). Ficam fora de /all-chats (é outra coleção do WhatsApp Web).
+  ## Falhou: lista vazia, e as conversas seguem normais.
+  let r = api(e, HttpPost, rotaBase(e) & "/list-chats", """{"onlyNewsletter": true}""", 15000)
+  if falhou(r): return
+  try:
+    let arr = extrairArrayChats(parseJson(r.corpo))
+    if arr.isNil: return
+    for c in arr:
+      if c.kind != JObject: continue
+      var ci: ChatInfo
+      ci.id = idDe(c{"id"})
+      if not ehCanal(ci.id): continue
+      ci.nome = primeiroNaoVazio(c{"name"}.getStr(), c{"formattedTitle"}.getStr(),
+                                 c{"newsletterMetadata", "name"}.getStr(), "Canal")
+      ci.naoLidas = max(c{"unreadCount"}.getInt(0), 0)
+      ci.t = instanteDaConversa(c)
+      result.add ci
+  except CatchableError: discard
+
 proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
   var r = api(e, HttpGet, rotaBase(e) & "/all-chats", "", 15000)
   if falhou(r):
@@ -456,6 +478,7 @@ proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
       result.add(ci)
     result.sort(proc (a, b: ChatInfo): int = cmp(b.t, a.t))
     if result.len > MAX_CONVERSAS: result.setLen(MAX_CONVERSAS)
+    for canal in listarCanais(e): result.add canal
     let ultimas = buscarUltimasMsgs(e, result)
     for i in 0 ..< result.len:
       if ultimas.hasKey(result[i].id):

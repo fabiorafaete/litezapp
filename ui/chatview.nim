@@ -37,8 +37,9 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações", "Status"]
+  ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações", "Status", "Canais"]
   ABA_STATUS = 5
+  ABA_CANAIS = 6          ## canais que o usuário segue: só leitura
 
 type
   ItemAba = object   # TCITEMW
@@ -395,6 +396,7 @@ var
   aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever
 
 proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
+proc ehCanalId(id: string): bool = id.endsWith("@newsletter")
 
 proc definirVolumeStatus(vol: int): int =
   let v = definirVolumeReproducao(vol)
@@ -1218,14 +1220,18 @@ proc conversaArquivada*(id: string): bool =
   false
 
 proc semOpcaoLigacao(): bool =
-  comAvisos or chatAbertoProprio
+  comAvisos or chatAbertoProprio or ehCanalId(chatAbertoId)
 
 proc somenteLeituraCom(): bool =
   ## Avisos de comunidade: só administrador escreve. Enquanto não sei (""), o campo fica oculto; "?" libera.
-  chatSoAdmin and comAdmin != "1" and comAdmin != "?"
+  ## Canal: o LiteZapp só lê as atualizações (sem campo de escrever).
+  ehCanalId(chatAbertoId) or (chatSoAdmin and comAdmin != "1" and comAdmin != "?")
 
 proc bloqueadoSomenteLeitura(): bool =
   if not somenteLeituraCom(): return false
+  if ehCanalId(chatAbertoId):
+    falar("Canal: aqui você só lê as atualizações.")
+    return true
   falar(if comAdmin == "0": (if comAvisos: "Apenas administradores podem enviar mensagens neste grupo de avisos."
                              else: "Apenas administradores podem enviar mensagens neste grupo.")
         else: "Carregando. Tente de novo em instantes.")
@@ -2170,7 +2176,8 @@ proc abrirChat(id, nome: string) =
   atualizarBotaoReproduzir()
   itemLigacao = 0
   chatAbertoProprio = ehConversaPropria(chatAbertoId)
-  textoContatoBase = if comAvisos: chatAbertoNome & " — comunidade"
+  textoContatoBase = if ehCanalId(chatAbertoId): chatAbertoNome & " — canal, somente leitura"
+                     elif comAvisos: chatAbertoNome & " — comunidade"
                      elif comNomeAberta.len > 0: chatAbertoNome & " — grupo da comunidade " & comNomeAberta
                      else: chatAbertoNome
   mostrarItemContato()
@@ -2179,8 +2186,9 @@ proc abrirChat(id, nome: string) =
 
   enviarComando(CMD_ABRIR, chatAbertoId & SEP_CAMPO &
     (if ehGrupoId(chatAbertoId): "1" else: "0") & SEP_CAMPO & chatAbertoNome)
-  enviarComando(CMD_PRESENCA, chatAbertoId)
-  enviarComando(CMD_LISTAR_FIXADAS, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0"))
+  if not ehCanalId(chatAbertoId):          # canal não tem "digitando" nem mensagens fixadas
+    enviarComando(CMD_PRESENCA, chatAbertoId)
+    enviarComando(CMD_LISTAR_FIXADAS, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0"))
 
   discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
 
@@ -2587,8 +2595,8 @@ proc aplicarFiltroConversas(manterId: string = "") =
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     return
-  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
-  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
+  if hwndLblConv != 0: setWinText(hwndLblConv, if aba == ABA_CANAIS: "Canais" else: "Conversas")
+  if hwndLblBusca != 0: setWinText(hwndLblBusca, if aba == ABA_CANAIS: "Pesquisar canais" else: "Pesquisar conversas")
   if aba >= 0 and aba < ABAS.len:
     ultimaAbaConversas = aba
   statusGruposVisiveis.setLen(0)
@@ -2604,7 +2612,11 @@ proc aplicarFiltroConversas(manterId: string = "") =
   var novosIds, novasLinhas: seq[string]
   for i in 0 ..< chatIds.len:
     let arq = i < chatArq.len and chatArq[i]
-    if aba == 4:
+    let canal = ehCanalId(chatIds[i])
+    if aba == ABA_CANAIS:
+      if not canal: continue
+    elif canal and (q.len == 0 or aba == 4): continue   # canais só na aba própria (ou na pesquisa)
+    elif aba == 4:
       if chatIds[i] notin ligResumo: continue
     elif aba == 3:
       if not arq: continue
@@ -2706,6 +2718,11 @@ proc textoContagemConversas(): string =
   if abaAtual == ABA_STATUS: return textoContagemStatus()
   let n = chatVisiveis.len
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
+  if abaAtual == ABA_CANAIS:
+    return if n == 0 and semBusca: "Nenhum canal. Siga canais pelo celular para lê-los aqui."
+           elif n == 0: "Nenhum canal encontrado."
+           elif n == 1: "1 canal."
+           else: $n & " canais."
   if n == 0 and abaAtual == 3 and semBusca: "Nenhuma conversa arquivada."
   elif n == 0 and abaAtual == 4 and semBusca: "Nenhuma ligação registrada."
   elif n == 0: "Nenhuma conversa encontrada."
@@ -2797,7 +2814,7 @@ proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
   aplicarSelecaoAba(anunciarSempre = true)
 
 proc tratarNotifyChat*(lParam: LPARAM): bool =
-  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Arquivadas / Ligações / Status).
+  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Arquivadas / Ligações / Status / Canais).
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
   if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
