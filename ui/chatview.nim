@@ -3,7 +3,7 @@ import winim/lean
 import std/[strutils, os, tables, sets, json, times]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
-import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais, dadosconversa, config
+import enviarlocal, buscaconversa, agendadas, figurinhas, agendamento, canais, dadosconversa, config
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -2473,19 +2473,6 @@ proc enviarLocalPeloAnexar() =
     SEP_CAMPO & $lat & SEP_CAMPO & $lng & SEP_CAMPO & nome.replace($SEP_CAMPO, " ") & SEP_CAMPO &
     endereco.replace($SEP_CAMPO, " "))
 
-proc enviarVozModificadaPeloAnexar() =
-  if estadoVoz != 0:
-    falar("Termine ou descarte a mensagem de voz que está gravando antes.")
-    return
-  pararReproducao()                 # nada da conversa tocando nem avançando sozinho por trás da janela
-  filaAudios.setLen(0)
-  indiceFilaAtual = -1
-  atualizarBotaoReproduzir()
-  let arq = gravarComModificador(hwndPai, chatAbertoNome)
-  if arq.len == 0: return
-  enviarComando(CMD_ENVIAR_AUDIO, chatAbertoId & SEP_CAMPO &
-    (if ehGrupoId(chatAbertoId): "1" else: "0") & SEP_CAMPO & arq)
-
 proc escolherAnexoComMenu*() =
   if chatAbertoId.len == 0:
     falar("Abra uma conversa primeiro.")
@@ -2500,14 +2487,13 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2005, "&Enquete")
   AppendMenuW(hMenu, MF_STRING, 2006, "&Contato")
   AppendMenuW(hMenu, MF_STRING, 2007, "&Localização")
-  AppendMenuW(hMenu, MF_STRING, 2008, "Áudio com &modificador de voz")
   AppendMenuW(hMenu, MF_STRING, 2010, "Figurinhas fa&voritas")
   AppendMenuW(hMenu, MF_STRING, 2009, "A&gendar mensagem")
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete, contato, localização " &
-        "áudio com modificador de voz, figurinhas favoritas ou agendar mensagem.")
+  falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete, contato, localização, " &
+        "figurinhas favoritas ou agendar mensagem.")
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -2528,10 +2514,6 @@ proc escolherAnexoComMenu*() =
     return
   of 2007:
     enviarLocalPeloAnexar()
-    discard SetFocus(hwndEditMsg)
-    return
-  of 2008:
-    enviarVozModificadaPeloAnexar()
     discard SetFocus(hwndEditMsg)
     return
   of 2009:
