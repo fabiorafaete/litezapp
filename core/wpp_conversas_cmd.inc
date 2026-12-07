@@ -136,7 +136,7 @@ proc cmdLimparConversa(e: var Estado, payload: string) =
   enviarEvento(EV_ACAO_OK, if midias: "Conversa limpa e mídias apagadas." else: "Conversa limpa.")
 
 const
-  ROTA_FIXAR_CONVERSA = "/pin-chat"                 # {phone, isGroup, state, value}
+  ROTA_FIXAR_CONVERSA = "/pin-chat"                 # {phone, isGroup, state: "true"/"false" (texto)}
   ROTA_SAIR_GRUPO     = "/leave-group"              # {groupId}
   ROTA_ADD_MEMBROS    = "/add-participant-group"    # {groupId, phone: [números]}
   ROTA_BLOCK_CONTACT = "/block-contact"
@@ -272,7 +272,8 @@ proc cmdFixarConversa(e: var Estado, payload: string) =
   reenviarListaChats(e)
   var noWhatsapp = false
   if e.modo == mConectado:
-    let corpo = %* {"phone": id, "isGroup": f[1] == "1", "state": fixar, "value": fixar}
+    # A rota compara state === 'true' (texto): booleano true chegava como "desafixar" no WhatsApp.
+    let corpo = %* {"phone": id, "isGroup": f[1] == "1", "state": (if fixar: "true" else: "false")}
     let r = api(e, HttpPost, rotaBase(e) & ROTA_FIXAR_CONVERSA, $corpo, 20000)
     noWhatsapp = respostaOk(r)
     if not noWhatsapp: logarFalhaServidor("FIXAR_CONVERSA", ROTA_FIXAR_CONVERSA, corpo, r)

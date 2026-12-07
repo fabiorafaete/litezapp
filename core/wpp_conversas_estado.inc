@@ -3,7 +3,8 @@
 #
 # Regra: o que o usuário escolheu AQUI vale sempre (convArq / convFix / convSil, gravados no banco). Só quando a
 # conversa nunca foi mexida aqui vale o que o servidor informou (srvArquivadas / srvFixadas / srvSilencio).
-# Exceção: o silêncio (convSil) vale só até o servidor confirmar o mesmo estado; depois vale o servidor (conciliarSilencio).
+# Exceção: o silêncio (convSil) e a fixada (convFix) valem só até o servidor confirmar o mesmo estado; depois vale o
+# servidor (conciliarSilencio / conciliarFixadas).
 
 const LIMITE_CONV_FIXADAS = 3     ## como no WhatsApp: até 3 conversas fixadas
 
@@ -86,6 +87,17 @@ proc conciliarSilencio(e: var Estado) =
       confirmadas.add id
   if confirmadas.len > 0:
     for id in confirmadas: e.convSil.del id
+    salvarEstadoConv(e)
+
+proc conciliarFixadas(e: var Estado) =
+  ## Igual ao silêncio: a conversa fixada ou desafixada aqui (convFix) vale até o servidor confirmar.
+  ## Depois vale o servidor, e o que for fixado ou desafixado no celular aparece aqui.
+  garantirEstadoConv(e)
+  var confirmadas: seq[string]
+  for id, v in e.convFix:
+    if v == (id in e.srvFixadas): confirmadas.add id
+  if confirmadas.len > 0:
+    for id in confirmadas: e.convFix.del id
     salvarEstadoConv(e)
 
 proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =

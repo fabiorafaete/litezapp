@@ -65,6 +65,7 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.}
 proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
   e.falhas = 0
   conciliarSilencio(e)       # silêncio confirmado pelo servidor deixa de ser "escolha local" (vale o que o celular mudar)
+  conciliarFixadas(e)        # o mesmo para as conversas fixadas
   var chatsAtualizados = chats
   e.chatsSync = chatsAtualizados
   e.idsBusca.setLen(0)
