@@ -545,7 +545,8 @@ proc descricaoFoco(h: HWND): string =
   elif h == hwndListFix: descricaoFixadas()
   elif h == hwndEditMsg: "Escrever mensagem"
   elif h == hwndEditBusca: rotuloBuscaAtual()
-  elif h == hwndTabs: nomeAbaAtual()
+  elif h == hwndTabs: "Guias, " & nomeGuiaAtual()
+  elif h == hwndFiltros: "Filtros de conversa, " & nomeFiltroAtual()
   elif h == hwndEditNum: "Número de telefone"
   elif h == hwndEditAviso: "Termo de aceite. " & getWinText(h)
   elif h == hwndEditCod: "Código: " & soletrar(getWinText(h))

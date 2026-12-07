@@ -28,7 +28,8 @@ const
   ID_LIST_COM        = 212   # área "Grupos da comunidade"
   ID_LIST_MENCOES    = 213   # seletor incremental de menções (`@`)
   ID_EDIT_BUSCA      = 231   # pesquisa de conversas
-  ID_TAB_CONV        = 232   # abas: Todas / Não lidas / Grupos
+  ID_TAB_CONV        = 232   # guias: Conversas / Ligações / Status / Canais
+  ID_TAB_FILTROS     = 2320  # filtros da guia Conversas: Todas / Não lidas / Grupos / Arquivadas
   ID_BTN_OPCOES_LISTA = 233  # botão "Mais opções das conversas"
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
   EN_MUDOU           = 0x0300
@@ -39,6 +40,10 @@ const
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
   ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações", "Status", "Canais"]
   ABA_STATUS = 5
+  ## Duas faixas: GUIAS (setas esquerda/direita) e, só na guia Conversas, FILTROS (o Tab chega nela depois das guias).
+  ## O resto do código continua usando o índice de ABAS acima (abaVirtual junta as duas faixas).
+  GUIAS = ["Conversas", "Ligações", "Status", "Canais"]
+  FILTROS = ["Todas", "Não lidas", "Grupos", "Arquivadas"]
   ABA_CANAIS = 6          ## canais que o usuário segue: só leitura
 
 type
@@ -344,7 +349,7 @@ var
   fixadasEventos: int               ## EV_FIXADAS desta conversa (os 2 primeiros são a abertura: não anunciam nada)
   hwndBtnReprod*, hwndBtnEmojis*, hwndBtnAnexar*, hwndBtnEnviar*, hwndBtnGravar*: HWND
   hwndBtnMaisOpcoes*, hwndBtnDescartar*: HWND
-  hwndLblBusca*, hwndEditBusca*, hwndTabs*: HWND
+  hwndLblBusca*, hwndEditBusca*, hwndTabs*, hwndFiltros*: HWND
   hwndBtnOpcoesLista*: HWND   ## menu da lista de conversas; 1º na ordem do Tab (Shift+Tab a partir da pesquisa)
   estadoVoz* = 0          ## 0 = normal, 1 = gravando, 2 = gravação pronta (ouvir, descartar ou enviar)
   arqVoz = ""             ## arquivo da gravação aguardando envio
@@ -1052,6 +1057,19 @@ proc chatIdGrupoAtivo(fallback = ""): string =
     return itensStatus[gruposStatus[statusGrupoAtual].indices[0]].chatId
   fallback
 
+proc guiaAtual(): int =
+  if hwndTabs == 0: 0 else: max(0, SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int)
+
+proc filtroAtual(): int =
+  if hwndFiltros == 0: 0 else: max(0, SendMessageW(hwndFiltros, TABM_LER_SEL, 0, 0).int)
+
+proc abaVirtual(): int =
+  ## Índice em ABAS: guia Conversas = o filtro (0..3); Ligações = 4; Status = 5; Canais = 6.
+  let g = guiaAtual()
+  if g == 0: filtroAtual() else: 3 + g
+
+proc filtrosVisiveis(): bool = guiaAtual() == 0
+
 proc mostrarListaStatus*(pai: HWND, payload: string) =
   let rep = capturarReproducaoAtiva()
   let selJanelaAntes =
@@ -1077,7 +1095,7 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
   carregandoStatus = false
   statusSincronizadoUmaVez = true
 
-  let abaAtual = if hwndTabs != 0: SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int else: -1
+  let abaAtual = if hwndTabs != 0: abaVirtual() else: -1
   if abaAtual == ABA_STATUS:
     let estavaVazioCarregando = statusGruposVisiveis.len == 0
     renderizarStatusNaListaConv(ultimoErroStatusLista)
@@ -1121,7 +1139,7 @@ proc registrarStatusAoVivo*(payload: string) =
   if not mesclarStatus(novos): return
   if rep.ativa:
     localizarStatusPosReagrupamento(rep.msgId, rep.contato)
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and abaVirtual() == ABA_STATUS:
     renderizarStatusNaListaConv()
   if hwndJanelaStatus != 0 and hwndListaStatus != 0:
     renderizarListaStatus(false, chatIdGrupoAtivo())
@@ -1147,7 +1165,7 @@ proc marcarStatusItemVisto(messageId: string) =
   if rep.ativa:
     localizarStatusPosReagrupamento(rep.msgId, rep.contato)
 
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and abaVirtual() == ABA_STATUS:
     renderizarStatusNaListaConv()
   if hwndJanelaStatus != 0 and hwndListaStatus != 0:
     renderizarListaStatus(false, chatIdGrupoAtivo(chatIdAlvo))
@@ -1307,7 +1325,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndFiltros, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
              hwndListMencoes, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -1342,7 +1360,10 @@ proc controlesPainelMsg(): seq[HWND] =
   result.add ctlRemover
 
 proc controlesChatAtivos*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndLblConv, hwndListConv]
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
+  if filtrosVisiveis(): result.add hwndFiltros
+  result.add hwndLblConv
+  result.add hwndListConv
   if painelMsgAberto: result.add controlesPainelMsg()
 
 proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
@@ -1371,14 +1392,17 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndLblBusca  = rotulo("Pesquisar conversas")
   hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
   initCommonControls()
-  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Filtrar conversas", WS_CHILD or WS_TABSTOP,
+  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Guias", WS_CHILD or WS_TABSTOP,
     0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
-  for i, nomeAba in ABAS:
-    var w = utf8ToWchar(nomeAba)
-    var item: ItemAba
-    item.mask = 0x0001   # TCIF_TEXT
-    item.pszText = cast[pointer](w[0].addr)
-    discard SendMessageW(hwndTabs, TABM_INSERIR, i.WPARAM, cast[LPARAM](item.addr))
+  hwndFiltros = CreateWindowExW(0, "SysTabControl32", "Filtros de conversa", WS_CHILD or WS_TABSTOP,
+    0, 0, 0, 0, pai, cast[HMENU](ID_TAB_FILTROS), hInst, nil)
+  for (faixa, nomes) in [(hwndTabs, @GUIAS), (hwndFiltros, @FILTROS)]:
+    for i, nomeAba in nomes:
+      var w = utf8ToWchar(nomeAba)
+      var item: ItemAba
+      item.mask = 0x0001   # TCIF_TEXT
+      item.pszText = cast[pointer](w[0].addr)
+      discard SendMessageW(faixa, TABM_INSERIR, i.WPARAM, cast[LPARAM](item.addr))
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
   hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
@@ -1414,8 +1438,10 @@ proc layoutChat*(w, h: int) =
   mover(hwndBtnOpcoesLista, lw - larBtnOp, 0, larBtnOp, 24)
   mover(hwndEditBusca, 0, 24, lw, 32)
   mover(hwndTabs, 0, 58, lw, 34)
-  mover(hwndLblConv, 0, 94, lw, 24)
-  mover(hwndListConv, 0, 118, lw, h - 118)
+  let yConv = if filtrosVisiveis(): 126 else: 94     # a faixa de filtros só ocupa espaço na guia Conversas
+  mover(hwndFiltros, 0, 92, lw, 32)
+  mover(hwndLblConv, 0, yConv, lw, 24)
+  mover(hwndListConv, 0, yConv + 24, lw, h - yConv - 24)
 
   mover(hwndLblMsg, lw, 0, rw - 120, 24)
   mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
@@ -2193,7 +2219,7 @@ proc abrirChat(id, nome: string) =
   discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
 
 proc abaStatusAtiva*(): bool =
-  hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS
+  hwndTabs != 0 and abaVirtual() == ABA_STATUS
 
 proc rotuloBuscaAtual*(): string =
   if abaStatusAtiva(): "Pesquisar status" else: "Pesquisar conversas"
@@ -2266,7 +2292,7 @@ proc renderizarStatusNaListaConv(erroVazio: string = "") =
 
 proc abrirConversaSelecionada*() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and abaVirtual() == ABA_STATUS:
     if linha < 0 or linha >= statusGruposVisiveis.len:
       falar(textoContagemStatus())
       return
@@ -2544,9 +2570,13 @@ proc escolherAnexoComMenu*() =
   falar(fala.strip())
   discard SetFocus(hwndEditMsg)
 
+proc nomeGuiaAtual*(): string = GUIAS[min(guiaAtual(), GUIAS.high)]
+
+proc nomeFiltroAtual*(): string = FILTROS[min(filtroAtual(), FILTROS.high)]
+
 proc nomeAbaAtual*(): string =
-  let i = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  if i >= 0 and i < ABAS.len: ABAS[i] else: ABAS[0]
+  ## "Conversas, Não lidas" na guia Conversas; senão só o nome da guia.
+  if guiaAtual() == 0: GUIAS[0] & ", " & nomeFiltroAtual() else: nomeGuiaAtual()
 
 proc listaInserirEm(lista: HWND, i: int, texto: string) =
   var w = utf8ToWchar(texto)
@@ -2590,7 +2620,7 @@ proc linhaLigacao(id, nome: string): string =
 proc aplicarFiltroConversas(manterId: string = "") =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
-  let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  let aba = abaVirtual()
   if aba == ABA_STATUS:
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
@@ -2714,7 +2744,7 @@ proc atualizarConversasComMeusContatos() =
   aplicarFiltroConversas(idSel)
 
 proc textoContagemConversas(): string =
-  let abaAtual = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  let abaAtual = abaVirtual()
   if abaAtual == ABA_STATUS: return textoContagemStatus()
   let n = chatVisiveis.len
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
@@ -2771,7 +2801,7 @@ proc voltarDaAbaStatus() =
   ## Ao fechar a janela de Status, reordena vistos para o fim, atualiza a aba Status e devolve o foco.
   msgsVistasNestaSessao.clear()
   gruposStatus = agruparStatus(itensStatus)
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and abaVirtual() == ABA_STATUS:
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     if hwndListConv != 0: discard SetFocus(hwndListConv)
   elif chatIds.len > 0:
@@ -2792,7 +2822,7 @@ proc listaConvProvisoria*(texto: string) =
 
 proc aplicarSelecaoAba(anunciarSempre: bool) =
   if hwndTabs == 0: return
-  if SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if abaVirtual() == ABA_STATUS:
     ultimoErroStatusLista = ""
     if not statusSincronizadoUmaVez or itensStatus.len == 0:
       discard carregarStatusDoBanco()
@@ -2805,19 +2835,46 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
   aplicarFiltroConversas()
   falar((if anunciarSempre or not leitorDeTelaAtivo(): nomeAbaAtual() & ". " else: "") & textoContagemConversas(), anunciarSempre)
 
-proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
-  ## Seleciona uma guia de filtro (Ctrl+1..Ctrl+9) e anuncia o filtro e a contagem.
-  if hwndTabs == 0 or idx < 0 or idx >= ABAS.len: return
-  discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
-  if focoAtual != 0 and focoAtual notin [hwndTabs, hwndListConv, hwndEditBusca] and hwndListConv != 0:
+proc atualizarFaixaFiltros() =
+  ## Mostra a faixa de filtros só na guia Conversas e reorganiza a lista abaixo dela.
+  if hwndFiltros == 0: return
+  let vis = filtrosVisiveis() and IsWindowVisible(hwndTabs) != 0
+  if (IsWindowVisible(hwndFiltros) != 0) != vis:
+    if not vis and GetFocus() == hwndFiltros: discard SetFocus(hwndTabs)
+    discard ShowWindow(hwndFiltros, if vis: SW_SHOW else: SW_HIDE)
+    discard EnableWindow(hwndFiltros, if vis: TRUE else: FALSE)
+  if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+
+proc selecionarGuia*(g: int, focoAtual: HWND = 0) =
+  ## Ctrl+1..Ctrl+4: Conversas, Ligações, Status, Canais. Anuncia a guia e a contagem.
+  if hwndTabs == 0 or g < 0 or g >= GUIAS.len: return
+  discard SendMessageW(hwndTabs, TABM_DEF_SEL, g.WPARAM, 0)
+  atualizarFaixaFiltros()
+  if focoAtual != 0 and focoAtual notin [hwndTabs, hwndFiltros, hwndListConv, hwndEditBusca] and hwndListConv != 0:
     discard SetFocus(hwndListConv)
   aplicarSelecaoAba(anunciarSempre = true)
 
+proc selecionarFiltro*(f: int, focoAtual: HWND = 0) =
+  ## Ctrl+Shift+1..Ctrl+Shift+4: Todas, Não lidas, Grupos, Arquivadas (vai para a guia Conversas).
+  if hwndFiltros == 0 or f < 0 or f >= FILTROS.len: return
+  discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
+  discard SendMessageW(hwndFiltros, TABM_DEF_SEL, f.WPARAM, 0)
+  atualizarFaixaFiltros()
+  if focoAtual != 0 and focoAtual notin [hwndTabs, hwndFiltros, hwndListConv, hwndEditBusca] and hwndListConv != 0:
+    discard SetFocus(hwndListConv)
+  aplicarSelecaoAba(anunciarSempre = true)
+
+proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
+  ## Índice antigo de ABAS (0..6), para quem ainda pede uma aba pelo número.
+  if idx < 0 or idx >= ABAS.len: return
+  if idx < FILTROS.len: selecionarFiltro(idx, focoAtual) else: selecionarGuia(idx - 3, focoAtual)
+
 proc tratarNotifyChat*(lParam: LPARAM): bool =
-  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Arquivadas / Ligações / Status / Canais).
+  ## WM_NOTIFY: troca de guia (Conversas / Ligações / Status / Canais) ou de filtro (Todas / Não lidas / Grupos / Arquivadas).
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
-  if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
+  if (nm.hwndFrom == hwndTabs or nm.hwndFrom == hwndFiltros) and cast[int32](nm.code) == TABN_MUDOU:
+    if nm.hwndFrom == hwndTabs: atualizarFaixaFiltros()
     aplicarSelecaoAba(anunciarSempre = false)
     return true
   false
@@ -3529,6 +3586,8 @@ proc limparEstadoChat*() =
   listaConvLinhas.setLen(0)
   buscaIds.setLen(0)
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
+  if hwndFiltros != 0: discard SendMessageW(hwndFiltros, TABM_DEF_SEL, 0, 0)
+  atualizarFaixaFiltros()
   setWinText(hwndEditBusca, "")
   msgsAtuais.setLen(0)
   linhaMsg.setLen(0)
@@ -4208,15 +4267,16 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     falar(rotuloBuscaAtual() & ".")
     return true
 
-  if ctrlOn and not altOn and not shiftOn:
+  if ctrlOn and not altOn:
+    # Ctrl+1..4 = guias (Conversas, Ligações, Status, Canais); Ctrl+Shift+1..4 = filtros da guia Conversas.
     let k = msg.wParam.int
-    let abaIdx =
+    let n =
       if k >= ord('1') and k <= ord('9'): k - ord('1')
       elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
       else: -1
-    if abaIdx >= 0 and abaIdx < ABAS.len:
+    if n >= 0 and n < (if shiftOn: FILTROS.len else: GUIAS.len):
       if not repetidaTecla:
-        selecionarAbaPorIndice(abaIdx, foco)
+        if shiftOn: selecionarFiltro(n, foco) else: selecionarGuia(n, foco)
       return true
 
   if foco == hwndEditMsg and not altOn and
@@ -4439,7 +4499,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         return true
 
   if msg.wParam == VK_F5:
-    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    if hwndTabs != 0 and abaVirtual() == ABA_STATUS:
       if not carregandoStatus:
         carregandoStatus = true
         enviarComando(CMD_LISTAR_STATUS)

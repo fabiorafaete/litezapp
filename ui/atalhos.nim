@@ -10,7 +10,8 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
-Ctrl+1 a Ctrl+6 — Troca rapidamente entre as guias (Todas, Não lidas, Grupos, Arquivadas, Ligações e Status).
+Ctrl+1 a Ctrl+4 — Troca entre as guias: Conversas, Ligações, Status e Canais (setas esquerda e direita também, com o foco nas guias).
+Ctrl+Shift+1 a Ctrl+Shift+4 — Filtros da guia Conversas: Todas, Não lidas, Grupos e Arquivadas (na guia Conversas, o Tab depois das guias chega aos filtros).
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
