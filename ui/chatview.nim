@@ -3699,6 +3699,16 @@ proc abrirLinkDaMensagem(m: MsgUi, forcarPergunta: bool = false) =
   discard abrirLinksDaMensagem(hwndPai, m.texto, forcarPergunta)
   discard SetFocus(hwndListMsg)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava
 
+proc lerTextoCompleto(m: MsgUi) =
+  ## Enter numa mensagem de texto (ou "Ler texto completo" no menu): abre o texto só de leitura para ler
+  ## com calma, selecionar e copiar. Na mensagem de voz transcrita, abre a transcrição.
+  let texto = textoCopiavel(m)
+  if texto.len == 0: return
+  let autor = if m.euMesmo: "Você" elif m.remetente.len > 0: m.remetente else: chatAbertoNome
+  let tipo = if m.texto.startsWith("Mensagem de voz"): "Transcrição da mensagem de " else: "Mensagem de "
+  mostrarTextoMensagem(hwndPai, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
+  discard SetFocus(hwndListMsg)
+
 proc visualizarMidia(m: MsgUi) =
   if not msgEhImagemVideo(m) or m.id.len == 0: return
   falar("Preparando a prévia da mídia.", false)
@@ -3753,6 +3763,7 @@ proc abrirMenuMensagem() =
   of amConfirmarLinks:
     discard definirConfirmarAbertura(true)
     falar("Vou voltar a perguntar antes de abrir links.")
+  of amLerTexto: lerTextoCompleto(alvos[0])
   of amCopiar:
     if copiarMsgs(hwndPai, alvos) and selIds.len > 0:
       limparSel()
@@ -3787,7 +3798,7 @@ proc abrirMenuMensagem() =
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amReacoesCanal, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amReacoesCanal, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 proc abrirMenuLista() =
@@ -4475,6 +4486,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
           reproduzirMensagemSelecionada()
         elif msg.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
           abrirLinkDaMensagem(msgsAtuais[idx], shiftOn)   # Shift+Enter mostra o aviso mesmo com "não perguntar mais"
+        elif msg.wParam == VK_RETURN and podeCopiar(msgsAtuais[idx]):
+          lerTextoCompleto(msgsAtuais[idx])
         else:
           falar(listaTexto(hwndListMsg, SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int))
     return true

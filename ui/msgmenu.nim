@@ -8,7 +8,7 @@ import acessibilidade, winutil, msgacoes, linkregras, transcricao
 type
   AcaoMsg* = enum
     amNenhuma
-    amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
+    amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amFavoritarFigurinha, amReacoesCanal, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
@@ -59,6 +59,7 @@ proc acoesDoCanal(alvos: seq[MsgUi]): seq[AcaoMsg] =
     result.add amAbrirLink
     if not deveConfirmarAbertura(): result.add amConfirmarLinks
   if algumCopiavel: result.add amCopiar
+  if unica and podeCopiar(m): result.add amLerTexto
   if unica and not ehApagada(m): result.add amReagir
   if unica and not ehApagada(m) and m.id.len > 0: result.add amReacoesCanal
   if not algumaApagada: result.add amEncaminhar
@@ -94,6 +95,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, canal = false): seq[AcaoM
     result.add amAbrirLink
     if not deveConfirmarAbertura(): result.add amConfirmarLinks                            # 6 (só se silenciou o aviso)
   if algumCopiavel: result.add amCopiar                                                    # 7
+  if unica and podeCopiar(m): result.add amLerTexto                                        # 7b
   if unica and not ehApagada(m): result.add amReagir                                       # 8
   if not algumaApagada: result.add amEncaminhar                                            # 9
   if unica and not ehApagada(m): result.add amFixar                                        # 10
@@ -126,6 +128,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
     if n > 1: "Abrir link (" & $n & " links)" else: "Abrir link"
   of amConfirmarLinks: "Voltar a perguntar antes de abrir links"
   of amCopiar: "Copiar"
+  of amLerTexto: "Ler texto completo"
   of amReagir: "Reagir"
   of amEncaminhar: "Encaminhar\tCtrl+E"
   of amFixar: (if fixada: "Desafixar" else: "Fixar")
@@ -245,6 +248,85 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
        not leitorDeTelaAtivo():
       let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
       if i >= 0: falar(listaTexto(lst, i))
+
+  discard EnableWindow(pai, TRUE)
+  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
+  discard SetForegroundWindow(pai)
+
+proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
+  ## Texto da mensagem num campo só de leitura: setas e Ctrl+setas leem, Shift seleciona, Ctrl+A seleciona
+  ## tudo, Ctrl+C copia o que estiver selecionado. Botões Copiar tudo e Fechar. Esc fecha.
+  if texto.len == 0: return
+  let corpo = texto.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+  let font = fontePadraoDialogo()
+  let dlg = criarDialogoModal(pai, titulo, 620, 440)
+  if dlg == 0: return
+  var rc: RECT
+  discard GetClientRect(dlg, rc.addr)
+  let cw = rc.right.int
+  let ch = rc.bottom.int
+  let edt = criarControleDlg(dlg, "EDIT", corpo,
+    WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_NOHIDESEL).DWORD,
+    12, 12, cw - 24, ch - 70, 9971, font, WS_EX_CLIENTEDGE)
+  let btnCopiar = criarControleDlg(dlg, "BUTTON", "Copiar tudo", WS_TABSTOP or BS_PUSHBUTTON,
+    12, ch - 46, 160, 34, 9972, font)
+  let btnFechar = criarControleDlg(dlg, "BUTTON", "Fechar", WS_TABSTOP or BS_PUSHBUTTON,
+    cw - 122, ch - 46, 110, 34, 9973, font)
+  let ordem = [edt, btnCopiar, btnFechar]
+  discard EnableWindow(pai, FALSE)
+  discard SetForegroundWindow(dlg)
+  discard SetFocus(edt)
+  discard SendMessageW(edt, EM_SETSEL, 0, 0)
+  falar(titulo & ". Somente leitura. Setas leem, Shift seleciona, Control A seleciona tudo, " &
+        "Control C copia. Esc fecha.", false)
+
+  proc copiarTudo() =
+    if paraAreaDeTransferencia(dlg, texto): falar("Texto copiado.") else: falar("Não foi possível copiar.")
+
+  var msg: MSG
+  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    let foco = GetFocus()
+    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
+      let repeticao = (msg.lParam and (1 shl 30)) != 0
+      let ctrl = GetKeyState(VK_CONTROL) < 0
+      if (msg.wParam == VK_ESCAPE and not repeticao) or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
+        break
+      if msg.wParam == VK_TAB and not ctrl:
+        # Tab feito aqui: o campo multilinha não devolve o Tab e o IsDialogMessage selecionaria tudo ao entrar.
+        var i = ordem.find(foco)
+        if i < 0: i = 0
+        let n = (i + (if GetKeyState(VK_SHIFT) < 0: ordem.len - 1 else: 1)) mod ordem.len
+        discard SetFocus(ordem[n])
+        if ordem[n] == edt: discard SendMessageW(edt, EM_SETSEL, 0, 0)
+        if not leitorDeTelaAtivo(): falar(if ordem[n] == edt: "Texto da mensagem" else: getWinText(ordem[n]))
+        continue
+      if foco == edt and ctrl and msg.wParam == ord('A').WPARAM:
+        discard SendMessageW(edt, EM_SETSEL, 0, -1)
+        falar("Tudo selecionado.")
+        continue
+      if foco == edt and ctrl and msg.wParam == ord('C').WPARAM:
+        var ini, fim: DWORD
+        discard SendMessageW(edt, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
+        if fim > ini:
+          discard SendMessageW(edt, WM_COPY, 0, 0)
+          falar("Copiado.")
+        else:
+          falar("Nada selecionado. Use Shift com as setas, ou Control A para tudo.")
+        continue
+      if (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE) and foco in [btnCopiar, btnFechar]:
+        if repeticao: continue
+        if foco == btnFechar: break
+        copiarTudo()
+        continue
+    if msg.message == WM_LBUTTONUP:
+      if msg.hwnd == btnFechar: break
+      if msg.hwnd == btnCopiar:
+        copiarTudo()
+        continue
+    if msg.message == WM_SYSCOMMAND and msg.wParam == SC_CLOSE: break
+    if IsDialogMessage(dlg, msg.addr) != 0: continue
+    discard TranslateMessage(msg.addr)
+    discard DispatchMessage(msg.addr)
 
   discard EnableWindow(pai, TRUE)
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
