@@ -23,7 +23,8 @@ Ctrl+E — Encaminha as mensagens selecionadas.
 Ctrl+T — Transcreve a mensagem de voz selecionada.
 Delete — Apaga as mensagens selecionadas.
 Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
-V — Alterna a velocidade de reprodução da mensagem de áudio.
+V — Aumenta a velocidade dos áudios (1x, 1,25x, 1,5x, 1,75x, 2x). A velocidade escolhida fica salva para os próximos áudios.
+Shift+V — Diminui a velocidade dos áudios.
 T — Lê a posição atual do áudio.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio.

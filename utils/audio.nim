@@ -932,20 +932,16 @@ proc reconstruirSomVoz() =
   if not estavaPausado:
     discard ma_sound_start(soundPtr)
 
-proc alternarVelocidade*(): string =
-  if velocidadeAtual < 1.2:
-    velocidadeAtual = 1.5
-  elif velocidadeAtual < 1.8:
-    velocidadeAtual = 2.0
-  else:
-    velocidadeAtual = 1.0
-
+proc mudarVelocidade*(passo: int): string =
+  ## V sobe e Shift+V desce um passo (1x, 1,25x, 1,5x, 1,75x, 2x). Para nas pontas e avisa.
+  ## Quem chama decide se a nova velocidade fica salva (a prévia da gravação não salva).
+  let nova = proximaVelocidade(velocidadeAtual.float, passo)
+  if abs(nova - velocidadeAtual.float) < 0.01:
+    return "Velocidade " & textoVelocidade(nova) & (if passo > 0: ", já é a máxima" else: ", já é a mínima")
+  velocidadeAtual = nova.float32
   if soundAtivo and origPtr != nil:
     reconstruirSomVoz()
-
-  "Velocidade " & (if velocidadeAtual == 1.0: "1x"
-                   elif velocidadeAtual == 1.5: "1.5x"
-                   else: "2x")
+  "Velocidade " & textoVelocidade(nova)
 
 proc formatarTempo(seg: float): string =
   let t = max(0, int(seg + 0.5))

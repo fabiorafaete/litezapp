@@ -16,6 +16,7 @@ type
 const
   IDIOMA_CHAVES: array[Idioma, string] = ["pt", "en", "es"]
   TEMA_CHAVES: array[Tema, string] = ["claro", "escuro", "sistema"]
+  VELOCIDADES_AUDIO* = [1.0, 1.25, 1.5, 1.75, 2.0]  ## passos de V / Shift+V nas mensagens de áudio
 
 type
   Config = object
@@ -27,6 +28,7 @@ type
     mostrarNotificacaoMensagem: bool
     dispositivoSaidaId: string
     dispositivoEntradaId: string
+    velocidadeAudio: float
 
 var
   cfg: Config
@@ -43,7 +45,8 @@ proc padroes(): Config =
     verificarAtualizacoesAuto: true,
     mostrarNotificacaoMensagem: true,
     dispositivoSaidaId: "",
-    dispositivoEntradaId: "")
+    dispositivoEntradaId: "",
+    velocidadeAudio: 1.0)
 
 proc salvarConfig*() =
   ## Grava config.cfg. Nunca levanta erro: falha só vai para o log.
@@ -58,6 +61,7 @@ proc salvarConfig*() =
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
+    t.add "velocidade_audio=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
     writeFile(arquivoConfig(), t)
   except Exception:
     registrarExcecao("Erro ao salvar config.cfg")
@@ -91,9 +95,28 @@ proc carregarConfig*() =
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
+      of "velocidade_audio":
+        try: cfg.velocidadeAudio = parseFloat(valor)
+        except ValueError: discard
       else: discard
   except Exception:
     registrarExcecao("Erro ao ler config.cfg")
+
+proc indiceVelocidade*(v: float): int =
+  ## Passo de VELOCIDADES_AUDIO mais próximo de v (valor estranho no arquivo vira o passo mais perto).
+  result = 0
+  for i, p in VELOCIDADES_AUDIO:
+    if abs(p - v) < abs(VELOCIDADES_AUDIO[result] - v): result = i
+
+proc proximaVelocidade*(atual: float, passo: int): float =
+  ## Sobe (passo > 0) ou desce (passo < 0) um passo; para nas pontas (1x e 2x), sem dar a volta.
+  VELOCIDADES_AUDIO[clamp(indiceVelocidade(atual) + passo, 0, VELOCIDADES_AUDIO.high)]
+
+proc textoVelocidade*(v: float): string =
+  ## Para o leitor de tela: "1x", "1,25x", "1,5x", "2x" (vírgula decimal, como se fala em português).
+  var t = formatFloat(v, ffDecimal, 2)
+  t.trimZeros()
+  t.replace('.', ',') & "x"
 
 proc garantirConfig() =
   if not carregada: carregarConfig()
@@ -136,6 +159,11 @@ proc dispositivoEntradaId*(): string =
   garantirConfig()
   cfg.dispositivoEntradaId
 
+proc velocidadeAudio*(): float =
+  ## Última velocidade escolhida com V / Shift+V; vale para os próximos áudios e depois de reabrir o app.
+  garantirConfig()
+  VELOCIDADES_AUDIO[indiceVelocidade(cfg.velocidadeAudio)]
+
 # ---- Escrita (cada setter persiste na hora) --------------------------------------------------------
 
 proc definirIdioma*(v: Idioma) =
@@ -176,4 +204,9 @@ proc definirDispositivoSaidaId*(v: string) =
 proc definirDispositivoEntradaId*(v: string) =
   garantirConfig()
   cfg.dispositivoEntradaId = v
+  salvarConfig()
+
+proc definirVelocidadeAudio*(v: float) =
+  garantirConfig()
+  cfg.velocidadeAudio = VELOCIDADES_AUDIO[indiceVelocidade(v)]
   salvarConfig()

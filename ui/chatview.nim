@@ -3,7 +3,7 @@ import winim/lean
 import std/[strutils, os, tables, sets, json, times]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
-import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais, dadosconversa
+import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais, dadosconversa, config
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -1890,7 +1890,7 @@ proc reproduzirMensagemSelecionada*() =
   msgIdAguardandoDownload = ""
   pararReproducao()
 
-  velocidadeAtual = 1.0
+  velocidadeAtual = velocidadeAudio().float32   # a última escolhida com V / Shift+V
   filaAudios.setLen(0)
   filaAudios.add(m.id)
 
@@ -4517,8 +4517,10 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if not repetidaTecla: apagarAlvos()
     return true
 
-  if foco == hwndListMsg and msg.wParam == ord('V').WPARAM:
-    falar(alternarVelocidade())
+  if foco == hwndListMsg and msg.wParam == ord('V').WPARAM and not ctrlOn and not altOn:
+    # V sobe e Shift+V desce a velocidade; fica salva para os próximos áudios (menos na prévia da gravação).
+    falar(mudarVelocidade(if shiftOn: -1 else: 1))
+    if msgIdTocandoAtual != "previa": definirVelocidadeAudio(velocidadeAtual.float)
     return true
 
   if tocando and foco != hwndEditMsg and (msg.wParam == VK_RIGHT or msg.wParam == VK_LEFT) and
