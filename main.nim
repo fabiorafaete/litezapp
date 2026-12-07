@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao, configregras
+import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao, configregras, enquete
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -452,6 +452,8 @@ proc tratarEvento(k: int, s: string) =
   of EV_MEUS_IDS: definirMeusContatos(s)
   of EV_PARTICIPANTES_GRUPO: aoParticipantesGrupo(s)
   of EV_CONTATOS: aoContatosGrupo(s)
+  of EV_ENQUETE: receberEnquete(hwndMain, s)
+  of EV_ENQUETE_VOTO: votoNaEnquete(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)

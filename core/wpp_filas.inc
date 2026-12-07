@@ -57,6 +57,9 @@ const
   CMD_BLOQUEAR_CONTATO* = 49 ## idContato SEP_CAMPO bloquear(1/0)
   CMD_CRIAR_GRUPO* = 50 ## nome SEP_CAMPO números separados por SEP_REG
   CMD_CHAMADA_COMPARTILHAR* = 51 ## pid SEP_CAMPO pid do leitor (0) SEP_CAMPO volume % SEP_CAMPO nome; "" = parar
+  CMD_ENQUETE_INFO* = 52 ## msgId da enquete: pergunta, opções e votos (volta em EV_ENQUETE)
+  CMD_ENQUETE_VOTAR* = 53 ## msgId SEP_CAMPO ids das opções separados por vírgula ("" = retirar o voto)
+  CMD_ENQUETE_CRIAR* = 54 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO várias respostas(1/0) SEP_CAMPO pergunta SEP_CAMPO opções separadas por SEP_REG
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -98,6 +101,8 @@ const
   EV_CONTATOS*      = 38   ## nome do grupo SEP_GRUPO registros (número SEP_CAMPO nome)
   EV_STATUS_VISTO_EXT* = 39 ## statusId visto externamente (ex.: no celular via onack)
   EV_INICIANDO_SERVIDOR* = 40  ## o processo do wppconnect-server está sendo iniciado agora (não estava no ar)
+  EV_ENQUETE*       = 41   ## JSON da enquete (msgId, pergunta, maximo, opcoes, votos) para a janela de votar
+  EV_ENQUETE_VOTO*  = 42   ## msgId de uma enquete que recebeu voto agora (webhook onpollresponse)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

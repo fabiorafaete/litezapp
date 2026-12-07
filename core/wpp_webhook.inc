@@ -220,6 +220,11 @@ proc processarWebhook(corpo: string) =
     if ev == "incomingcall":
       tratarLigacaoRecebida(j)
       return
+    if ev == "onpollresponse":
+      # Alguém votou: a janela da enquete (se aberta nessa enquete) pede os votos de novo e fala a mudança.
+      let idEnq = idDoEvento(j{"msgId"})
+      if idEnq.len > 0: enviarEvento(EV_ENQUETE_VOTO, idEnq)
+      return
     if "presence" notin ev:
       if ev == "onmessage":
         msgSinalizar()

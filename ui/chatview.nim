@@ -2,7 +2,7 @@
 import winim/lean
 import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
-import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao
+import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -3613,6 +3613,7 @@ proc abrirMenuMensagem() =
   of amEditar: iniciarEdicao(alvos[0])
   of amVisualizar: visualizarMidia(alvos[0])
   of amTranscrever: transcreverMensagemSelecionada()
+  of amAbrirEnquete: abrirEnquete(alvos[0].id)
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
@@ -3672,6 +3673,10 @@ proc abrirMenuConversa() =
   let acao = escolherAcaoConversa(hwndPai, info, duracao)
   var apagarMidias = false
   if acao == acLimparConversa and not perguntarLimpar(hwndPai, info.nome, apagarMidias):
+    discard SetFocus(hwndListConv)
+    return
+  if acao == acCriarEnquete:
+    criarEnquete(hwndPai, info.id, info.grupo, info.nome)
     discard SetFocus(hwndListConv)
     return
   if acao == acAdicionarMembros:
@@ -4197,6 +4202,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if idx >= 0 and idx < msgsAtuais.len:
         if msg.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
           visualizarMidia(msgsAtuais[idx])
+        elif msg.wParam == VK_RETURN and msgEhEnquete(msgsAtuais[idx]):
+          abrirEnquete(msgsAtuais[idx].id)
         elif msgEhReproduzivel(msgsAtuais[idx]):
           reproduzirMensagemSelecionada()
         elif msg.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
@@ -4290,6 +4297,8 @@ proc tratarComandoChat*(id, code: int): bool =
     let idx = indiceMsgSelecionada()
     if idx >= 0 and idx < msgsAtuais.len and msgEhImagemVideo(msgsAtuais[idx]):
       visualizarMidia(msgsAtuais[idx])
+    elif idx >= 0 and idx < msgsAtuais.len and msgEhEnquete(msgsAtuais[idx]):
+      abrirEnquete(msgsAtuais[idx].id)
     elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
          qtdLinksMsg(msgsAtuais[idx]) > 0:
       abrirLinkDaMensagem(msgsAtuais[idx])

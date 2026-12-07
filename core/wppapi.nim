@@ -32,6 +32,7 @@ include "wpp_conversas_cmd.inc"
 include "wpp_ligacoes.inc"
 include "wpp_compartilhar_audio.inc"
 include "wpp_status.inc"
+include "wpp_enquetes.inc"
 
 proc cmdSair(e: var Estado) =
   if e.chamada.ativo: finalizarChamadaForcada(e, "A ligação foi encerrada porque a sessão foi desconectada.")
@@ -160,6 +161,9 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_MUDO: cmdChamadaMudo(e, s == "1")
         of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
         of CMD_CHAMADA_COMPARTILHAR: cmdChamadaCompartilhar(e, s)
+        of CMD_ENQUETE_INFO: cmdEnqueteInfo(e, s)
+        of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
+        of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:
