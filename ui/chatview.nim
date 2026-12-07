@@ -3,7 +3,7 @@ import winim/lean
 import std/[strutils, os, tables, sets, json, times]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
-import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais
+import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais, dadosconversa
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -3943,6 +3943,34 @@ proc irParaResultadoBusca(pos: int) =
   else:
     falar(prefixo & achadosLinhas[pos] & ". Essa mensagem é antiga demais para mostrar na conversa.")
 
+proc abrirDadosDaConversa() =
+  ## Enter em "Dados da conversa" no cabeçalho: janela com Geral, Mídia, Áudios, Documentos, Links, Favoritas
+  ## e Participantes (grupo). Ao fechar com "Ir para a mensagem" ou "Conversar", a ação continua aqui.
+  if chatAbertoId.len == 0: return
+  let r = mostrarDadosConversaCompleta(hwndPai, chatAbertoId, chatAbertoNome, telefoneDaConversa(),
+                                       ehGrupoId(chatAbertoId))
+  case r.acao
+  of adcIrMensagem:
+    if irParaMsgId(r.msgId):
+      let i = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+      if i >= 0: falar(listaTexto(hwndListMsg, i))
+    else:
+      falar("Essa mensagem é antiga demais para mostrar na conversa.")
+      discard SetFocus(hwndLblMsg)
+  of adcConversar:
+    let num = r.participante.split('@')[0]
+    var id = r.participante
+    var nome = r.nome
+    for i in 0 ..< chatIds.len:
+      if chatIds[i] == r.participante or chatIds[i].split('@')[0] == num:
+        id = chatIds[i]
+        if i < chatNomes.len: nome = chatNomes[i]
+        break
+    abrirChat(id, nome)
+    falar("Conversa com " & nome & ".")
+  of adcNenhuma:
+    discard SetFocus(hwndLblMsg)
+
 proc abrirBuscaNaConversa() =
   if chatAbertoId.len == 0:
     falar("Abra uma conversa primeiro.")
@@ -4117,8 +4145,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if not repetidaTecla:
         case itemLigacao
         of 0: falar(textoContatoBase)
-        of 1: mostrarDadosConversa(hwndPai, chatAbertoNome, chatAbertoId,
-                                    telefoneDaConversa(), ehGrupoId(chatAbertoId))
+        of 1: abrirDadosDaConversa()
         of 2, 3: ligarDaConversa(itemLigacao == 3)
         else: discard
       return true

@@ -1,7 +1,7 @@
 ## atualizar.nim - Atualização da API + complementos (Chrome portátil) e patches nativos.
 import std/[json, os, osproc, strutils]
 import winim/lean
-import wppapi, patchmidia, patchchamadas, patchbloqueio, patchstatus, patchenquete, patchfigurinha, patchcanais, suporte_node
+import wppapi, patchmidia, patchchamadas, patchbloqueio, patchstatus, patchenquete, patchfigurinha, patchcanais, patchdados, suporte_node
 
 const
   URL_RELEASE_API = "https://api.github.com/repos/wppconnect-team/wppconnect-server/releases/latest"
@@ -1053,6 +1053,7 @@ proc aplicarPatchNativo(pasta: string) =
       gravarSeguro(pasta / "src" / "lzEnquete.ts", PATCH_ENQUETE_TS & "\n")
       gravarSeguro(pasta / "src" / "lzFigurinha.ts", PATCH_FIGURINHA_TS & "\n")
       gravarSeguro(pasta / "src" / "lzCanal.ts", PATCH_CANAL_TS & "\n")
+      gravarSeguro(pasta / "src" / "lzDados.ts", PATCH_DADOS_TS & "\n")
   except Exception:
     registrarExcecao("PATCH NATIVO: falha ao gravar lzProxy.ts/lzProgresso.ts/lzChamadas.ts/lzStatus.ts")
 
@@ -1067,7 +1068,7 @@ proc aplicarPatchNativo(pasta: string) =
       gravarSeguro(ctrl, c & "\n\n" & PATCH_PRESENCA & "\n\n" & PATCH_FIXADAS & "\n\n" & PATCH_MUTE_TS & "\n\n" & PATCH_COMUNIDADE_TS & "\n\n" & PATCH_ENVIO_LOCAL_TS & "\n\n" & PATCH_DOWNLOAD_TS &
                    "\n\n" & PATCH_CHAMADAS_CTRL_TS & "\n\n" & PATCH_BLOQUEIO_TS &
                    "\n\n" & PATCH_ULTIMAS_MENSAGENS_TS & "\n\n" & PATCH_ENQUETE_CTRL_TS & "\n\n" & PATCH_FIGURINHA_CTRL_TS &
-                   "\n\n" & PATCH_CANAL_CTRL_TS & "\n")
+                   "\n\n" & PATCH_CANAL_CTRL_TS & "\n\n" & PATCH_DADOS_CTRL_TS & "\n")
     else:
       escreverLog("PATCH NATIVO: arquivo ausente: " & ctrl)
   except Exception:
@@ -1123,6 +1124,8 @@ proc aplicarPatchNativo(pasta: string) =
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
       for (rota, handler) in ROTAS_CANAL:      # canais-lz, canal-info, -anteriores, -lido, -reacoes...
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
+      for (rota, handler) in ROTAS_DADOS:      # conversa-dados, participante-acao
+        r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
       if r != antes: gravarSeguro(rotas, r)
       if "send-local-file" notin r:
         escreverLog("PATCH NATIVO: rota send-local-file não foi registrada em " & rotas)
@@ -1137,6 +1140,9 @@ proc aplicarPatchNativo(pasta: string) =
       for (rota, _) in ROTAS_CANAL:
         if rota notin r:
           escreverLog("PATCH NATIVO: rota " & rota & " (canais) não foi registrada em " & rotas)
+      for (rota, _) in ROTAS_DADOS:
+        if rota notin r:
+          escreverLog("PATCH NATIVO: rota " & rota & " (dados da conversa) não foi registrada em " & rotas)
       for (rota, _) in ROTAS_FIGURINHA:
         if rota notin r:
           escreverLog("PATCH NATIVO: rota " & rota & " (figurinhas com som) não foi registrada em " & rotas)
@@ -1451,7 +1457,8 @@ proc patchCompilado(pasta: string): bool =
   let distEnquete = pasta / "dist" / "lzEnquete.js"
   let distFigurinha = pasta / "dist" / "lzFigurinha.js"
   let distCanal = pasta / "dist" / "lzCanal.js"
-  if not (fileExists(distEnquete) and fileExists(distFigurinha) and fileExists(distCanal) and fileExists(ctrl) and fileExists(statusCtrl) and fileExists(rotasTs) and fileExists(cfg) and
+  let distDados = pasta / "dist" / "lzDados.js"
+  if not (fileExists(distDados) and fileExists(distEnquete) and fileExists(distFigurinha) and fileExists(distCanal) and fileExists(ctrl) and fileExists(statusCtrl) and fileExists(rotasTs) and fileExists(cfg) and
           fileExists(distCtrl) and fileExists(distStatusCtrl) and fileExists(distRotas) and
           fileExists(distProg) and fileExists(pasta / "dist" / "lzProxy.js") and
           fileExists(distChamadas) and fileExists(distStatus)): return false
@@ -1474,6 +1481,8 @@ proc patchCompilado(pasta: string): bool =
     "sticker-audio" in rotasJs and "sticker-send" in rotasJs and "sticker-favorites" in rotasJs and
     MARCA_CANAL in readFile(distCanal) and "canaisLz" in js and "canalProcurarLz" in js and
     "canais-lz" in rotasJs and "canal-procurar" in rotasJs and
+    MARCA_DADOS in readFile(distDados) and "conversaDadosLz" in js and "participanteAcaoLz" in js and
+    "conversa-dados" in rotasJs and "participante-acao" in rotasJs and
     MARCA_ENQUETE in readFile(distEnquete) and "pollInfoLz" in js and "pollVoteLz" in js and
     "poll-info" in rotasJs and "poll-vote" in rotasJs and
     MARCA_STATUS in readFile(distStatus) and "getStatusUpdates" in statusJs and "markStatusRead" in statusJs and

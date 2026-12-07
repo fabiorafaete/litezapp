@@ -465,13 +465,34 @@ proc abrirUrl*(pai: HWND, entrada: string): ResultadoAbertura =
     discard
   ResultadoAbertura(ok: false, codigo: codigo, mensagem: mensagemDeErro(codigo))
 
+const
+  EXT_MIDIA_ABRIVEL = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".3gpp", ".mov", ".m4v", ".mp3",
+                       ".m4a", ".ogg", ".opus"]
+  EXT_DOCUMENTO_ABRIVEL = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp",
+                           ".txt", ".rtf", ".csv"]   ## documentos comuns; nada que execute código (exe, bat, js...)
+
+proc abrirNoAplicativoPadrao(pai: HWND, caminho: string): ResultadoAbertura
+
 proc abrirArquivoMidia*(pai: HWND, caminho: string): ResultadoAbertura =
   ## Abre um arquivo de mídia local no aplicativo padrão do Windows. Aceita somente arquivos de mídia existentes.
   if not fileExists(caminho):
     return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O arquivo temporário do Status não foi encontrado.")
   let ext = splitFile(caminho).ext.toLowerAscii()
-  if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".3gpp", ".mov", ".m4v", ".mp3", ".m4a", ".ogg", ".opus"]:
+  if ext notin EXT_MIDIA_ABRIVEL:
     return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O tipo deste arquivo não é permitido para abertura como mídia de Status.")
+  abrirNoAplicativoPadrao(pai, caminho)
+
+proc abrirArquivoBaixado*(pai: HWND, caminho: string): ResultadoAbertura =
+  ## "Dados da conversa": abre mídia ou documento comum já baixado. Tipos que executam código são recusados.
+  if not fileExists(caminho):
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O arquivo não está mais neste computador.")
+  let ext = splitFile(caminho).ext.toLowerAscii()
+  if ext notin EXT_MIDIA_ABRIVEL and ext notin EXT_DOCUMENTO_ABRIVEL:
+    return ResultadoAbertura(ok: false, codigo: -1,
+      mensagem: "Por segurança, este tipo de arquivo não é aberto pelo LiteZapp. Salve e abra pelo Windows.")
+  abrirNoAplicativoPadrao(pai, caminho)
+
+proc abrirNoAplicativoPadrao(pai: HWND, caminho: string): ResultadoAbertura =
   carregarApis()
   var codigo = -1
   if fnShellExecute != nil:

@@ -250,6 +250,10 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
   discard SetForegroundWindow(pai)
 
+proc escolherNaLista*(pai: HWND, titulo: string, linhas: seq[string], anuncio: string): int =
+  ## Lista de opções lida direto pelo leitor de tela (sem dizer "menu"). Enter escolhe; Esc devolve -1.
+  dialogoLista(pai, titulo, linhas, anuncio, true)
+
 proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   ## Delete: lista com "Apagar para mim" (sempre) e "Apagar para todos" (só se todas forem suas), já visível
   ## e lida como em "Dados da mensagem". Enter executa na hora, sem pergunta extra; Esc cancela.
@@ -266,17 +270,6 @@ proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
   ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados. Só leitura: Esc ou Enter fecham.
   discard dialogoLista(pai, "Dados da mensagem", linhasDados(m, grupo, meusIds, mapaExtra),
                        "Dados da mensagem.", false)
-
-proc mostrarDadosConversa*(pai: HWND, nome, id, telefone: string, grupo: bool) =
-  ## Dados básicos da conversa, disponíveis pelo cabeçalho com teclado e leitor de tela.
-  let identificador = id.split('@')[0]
-  let linhas = @[
-    "Nome: " & (if nome.len > 0: nome else: "Sem nome"),
-    (if grupo: "Grupo" else: "Contato"),
-    (if grupo: "Identificador do grupo: " else: "Telefone: ") &
-      (if not grupo and telefone.len > 0: telefone else: identificador)
-  ]
-  discard dialogoLista(pai, "Dados da conversa", linhas, "Dados da conversa.", false)
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um

@@ -985,6 +985,27 @@ proc buscarNaConversaLocal*(chatId, consulta: string): seq[tuple[id, remetente, 
     fecharBanco()
     result = @[]
 
+proc mensagensComArquivoLocal*(chatId: string): seq[tuple[m: MsgInfo, arquivo: string]] =
+  ## "Dados da conversa": mensagens salvas da conversa e, para mídia já baixada, o arquivo completo.
+  if chatId.len == 0 or leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try:
+    let dirVoz = pastaCategoria(cmVoz)
+    for (m, rel) in msgsComArquivoDoChat(chatId):
+      var arquivo = ""
+      if rel.len > 0:
+        let a = caminhoAbsoluto(rel)
+        if fileExists(a): arquivo = a
+      if arquivo.len == 0 and m.tipo in ["ptt", "audio"] and m.id.len > 0:
+        let prefixo = nomeArquivoSeguro(m.id)
+        for ext in [".ogg", ".opus", ".mp3", ".m4a", ".wav", ".aac"]:
+          if fileExists(dirVoz / (prefixo & ext)):
+            arquivo = dirVoz / (prefixo & ext)
+            break
+      result.add((m, arquivo))
+  except Exception:
+    fecharBanco()
+    result = @[]
+
 proc listaChatsLocal*(): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
   try: result = listaChatsSalva()

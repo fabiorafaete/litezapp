@@ -665,6 +665,17 @@ proc msgsDaConversaComTexto*(chatId, q: string, normalizar: proc (s: string): st
   finally:
     fim(st)
 
+proc msgsComArquivoDoChat*(chatId: string): seq[tuple[m: MsgInfo, caminho: string]] =
+  ## "Dados da conversa": todas as mensagens do chat com o caminho relativo da mídia baixada ("" = não há).
+  ## As colunas de mídias (msg_id, chat_id, categoria, caminho, bytes) não colidem com COLUNAS_MSG.
+  let st = preparar("SELECT " & COLUNAS_MSG & ", COALESCE(d.caminho, '') FROM mensagens m " &
+                    "LEFT JOIN midias d ON d.msg_id = m.id WHERE m.chat_id = ? ORDER BY m.t DESC, m.rowid DESC")
+  try:
+    liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW: result.add((msgDaLinha(st), col(st, 18)))
+  finally:
+    fim(st)
+
 proc chatTemMensagens*(chatId: string): bool =
   let st = preparar("SELECT 1 FROM mensagens WHERE chat_id = ? LIMIT 1")
   try:

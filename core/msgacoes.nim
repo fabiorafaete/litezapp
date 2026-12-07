@@ -256,7 +256,7 @@ proc textoParaCopiar*(ms: seq[MsgUi]): string =
     else: linhas.add "[" & m.hora & "] " & (if m.euMesmo: "Você" else: m.remetente) & ": " & txt
   linhas.join("\n")
 
-proc paraAreaDeTransferencia(pai: HWND, texto: string): bool =
+proc paraAreaDeTransferencia*(pai: HWND, texto: string): bool =
   if texto.len == 0: return false
   var w = utf8ToWchar(texto)
   let n = w.len

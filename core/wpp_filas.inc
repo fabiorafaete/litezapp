@@ -70,6 +70,8 @@ const
   CMD_CANAL_REACOES*   = 62 ## msgId de uma atualização de canal: reações e visualizações (falado)
   CMD_CANAL_SEGUIR*    = 63 ## id do canal SEP_CAMPO 1 seguir / 0 deixar de seguir
   CMD_CANAL_PROCURAR*  = 64 ## texto: procura canais no diretório do WhatsApp (volta em EV_CANAIS_BUSCA)
+  CMD_CONVERSA_DADOS*  = 65 ## chatId: dados gerais, favoritas e participantes (volta em EV_CONVERSA_DADOS)
+  CMD_PARTICIPANTE_ACAO* = 66 ## grupoId SEP_CAMPO participante SEP_CAMPO remover|promover|rebaixar
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -117,6 +119,7 @@ const
   EV_FIGURINHAS*    = 44   ## JSON [{id, som, rotulo, nome}] das figurinhas favoritas
   EV_CANAL_INFO*    = 45   ## JSON {id, nome, descricao, seguidores, verificado, silenciado, link...}
   EV_CANAIS_BUSCA*  = 46   ## JSON [{id, nome, descricao, seguidores, verificado, seguindo}] da busca de canais
+  EV_CONVERSA_DADOS* = 47  ## JSON {ok, id, tipo, nome, conversa, contagem, favoritas, contato | grupo}
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'
