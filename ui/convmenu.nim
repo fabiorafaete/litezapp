@@ -18,6 +18,7 @@ proc rotuloLista(a: AcaoLista): string =
   of alMarcarTodasLidas: "Marcar todas como lidas"
   of alFavoritas: "Favoritas"
   of alAgendadas: "Mensagens agendadas"
+  of alProcurarCanais: "Procurar canais para seguir"
   of alNenhuma: ""
 
 proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
@@ -27,7 +28,11 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   of acLimparConversa: "Limpar conversa"
   of acArquivar: (if estaArquivada(info): "Desarquivar" else: "Arquivar")
   of acFixar: (if estaFixadaConv(info): "Desafixar conversa" else: "Fixar conversa")
-  of acSilenciar: (if estaSilenciada(info): "Ativar notificações" else: "Silenciar notificações")
+  of acSilenciar:
+    if info.canal: (if estaSilenciada(info): "Ativar notificações do canal" else: "Silenciar canal")
+    else: (if estaSilenciada(info): "Ativar notificações" else: "Silenciar notificações")
+  of acInfoCanal: "Informações do canal"
+  of acDeixarDeSeguir: "Deixar de seguir"
   of acAdicionarMembros: "Adicionar membros"
   of acSairGrupo: "Sair do grupo"
   of acNenhuma: ""
@@ -43,6 +48,9 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   ## Contato: Bloquear (e Adicionar aos contatos, se não estiver salvo). Grupo: sem essas duas.
   ## Limpar, Arquivar e Silenciar valem para qualquer conversa; Fixar não vale para arquivada (como no WhatsApp).
   ## Grupo ainda ativo: Sair do grupo e, havendo permissão, Adicionar membros.
+  ## Canal: Informações, Silenciar (ligado/desligado) e Deixar de seguir.
+  if info.canal:
+    return @[acInfoCanal, acSilenciar, acDeixarDeSeguir]
   if not info.grupo:
     result.add acBloquear
     if not contatoSalvo(info): result.add acAdicionarContato
@@ -291,14 +299,14 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
   duracao = dsNenhuma
   let hMenu = CreatePopupMenu()
   for a in acoesDaConversa(info):
-    if a == acSilenciar and not estaSilenciada(info):
+    if a == acSilenciar and not estaSilenciada(info) and not info.canal:
       let hSub = CreatePopupMenu()
       for d in [ds8Horas, ds1Semana, dsSempre]:
         discard AppendMenuW(hSub, MF_STRING, (BASE_SILENCIO + ord(d)).UINT_PTR, rotuloDuracao(d))
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloConversa(a, info))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
-  falar("Menu de opções da conversa.")
+  falar(if info.canal: "Menu de opções do canal." else: "Menu de opções da conversa.")
   let cmd = mostrarPopup(pai, hMenu)
   if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
     duracao = DuracaoSilencio(cmd - BASE_SILENCIO)

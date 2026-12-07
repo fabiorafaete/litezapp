@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amFavoritarFigurinha, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amFavoritarFigurinha, amReacoesCanal, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -45,8 +45,37 @@ proc msgEhFigurinha*(m: MsgUi): bool =
   m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
     (m.texto == "Figurinha" or m.texto.startsWith("Figurinha com som") or m.texto.startsWith("Figurinha: "))
 
-proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
+proc acoesDoCanal(alvos: seq[MsgUi]): seq[AcaoMsg] =
+  ## Atualização de canal: só leitura, como no WhatsApp: reagir, encaminhar, ver reações, copiar, abrir link,
+  ## mídia (ver, transcrever, salvar), enquete e figurinha. Nada de responder, editar, fixar ou apagar.
+  let unica = alvos.len == 1
+  var algumaApagada = false
+  var algumCopiavel = false
+  for m in alvos:
+    if ehApagada(m): algumaApagada = true
+    if podeCopiar(m): algumCopiavel = true
+  let m = alvos[0]
+  if unica and m.chave.len == 0 and not ehApagada(m) and temLink(m.texto):
+    result.add amAbrirLink
+    if not deveConfirmarAbertura(): result.add amConfirmarLinks
+  if algumCopiavel: result.add amCopiar
+  if unica and not ehApagada(m): result.add amReagir
+  if unica and not ehApagada(m) and m.id.len > 0: result.add amReacoesCanal
+  if not algumaApagada: result.add amEncaminhar
+  if not algumaApagada: result.add amFavoritar
+  if unica and not ehApagada(m) and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo")):
+    result.add amVisualizar
+  if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
+     m.texto.startsWith("Mensagem de voz") and m.transcricao.strip().len == 0 and
+     not m.transcrevendo and not transcricaoEmAndamento(m.id):
+    result.add amTranscrever
+  if unica and msgEhFigurinha(m): result.add amTocarFigurinha
+  if unica and msgEhEnquete(m): result.add amAbrirEnquete
+  if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar
+
+proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, canal = false): seq[AcaoMsg] =
   if alvos.len == 0: return
+  if canal: return acoesDoCanal(alvos)
   let unica = alvos.len == 1
   var algumaApagada = false
   var algumCopiavel = false
@@ -107,6 +136,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amAbrirEnquete: "Abrir enquete (votar e ver votos)"
   of amTocarFigurinha: "Tocar som da figurinha\tEnter"
   of amFavoritarFigurinha: "Adicionar figurinha às favoritas"
+  of amReacoesCanal: "Ver reações e visualizações"
   of amSalvar: "Salvar"
   of amDenunciar: "Denunciar"
   of amApagar: "Apagar\tDelete"
@@ -138,10 +168,11 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU): int =
     hookTabMenu = 0
   discard DestroyMenu(hMenu)
 
-proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string): AcaoMsg =
+proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string,
+                      canal = false): AcaoMsg =
   ## Menu da tecla Aplicação. Se escolher uma reação, `emoji` volta preenchido (vazio = remover).
   emoji = ""
-  let acoes = acoesDisponiveis(alvos, grupo)
+  let acoes = acoesDisponiveis(alvos, grupo, canal)
   if acoes.len == 0: return amNenhuma
   let fixada = alvos.len == 1 and estaFixada(alvos[0].id)
   let favorita = todasFavoritadas(alvos)

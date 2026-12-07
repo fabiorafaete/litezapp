@@ -23,6 +23,7 @@ include "wpp_webhook.inc"
 include "wpp_cmd_presenca.inc"
 include "wpp_ticks.inc"
 include "wpp_envio.inc"
+include "wpp_canais.inc"
 include "wpp_historico.inc"
 include "wpp_acoes_msg.inc"
 include "wpp_saidas.inc"
@@ -171,6 +172,10 @@ proc threadWpp*() {.thread.} =
         of CMD_FIGURINHA_FAVORITAR: cmdFigurinhaFavoritar(e, s)
         of CMD_FIGURINHAS_LISTAR: cmdFigurinhasListar(e)
         of CMD_FIGURINHA_ENVIAR: cmdFigurinhaEnviar(e, s)
+        of CMD_CANAL_INFO: cmdCanalInfo(e, s)
+        of CMD_CANAL_REACOES: cmdCanalReacoes(e, s)
+        of CMD_CANAL_SEGUIR: cmdCanalSeguir(e, s)
+        of CMD_CANAL_PROCURAR: cmdCanalProcurar(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:

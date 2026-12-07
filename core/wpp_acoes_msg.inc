@@ -68,6 +68,9 @@ proc chamarAcaoMsg(e: var Estado, rota: string, corpo: JsonNode, ok, erro: strin
 proc cmdReagir(e: var Estado, payload: string) =
   let f = campos(payload, 3)
   if f.len < 3: return
+  if ehCanal(f[0]):
+    reagirNoCanal(e, f[1], f[2])
+    return
   discard chamarAcaoMsg(e, ROTA_REAGIR, %* {"msgId": f[1], "reaction": f[2]},
                         (if f[2].len > 0: "Reação enviada." else: "Reação removida."), "Falha ao reagir.")
 

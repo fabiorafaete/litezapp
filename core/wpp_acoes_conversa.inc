@@ -296,5 +296,6 @@ proc cmdAbrir(e: var Estado, payload: string) =
       emitirMeusIdsSeMudou(e)
   else:
     cmdParticipantesGrupo(e, e.chatId)
-  discard api(e, HttpPost, rotaBase(e) & "/send-seen", $(%* {"phone": e.chatId, "isGroup": e.chatGrupo}), 10000)
+  if ehCanal(e.chatId): marcarCanalLido(e, e.chatId)
+  else: discard api(e, HttpPost, rotaBase(e) & "/send-seen", $(%* {"phone": e.chatId, "isGroup": e.chatGrupo}), 10000)
   e.naoLidas[e.chatId] = 0

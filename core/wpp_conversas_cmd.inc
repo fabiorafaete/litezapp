@@ -85,6 +85,9 @@ proc cmdSilenciar(e: var Estado, payload: string) =
   var ate = 0'i64
   try: ate = parseBiggestInt(f[2])
   except ValueError: return
+  if ehCanal(f[0]):
+    silenciarCanal(e, f[0], ate != 0)
+    return
   garantirEstadoConv(e)
   e.convSil[f[0]] = ate
   salvarEstadoConv(e)

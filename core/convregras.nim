@@ -21,6 +21,7 @@ type
     totalFixadas*: int        ## quantas conversas estão fixadas agora (o limite é 3, como no WhatsApp)
     grupoFlags*: string       ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
     bloqueado*: bool
+    canal*: bool              ## id termina em @newsletter (canal que o usuário segue)
 
   EfeitoConv* = object        ## o que mudou, para a tela atualizar na hora (o WPP confirma logo depois)
     mudouArq*: bool
@@ -32,12 +33,13 @@ type
 
   AcaoLista* = enum           ## botão "Mais opções das conversas"
     alNenhuma
-    alNovoGrupo, alNovaComunidade, alMarcarTodasLidas, alFavoritas, alAgendadas
+    alNovoGrupo, alNovaComunidade, alMarcarTodasLidas, alFavoritas, alAgendadas, alProcurarCanais
 
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
     acBloquear, acAdicionarContato, acLimparConversa, acArquivar, acFixar, acSilenciar
     acAdicionarMembros, acSairGrupo      ## só em grupo
+    acInfoCanal, acDeixarDeSeguir        ## só em canal
 
   DuracaoSilencio* = enum     ## só vale para acSilenciar; dsNenhuma = ativar as notificações de novo
     dsNenhuma, ds8Horas, ds1Semana, dsSempre
@@ -92,6 +94,7 @@ proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   of alMarcarTodasLidas: falar("Marcar todas como lidas: ainda não disponível.")
   of alFavoritas: falar("Favoritas: ainda não disponível.")
   of alAgendadas: discard              # o chatview abre a lista (ui/agendadas.nim)
+  of alProcurarCanais: discard         # o chatview abre a busca (ui/canais.nim)
   of alNenhuma: discard
 
 proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, duracao: DuracaoSilencio,
@@ -118,6 +121,10 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
       enviarComando(CMD_FIXAR_CONVERSA, dadosComando(info, (if novo: "1" else: "0")))
       result = EfeitoConv(mudouFix: true, fix: novo)
   of acSilenciar:
+    if info.canal:                       # canal: ligado/desligado, sem duração (como no WhatsApp)
+      let novo = not estaSilenciada(info)
+      enviarComando(CMD_SILENCIAR, dadosComando(info, (if novo: "-1" else: "0")))
+      return EfeitoConv(mudouSil: true, silAte: (if novo: -1'i64 else: 0'i64))
     let ate = silencioAte(duracao)       # dsNenhuma (conversa já silenciada) = 0 = ativar as notificações
     enviarComando(CMD_SILENCIAR, dadosComando(info, $ate))
     result = EfeitoConv(mudouSil: true, silAte: ate)
@@ -127,6 +134,14 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
                    "Sair do grupo", MB_YESNO or MB_ICONQUESTION) == IDYES:
       falar("Saindo do grupo.")
       enviarComando(CMD_SAIR_GRUPO, info.id)
+  of acInfoCanal:
+    falar("Abrindo informações do canal.")
+    enviarComando(CMD_CANAL_INFO, info.id)
+  of acDeixarDeSeguir:
+    if MessageBoxW(pai, "Deixar de seguir o canal " & info.nome & "? Ele sai da aba Canais.",
+                   "Deixar de seguir", MB_YESNO or MB_ICONQUESTION) == IDYES:
+      falar("Deixando de seguir o canal.")
+      enviarComando(CMD_CANAL_SEGUIR, info.id & SEP_CAMPO & "0")
   of acNenhuma: discard
 
 proc adicionarMembros*(info: ConversaInfo, numeros: seq[string]) =

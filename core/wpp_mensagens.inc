@@ -380,9 +380,8 @@ proc buscarUltimasMsgs(e: var Estado, chatsConhecidos: seq[ChatInfo]):
 
 proc ehCanal(id: string): bool = id.endsWith("@newsletter")
 
-proc listarCanais(e: var Estado): seq[ChatInfo] =
-  ## Canais que o usuário segue (aba "Canais"). Ficam fora de /all-chats (é outra coleção do WhatsApp Web).
-  ## Falhou: lista vazia, e as conversas seguem normais.
+proc canalDaRotaAntiga(e: var Estado): seq[ChatInfo] =
+  ## Reserva, se o patch dos canais ainda não compilou: /list-chats nativo (sem prévia).
   let r = api(e, HttpPost, rotaBase(e) & "/list-chats", """{"onlyNewsletter": true}""", 15000)
   if falhou(r): return
   try:
@@ -393,12 +392,43 @@ proc listarCanais(e: var Estado): seq[ChatInfo] =
       var ci: ChatInfo
       ci.id = idDe(c{"id"})
       if not ehCanal(ci.id): continue
-      ci.nome = primeiroNaoVazio(c{"name"}.getStr(), c{"formattedTitle"}.getStr(),
-                                 c{"newsletterMetadata", "name"}.getStr(), "Canal")
+      ci.nome = primeiroNaoVazio(c{"name"}.getStr(), c{"formattedTitle"}.getStr(), "Canal")
       ci.naoLidas = max(c{"unreadCount"}.getInt(0), 0)
       ci.t = instanteDaConversa(c)
+      if c{"muteExpiration"}.getFloat(0.0) != 0.0: e.srvSilencio[ci.id] = -1
       result.add ci
   except CatchableError: discard
+
+proc listarCanais(e: var Estado): seq[ChatInfo] =
+  ## Canais que o usuário segue (aba "Canais"). Ficam fora de /all-chats (é outra coleção do WhatsApp Web).
+  ## Rota canais-lz (patchcanais): nome, não lidas, silenciado e a última atualização (prévia na lista).
+  ## Falhou: lista vazia, e as conversas seguem normais.
+  let r = api(e, HttpPost, rotaBase(e) & "/canais-lz", "{}", 15000)
+  var resp: JsonNode = nil
+  if not falhou(r):
+    try: resp = parseJson(r.corpo){"response"}
+    except CatchableError: discard
+  if resp.isNil or not resp{"ok"}.getBool:
+    return canalDaRotaAntiga(e)
+  for c in resp{"canais"}.getElems:
+    var ci: ChatInfo
+    ci.id = c{"id"}.getStr
+    if not ehCanal(ci.id): continue
+    ci.nome = primeiroNaoVazio(c{"nome"}.getStr, "Canal")
+    ci.naoLidas = max(c{"naoLidas"}.getInt(0), 0)
+    ci.t = int64(c{"t"}.getFloat(0.0))
+    if c{"silenciado"}.getBool: e.srvSilencio[ci.id] = -1   # canal: silenciado é sempre "para sempre"
+    let u = c{"ultima"}
+    if not u.isNil and u.kind == JObject:
+      let tipo = u{"tipo"}.getStr
+      let texto = u{"texto"}.getStr.strip()
+      let rotulo = if tipo == "poll_creation": "Enquete"
+                   else: rotuloMidiaPrevia(tipo, u{"mime"}.getStr, u{"duracao"}.getInt(0))
+      ci.ultimaMsg = limpar(if rotulo.len > 0 and texto.len > 0: rotulo & ": " & texto
+                            elif texto.len > 0: texto
+                            else: rotulo)
+      if ci.t == 0: ci.t = int64(u{"t"}.getFloat(0.0))
+    result.add ci
 
 proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
   var r = api(e, HttpGet, rotaBase(e) & "/all-chats", "", 15000)
@@ -478,8 +508,8 @@ proc listarChats(e: var Estado, ok: var bool): seq[ChatInfo] =
       result.add(ci)
     result.sort(proc (a, b: ChatInfo): int = cmp(b.t, a.t))
     if result.len > MAX_CONVERSAS: result.setLen(MAX_CONVERSAS)
-    for canal in listarCanais(e): result.add canal
     let ultimas = buscarUltimasMsgs(e, result)
+    for canal in listarCanais(e): result.add canal      # depois das prévias: a do canal já vem pronta
     for i in 0 ..< result.len:
       if ultimas.hasKey(result[i].id):
         let u = ultimas[result[i].id]
@@ -1053,7 +1083,9 @@ proc sincronizarMensagensDoChat(e: var Estado, forcarHistoricoAntigo: bool = fal
     let idEnc = encodeUrl(idAtual, usePlus = false)
     let grpStr = if e.chatGrupo: "true" else: "false"
     for tentativa in 1 .. 2:
-      let rLoad = api(e, HttpGet, rotaBase(e) & "/load-messages-in-chat/" & idEnc & "?isGroup=" & grpStr, "", 15000)
+      # Canal: o WhatsApp Web busca as atualizações antigas no servidor do canal (rota canal-anteriores).
+      let rLoad = if ehCanal(idAtual): api(e, HttpPost, rotaBase(e) & "/canal-anteriores", $(%* {"id": idAtual}), 20000)
+                  else: api(e, HttpGet, rotaBase(e) & "/load-messages-in-chat/" & idEnc & "?isGroup=" & grpStr, "", 15000)
       if falhou(rLoad): break
       sleep(900)
 

@@ -66,6 +66,10 @@ const
   CMD_FIGURINHA_FAVORITAR* = 58 ## msgId SEP_CAMPO 1/0 SEP_CAMPO nome (opcional) | "fav:"filehash SEP_CAMPO 0 (tirar)
   CMD_FIGURINHAS_LISTAR*   = 59 ## lista das figurinhas favoritas do WhatsApp (volta em EV_FIGURINHAS)
   CMD_FIGURINHA_ENVIAR*    = 60 ## chatId SEP_CAMPO filehash de uma favorita
+  CMD_CANAL_INFO*      = 61 ## id do canal: descrição, seguidores, verificado (volta em EV_CANAL_INFO)
+  CMD_CANAL_REACOES*   = 62 ## msgId de uma atualização de canal: reações e visualizações (falado)
+  CMD_CANAL_SEGUIR*    = 63 ## id do canal SEP_CAMPO 1 seguir / 0 deixar de seguir
+  CMD_CANAL_PROCURAR*  = 64 ## texto: procura canais no diretório do WhatsApp (volta em EV_CANAIS_BUSCA)
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -111,6 +115,8 @@ const
   EV_ENQUETE_VOTO*  = 42   ## msgId de uma enquete que recebeu voto agora (webhook onpollresponse)
   EV_FIGURINHA_SOM* = 43   ## msgId SEP_CAMPO arquivo de áudio pronto SEP_CAMPO descrição da figurinha
   EV_FIGURINHAS*    = 44   ## JSON [{id, som, rotulo, nome}] das figurinhas favoritas
+  EV_CANAL_INFO*    = 45   ## JSON {id, nome, descricao, seguidores, verificado, silenciado, link...}
+  EV_CANAIS_BUSCA*  = 46   ## JSON [{id, nome, descricao, seguidores, verificado, seguindo}] da busca de canais
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

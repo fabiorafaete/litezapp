@@ -102,11 +102,12 @@ proc tickHistorico(e: var Estado) =
   if e.histFila.len == 0:
     if agora < e.histProx: return
     e.histProx = agora + 120.0
-    if e.chatId.len > 0 and not e.histConcluidos.hasKey(e.chatId) and
+    if e.chatId.len > 0 and not ehCanal(e.chatId) and not e.histConcluidos.hasKey(e.chatId) and
        e.histPassadas.getOrDefault(e.chatId, 0) < HIST_MAX_PASSADAS:
       e.histFila.add e.chatId
     for c in e.chatsSync:
       if c.id == e.chatId: continue
+      if ehCanal(c.id): continue           # canal: atualizações antigas só quando o usuário pede (rola até o topo)
       if e.histConcluidos.hasKey(c.id): continue
       if e.histPassadas.getOrDefault(c.id, 0) >= HIST_MAX_PASSADAS: continue
       e.histFila.add c.id

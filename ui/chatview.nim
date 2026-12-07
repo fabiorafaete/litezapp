@@ -3,7 +3,7 @@ import winim/lean
 import std/[strutils, os, tables, sets, json, times]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
-import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento
+import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento, canais
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -2719,7 +2719,7 @@ proc textoContagemConversas(): string =
   let n = chatVisiveis.len
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
   if abaAtual == ABA_CANAIS:
-    return if n == 0 and semBusca: "Nenhum canal. Siga canais pelo celular para lê-los aqui."
+    return if n == 0 and semBusca: "Nenhum canal. Para seguir, use Mais opções das conversas, Procurar canais para seguir."
            elif n == 0: "Nenhum canal encontrado."
            elif n == 1: "1 canal."
            else: $n & " canais."
@@ -3743,7 +3743,7 @@ proc abrirMenuMensagem() =
   if alvos.len == 0: return
   let grupo = ehGrupoId(chatAbertoId)
   var emoji = ""
-  let acao = escolherAcaoMsg(hwndPai, alvos, grupo, emoji)
+  let acao = escolherAcaoMsg(hwndPai, alvos, grupo, emoji, ehCanalId(chatAbertoId))
   case acao
   of amDados: mostrarDadosMsg(hwndPai, alvos[0], grupo, meusContatos, mapaNomesChatAberto)
   of amResponder: iniciarResposta(alvos[0])
@@ -3780,11 +3780,14 @@ proc abrirMenuMensagem() =
     if pedirNomeFigurinha(hwndPai, "Adicionar figurinha às favoritas", "", nomeFig):
       enviarComando(CMD_FIGURINHA_FAVORITAR, alvos[0].id & SEP_CAMPO & "1" & SEP_CAMPO & nomeFig)
       falar("Adicionando às favoritas.", false)
+  of amReacoesCanal:
+    falar("Buscando reações.", false)
+    enviarComando(CMD_CANAL_REACOES, alvos[0].id)
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amReacoesCanal, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 proc abrirMenuLista() =
@@ -3797,6 +3800,8 @@ proc abrirMenuLista() =
       enviarComando(CMD_LISTAR_CONTATOS, nome.replace(SEP_GRUPO, ' ').replace(SEP_CAMPO, ' '))
   elif acao == alAgendadas:
     abrirAgendadas(hwndPai)
+  elif acao == alProcurarCanais:
+    procurarCanais(hwndPai)
   elif acao != alNenhuma:
     executarAcaoLista(hwndPai, acao)
   discard SetFocus(hwndBtnOpcoesLista)
@@ -3822,12 +3827,25 @@ proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
     discard SendMessageW(hwndListConv, LB_SETCURSEL, nova.WPARAM, 0)
     discard SendMessageW(hwndListConv, LB_SETCARETINDEX, nova.WPARAM, 0)
 
+proc menuDaConversa(idx: int, focoDepois: HWND)
+
 proc abrirMenuConversa() =
   ## Tecla Aplicação numa conversa da lista: bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
+  ## Canal: informações, silenciar e deixar de seguir.
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= chatVisiveis.len: return
-  let idx = chatVisiveis[linha]
-  if idx >= chatIds.len or idx >= chatNomes.len: return
+  menuDaConversa(chatVisiveis[linha], hwndListConv)
+
+proc abrirMenuConversaAberta() =
+  ## Botão "Mais opções" da conversa aberta: o mesmo menu da tecla Aplicação na lista.
+  let idx = chatIds.find(chatAbertoId)
+  if idx < 0:
+    falar("Esta conversa não está na lista.")
+    return
+  menuDaConversa(idx, hwndBtnMaisOpcoes)
+
+proc menuDaConversa(idx: int, focoDepois: HWND) =
+  if idx < 0 or idx >= chatIds.len or idx >= chatNomes.len: return
   var totalFix = 0
   for fx in chatFix:
     if fx: inc totalFix
@@ -3836,12 +3854,13 @@ proc abrirMenuConversa() =
                           silenciadaAte: (if idx < chatSilAte.len: chatSilAte[idx] else: 0'i64),
                           fixada: idx < chatFix.len and chatFix[idx], totalFixadas: totalFix,
                           grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""),
-                          bloqueado: idx < chatBloqueado.len and chatBloqueado[idx])
+                          bloqueado: idx < chatBloqueado.len and chatBloqueado[idx],
+                          canal: ehCanalId(chatIds[idx]))
   var duracao = dsNenhuma
   let acao = escolherAcaoConversa(hwndPai, info, duracao)
   var apagarMidias = false
   if acao == acLimparConversa and not perguntarLimpar(hwndPai, info.nome, apagarMidias):
-    discard SetFocus(hwndListConv)
+    discard SetFocus(focoDepois)
     return
   if acao == acAdicionarMembros:
     var numeros, nomesC: seq[string]
@@ -3851,11 +3870,11 @@ proc abrirMenuConversa() =
     for k in marcados:
       if k >= 0 and k < numeros.len: escolhidos.add numeros[k]
     adicionarMembros(info, escolhidos)
-    discard SetFocus(hwndListConv)
+    discard SetFocus(focoDepois)
     return
   if acao != acNenhuma:
     aplicarEfeitoConv(info, executarAcaoConversa(hwndPai, acao, info, duracao, apagarMidias))
-  discard SetFocus(hwndListConv)
+  discard SetFocus(focoDepois)
 
 proc focarListaFixadas() =
   ## Tab / Shift+Tab chegando na área: começa sempre pela mais recente.
@@ -4543,6 +4562,9 @@ proc tratarComandoChat*(id, code: int): bool =
   case id
   of ID_BTN_OPCOES_LISTA:
     abrirMenuLista()
+    return true
+  of ID_BTN_MAIS_OPCOES:
+    abrirMenuConversaAberta()
     return true
   of ID_BTN_REPROD:
     if estadoVoz == 2: reproduzirPrevia()
