@@ -1,8 +1,8 @@
 ## Patch durável da lista de bloqueio: reaplicado pelo atualizador após instalação e atualização do WPPConnect.
 const
-  MARCA_BLOQUEIO* = "lzBlocklistV3"
+  MARCA_BLOQUEIO* = "lzBlocklistV4"
   PATCH_BLOQUEIO_TS* = """
-export const LZ_BLOCKLIST_VER = 'lzBlocklistV3';
+export const LZ_BLOCKLIST_VER = 'lzBlocklistV4';
 
 function lzBlocklistContactId(phone: unknown): string | null {
   const digits = String(phone ?? '').split('@')[0].replace(/\D/g, '');
@@ -10,12 +10,43 @@ function lzBlocklistContactId(phone: unknown): string | null {
   return `${digits}@c.us`;
 }
 
+// O WhatsApp atual guarda muitos bloqueios pelo LID (identificador interno), não pelo número.
+// Cada id é resolvido para o par número/LID, para o app reconhecer o contato pelos dois.
+async function lzBlocklistPares(req: Request, ids: string[]): Promise<any[]> {
+  const page = (req.client as any)?.page;
+  if (!page) return ids.map((id) => ({ id, pn: '', lid: '' }));
+  return page.evaluate(async (lista: string[]) => {
+    const W: any = (window as any).WPP;
+    const out: any[] = [];
+    for (const id of lista) {
+      let pn = id.endsWith('@c.us') ? id : '';
+      let lid = id.endsWith('@lid') ? id : '';
+      try {
+        const e: any = await W?.contact?.getPnLidEntry?.(id);
+        if (!pn) pn = String(e?.phoneNumber?._serialized || '');
+        if (!lid) lid = String(e?.lid?._serialized || '');
+      } catch (err) {}
+      out.push({ id, pn, lid });
+    }
+    return out;
+  }, ids);
+}
+
+async function lzBlocklistIds(req: Request): Promise<string[]> {
+  const response = await req.client.getBlockList();
+  if (!Array.isArray(response)) throw new Error('Lista de bloqueio inválida');
+  return response
+    .map((c: any) => String(c?._serialized || c || ''))
+    .filter((c: string) => c.length > 0);
+}
+
 export async function getBlockListLz(req: Request, res: Response) {
   try {
-    const response = await req.client.getBlockList();
-    if (!Array.isArray(response)) throw new Error('Lista de bloqueio inválida');
-    const blocked = response.map((contact: any) => ({
-      phone: String(contact || '').split('@')[0],
+    const pares = await lzBlocklistPares(req, await lzBlocklistIds(req));
+    const blocked = pares.map((p: any) => ({
+      phone: String(p.pn || p.id).split('@')[0],
+      lid: String(p.lid || '').split('@')[0],
+      id: p.id,
     }));
     return res.status(200).json({ status: 'success', response: blocked });
   } catch (error) {
@@ -28,6 +59,19 @@ export async function getBlockListLz(req: Request, res: Response) {
   }
 }
 
+async function lzBlocklistLid(req: Request, contactId: string): Promise<string> {
+  const doCorpo = String(req.body?.id || '');
+  if (/^\d+@lid$/.test(doCorpo)) return doCorpo;
+  const page = (req.client as any)?.page;
+  if (!page) return '';
+  const lid = await page.evaluate(async (phone: string) => {
+    const W: any = (window as any).WPP;
+    const entry = await W?.contact?.getPnLidEntry?.(phone);
+    return String(entry?.lid?._serialized || '');
+  }, contactId);
+  return /^\d+@lid$/.test(lid) ? lid : '';
+}
+
 async function lzChangeBlocklist(req: Request, res: Response, block: boolean) {
   const contactId = lzBlocklistContactId(req.body?.phone);
   if (!contactId) {
@@ -37,26 +81,29 @@ async function lzChangeBlocklist(req: Request, res: Response, block: boolean) {
     });
   }
   try {
+    const lid = await lzBlocklistLid(req, contactId);
     if (block) {
-      // Current WhatsApp Web may key the existing conversation by LID.
-      // Blocking only the PN then fails with "pn contact ... without a chat".
-      let targetId = String(req.body?.id || '');
-      if (!/^\d+@lid$/.test(targetId)) {
-        targetId = '';
-        const page = (req.client as any)?.page;
-        if (page) {
-          targetId = await page.evaluate(async (phone: string) => {
-            const W: any = (window as any).WPP;
-            const entry = await W?.contact?.getPnLidEntry?.(phone);
-            return String(entry?.lid?._serialized || '');
-          }, contactId);
-        }
-      }
-      const idToBlock = /^\d+@lid$/.test(targetId) ? targetId : contactId;
+      // Bloquear só pelo número falha com "pn contact ... without a chat" quando a conversa é por LID.
+      const idToBlock = lid || contactId;
       req.logger.info(`[blocklist] blocking ${contactId} using chat identity ${idToBlock}`);
       await req.client.blockContact(idToBlock);
+    } else {
+      // Desbloqueia o que estiver na lista: o número, o LID ou os dois (bloqueio feito no celular).
+      const atuais = new Set(await lzBlocklistIds(req));
+      let alvos = [contactId, lid].filter((x) => x && atuais.has(x));
+      if (!alvos.length) alvos = [lid, contactId].filter((x) => !!x);
+      let ok = 0;
+      let ultimoErro: any = null;
+      for (const alvo of alvos) {
+        try {
+          await req.client.unblockContact(alvo);
+          ok++;
+        } catch (err) {
+          ultimoErro = err;
+        }
+      }
+      if (!ok && ultimoErro) throw ultimoErro;
     }
-    else await req.client.unblockContact(contactId);
     return res.status(200).json({
       status: 'success',
       response: { message: block ? 'Contact blocked' : 'Contact unblocked' },

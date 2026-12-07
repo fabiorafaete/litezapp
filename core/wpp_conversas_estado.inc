@@ -58,7 +58,9 @@ proc silencioEf(e: var Estado, id: string): int64 =
   if result > 0 and result <= agoraConv(): result = 0
 
 proc contatoBloqueado(e: var Estado, id: string): bool =
+  ## Confere pelo número e, em conversa por @lid, também pelo LID (a lista do WhatsApp pode ter qualquer um).
   var numero = parteUsuario(id)
+  if numero in e.contatosBloqueados: return true
   if id.endsWith("@lid"):
     let reg = buscarRegistroAgenda(e.contatosAgenda, id, "", e.lidFone)
     if reg.numero.len >= 8: numero = reg.numero

@@ -157,6 +157,9 @@ proc atualizarContatosBloqueados(e: var Estado) {.gcsafe.} =
       let phone = if item.kind == JString: item.getStr() else: item{"phone"}.getStr()
       let num = parteUsuario(phone).strip()
       if num.len > 0: novos.incl num
+      # O WhatsApp guarda muitos bloqueios pelo LID: o servidor manda também o LID (conversa aberta por @lid).
+      let lid = if item.kind == JObject: parteUsuario(item{"lid"}.getStr()).strip() else: ""
+      if lid.len > 0: novos.incl lid
     var mudou = novos.len != e.contatosBloqueados.len
     if not mudou:
       for numero in novos:
@@ -223,8 +226,13 @@ proc cmdBloquearContato(e: var Estado, payload: string) =
     logarFalhaServidor("BLOQUEAR_CONTATO", rota, corpo, r)
     enviarEvento(EV_ERRO, erroFalado(r, if bloquear: "Não foi possível bloquear o contato." else: "Não foi possível desbloquear o contato."))
     return
-  if bloquear: e.contatosBloqueados.incl numero
-  else: e.contatosBloqueados.excl numero
+  let lidConversa = if id.endsWith("@lid"): parteUsuario(id) else: ""
+  if bloquear:
+    e.contatosBloqueados.incl numero
+    if lidConversa.len > 0: e.contatosBloqueados.incl lidConversa
+  else:
+    e.contatosBloqueados.excl numero
+    if lidConversa.len > 0: e.contatosBloqueados.excl lidConversa
   e.bloqueadosAtualizadoEm = epochTime()
   reenviarListaChats(e)
   enviarEvento(EV_ACAO_OK, if bloquear: "Contato bloqueado." else: "Contato desbloqueado.")
