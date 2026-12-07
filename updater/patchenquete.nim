@@ -4,7 +4,7 @@
 ## Criar enquete usa a rota nativa send-poll-message; votos de outras pessoas chegam no webhook onpollresponse.
 
 const
-  MARCA_ENQUETE* = "enqueteV1"   ## força recompilação quando o patch muda
+  MARCA_ENQUETE* = "enqueteV2"   ## força recompilação quando o patch muda
 
   ROTAS_ENQUETE* = [
     ("poll-info", "pollInfoLz"),   # pergunta, opções e votos (com nomes) de uma enquete
@@ -132,10 +132,15 @@ export async function lzPollVote(req: Request, res: Response) {
         }
         if (typeof mod?.sendVote !== 'function')
           return { ok: false, codigo: 'sem_voto' };
-        await mod.sendVote({
-          pollCreationMessage: msg,
-          selectedOptionLocalIds: sel,
-        });
+        if (mod.sendVote.length >= 2) {
+          // Current WhatsApp Web: sendVote(pollMessage, Set of option localIds)
+          await mod.sendVote(msg, new Set(sel));
+        } else {
+          await mod.sendVote({
+            pollCreationMessage: msg,
+            selectedOptionLocalIds: sel,
+          });
+        }
         return { ok: true };
       },
       msgId,
