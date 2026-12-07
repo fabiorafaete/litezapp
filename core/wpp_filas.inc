@@ -60,6 +60,8 @@ const
   CMD_ENQUETE_INFO* = 52 ## msgId da enquete: pergunta, opções e votos (volta em EV_ENQUETE)
   CMD_ENQUETE_VOTAR* = 53 ## msgId SEP_CAMPO ids das opções separados por vírgula ("" = retirar o voto)
   CMD_ENQUETE_CRIAR* = 54 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO várias respostas(1/0) SEP_CAMPO pergunta SEP_CAMPO opções separadas por SEP_REG
+  CMD_ENVIAR_CONTATO* = 55 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO ids dos contatos (num@c.us) separados por SEP_REG
+  CMD_ENVIAR_LOCAL*   = 56 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO lat SEP_CAMPO lng SEP_CAMPO nome do lugar SEP_CAMPO endereço
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1

@@ -203,6 +203,41 @@ proc cmdEnviarAudio(e: var Estado, payload: string): ResEnvio =
     try: removeFile(arq)
     except Exception: discard
 
+proc cmdEnviarContato(e: var Estado, payload: string) =
+  ## Botão Anexar > Contato: cartão de contato (vCard) de um ou mais contatos.
+  let f = campos(payload, 3)
+  if f.len < 3 or f[0].len == 0: return
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Conecte o WhatsApp antes de enviar um contato.")
+    return
+  var ids: seq[string]
+  for c in f[2].split(SEP_REG):
+    if c.strip().len > 0: ids.add c.strip()
+  if ids.len == 0: return
+  let r = enviarParaChat(e, rotaBase(e) & "/contact-vcard", %* {"contactsId": ids}, f[0], f[1] == "1", 30000)
+  if falhou(r):
+    enviarEvento(EV_ERRO, erroFalado(r, "Não foi possível enviar o contato."))
+    return
+  enviarEvento(EV_ACAO_OK, if ids.len == 1: "Contato enviado." else: $ids.len & " contatos enviados.")
+  e.ultimoMsgs = 0
+
+proc cmdEnviarLocal(e: var Estado, payload: string) =
+  ## Botão Anexar > Localização: latitude/longitude, com nome do lugar e endereço opcionais.
+  let f = campos(payload, 6)
+  if f.len < 4 or f[0].len == 0 or f[2].len == 0 or f[3].len == 0: return
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Conecte o WhatsApp antes de enviar uma localização.")
+    return
+  var base = %* {"lat": f[2], "lng": f[3]}
+  if f.len > 4 and f[4].strip().len > 0: base["title"] = %f[4].strip()
+  if f.len > 5 and f[5].strip().len > 0: base["address"] = %f[5].strip()
+  let r = enviarParaChat(e, rotaBase(e) & "/send-location", base, f[0], f[1] == "1", 30000)
+  if falhou(r):
+    enviarEvento(EV_ERRO, erroFalado(r, "Não foi possível enviar a localização."))
+    return
+  enviarEvento(EV_ACAO_OK, "Localização enviada.")
+  e.ultimoMsgs = 0
+
 proc chatDeMsgId(msgId: string): string =
   let p = msgId.split('_')
   if p.len >= 3 and p[1].contains("@"): p[1] else: ""

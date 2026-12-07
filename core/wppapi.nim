@@ -164,6 +164,8 @@ proc threadWpp*() {.thread.} =
         of CMD_ENQUETE_INFO: cmdEnqueteInfo(e, s)
         of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
         of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
+        of CMD_ENVIAR_CONTATO: cmdEnviarContato(e, s)
+        of CMD_ENVIAR_LOCAL: cmdEnviarLocal(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:

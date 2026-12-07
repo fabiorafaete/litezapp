@@ -1435,6 +1435,33 @@ proc pararGravacao*(enviar: bool): string =
 
   return arqOgg
 
+proc pararGravacaoPcm*(): seq[int16] =
+  ## Para a gravação e devolve o PCM cru (mono, 48 kHz), sem codificar: o modificador de voz
+  ## aplica o efeito antes (e pode trocar de efeito sem gravar de novo). Vazio = nada gravado.
+  if not gravando: return
+  var pcmData: pointer = nil
+  let pcmSize = stop_miniaudio_capture(addr pcmData)
+  gravando = false
+  gravacaoPausada = false
+  if pcmData == nil: return
+  if pcmSize >= 320:
+    let n = int(pcmSize div csize_t(sizeof(int16)))
+    result = newSeq[int16](n)
+    copyMem(result[0].addr, pcmData, n * sizeof(int16))
+  {.emit: "free(`pcmData`);".}
+  if result.len > 0: tocarSom(sGravacaoEnvio)
+
+proc gravarVozOgg*(pcm: seq[int16], arq: string): bool =
+  ## PCM mono 48 kHz -> mensagem de voz Ogg/Opus (o mesmo formato do botão Gravar).
+  if pcm.len == 0: return false
+  if fileExists(arq):
+    try: removeFile(arq)
+    except Exception: discard
+  let res = gravar_pcm_para_ogg_opus(arq.cstring, pcm[0].unsafeAddr, pcm.len.csize_t, 48000, 1)
+  if res != 0:
+    escreverLog("Áudio: falha ao codificar Opus do modificador de voz (código " & $res & ").")
+  res == 0
+
 proc alternarPausaGravacao*(): bool =
   ## Espaço durante a gravação: pausa/retoma (o que for falado em pausa não entra no áudio).
   if not gravando: return false

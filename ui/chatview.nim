@@ -3,6 +3,7 @@ import winim/lean
 import std/[strutils, os, tables, sets, json]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
+import enviarlocal, vozmodificada
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -2396,6 +2397,52 @@ proc abrirSeletorEmojisConversa*() =
   discard SetFocus(hwndEditMsg)
   discard SendMessageW(hwndEditMsg, EM_SETSEL, selIni.WPARAM, selFim.LPARAM)
 
+proc contatosParaEscolher(numeros, rotulos: var seq[string]) =
+  ## Contatos das conversas (sem repetir número), como "Nome (número)", para escolherContatos.
+  var vistos = initHashSet[string]()
+  for j in 0 ..< chatIds.len:
+    if j >= chatNomes.len or j >= chatFones.len: continue
+    let numero = chatFones[j]
+    if numero.len < 8 or numero in vistos: continue
+    vistos.incl numero
+    numeros.add numero
+    let nome = if chatNomes[j].strip().len > 0: chatNomes[j].strip() else: numero
+    rotulos.add nome & " (" & numero & ")"
+
+proc enviarContatoPeloAnexar() =
+  var numeros, rotulos: seq[string]
+  contatosParaEscolher(numeros, rotulos)
+  let marcados = escolherContatos(hwndPai, "Enviar contato para " & chatAbertoNome, rotulos, "Enviar")
+  var ids: seq[string]
+  for k in marcados:
+    if k >= 0 and k < numeros.len: ids.add numeros[k] & "@c.us"
+  if ids.len == 0: return
+  falar(if ids.len == 1: "Enviando contato." else: "Enviando " & $ids.len & " contatos.", false)
+  enviarComando(CMD_ENVIAR_CONTATO, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0") &
+    SEP_CAMPO & ids.join($SEP_REG))
+
+proc enviarLocalPeloAnexar() =
+  var lat, lng: float
+  var nome, endereco: string
+  if not escolherLocalizacao(hwndPai, chatAbertoNome, lat, lng, nome, endereco): return
+  falar("Enviando localização.", false)
+  enviarComando(CMD_ENVIAR_LOCAL, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0") &
+    SEP_CAMPO & $lat & SEP_CAMPO & $lng & SEP_CAMPO & nome.replace($SEP_CAMPO, " ") & SEP_CAMPO &
+    endereco.replace($SEP_CAMPO, " "))
+
+proc enviarVozModificadaPeloAnexar() =
+  if estadoVoz != 0:
+    falar("Termine ou descarte a mensagem de voz que está gravando antes.")
+    return
+  pararReproducao()                 # nada da conversa tocando nem avançando sozinho por trás da janela
+  filaAudios.setLen(0)
+  indiceFilaAtual = -1
+  atualizarBotaoReproduzir()
+  let arq = gravarComModificador(hwndPai, chatAbertoNome)
+  if arq.len == 0: return
+  enviarComando(CMD_ENVIAR_AUDIO, chatAbertoId & SEP_CAMPO &
+    (if ehGrupoId(chatAbertoId): "1" else: "0") & SEP_CAMPO & arq)
+
 proc escolherAnexoComMenu*() =
   if chatAbertoId.len == 0:
     falar("Abra uma conversa primeiro.")
@@ -2408,10 +2455,14 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2003, "&Áudio")
   AppendMenuW(hMenu, MF_STRING, 2004, "&Qualquer arquivo")
   AppendMenuW(hMenu, MF_STRING, 2005, "&Enquete")
+  AppendMenuW(hMenu, MF_STRING, 2006, "&Contato")
+  AppendMenuW(hMenu, MF_STRING, 2007, "&Localização")
+  AppendMenuW(hMenu, MF_STRING, 2008, "Áudio com &modificador de voz")
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo ou enquete.")
+  falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete, contato, localização " &
+        "ou áudio com modificador de voz.")
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -2424,6 +2475,18 @@ proc escolherAnexoComMenu*() =
   of 2005:
     # Enquete não é arquivo: abre a janela de criar (pergunta, opções, várias respostas) para a conversa aberta.
     criarEnquete(hwndPai, chatAbertoId, ehGrupoId(chatAbertoId), chatAbertoNome)
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2006:
+    enviarContatoPeloAnexar()
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2007:
+    enviarLocalPeloAnexar()
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2008:
+    enviarVozModificadaPeloAnexar()
     discard SetFocus(hwndEditMsg)
     return
   else:
@@ -3683,15 +3746,7 @@ proc abrirMenuConversa() =
     return
   if acao == acAdicionarMembros:
     var numeros, nomesC: seq[string]
-    var vistos = initHashSet[string]()
-    for j in 0 ..< chatIds.len:
-      if j >= chatNomes.len or j >= chatFones.len: continue
-      let numero = chatFones[j]
-      if numero.len < 8 or numero in vistos: continue
-      vistos.incl numero
-      numeros.add numero
-      let nome = if chatNomes[j].strip().len > 0: chatNomes[j].strip() else: numero
-      nomesC.add nome & " (" & numero & ")"
+    contatosParaEscolher(numeros, nomesC)
     let marcados = escolherContatos(hwndPai, "Adicionar membros a " & info.nome, nomesC)
     var escolhidos: seq[string]
     for k in marcados:
