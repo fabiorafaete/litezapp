@@ -648,6 +648,23 @@ proc chatsComTexto*(q: string, normalizar: proc (s: string): string {.nimcall, g
   finally:
     fim(st)
 
+proc msgsDaConversaComTexto*(chatId, q: string, normalizar: proc (s: string): string {.nimcall, gcsafe.},
+                             limite: int = 500): seq[tuple[id, remetente, texto, hora: string, eu: bool]] =
+  ## Busca dentro de uma conversa: mensagens cujo texto (ou transcrição) normalizado contém `q`
+  ## (já normalizado), da mais nova para a mais antiga.
+  if q.len == 0 or chatId.len == 0: return
+  let st = preparar("SELECT id, remetente, texto, hora, eu, transcricao FROM mensagens " &
+                    "WHERE chat_id = ? ORDER BY t DESC")
+  try:
+    liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW:
+      let texto = col(st, 2)
+      if q in normalizar(texto) or q in normalizar(col(st, 5)):
+        result.add((col(st, 0), col(st, 1), texto, col(st, 3), colI(st, 4) != 0))
+        if result.len >= limite: break
+  finally:
+    fim(st)
+
 proc chatTemMensagens*(chatId: string): bool =
   let st = preparar("SELECT 1 FROM mensagens WHERE chat_id = ? LIMIT 1")
   try:

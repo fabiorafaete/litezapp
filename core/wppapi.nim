@@ -168,6 +168,9 @@ proc threadWpp*() {.thread.} =
         of CMD_ENVIAR_CONTATO: cmdEnviarContato(e, s)
         of CMD_ENVIAR_LOCAL: cmdEnviarLocal(e, s)
         of CMD_FIGURINHA_SOM: cmdFigurinhaSom(e, s)
+        of CMD_FIGURINHA_FAVORITAR: cmdFigurinhaFavoritar(e, s)
+        of CMD_FIGURINHAS_LISTAR: cmdFigurinhasListar(e)
+        of CMD_FIGURINHA_ENVIAR: cmdFigurinhaEnviar(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:

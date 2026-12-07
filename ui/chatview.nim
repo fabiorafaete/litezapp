@@ -1,9 +1,9 @@
 ## Tela de Chat e Regras de Navegação Acessível Limpa.
 import winim/lean
-import std/[strutils, os, tables, sets, json]
+import std/[strutils, os, tables, sets, json, times]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, configview, modelo_transcricao, enquete
-import enviarlocal, vozmodificada
+import enviarlocal, vozmodificada, buscaconversa, agendadas, figurinhas, agendamento
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
 from std/times import epochTime
 from std/algorithm import sort
@@ -353,6 +353,12 @@ var
   chatsPrimeiraCarga* = true
   cacheMostrado = false            ## a lista na tela veio do cache e ainda não foi trocada pela real
   msgPrimeiraCarga* = false
+  naoLidasAoAbrir = 0     ## não lidas da conversa na hora de abrir: a 1ª carga põe o foco na primeira delas
+  achadosTermo = ""         ## última busca dentro da conversa (Ctrl+Shift+F); F3/Shift+F3 andam pelos resultados
+  achadosIds: seq[string]
+  achadosLinhas: seq[string]
+  achadosPos = -1
+  achadosChat = ""
   chatIds*, chatNomes*, chatLinhas*: seq[string]   ## TODAS as conversas (o encaminhar usa estas)
   chatNaoLidas*: seq[int]
   chatArq*: seq[bool]            ## conversa arquivada (mesma posição de chatIds)
@@ -2135,6 +2141,9 @@ proc abrirChat(id, nome: string) =
   ultimoPayloadMsgs = ""
   msgPrimeiraCarga = true
   aguardaPrimeiroPayload = true
+  block:
+    let ixNL = chatIds.find(id)
+    naoLidasAoAbrir = if ixNL >= 0 and ixNL < chatNaoLidas.len: max(0, chatNaoLidas[ixNL]) else: 0
 
   let rascunho = rascunhos.getOrDefault(chatAbertoId, "")
   mencoesAtivas = rascunhosMencoes.getOrDefault(chatAbertoId, @[])
@@ -2151,7 +2160,7 @@ proc abrirChat(id, nome: string) =
   # CARGA INICIAL SÍNCRONA: as 30 mais novas direto do SQLite local, antes de pedir qualquer coisa
   # ao thread do WPPConnect (que pode estar ocupado numa sincronização). A lista é montada de uma
   # vez, ainda oculta, e já nasce com itens: o leitor de tela nunca vê lista vazia.
-  let local = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA)
+  let local = payloadMsgsLocal(chatAbertoId, max(MSGS_POR_PAGINA, min(naoLidasAoAbrir + 10, 500)))
   if local.len > 0:
     preencherMsgs(local)
   else:
@@ -2458,11 +2467,13 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2006, "&Contato")
   AppendMenuW(hMenu, MF_STRING, 2007, "&Localização")
   AppendMenuW(hMenu, MF_STRING, 2008, "Áudio com &modificador de voz")
+  AppendMenuW(hMenu, MF_STRING, 2010, "Figurinhas fa&voritas")
+  AppendMenuW(hMenu, MF_STRING, 2009, "A&gendar mensagem")
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
   falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete, contato, localização " &
-        "ou áudio com modificador de voz.")
+        "áudio com modificador de voz, figurinhas favoritas ou agendar mensagem.")
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -2487,6 +2498,17 @@ proc escolherAnexoComMenu*() =
     return
   of 2008:
     enviarVozModificadaPeloAnexar()
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2009:
+    # Leva o texto já digitado no campo; se agendou, o campo fica limpo (a mensagem sai depois, sozinha).
+    if agendarMensagemDialogo(hwndPai, chatAbertoId, chatAbertoNome, ehGrupoId(chatAbertoId),
+                              getWinText(hwndEditMsg)):
+      definirTextoEditSilencioso("")
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2010:
+    abrirFigurinhasFavoritas(chatAbertoId, chatAbertoNome)
     discard SetFocus(hwndEditMsg)
     return
   else:
@@ -3151,8 +3173,27 @@ proc preencherMsgs*(payload: string) =
       inicio = max(0, inicio - JANELA_MSGS)
     modoCarga = 0
 
+  var avisoNaoLidas = ""
+  if naoLidasAoAbrir > 0 and todasMsgs.len > 0:
+    # Conta, do fim para o começo, só mensagens reais de outras pessoas (as minhas não ficam "não lidas").
+    var k = todasMsgs.len
+    var achadas = 0
+    while k > 0 and achadas < naoLidasAoAbrir:
+      dec k
+      if todasMsgs[k].chave.len == 0 and not todasMsgs[k].euMesmo: inc achadas
+    if achadas == naoLidasAoAbrir:
+      alvo = todasMsgs[k].id
+      alvoUltima = false
+      irFim = false
+      inicio = min(inicio, max(0, k - 3))
+      avisoNaoLidas = (if naoLidasAoAbrir == 1: "1 mensagem não lida." else: $naoLidasAoAbrir & " mensagens não lidas.") &
+                      " Foco na primeira."
+    else:
+      avisoNaoLidas = $naoLidasAoAbrir & " mensagens não lidas."
+    naoLidasAoAbrir = 0
   reconstruirLista(inicio, alvo, alvoUltima, irFim)
   msgPrimeiraCarga = false
+  if avisoNaoLidas.len > 0: falar(avisoNaoLidas, false)
 
 proc substituirLinha(r: int, texto: string) =
   ## Troca o texto de uma linha da lista de mensagens mantendo a seleção.
@@ -3667,6 +3708,18 @@ proc aoSomFigurinha*(s: string) =
     falar("Erro ao reproduzir o som da figurinha: " & erro)
   atualizarBotaoReproduzir()
 
+proc enviarAgendadasVencidas*() =
+  ## Temporizador do main (com a tela de conversas aberta): manda as agendadas que chegaram na hora.
+  let agora = getTime().toUnix
+  for a in tirarVencidas(agora):
+    var texto = a.texto
+    for sep in [SEP_CAMPO, SEP_REG, SEP_GRUPO, '\x1c']:
+      texto = texto.replace(sep, ' ')
+    enviarComando(CMD_ENVIAR, a.chatId & SEP_CAMPO & (if a.grupo: "1" else: "0") & SEP_CAMPO & texto)
+    let atraso = agora - a.quando > 180
+    falar("Mensagem agendada enviada para " & a.nome &
+          (if atraso: ", com atraso, porque o LiteZapp estava fechado na hora marcada." else: "."), false)
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -3705,6 +3758,11 @@ proc abrirMenuMensagem() =
   of amTranscrever: transcreverMensagemSelecionada()
   of amAbrirEnquete: abrirEnquete(alvos[0].id)
   of amTocarFigurinha: tocarFigurinha(alvos[0])
+  of amFavoritarFigurinha:
+    var nomeFig = ""
+    if pedirNomeFigurinha(hwndPai, "Adicionar figurinha às favoritas", "", nomeFig):
+      enviarComando(CMD_FIGURINHA_FAVORITAR, alvos[0].id & SEP_CAMPO & "1" & SEP_CAMPO & nomeFig)
+      falar("Adicionando às favoritas.", false)
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
@@ -3720,6 +3778,8 @@ proc abrirMenuLista() =
     let nome = perguntarNomeGrupo(hwndPai)
     if nome.len > 0:
       enviarComando(CMD_LISTAR_CONTATOS, nome.replace(SEP_GRUPO, ' ').replace(SEP_CAMPO, ' '))
+  elif acao == alAgendadas:
+    abrirAgendadas(hwndPai)
   elif acao != alNenhuma:
     executarAcaoLista(hwndPai, acao)
   discard SetFocus(hwndBtnOpcoesLista)
@@ -3819,6 +3879,63 @@ proc carregarAteMsg(id: string): bool =
     return true
   except Exception:
     return false
+
+proc irParaMsgId(id: string): bool =
+  ## Leva o foco para a mensagem `id` na lista da conversa (carrega do SQLite se for antiga). false = não achou.
+  if id.len == 0 or chatAbertoId.len == 0: return false
+  var i = indiceTodas(id)
+  if i < 0 and carregarAteMsg(id): i = indiceTodas(id)
+  if i < 0: return false
+  let ini = indiceTodas(idPrimeiraVisivel)
+  var linha = -1
+  if ini >= 0 and i >= ini: linha = linhaDaMsg(i - ini)
+  if linha < 0:
+    reconstruirLista(max(0, i - 20), id, false, false)
+  else:
+    discard SendMessageW(hwndListMsg, LB_SETCURSEL, linha.WPARAM, 0)
+    atualizarBotaoReproduzir()
+  discard SetFocus(hwndListMsg)
+  true
+
+proc irParaResultadoBusca(pos: int) =
+  if pos < 0 or pos >= achadosIds.len: return
+  achadosPos = pos
+  let prefixo = "Resultado " & $(pos + 1) & " de " & $achadosIds.len & ". "
+  if irParaMsgId(achadosIds[pos]):
+    let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+    falar(prefixo & (if r >= 0: listaTexto(hwndListMsg, r) else: achadosLinhas[pos]))
+  else:
+    falar(prefixo & achadosLinhas[pos] & ". Essa mensagem é antiga demais para mostrar na conversa.")
+
+proc abrirBuscaNaConversa() =
+  if chatAbertoId.len == 0:
+    falar("Abra uma conversa primeiro.")
+    return
+  let r = buscarNaConversa(hwndPai, chatAbertoId, chatAbertoNome, if achadosChat == chatAbertoId: achadosTermo else: "")
+  if r.termo.len > 0:
+    achadosTermo = r.termo
+    achadosIds = r.ids
+    achadosLinhas = r.linhas
+    achadosChat = chatAbertoId
+    achadosPos = -1
+  if r.escolha >= 0:
+    irParaResultadoBusca(r.escolha)
+  else:
+    discard SetFocus(hwndListMsg)
+
+proc andarNaBusca(passo: int) =
+  ## F3 = próximo resultado (mais antigo), Shift+F3 = anterior (mais novo).
+  if achadosChat != chatAbertoId or achadosIds.len == 0:
+    falar("Nenhuma busca nesta conversa. Ctrl+Shift+F para buscar.")
+    return
+  let novo = achadosPos + passo
+  if novo < 0:
+    falar("Este é o resultado mais novo. " & $achadosIds.len & " resultados para " & achadosTermo & ".")
+    return
+  if novo >= achadosIds.len:
+    falar("Não há mais resultados para " & achadosTermo & ".")
+    return
+  irParaResultadoBusca(novo)
 
 proc irParaMsgFixada(id: string) =
   ## Enter numa fixada: leva o foco para essa mensagem na lista de mensagens da conversa.
@@ -4006,6 +4123,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       discard SetFocus(hwndEditBusca)
       falar(rotuloBuscaAtual() & ".")
       return true
+  if chatAbertoId.len > 0 and ctrlOn and shiftOn and not altOn and msg.wParam == ord('F').WPARAM:
+    if not repetidaTecla: abrirBuscaNaConversa()
+    return true
+  if chatAbertoId.len > 0 and msg.wParam == VK_F3 and not ctrlOn and not altOn:
+    if not repetidaTecla: andarNaBusca(if shiftOn: -1 else: 1)
+    return true
   if ctrlOn and not altOn and msg.wParam == ord('F').WPARAM and foco != hwndEditMsg:
     discard SetFocus(hwndEditBusca)
     falar(rotuloBuscaAtual() & ".")

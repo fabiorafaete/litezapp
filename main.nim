@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao, configregras, enquete
+import acessibilidade, winutil, qrview, wppapi, chatview, statusplayer, audio, atualizar, baixar_modulos, suporte_node, dialogoprogresso, menuprincipal, segundoplano, sons, atalhos, configview, modelo_transcricao, transcricao, configregras, enquete, figurinhas
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -23,6 +23,7 @@ const
   TIMER_AVISO_ID = 3   # fala "Aguarde, carregando." depois que o leitor de tela terminar de anunciar a janela
   TIMER_DISPOSITIVOS_ID = 5   # verifica se o dispositivo de som escolhido ainda existe (aba Dispositivos de Som)
   TIMER_TRANSC_OCIOSA_ID = 6
+  TIMER_AGENDADAS_ID = 7      # manda as mensagens agendadas que chegaram na hora
 
 type
   Tela = enum tCarregando, tLogin, tQr, tNumero, tChat, tAviso, tSync
@@ -455,6 +456,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_ENQUETE: receberEnquete(hwndMain, s)
   of EV_ENQUETE_VOTO: votoNaEnquete(s)
   of EV_FIGURINHA_SOM: aoSomFigurinha(s)
+  of EV_FIGURINHAS: receberFigurinhas(hwndMain, s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)
@@ -604,6 +606,8 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
           falar("Aguarde.", false)
       elif wParam == TIMER_DISPOSITIVOS_ID:
         verificarDispositivosDesconectados()
+      elif wParam == TIMER_AGENDADAS_ID:
+        if telaAtual == tChat: enviarAgendadasVencidas()
       elif wParam == TIMER_TRANSC_OCIOSA_ID:
         verificarOciosidadeTranscricao()
       else:
@@ -730,6 +734,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       discard KillTimer(hwndMain, TIMER_AUDIO_ID)
       discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
       discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
+      discard KillTimer(hwndMain, TIMER_AGENDADAS_ID)
       removerBandeja(hwnd)
       pararSons()
       encerrarMotorAudio()
@@ -827,6 +832,7 @@ proc main() =
     discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
     discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
     discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
+    discard SetTimer(hwndMain, TIMER_AGENDADAS_ID, 15_000, nil)
     if transcricaoAtivaNasConfigs() and transcricaoUsaModeloLocal() and not temModeloTranscricao():
       discard garantirModeloTranscricao(hwndMain)
 

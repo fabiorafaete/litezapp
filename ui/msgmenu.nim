@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amFavoritarFigurinha, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -78,6 +78,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
     # Sempre aparece na mensagem de voz: se faltar algo (desligada, modelo ou chave), a ação explica e leva à configuração.
     result.add amTranscrever
   if unica and msgEhFigurinha(m): result.add amTocarFigurinha                           # figurinha com som
+  if unica and msgEhFigurinha(m): result.add amFavoritarFigurinha
   if unica and msgEhEnquete(m): result.add amAbrirEnquete                               # votar / ver votos
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15
@@ -105,6 +106,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amTranscrever: "Transcrever mídia (Ctrl+T)"
   of amAbrirEnquete: "Abrir enquete (votar e ver votos)"
   of amTocarFigurinha: "Tocar som da figurinha\tEnter"
+  of amFavoritarFigurinha: "Adicionar figurinha às favoritas"
   of amSalvar: "Salvar"
   of amDenunciar: "Denunciar"
   of amApagar: "Apagar\tDelete"

@@ -1117,7 +1117,7 @@ proc aplicarPatchNativo(pasta: string) =
         r = clonarRota(r, stRota.marcador, stRota.deRota, stRota.rota, stRota.deHandler, stRota.paraHandler)
       for (rota, handler) in ROTAS_ENQUETE:    # poll-info, poll-vote
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
-      for (rota, handler) in ROTAS_FIGURINHA:  # sticker-audio
+      for (rota, handler) in ROTAS_FIGURINHA:  # sticker-audio, -favorite, -favorites, -send
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
       if r != antes: gravarSeguro(rotas, r)
       if "send-local-file" notin r:
@@ -1462,7 +1462,8 @@ proc patchCompilado(pasta: string): bool =
     "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and "callShareAudio" in js and
-    MARCA_FIGURINHA in readFile(distFigurinha) and "stickerAudioLz" in js and "sticker-audio" in rotasJs and
+    MARCA_FIGURINHA in readFile(distFigurinha) and "stickerAudioLz" in js and "stickerSendLz" in js and
+    "sticker-audio" in rotasJs and "sticker-send" in rotasJs and "sticker-favorites" in rotasJs and
     MARCA_ENQUETE in readFile(distEnquete) and "pollInfoLz" in js and "pollVoteLz" in js and
     "poll-info" in rotasJs and "poll-vote" in rotasJs and
     MARCA_STATUS in readFile(distStatus) and "getStatusUpdates" in statusJs and "markStatusRead" in statusJs and

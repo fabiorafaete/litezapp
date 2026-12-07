@@ -32,7 +32,7 @@ type
 
   AcaoLista* = enum           ## botão "Mais opções das conversas"
     alNenhuma
-    alNovoGrupo, alNovaComunidade, alMarcarTodasLidas, alFavoritas
+    alNovoGrupo, alNovaComunidade, alMarcarTodasLidas, alFavoritas, alAgendadas
 
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
@@ -91,6 +91,7 @@ proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   of alNovaComunidade: falar("Nova comunidade: ainda não disponível.")
   of alMarcarTodasLidas: falar("Marcar todas como lidas: ainda não disponível.")
   of alFavoritas: falar("Favoritas: ainda não disponível.")
+  of alAgendadas: discard              # o chatview abre a lista (ui/agendadas.nim)
   of alNenhuma: discard
 
 proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, duracao: DuracaoSilencio,

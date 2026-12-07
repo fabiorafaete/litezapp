@@ -923,6 +923,15 @@ proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): str
     fecharBanco()
     result = ""
 
+proc buscarNaConversaLocal*(chatId, consulta: string): seq[tuple[id, remetente, texto, hora: string, eu: bool]] =
+  ## Busca dentro da conversa aberta (Ctrl+Shift+F), no histórico salvo neste computador.
+  let q = normalizarBusca(consulta)
+  if q.len < 2 or leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try: result = msgsDaConversaComTexto(chatId, q, normalizarBusca)
+  except Exception:
+    fecharBanco()
+    result = @[]
+
 proc listaChatsLocal*(): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
   try: result = listaChatsSalva()

@@ -63,6 +63,9 @@ const
   CMD_ENVIAR_CONTATO* = 55 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO ids dos contatos (num@c.us) separados por SEP_REG
   CMD_ENVIAR_LOCAL*   = 56 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO lat SEP_CAMPO lng SEP_CAMPO nome do lugar SEP_CAMPO endereço
   CMD_FIGURINHA_SOM*  = 57 ## msgId de uma figurinha: baixa e devolve o som (EV_FIGURINHA_SOM) ou fala que não tem
+  CMD_FIGURINHA_FAVORITAR* = 58 ## msgId SEP_CAMPO 1/0 SEP_CAMPO nome (opcional) | "fav:"filehash SEP_CAMPO 0 (tirar)
+  CMD_FIGURINHAS_LISTAR*   = 59 ## lista das figurinhas favoritas do WhatsApp (volta em EV_FIGURINHAS)
+  CMD_FIGURINHA_ENVIAR*    = 60 ## chatId SEP_CAMPO filehash de uma favorita
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -107,6 +110,7 @@ const
   EV_ENQUETE*       = 41   ## JSON da enquete (msgId, pergunta, maximo, opcoes, votos) para a janela de votar
   EV_ENQUETE_VOTO*  = 42   ## msgId de uma enquete que recebeu voto agora (webhook onpollresponse)
   EV_FIGURINHA_SOM* = 43   ## msgId SEP_CAMPO arquivo de áudio pronto SEP_CAMPO descrição da figurinha
+  EV_FIGURINHAS*    = 44   ## JSON [{id, som, rotulo, nome}] das figurinhas favoritas
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

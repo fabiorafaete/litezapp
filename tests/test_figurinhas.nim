@@ -8,6 +8,7 @@ suite "figurinhas com som":
       let m = MsgUi(id: "m1", remetente: "Ana", texto: t)
       check msgEhFigurinha(m)
       check amTocarFigurinha in acoesDisponiveis(@[m], false)
+      check amFavoritarFigurinha in acoesDisponiveis(@[m], false)
     let txt = MsgUi(id: "m2", remetente: "Ana", texto: "Figurinhas novas no grupo")
     check not msgEhFigurinha(txt)
     check amTocarFigurinha notin acoesDisponiveis(@[txt], false)
@@ -15,6 +16,8 @@ suite "figurinhas com som":
 
   test "patch do servidor igual ao espelho e com a marca":
     check MARCA_FIGURINHA in PATCH_FIGURINHA_TS
-    check "stickerAudioLz" in PATCH_FIGURINHA_CTRL_TS
+    for (rota, handler) in ROTAS_FIGURINHA:
+      check handler in PATCH_FIGURINHA_CTRL_TS
+    check ROTAS_FIGURINHA.len == 4
     let espelho = currentSourcePath().parentDir / ".." / "wppconnect-server" / "src" / "lzFigurinha.ts"
     check readFile(espelho).replace("\r\n", "\n").strip() == PATCH_FIGURINHA_TS.replace("\r\n", "\n").strip()

@@ -17,6 +17,7 @@ proc rotuloLista(a: AcaoLista): string =
   of alNovaComunidade: "Nova comunidade"
   of alMarcarTodasLidas: "Marcar todas como lidas"
   of alFavoritas: "Favoritas"
+  of alAgendadas: "Mensagens agendadas"
   of alNenhuma: ""
 
 proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
