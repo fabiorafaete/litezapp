@@ -28,7 +28,6 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   of acFixar: (if estaFixadaConv(info): "Desafixar conversa" else: "Fixar conversa")
   of acSilenciar: (if estaSilenciada(info): "Ativar notificações" else: "Silenciar notificações")
   of acAdicionarMembros: "Adicionar membros"
-  of acCriarEnquete: "Criar enquete"
   of acSairGrupo: "Sair do grupo"
   of acNenhuma: ""
 
@@ -50,7 +49,6 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   result.add acArquivar
   if not info.arquivada: result.add acFixar
   result.add acSilenciar
-  if not info.bloqueado: result.add acCriarEnquete
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 

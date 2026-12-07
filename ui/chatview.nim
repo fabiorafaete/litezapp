@@ -2407,10 +2407,11 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2002, "&Documento")
   AppendMenuW(hMenu, MF_STRING, 2003, "&Áudio")
   AppendMenuW(hMenu, MF_STRING, 2004, "&Qualquer arquivo")
+  AppendMenuW(hMenu, MF_STRING, 2005, "&Enquete")
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar("Anexar. Foto ou vídeo, documento, áudio ou qualquer arquivo.")
+  falar("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo ou enquete.")
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -2420,6 +2421,11 @@ proc escolherAnexoComMenu*() =
   of 2002: tipo = "Documento"
   of 2003: tipo = "Áudio"
   of 2004: tipo = "Todos"
+  of 2005:
+    # Enquete não é arquivo: abre a janela de criar (pergunta, opções, várias respostas) para a conversa aberta.
+    criarEnquete(hwndPai, chatAbertoId, ehGrupoId(chatAbertoId), chatAbertoNome)
+    discard SetFocus(hwndEditMsg)
+    return
   else:
     discard SetFocus(hwndBtnAnexar)
     return
@@ -3673,10 +3679,6 @@ proc abrirMenuConversa() =
   let acao = escolherAcaoConversa(hwndPai, info, duracao)
   var apagarMidias = false
   if acao == acLimparConversa and not perguntarLimpar(hwndPai, info.nome, apagarMidias):
-    discard SetFocus(hwndListConv)
-    return
-  if acao == acCriarEnquete:
-    criarEnquete(hwndPai, info.id, info.grupo, info.nome)
     discard SetFocus(hwndListConv)
     return
   if acao == acAdicionarMembros:

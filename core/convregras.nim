@@ -36,7 +36,7 @@ type
 
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
-    acBloquear, acAdicionarContato, acLimparConversa, acArquivar, acFixar, acSilenciar, acCriarEnquete
+    acBloquear, acAdicionarContato, acLimparConversa, acArquivar, acFixar, acSilenciar
     acAdicionarMembros, acSairGrupo      ## só em grupo
 
   DuracaoSilencio* = enum     ## só vale para acSilenciar; dsNenhuma = ativar as notificações de novo
@@ -121,7 +121,6 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     enviarComando(CMD_SILENCIAR, dadosComando(info, $ate))
     result = EfeitoConv(mudouSil: true, silAte: ate)
   of acAdicionarMembros: discard        # quem chama escolhe os contatos e usa adicionarMembros
-  of acCriarEnquete: discard            # quem chama abre a janela enquete.criarEnquete
   of acSairGrupo:
     if MessageBoxW(pai, "Sair do grupo " & info.nome & "? Você deixará de receber as mensagens dele.",
                    "Sair do grupo", MB_YESNO or MB_ICONQUESTION) == IDYES:

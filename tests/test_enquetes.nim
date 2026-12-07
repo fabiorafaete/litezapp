@@ -1,6 +1,6 @@
-## Regras de menu das enquetes: "Abrir enquete" só em mensagem de enquete; "Criar enquete" no menu da conversa.
+## Regras de menu das enquetes: "Abrir enquete" só em mensagem de enquete. ("Criar enquete" fica no botão Anexar.)
 import std/unittest
-import msgacoes, msgmenu, convregras, convmenu
+import msgacoes, msgmenu
 
 suite "enquetes":
   test "mensagem de enquete tem Abrir enquete":
@@ -19,7 +19,3 @@ suite "enquetes":
     let a = MsgUi(id: "a", texto: "Enquete: X")
     check amAbrirEnquete notin acoesDisponiveis(@[a, a], true)
 
-  test "Criar enquete aparece em contato e grupo, não em contato bloqueado":
-    check acCriarEnquete in acoesDaConversa(ConversaInfo(id: "1@c.us", nome: "Ana"))
-    check acCriarEnquete in acoesDaConversa(ConversaInfo(id: "2@g.us", nome: "Família", grupo: true))
-    check acCriarEnquete notin acoesDaConversa(ConversaInfo(id: "3@c.us", nome: "Bia", bloqueado: true))
