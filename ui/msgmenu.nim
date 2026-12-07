@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amAbrirEnquete, amTocarFigurinha, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -39,6 +39,11 @@ proc msgEhEnquete*(m: MsgUi): bool =
   ## Texto montado em wpp_mensagens (poll_creation): "Enquete" ou "Enquete: pergunta".
   m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
     (m.texto == "Enquete" or m.texto.startsWith("Enquete: "))
+
+proc msgEhFigurinha*(m: MsgUi): bool =
+  ## "Figurinha", "Figurinha com som" ou com descrição ("Figurinha: ..."), montado em wpp_mensagens.
+  m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
+    (m.texto == "Figurinha" or m.texto.startsWith("Figurinha com som") or m.texto.startsWith("Figurinha: "))
 
 proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   if alvos.len == 0: return
@@ -72,6 +77,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
      not m.transcrevendo and not transcricaoEmAndamento(m.id):
     # Sempre aparece na mensagem de voz: se faltar algo (desligada, modelo ou chave), a ação explica e leva à configuração.
     result.add amTranscrever
+  if unica and msgEhFigurinha(m): result.add amTocarFigurinha                           # figurinha com som
   if unica and msgEhEnquete(m): result.add amAbrirEnquete                               # votar / ver votos
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15
@@ -98,6 +104,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amVisualizar: "Visualizar mídia"
   of amTranscrever: "Transcrever mídia (Ctrl+T)"
   of amAbrirEnquete: "Abrir enquete (votar e ver votos)"
+  of amTocarFigurinha: "Tocar som da figurinha\tEnter"
   of amSalvar: "Salvar"
   of amDenunciar: "Denunciar"
   of amApagar: "Apagar\tDelete"

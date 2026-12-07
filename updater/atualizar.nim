@@ -1,7 +1,7 @@
 ## atualizar.nim - Atualização da API + complementos (Chrome portátil) e patches nativos.
 import std/[json, os, osproc, strutils]
 import winim/lean
-import wppapi, patchmidia, patchchamadas, patchbloqueio, patchstatus, patchenquete, suporte_node
+import wppapi, patchmidia, patchchamadas, patchbloqueio, patchstatus, patchenquete, patchfigurinha, suporte_node
 
 const
   URL_RELEASE_API = "https://api.github.com/repos/wppconnect-team/wppconnect-server/releases/latest"
@@ -1051,6 +1051,7 @@ proc aplicarPatchNativo(pasta: string) =
       gravarSeguro(pasta / "src" / "lzChamadas.ts", PATCH_CHAMADAS_TS & "\n")
       gravarSeguro(pasta / "src" / "lzStatus.ts", PATCH_STATUS_TS & "\n")
       gravarSeguro(pasta / "src" / "lzEnquete.ts", PATCH_ENQUETE_TS & "\n")
+      gravarSeguro(pasta / "src" / "lzFigurinha.ts", PATCH_FIGURINHA_TS & "\n")
   except Exception:
     registrarExcecao("PATCH NATIVO: falha ao gravar lzProxy.ts/lzProgresso.ts/lzChamadas.ts/lzStatus.ts")
 
@@ -1064,7 +1065,7 @@ proc aplicarPatchNativo(pasta: string) =
       if idx >= 0: c = c[0 ..< idx].strip()
       gravarSeguro(ctrl, c & "\n\n" & PATCH_PRESENCA & "\n\n" & PATCH_FIXADAS & "\n\n" & PATCH_MUTE_TS & "\n\n" & PATCH_COMUNIDADE_TS & "\n\n" & PATCH_ENVIO_LOCAL_TS & "\n\n" & PATCH_DOWNLOAD_TS &
                    "\n\n" & PATCH_CHAMADAS_CTRL_TS & "\n\n" & PATCH_BLOQUEIO_TS &
-                   "\n\n" & PATCH_ULTIMAS_MENSAGENS_TS & "\n\n" & PATCH_ENQUETE_CTRL_TS & "\n")
+                   "\n\n" & PATCH_ULTIMAS_MENSAGENS_TS & "\n\n" & PATCH_ENQUETE_CTRL_TS & "\n\n" & PATCH_FIGURINHA_CTRL_TS & "\n")
     else:
       escreverLog("PATCH NATIVO: arquivo ausente: " & ctrl)
   except Exception:
@@ -1116,6 +1117,8 @@ proc aplicarPatchNativo(pasta: string) =
         r = clonarRota(r, stRota.marcador, stRota.deRota, stRota.rota, stRota.deHandler, stRota.paraHandler)
       for (rota, handler) in ROTAS_ENQUETE:    # poll-info, poll-vote
         r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
+      for (rota, handler) in ROTAS_FIGURINHA:  # sticker-audio
+        r = clonarRota(r, "DeviceController.pinChat", "pin-chat", rota, "pinChat", handler)
       if r != antes: gravarSeguro(rotas, r)
       if "send-local-file" notin r:
         escreverLog("PATCH NATIVO: rota send-local-file não foi registrada em " & rotas)
@@ -1127,6 +1130,9 @@ proc aplicarPatchNativo(pasta: string) =
       for (rota, _) in ROTAS_CHAMADA:
         if rota notin r:
           escreverLog("PATCH NATIVO: rota " & rota & " (ligações) não foi registrada em " & rotas)
+      for (rota, _) in ROTAS_FIGURINHA:
+        if rota notin r:
+          escreverLog("PATCH NATIVO: rota " & rota & " (figurinhas com som) não foi registrada em " & rotas)
       for (rota, _) in ROTAS_ENQUETE:
         if rota notin r:
           escreverLog("PATCH NATIVO: rota " & rota & " (enquetes) não foi registrada em " & rotas)
@@ -1436,7 +1442,8 @@ proc patchCompilado(pasta: string): bool =
   let distChamadas = pasta / "dist" / "lzChamadas.js"
   let distStatus = pasta / "dist" / "lzStatus.js"
   let distEnquete = pasta / "dist" / "lzEnquete.js"
-  if not (fileExists(distEnquete) and fileExists(ctrl) and fileExists(statusCtrl) and fileExists(rotasTs) and fileExists(cfg) and
+  let distFigurinha = pasta / "dist" / "lzFigurinha.js"
+  if not (fileExists(distEnquete) and fileExists(distFigurinha) and fileExists(ctrl) and fileExists(statusCtrl) and fileExists(rotasTs) and fileExists(cfg) and
           fileExists(distCtrl) and fileExists(distStatusCtrl) and fileExists(distRotas) and
           fileExists(distProg) and fileExists(pasta / "dist" / "lzProxy.js") and
           fileExists(distChamadas) and fileExists(distStatus)): return false
@@ -1455,6 +1462,7 @@ proc patchCompilado(pasta: string): bool =
     "muteChatWa" in js and "unmuteChatWa" in js and "communityInfoWa" in js and "communityJoinWa" in js and "lzComunidadeC6" in js and
     MARCA_MIDIA in readFile(distProg) and "LZ_PROXY" in cfgTxt and "LZ_USER_AGENT" in cfgTxt and
     MARCA_CHAMADAS in readFile(distChamadas) and "callOffer" in js and "callMute" in js and "callShareAudio" in js and
+    MARCA_FIGURINHA in readFile(distFigurinha) and "stickerAudioLz" in js and "sticker-audio" in rotasJs and
     MARCA_ENQUETE in readFile(distEnquete) and "pollInfoLz" in js and "pollVoteLz" in js and
     "poll-info" in rotasJs and "poll-vote" in rotasJs and
     MARCA_STATUS in readFile(distStatus) and "getStatusUpdates" in statusJs and "markStatusRead" in statusJs and

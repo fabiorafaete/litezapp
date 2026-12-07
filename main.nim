@@ -454,6 +454,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_CONTATOS: aoContatosGrupo(s)
   of EV_ENQUETE: receberEnquete(hwndMain, s)
   of EV_ENQUETE_VOTO: votoNaEnquete(s)
+  of EV_FIGURINHA_SOM: aoSomFigurinha(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)

@@ -3646,6 +3646,27 @@ proc visualizarMidia(m: MsgUi) =
   falar("Preparando a prévia da mídia.", false)
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
 
+proc tocarFigurinha(m: MsgUi) =
+  ## Enter/Espaço/duplo clique numa figurinha: toca o som dela (se tiver). De novo, para.
+  if tocando and msgIdTocandoAtual == m.id:
+    pararReproducao()
+    atualizarBotaoReproduzir()
+    return
+  pararReproducao()
+  filaAudios.setLen(0)          # o som da figurinha não puxa os próximos áudios da conversa
+  indiceFilaAtual = -1
+  msgIdAguardandoDownload = ""
+  enviarComando(CMD_FIGURINHA_SOM, m.id)
+
+proc aoSomFigurinha*(s: string) =
+  ## EV_FIGURINHA_SOM: msgId SEP_CAMPO arquivo SEP_CAMPO descrição.
+  let f = s.split(SEP_CAMPO)
+  if f.len < 2 or f[1].len == 0: return
+  var erro = ""
+  if not tocarArquivoLocal(f[1], f[0], erro):
+    falar("Erro ao reproduzir o som da figurinha: " & erro)
+  atualizarBotaoReproduzir()
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -3683,6 +3704,7 @@ proc abrirMenuMensagem() =
   of amVisualizar: visualizarMidia(alvos[0])
   of amTranscrever: transcreverMensagemSelecionada()
   of amAbrirEnquete: abrirEnquete(alvos[0].id)
+  of amTocarFigurinha: tocarFigurinha(alvos[0])
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
@@ -4261,6 +4283,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
           visualizarMidia(msgsAtuais[idx])
         elif msg.wParam == VK_RETURN and msgEhEnquete(msgsAtuais[idx]):
           abrirEnquete(msgsAtuais[idx].id)
+        elif msgEhFigurinha(msgsAtuais[idx]):
+          tocarFigurinha(msgsAtuais[idx])
         elif msgEhReproduzivel(msgsAtuais[idx]):
           reproduzirMensagemSelecionada()
         elif msg.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
@@ -4356,6 +4380,8 @@ proc tratarComandoChat*(id, code: int): bool =
       visualizarMidia(msgsAtuais[idx])
     elif idx >= 0 and idx < msgsAtuais.len and msgEhEnquete(msgsAtuais[idx]):
       abrirEnquete(msgsAtuais[idx].id)
+    elif idx >= 0 and idx < msgsAtuais.len and msgEhFigurinha(msgsAtuais[idx]):
+      tocarFigurinha(msgsAtuais[idx])
     elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
          qtdLinksMsg(msgsAtuais[idx]) > 0:
       abrirLinkDaMensagem(msgsAtuais[idx])

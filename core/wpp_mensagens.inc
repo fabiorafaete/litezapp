@@ -547,7 +547,14 @@ proc textoDe(m: JsonNode, ehAudio: var bool): string =
   of "audio": "Áudio" & leg
   of "document":
     if ehAudio: "Áudio" & leg else: textoDocumento(m, leg)
-  of "sticker": "Figurinha"
+  of "sticker":
+    # Figurinha com som (WhatsApp, nov/2026): o áudio vem ligado à figurinha; Enter toca (CMD_FIGURINHA_SOM).
+    let comSom = (m{"stickerAudio"} != nil and m{"stickerAudio"}.kind != JNull) or
+                 (m{"mediaData"} != nil and m{"mediaData"}{"stickerAudio"} != nil and
+                  m{"mediaData"}{"stickerAudio"}.kind != JNull) or m{"isSoundSticker"}.getBool(false)
+    var desc = m{"accessibilityLabel"}.getStr("")
+    if desc.len == 0 and m{"mediaData"} != nil: desc = m{"mediaData"}{"accessibilityLabel"}.getStr("")
+    (if comSom: "Figurinha com som" else: "Figurinha") & (if desc.len in 1 .. 200: ": " & desc else: "")
   of "location": "Localização"
   of "vcard", "multi_vcard": "Contato compartilhado"
   of "revoked": "Mensagem apagada"

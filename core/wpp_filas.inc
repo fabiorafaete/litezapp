@@ -62,6 +62,7 @@ const
   CMD_ENQUETE_CRIAR* = 54 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO várias respostas(1/0) SEP_CAMPO pergunta SEP_CAMPO opções separadas por SEP_REG
   CMD_ENVIAR_CONTATO* = 55 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO ids dos contatos (num@c.us) separados por SEP_REG
   CMD_ENVIAR_LOCAL*   = 56 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO lat SEP_CAMPO lng SEP_CAMPO nome do lugar SEP_CAMPO endereço
+  CMD_FIGURINHA_SOM*  = 57 ## msgId de uma figurinha: baixa e devolve o som (EV_FIGURINHA_SOM) ou fala que não tem
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -105,6 +106,7 @@ const
   EV_INICIANDO_SERVIDOR* = 40  ## o processo do wppconnect-server está sendo iniciado agora (não estava no ar)
   EV_ENQUETE*       = 41   ## JSON da enquete (msgId, pergunta, maximo, opcoes, votos) para a janela de votar
   EV_ENQUETE_VOTO*  = 42   ## msgId de uma enquete que recebeu voto agora (webhook onpollresponse)
+  EV_FIGURINHA_SOM* = 43   ## msgId SEP_CAMPO arquivo de áudio pronto SEP_CAMPO descrição da figurinha
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'
