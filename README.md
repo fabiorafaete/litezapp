@@ -1,8 +1,6 @@
 # litezapp
 
-Cliente desktop nativo, leve e acessível para WhatsApp.
-
-A conexão com o WhatsApp agora é feita pela **Neonize** (não usa mais o WPPConnect).
+Cliente desktop nativo, leve e acessível para WhatsApp, utilizando **Neonize** para a conexão.
 
 ## Estrutura
 
@@ -12,6 +10,17 @@ A conexão com o WhatsApp agora é feita pela **Neonize** (não usa mais o WPPCo
 - `.github/workflows/release.yml` — publica a release quando uma tag `vX.Y.Z` é enviada.
 
 Arquivos binários (`*.exe`, `*.dll`, `*.a`) **não são versionados**.
+
+## Bibliotecas (DLLs)
+
+As DLLs necessárias para rodar o app ficam num pacote separado, na release `bin-dlls`:
+
+- Download: [litezapp-bin.zip](https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/litezapp-bin.zip)
+- Página da release: <https://github.com/fabiorafaete/litezapp/releases/tag/bin-dlls>
+
+Extraia todas as DLLs do zip na mesma pasta do executável do liteZapp.
+
+Conteúdo: Neonize (`neonize-windows-amd64.dll`), SQLCipher (`sqlcipher.dll`), OpenSSL (`libcrypto-1_1-x64.dll`, `libssl-1_1-x64.dll`), NVDA Controller Client (32 e 64 bits), libmpv (`libmpv-2.dll`) e Whisper/ggml (`whisper.dll`, `ggml*.dll`).
 
 ## Publicar uma nova versão
 
