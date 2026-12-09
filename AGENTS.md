@@ -17,7 +17,6 @@ Regras obrigatórias para qualquer alteração feita neste repositório por um a
   - quais arquivos tiveram conflito,
   - como cada conflito foi resolvido.
 - Nunca use `--no-verify`, `--no-gpg-sign` ou pule hooks sem o usuário pedir explicitamente.
-- `wppconnect-server/` tem hooks do Husky: `pre-commit` roda `pretty-quick --staged` (formata o que foi staged) e `pre-push` roda `yarn test && yarn lint`. Deixe que rodem; se falharem, corrija a causa, não pule.
 
 ## 2. Acessibilidade é obrigatória
 
@@ -35,10 +34,9 @@ Qualquer PR/commit que adicione UI sem esse cuidado é considerado incompleto.
 
 Antes de criar algo novo, olhe como já é feito aqui:
 
-- **Estrutura**: `core/` = lógica/protocolo/sessão/banco; `ui/` = telas e componentes Win32; `updater/` = atualização; `utils/` = áudio/libs; `wppconnect-server/` = servidor Node/TypeScript.
+- **Estrutura**: `atualizadorapp/` = versão e atualização; `tests/` = testes; conexão com o WhatsApp via Neonize.
 - **Nomenclatura**: nomes de arquivos, funções e variáveis em português, no mesmo estilo dos arquivos vizinhos (ex.: `wpp_*.inc` para protocolo WhatsApp, `acessibilidade.nim` para a camada de acessibilidade).
 - **Nim**: siga o estilo de indentação, convenções de nome (camelCase para procs/vars, conforme já usado) e a forma como módulos são importados/incluídos (`.inc` vs `.nim`) já presente no arquivo mais próximo do que você está editando.
-- **Node (wppconnect-server)**: siga a estrutura de pastas (`src/`, `scripts/`, `test/`) e estilo TypeScript já existente; não introduza nova lib/framework sem necessidade clara.
 - Não invente abstração nova, dependência nova ou padrão novo se já existe um jeito estabelecido de fazer a mesma coisa no repositório.
 
 ## 4. Como escrever/manter este arquivo

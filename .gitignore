@@ -10,7 +10,6 @@ node_modules/
 *.a
 *.obj
 *.lib
-/wppconnect-server/dist/
 
 # Cache/saída do compilador Nim
 nimcache/
