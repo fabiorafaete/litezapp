@@ -11,7 +11,6 @@ const
   ID_BTN_NUMERO  = 101
   ID_BTN_QRCODE  = 102
   ID_BTN_VOLTAR  = 103
-  ID_BTN_QR_NOVO = 104
   ID_BTN_QR_NUM  = 105
   ID_BTN_GERAR   = 106
   ID_BTN_REPETIR = 107
@@ -30,7 +29,7 @@ type
 var
   hwndMain, hwndLblStatus: HWND
   hwndBtnNum, hwndBtnQr: HWND
-  hwndQrView, hwndBtnQrNovo, hwndBtnQrNum: HWND
+  hwndQrView, hwndBtnQrNum: HWND
   hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir, hwndBtnVoltar: HWND
   hFontUI: HFONT
   telaAtual = tLogin
@@ -74,10 +73,9 @@ proc doLayout(w, h: int) =
   of tQr:
     mover(hwndLblStatus, 20, 10, w - 40, 60)
     mover(hwndQrView, 20, 80, w - 40, max(120, h - 160))
-    let bw = (w - 40 - 24) div 3
-    mover(hwndBtnQrNovo, 20, h - 64, bw, 52)
-    mover(hwndBtnQrNum, 20 + bw + 12, h - 64, bw, 52)
-    mover(hwndBtnVoltar, 20 + 2 * (bw + 12), h - 64, bw, 52)
+    let bw = (w - 40 - 12) div 2
+    mover(hwndBtnQrNum, 20, h - 64, bw, 52)
+    mover(hwndBtnVoltar, 20 + bw + 12, h - 64, bw, 52)
   of tNumero:
     let cw = min(w - 40, 580)
     let x0 = (w - cw) div 2
@@ -98,14 +96,14 @@ proc doLayout(w, h: int) =
     mover(hwndBtnAceitar, (w - bw) div 2, h - 70, bw, 52)
 
 proc visibilidade() =
-  let todos = @[hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndQrView, hwndBtnQrNovo, hwndBtnQrNum,
+  let todos = @[hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndQrView, hwndBtnQrNum,
                 hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir,
                 hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar, hwndProg] & controlesChat()
   let ativos = case telaAtual
     of tCarregando: @[hwndLblStatus]
     of tSync: @[hwndLblStatus, hwndProg]
     of tLogin: @[hwndLblStatus, hwndBtnNum, hwndBtnQr]
-    of tQr: @[hwndLblStatus, hwndQrView, hwndBtnQrNovo, hwndBtnQrNum, hwndBtnVoltar]
+    of tQr: @[hwndLblStatus, hwndQrView, hwndBtnQrNum, hwndBtnVoltar]
     of tNumero: @[hwndLblStatus, hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod,
                   hwndEditCod, hwndBtnRepetir, hwndBtnVoltar]
     of tChat: controlesChatAtivos()
@@ -620,7 +618,6 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         limparQr()
         irParaNumero()
       of ID_BTN_QRCODE: iniciarQr(false)
-      of ID_BTN_QR_NOVO: iniciarQr(true)
       of ID_BTN_GERAR: gerarCodigo()
       of ID_BTN_REPETIR:
         if codigoAtual.len > 0: falar(soletrar(codigoAtual))
@@ -695,7 +692,6 @@ proc criarControles(hInst: HINSTANCE) =
   hwndBtnQr = btn("Conectar por QR Code", ID_BTN_QRCODE)
 
   hwndQrView = criarQrView(hwndMain, hInst)
-  hwndBtnQrNovo = btn("Gerar novo QR Code", ID_BTN_QR_NOVO)
   hwndBtnQrNum = btn("Conectar por número", ID_BTN_QR_NUM)
 
   hwndLblNum = rotulo("Número de telefone")
@@ -711,7 +707,7 @@ proc criarControles(hInst: HINSTANCE) =
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
   hwndBtnAceitar = btn("Aceitar", ID_BTN_ACEITAR)
 
-  for h in [hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndBtnQrNovo, hwndBtnQrNum, hwndLblNum,
+  for h in [hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndBtnQrNum, hwndLblNum,
             hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir, hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar]:
     setFont(h, hFontUI)
 
@@ -851,7 +847,7 @@ proc main() =
             gerarCodigo()
             continue
           elif msg.wParam == VK_RETURN:
-            for b in [hwndBtnNum, hwndBtnQr, hwndBtnVoltar, hwndBtnQrNovo, hwndBtnQrNum, hwndBtnGerar, hwndBtnRepetir, hwndBtnAceitar]:
+            for b in [hwndBtnNum, hwndBtnQr, hwndBtnVoltar, hwndBtnQrNum, hwndBtnGerar, hwndBtnRepetir, hwndBtnAceitar]:
               if foco == b:
                 discard SendMessageW(foco, BM_CLICK, 0, 0)
                 break
