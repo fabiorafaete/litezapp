@@ -23,13 +23,13 @@ Em *Settings → Secrets and variables → Actions → New repository secret*:
 
 ## 3. Embutir a chave pública no app
 
-Abra `atualizadorapp/minisign.nim` e cole o conteúdo de `minisign.pub` (a linha de texto base64,
+Abra `src/updater/atualizadorapp/minisign.nim` e cole o conteúdo de `minisign.pub` (a linha de texto base64,
 depois do comentário `untrusted comment:`) em `CHAVE_PUBLICA_MINISIGN`. Recompile e publique essa
 versão — ela é a primeira capaz de verificar as próximas atualizações.
 
 ## 4. Publicar uma nova versão
 
-1. Atualize `VERSAO_APP` em `atualizadorapp/versao.nim` (ex.: `"1.2.0"`).
+1. Atualize `VERSAO_APP` em `src/updater/atualizadorapp/versao.nim` (ex.: `"1.2.0"`).
 2. Crie e envie uma tag correspondente: `git tag v1.2.0 && git push origin v1.2.0`.
 3. O workflow `.github/workflows/release.yml` compila, gera o `SHA256SUMS`, assina com a chave do
    secret e publica os assets na Release. O LitZap de todo mundo passa a ver essa versão na próxima
@@ -39,5 +39,5 @@ Se a tag não corresponder a `VERSAO_APP`, o workflow falha antes de publicar na
 
 ## 5. Preencher o dono/repositório no app
 
-Em `atualizadorapp/atualizadorapp.nim`, ajuste `DONO_REPO` e `NOME_REPO` para o repositório real do
+Em `src/updater/atualizadorapp/atualizadorapp.nim`, ajuste `DONO_REPO` e `NOME_REPO` para o repositório real do
 LitZap no GitHub antes da primeira publicação.

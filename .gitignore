@@ -1,41 +1,28 @@
-# Runtime do Node.js (instale localmente, não versione)
-/node/
-
-# Dependências Node (geradas por npm install)
-node_modules/
-
-# Binários e bibliotecas compiladas (gerados pelo build)
+# Build
+main.exe
 *.exe
+nimcache/
+
+# Gerados ao rodar o app
+log/
+aceite.ok
+*.tmp
+*.part
+*.bak
+
+# Modelos de transcrição (baixados pelo app, ~800 MB)
+services/models/
+
+# DLLs ficam na release bin-dlls (ver README), não no repositório
+bin/
 *.dll
-*.a
+*.zip
 *.obj
 *.lib
-
-# Cache/saída do compilador Nim
-nimcache/
-/bin/
-
-# Logs de execução (utils/registro.nim) — só é criado quando algo dá errado; pode conter dados do usuário
-# (aparece ao lado de qualquer .exe compilado, incluindo os de teste em tests/)
-log/
-
-# Autoatualização: arquivos de trabalho/estado criados em tempo de execução ao lado do .exe
-/atualizacoes_tmp/
-/atualizacao_pendente.flag
-/atualizacao_versao_pulada.txt
-/atualizacao_intervalo_fala.txt
-/main.old
-
-# Marca que o usuário aceitou o termo de uso (criado em tempo de execução, não é código)
-/aceite.ok
+*.a
+# libopus.a é necessária para compilar (config.nims / audio.nim)
+!src/utils/libopus.a
 
 # Variáveis de ambiente locais
 .env
 .env.local
-
-# Modelos de transcrição baixados sob demanda em runtime
-/services/models/
-
-# Bibliotecas nativas versionadas para transcrição e player de status
-!/services/lib/
-!/services/lib/*.dll

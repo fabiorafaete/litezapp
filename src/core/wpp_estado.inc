@@ -1,0 +1,128 @@
+# LiteZapp — Tipos do thread do Neonize: Modo, Saida, Estado e afins.
+# Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
+
+type
+  Modo = enum
+    mOciosa, mLogin, mConectado, mReconectando, mAtualizando
+
+  FalhaServidor = enum
+    fsNenhuma, fsTransitoria, fsFatal
+
+  ResEnvio = enum
+    reEnviada, reOffline, reSemResposta, reFalhou
+    ## reOffline: sem resposta e sem internet/servidor (pode ter saído: vira "incerta" e é conferida antes de reenviar).
+    ## reSemResposta: estourou o tempo com internet e servidor no ar (confere uma vez; não reenvia).
+
+  Saida = object
+    chave, chat, rotulo, payload: string
+    cmd: int
+    tentativaT: int64                ## unix da última tentativa (janela da conferência)
+    incerta: bool                    ## a tentativa pode ter saído: conferir no servidor antes de reenviar
+
+  Estado = object
+    cfg: Config
+    modo: Modo
+    viaFone: bool
+    iniciouEm, ultimoPoll, ultimoChats, ultimoMsgs, ultimoCheck, ultimoPresenca, ultimoFixadas: float
+    ultimaUrl, ultimoStatus: string
+    tentativas, falhas: int
+    chatId, chatNome: string
+    chatGrupo: bool
+    naoLidas: Table[string, int]
+    primeiraLista: bool
+    pendCmd: int
+    pendPayload: string
+    srvPid: DWORD
+    srvHandle: HANDLE
+    presencaChat: string
+    presencaLogs: int
+    ultimaAssinatura: float
+    lidFone: Table[string, string]
+    ultimoTextoPres: string
+    setOnlineFeito: bool
+    midiaFalhou: Table[string, float]
+    conexaoSeq: int                  ## sobe a cada ConnectedEv (retomada da fila de mídias)
+    presencaProx: float
+    contagemMsgs: int
+    primeiroIdMsgs: string
+    syncOk: bool
+    ultimoRestartQr: float
+    retomou: bool
+    falhaServidor: FalhaServidor
+    srvIniciadoEm: float
+    reconInicial, reconAvisou: bool
+    reconTent, reconStarts, reconFalhasSessao: int
+    reconInicio, reconProx, reconStartEm, reconQrDesde, reconZumbiDesde, reconFaseDesde: float
+    reconStatus, reconMsg: string
+    reconForcar: bool                ## depois de acordar: espera a internet e reinicia a conexão uma vez
+    reconZumbis: int                 ## vezes seguidas em que a sessão ficou "conectada" sem responder
+    ipRede: string                   ## endereço da rede na última checagem (detecta troca de internet)
+    convCarregado: bool
+    convArq: Table[string, bool]       ## escolhas feitas aqui: conversa -> arquivada (valem mais que o servidor)
+    convSil: Table[string, int64]      ## escolhas feitas aqui: conversa -> silenciada até (0 = não, -1 = sempre)
+    srvArquivadas: HashSet[string]     ## o que o servidor informou na última lista de conversas
+    srvSilencio: Table[string, int64]
+    convFix: Table[string, bool]       ## escolhas feitas aqui: conversa -> fixada
+    srvFixadas: HashSet[string]        ## fixadas segundo o servidor
+    srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" pode adicionar membros, "2" não pode
+    srvCom: Table[string, string]      ## grupo -> "C|idComunidade" (avisos) ou "S|idComunidade" (subgrupo)
+    comOculta: HashSet[string]         ## o próprio grupo-pai da comunidade: não aparece na lista (a comunidade é o grupo de avisos)
+    comNomePai: Table[string, string]  ## idComunidade -> nome da comunidade
+    comAnuncio: HashSet[string]        ## grupos da comunidade em que só administradores enviam (announce)
+    comDiagLog: HashSet[string]        ## comunidades cujo "nenhum grupo disponível" já foi registrado no log
+    comAdmin: Table[string, string]    ## idAvisos -> "1" sou admin, "0" não sou (última resposta do servidor)
+    chatsSync: seq[ChatInfo]
+    idsBusca: seq[string]
+    listaSalva: string
+    syncPendente, syncAtiva, syncPrimeira, syncAvisou, syncMostrar, syncJaRodou, chatsAplicadas: bool
+    syncAvisaFim, syncFimFalar: bool
+    syncFila, syncMidias: seq[string]
+    syncT: Table[string, int64]
+    syncTotal, syncFeitos, syncFalhasMidia, syncUltimoPct: int
+    syncInicio: float
+    tVisto: Table[string, int64]
+    histIniciado: bool
+    histProx: float
+    histFila: seq[string]
+    histPassadas: Table[string, int]
+    histConcluidos: Table[string, bool]
+    histPasso: float                 ## próximo instante em que o histórico em segundo plano pode dar outro passo
+    bootPctAtual: int                ## último percentual emitido em EV_BOOT_PROGRESSO
+    bootConectadoEm: float           ## instante da conexão atual para encerramento seguro do bootstrap inicial
+    histProgIniciado: bool
+    histProgConcluidos: bool
+    histProgTotal: int
+    histProgFeitos: int
+    chatsNotifSuprimidas: Table[string, int]
+    saidas: seq[Saida]               ## envios na ordem; o primeiro só sai quando há conexão
+    saidaSeq: int
+    saidaProx: float
+    okRecentes: seq[(string, int64)]  ## (chat + conteúdo, unix) dos envios confirmados: não contam como "o da tentativa incerta"
+    emitirMsgsPendente: bool         ## a conversa aberta ainda não recebeu a lista completa do thread
+    grupoParticipantes: Table[string, seq[ParticipanteGrupo]] ## cache em memória de participantes por grupo
+    grupoSouAdmin: Table[string, bool]                         ## cache se usuário é admin no grupo
+    grupoPartConsulta: Table[string, float]                    ## timestamp da última busca na API por grupo
+    contatosAgenda: Table[string, RegistroContato]             ## agenda salva (/all-contacts) para priorizar nome salvo > perfil > número
+    agendaAtualizadaEm: float
+    meuUser: string                  ## número do próprio WhatsApp (sem @c.us)
+    meusIds: HashSet[string]         ## ids conhecidos do próprio contato (@c.us, @lid...)
+    meuLidBuscado: bool              ## já consultou LID para o próprio número
+    ultimoEvMeusIds: string          ## último payload enviado em EV_MEUS_IDS
+    chatsHist: Table[string, PbConversation]     ## conversas de contatos vindas de HistorySyncEv / ao vivo
+    histPushnames: Table[string, string]         ## pushnames vindos de HistorySyncEv / mensagens
+    histContatos: Table[string, PbInlineContact] ## contatos inline vindos de HistorySyncEv
+    ultimasHist: Table[string, tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string]]
+    chatsDirty: bool
+    chatsFlushEm: float
+    offlineSyncConcluido: bool
+    histAnunciar: bool                ## fala o progresso do histórico (só na primeira sincronização)
+    trayEstado: int                   ## 0 desconectado, 1 sincronizando, 2 conectado (último enviado)
+    offlineDesde: float              ## início da conexão atual: mensagens que chegam até o OfflineSyncCompleted são as acumuladas
+    avisosOffline: int               ## avisos (som/fala) já dados para mensagens acumuladas nesta conexão
+    msgsOfflineSuprimidas: int       ## mensagens acumuladas que entraram sem aviso individual (resumo no fim)
+    neonizeOnline: bool
+    confirmacaoLeitura: bool
+    privacidadeCarregada: bool
+    msgRemetentes: Table[string, string]
+    gruposMeta*: Table[string, PbGroupInfo]
+    gruposAtualizadosEm*: float

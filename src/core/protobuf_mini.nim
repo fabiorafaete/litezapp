@@ -1,0 +1,1853 @@
+## Codificador e decodificador protobuf wire-format mínimo para o contrato FFI da Neonize.
+## Sem dependências externas; implementa apenas as mensagens usadas em sessão, pareamento e contatos.
+
+import std/[strutils, tables]
+
+type
+  PbJid* = object
+    user*: string
+    rawAgent*: uint32
+    device*: uint32
+    integrator*: uint32
+    server*: string
+    isEmpty*: bool
+
+  PbPairStatus* = object
+    id*: PbJid
+    status*: int32  ## 1 = ERROR, 2 = SUCCESS
+    erro*: string
+
+  PbDevice* = object
+    jid*: PbJid
+    lid*: PbJid
+    platform*: string
+    businessName*: string
+    pushName*: string
+    initialized*: bool
+
+  PbContactInfo* = object
+    found*: bool
+    firstName*: string
+    fullName*: string
+    pushName*: string
+    businessName*: string
+    redactedPhone*: string
+
+  PbContact* = object
+    jid*: PbJid
+    info*: PbContactInfo
+
+  PbContactsRet* = object
+    contacts*: seq[PbContact]
+    erro*: string
+
+  PbGetJidRet* = object
+    erro*: string
+    jid*: PbJid
+
+  PbPairPhoneRet* = object
+    code*: string
+    erro*: string
+
+  PbMessageSource* = object
+    chat*: PbJid
+    sender*: PbJid
+    isFromMe*: bool
+    isGroup*: bool
+    senderAlt*: PbJid
+    recipientAlt*: PbJid
+
+  PbMessageInfo* = object
+    source*: PbMessageSource
+    id*: string
+    pushname*: string
+    timestamp*: int64
+    msgType*: string
+    mediaType*: string
+    verifiedName*: string  ## nome verificado de conta comercial (ex.: "Amazon Brasil")
+
+  PbQuotedCtx* = object
+    stanzaId*: string
+    participant*: string
+    quotedKind*: string
+    quotedText*: string
+    mentionedJids*: seq[string]
+
+  PbE2EMessage* = object
+    kind*: string          ## chat, image, video, ptt, audio, audio_sticker, document, sticker, location, contact, poll, reaction, protocol_revoke, protocol_edit, call
+    text*: string
+    caption*: string
+    filename*: string
+    mimetype*: string
+    fileLength*: uint64
+    seconds*: int
+    ptt*: bool
+    targetId*: string
+    targetFromMe*: bool
+    targetChat*: string
+    audioMsgRaw*: string
+    ctx*: PbQuotedCtx
+    pinTipo*: int          ## kind "pin": 1 = fixou, 2 = desafixou (PinInChatMessage.type)
+    pinTsMs*: int64        ## quando foi fixada (senderTimestampMS)
+    pinSegundos*: int64    ## prazo da fixação (MessageContextInfo.messageAddOnDurationInSecs); 0 = não informado
+
+  PbNeonizeMessage* = object
+    info*: PbMessageInfo
+    msg*: PbE2EMessage
+    isEdit*: bool
+    rawE2E*: string
+
+  PbReceipt* = object
+    source*: PbMessageSource
+    messageIds*: seq[string]
+    timestamp*: int64
+    receiptType*: int32    ## 1=DELIVERED, 4=READ, 5=READ_SELF, 6=PLAYED, 7=PLAYED_SELF
+
+  PbPrivacySettings* = object
+    groupAdd*: int32
+    lastSeen*: int32
+    status*: int32
+    profile*: int32
+    readReceipts*: int32   ## 1=UNDEFINED, 2=ALL, 3=CONTACTS, ..., 7=NONE
+    callAdd*: int32
+    online*: int32
+    erro*: string
+
+  PbPrivacySettingsEv* = object
+    settings*: PbPrivacySettings
+    readReceiptsChanged*: bool
+
+  PbBuildMessageRet* = object
+    erro*: string
+    msgBytes*: string
+
+  PbDownloadRet* = object
+    dados*: string
+    erro*: string
+
+  PbChatEstadoEv* = object
+    jid*: PbJid
+    flag*: bool            ## archived / pinned / muted / read
+    muteEndTimestamp*: int64
+
+  PbMsgDeleteForMe* = object
+    chatJid*: PbJid
+    msgId*: string
+
+  PbSendMessageRet* = object
+    erro*: string
+    id*: string
+    timestamp*: int64
+
+  PbWebMessage* = object
+    remoteJid*: string
+    fromMe*: bool
+    id*: string
+    participant*: string
+    timestamp*: int64
+    status*: int32         ## 0=ERROR, 1=PENDING, 2=SERVER_ACK, 3=DELIVERY_ACK, 4=READ, 5=PLAYED
+    hasStatus*: bool
+    pushname*: string
+    verifiedBizName*: string  ## WebMessageInfo.verifiedBizName (37): nome da conta comercial
+    statusVisto*: bool        ## Status já visto: ignore (16, o que o celular manda no pareamento), statusAlreadyViewed (48) ou userReceipt (40) com leitura
+    msg*: PbE2EMessage
+    rawE2E*: string
+
+  PbConversation* = object
+    id*: string
+    messages*: seq[PbWebMessage]
+    lastMsgTimestamp*: uint64
+    unreadCount*: uint32
+    markedAsUnread*: bool
+    conversationTimestamp*: uint64
+    name*: string
+    archived*: bool
+    pinned*: uint32
+    muteEndTime*: uint64
+    isParentGroup*: bool
+    isDefaultSubgroup*: bool
+    parentGroupId*: string
+    displayName*: string
+    pnJid*: string
+    lidJid*: string
+    locked*: bool
+
+  PbGroupParticipant* = object
+    jid*: PbJid
+    lid*: PbJid
+    phoneNumber*: PbJid
+    isAdmin*: bool
+    isSuperAdmin*: bool
+    displayName*: string
+
+  PbGroupInfo* = object
+    jid*: PbJid
+    name*: string
+    isLocked*: bool
+    isAnnounce*: bool
+    isParent*: bool
+    linkedParentJid*: PbJid
+    isDefaultSubGroup*: bool
+    participants*: seq[PbGroupParticipant]
+
+  PbJoinedGroupsRet* = object
+    groups*: seq[PbGroupInfo]
+    erro*: string
+    lidJid*: string
+
+  PbPushname* = object
+    id*: string
+    pushname*: string
+
+  PbPnLidMap* = object
+    pnJid*: string
+    lidJid*: string
+
+  PbInlineContact* = object
+    pnJid*: string
+    lidJid*: string
+    fullName*: string
+    firstName*: string
+
+  PbHistorySync* = object
+    syncType*: int32
+    chunkOrder*: uint32
+    progress*: uint32
+    hasProgress*: bool
+    conversations*: seq[PbConversation]
+    statusMsgs*: seq[PbWebMessage]   ## HistorySync.statusV3Messages: Status ativos dos contatos
+    pushnames*: seq[PbPushname]
+    pnToLidMappings*: seq[PbPnLidMap]
+    inlineContacts*: seq[PbInlineContact]
+
+# ===================== Escrita (wire format) =====================
+
+proc addVarint(buf: var string, v: uint64) =
+  var x = v
+  while x >= 0x80'u64:
+    buf.add char((x and 0x7F'u64) or 0x80'u64)
+    x = x shr 7
+  buf.add char(x and 0x7F'u64)
+
+proc addTag(buf: var string, campo, wireType: int) {.inline.} =
+  addVarint(buf, uint64((campo shl 3) or (wireType and 7)))
+
+proc addStr(buf: var string, campo: int, s: string) =
+  addTag(buf, campo, 2)
+  addVarint(buf, uint64(s.len))
+  if s.len > 0:
+    buf.add s
+
+proc addU32(buf: var string, campo: int, v: uint32) =
+  addTag(buf, campo, 0)
+  addVarint(buf, uint64(v))
+
+proc addI32(buf: var string, campo: int, v: int32) =
+  addTag(buf, campo, 0)
+  addVarint(buf, cast[uint64](int64(v)))
+
+proc addI64(buf: var string, campo: int, v: int64) =
+  addTag(buf, campo, 0)
+  addVarint(buf, cast[uint64](v))
+
+proc addMsgField(buf: var string, campo: int, payload: string) =
+  addTag(buf, campo, 2)
+  addVarint(buf, uint64(payload.len))
+  if payload.len > 0:
+    buf.add payload
+
+proc addBool(buf: var string, campo: int, v: bool) =
+  addTag(buf, campo, 0)
+  addVarint(buf, if v: 1'u64 else: 0'u64)
+
+proc codificarJid*(j: PbJid): string =
+  ## Proto2 JID exige os 5 campos obrigatórios preenchidos explicitamente.
+  result = ""
+  addStr(result, 1, j.user)
+  addU32(result, 2, j.rawAgent)
+  addU32(result, 3, j.device)
+  addU32(result, 4, j.integrator)
+  addStr(result, 5, j.server)
+  if j.isEmpty:
+    addBool(result, 6, true)
+
+proc jidParaString*(j: PbJid): string =
+  if j.user.len == 0 and j.server.len == 0:
+    return ""
+  if j.server.len == 0:
+    return j.user
+  j.user & "@" & j.server
+
+proc parsearJidString*(s: string): PbJid =
+  let limpa = s.strip()
+  if limpa.len == 0:
+    return PbJid(isEmpty: true)
+  let arroba = limpa.find('@')
+  if arroba < 0:
+    return PbJid(user: limpa, server: "s.whatsapp.net")
+  var user = limpa[0 ..< arroba]
+  var server = limpa[arroba + 1 .. ^1]
+  if server == "c.us": server = "s.whatsapp.net"
+  let doisPts = user.find(':')
+  if doisPts >= 0:
+    user = user[0 ..< doisPts]
+  PbJid(user: user, rawAgent: 0'u32, device: 0'u32, integrator: 0'u32, server: server)
+
+proc jidParaWhatsAppString*(s: string): string =
+  if s.len == 0: return ""
+  let j = parsearJidString(s)
+  jidParaString(j)
+
+proc codificarDeviceProps*(osNome: string = "liteZapp", platformType: int32 = 0): string =
+  ## DeviceProps: 1=os, 3=platformType (0 = UNKNOWN/app customizado), 4=requireFullSync, 5=historySyncConfig
+  result = ""
+  addStr(result, 1, osNome)
+  addI32(result, 3, platformType)
+  addBool(result, 4, true)
+  var hsc = ""
+  addU32(hsc, 1, 1095'u32)  # fullSyncDaysLimit
+  addU32(hsc, 2, 1024'u32)  # fullSyncSizeMbLimit
+  addU32(hsc, 3, 2048'u32)  # storageQuotaMb
+  addBool(hsc, 4, true)     # inlineInitialPayloadInE2EeMsg
+  addU32(hsc, 5, 90'u32)    # recentSyncDaysLimit
+  addBool(hsc, 6, true)     # supportCallLogHistory
+  addBool(hsc, 8, true)     # supportCagReactionsAndPolls
+  addBool(hsc, 11, true)    # supportHostedGroupMsg
+  addStr(result, 5, hsc)
+
+proc codificarPairPhoneParams*(fone: string, showPush: bool = true,
+                               clientType: int32 = 3,
+                               clientDisplayName: string = "Firefox (Linux)"): string =
+  result = ""
+  addStr(result, 1, fone)
+  addBool(result, 2, showPush)
+  addI32(result, 3, clientType)
+  addStr(result, 4, clientDisplayName)
+
+# ===================== Leitura (wire format) =====================
+
+proc lerVarint(buf: string, pos: var int): uint64 =
+  var shift = 0
+  while pos < buf.len:
+    let b = uint64(ord(buf[pos]))
+    inc pos
+    result = result or ((b and 0x7F'u64) shl shift)
+    if (b and 0x80'u64) == 0:
+      return result
+    shift += 7
+    if shift >= 64:
+      break
+
+proc lerSlice(buf: string, pos: var int): string =
+  let tamanho = int(lerVarint(buf, pos))
+  if tamanho <= 0 or pos + tamanho > buf.len:
+    pos = min(buf.len, pos + max(0, tamanho))
+    return ""
+  result = buf[pos ..< pos + tamanho]
+  pos += tamanho
+
+proc pularCampo(buf: string, pos: var int, wireType: int) =
+  case wireType
+  of 0: discard lerVarint(buf, pos)
+  of 1: pos = min(buf.len, pos + 8)
+  of 2:
+    let n = int(lerVarint(buf, pos))
+    pos = min(buf.len, pos + max(0, n))
+  of 5: pos = min(buf.len, pos + 4)
+  else: pos = buf.len
+
+proc lerTag(buf: string, pos: var int, campo, wireType: var int): bool =
+  if pos >= buf.len: return false
+  let tag = lerVarint(buf, pos)
+  campo = int(tag shr 3)
+  wireType = int(tag and 7'u64)
+  campo > 0
+
+proc decodificarJid*(buf: string): PbJid =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.user = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: result.rawAgent = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.device = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.integrator = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result.server = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.isEmpty = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPairStatus*(buf: string): PbPairStatus =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.id = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.status = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPairPhoneRet*(buf: string): PbPairPhoneRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.code = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarDevice*(buf: string): PbDevice =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.lid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.platform = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.businessName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result.pushName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.initialized = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarContactInfo(buf: string): PbContactInfo =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 0: result.found = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.firstName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.fullName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.pushName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result.businessName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result.redactedPhone = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarContact(buf: string): PbContact =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.info = decodificarContactInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarAllContactsRet*(buf: string): PbContactsRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.contacts.add decodificarContact(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarGetJidRet*(buf: string): PbGetJidRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.}
+
+proc decodificarContextInfo(buf: string): PbQuotedCtx =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.stanzaId = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.participant = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2:
+        let q = decodificarE2EMessage(lerSlice(buf, pos))
+        result.quotedKind = q.kind
+        result.quotedText = if q.text.len > 0: q.text else: q.caption
+      else: pularCampo(buf, pos, wt)
+    of 15:
+      if wt == 2: result.mentionedJids.add lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarMessageKey(buf: string): tuple[remoteJid: string, fromMe: bool, id: string, participant: string] =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.remoteJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: result.fromMe = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.id = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.participant = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarFutureProof(buf: string): PbE2EMessage =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: return decodificarE2EMessage(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarDeviceSent(buf: string): PbE2EMessage =
+  ## DeviceSentMessage: campo 1 = destinationJID, campo 2 = message (waE2E.Message)
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 2:
+      if wt == 2: return decodificarE2EMessage(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarMediaCampos(buf: string, res: var PbE2EMessage, campoMime, campoCap, campoLen, campoSeg, campoPtt, campoNome, campoCtx: int) =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == campoMime and wt == 2: res.mimetype = lerSlice(buf, pos)
+    elif campoCap > 0 and campo == campoCap and wt == 2: res.caption = lerSlice(buf, pos)
+    elif campoLen > 0 and campo == campoLen and wt == 0: res.fileLength = lerVarint(buf, pos)
+    elif campoSeg > 0 and campo == campoSeg and wt == 0: res.seconds = int(lerVarint(buf, pos))
+    elif campoPtt > 0 and campo == campoPtt and wt == 0: res.ptt = lerVarint(buf, pos) != 0
+    elif campoNome > 0 and campo == campoNome and wt == 2:
+      let s = lerSlice(buf, pos)
+      if res.filename.len == 0 or campo == 8: res.filename = s
+    elif campoCtx > 0 and campo == campoCtx and wt == 2: res.ctx = decodificarContextInfo(lerSlice(buf, pos))
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarSticker(buf: string): PbE2EMessage =
+  ## StickerMessage (campo 26): 5=mimetype, 17=contextInfo, 22=accessibilityLabel, 26=audioMessage.
+  var mime, acessLab, audSlice = ""
+  var ctx: PbQuotedCtx
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 5:
+      if wt == 2: mime = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 17:
+      if wt == 2: ctx = decodificarContextInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 22:
+      if wt == 2: acessLab = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 26:
+      if wt == 2: audSlice = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+  if audSlice.len > 0:
+    decodificarMediaCampos(audSlice, result, 2, 0, 4, 5, 6, 0, 17)
+    result.kind = "audio_sticker"
+    if result.mimetype.len == 0: result.mimetype = "audio/ogg; codecs=opus"
+    if acessLab.len > 0: result.caption = acessLab
+    addMsgField(result.audioMsgRaw, 8, audSlice)
+  else:
+    result.kind = "sticker"
+    result.mimetype = if mime.len > 0: mime else: "image/webp"
+  result.ctx = ctx
+
+proc decodificarExtendedText(buf: string): PbE2EMessage =
+  result.kind = "chat"
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.text = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 17:
+      if wt == 2: result.ctx = decodificarContextInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarReaction(buf: string): PbE2EMessage =
+  result.kind = "reaction"
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        let k = decodificarMessageKey(lerSlice(buf, pos))
+        result.targetId = k.id
+        result.targetFromMe = k.fromMe
+        result.targetChat = k.remoteJid
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.text = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPinInChat(buf: string, res: var PbE2EMessage) =
+  ## PinInChatMessage: 1 key, 2 type (1 PIN_FOR_ALL / 2 UNPIN_FOR_ALL), 3 senderTimestampMS.
+  res.kind = "pin"
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        let k = decodificarMessageKey(lerSlice(buf, pos))
+        res.targetId = k.id
+        res.targetFromMe = k.fromMe
+        res.targetChat = k.remoteJid
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: res.pinTipo = int(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: res.pinTsMs = int64(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc duracaoAddOn(buf: string): int64 =
+  ## MessageContextInfo.messageAddOnDurationInSecs (campo 5).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 5 and wt == 0: result = int64(lerVarint(buf, pos))
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarProtocol(buf: string): PbE2EMessage =
+  var protoType = -1
+  var kId, kRemote: string
+  var kFromMe = false
+  var editedText = ""
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        let k = decodificarMessageKey(lerSlice(buf, pos))
+        kId = k.id; kRemote = k.remoteJid; kFromMe = k.fromMe
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: protoType = int(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 14:
+      if wt == 2:
+        let em = decodificarE2EMessage(lerSlice(buf, pos))
+        editedText = if em.text.len > 0: em.text else: em.caption
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+  if protoType == 0:
+    result.kind = "protocol_revoke"
+    result.targetId = kId; result.targetChat = kRemote; result.targetFromMe = kFromMe
+  elif protoType == 14:
+    result.kind = "protocol_edit"
+    result.targetId = kId; result.targetChat = kRemote; result.targetFromMe = kFromMe
+    result.text = editedText
+  else:
+    result.kind = "protocol"
+
+proc textoCampos(buf: string, campos: openArray[int]): seq[string] =
+  ## Strings (wire 2) dos campos pedidos, na ordem da lista.
+  var achados = initTable[int, string]()
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if wt == 2 and campo in campos and not achados.hasKey(campo):
+      achados[campo] = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+  for c in campos:
+    let s = achados.getOrDefault(c, "").strip()
+    if s.len > 0: result.add s
+
+proc subMsg(buf: string, alvo: int): string =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == alvo and wt == 2: return lerSlice(buf, pos)
+    pularCampo(buf, pos, wt)
+
+proc textoHsm(buf: string): string =
+  ## HighlyStructuredMessage: hydratedHsm = 9 (TemplateMessage); fallbackLg = 4 não é texto útil.
+  let hyd = subMsg(buf, 9)
+  if hyd.len > 0:
+    let h4 = subMsg(hyd, 2)
+    if h4.len > 0: return textoCampos(h4, [2, 6, 7]).join("\n")
+  ""
+
+proc textoInterativo(buf: string): string =
+  ## InteractiveMessage: header(1).title(1), body(2).text(1), footer(3).text(1).
+  var partes: seq[string]
+  for (c, sub) in [(1, 1), (2, 1), (3, 1)]:
+    let m = subMsg(buf, c)
+    if m.len > 0: partes.add textoCampos(m, [sub])
+  partes.join("\n")
+
+proc textoTemplate(buf: string): string =
+  ## TemplateMessage: hydratedFourRowTemplate = 2 (título 2, conteúdo 6, rodapé 7),
+  ## fourRowTemplate = 1 (conteúdo 6 = HSM), interactiveMessageTemplate = 5.
+  let h4 = subMsg(buf, 2)
+  if h4.len > 0:
+    let t = textoCampos(h4, [2, 6, 7]).join("\n")
+    if t.len > 0: return t
+  let f4 = subMsg(buf, 1)
+  if f4.len > 0:
+    let c = subMsg(f4, 6)
+    if c.len > 0:
+      let t = textoHsm(c)
+      if t.len > 0: return t
+  let im = subMsg(buf, 5)
+  if im.len > 0: return textoInterativo(im)
+  ""
+
+proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        result.kind = "chat"
+        result.text = lerSlice(buf, pos)
+      else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2:
+        result.kind = "image"
+        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 3, 5, 0, 0, 0, 17)
+      else: pularCampo(buf, pos, wt)
+    of 4, 13:
+      if wt == 2:
+        result.kind = "contact"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 5, 18:
+      if wt == 2:
+        result.kind = "location"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result = decodificarExtendedText(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 2:
+        result.kind = "document"
+        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 20, 5, 0, 0, 8, 17)
+      else: pularCampo(buf, pos, wt)
+    of 8:
+      if wt == 2:
+        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 0, 4, 5, 6, 0, 17)
+        result.kind = if result.ptt: "ptt" else: "audio"
+      else: pularCampo(buf, pos, wt)
+    of 9, 66:
+      if wt == 2:
+        result.kind = "video"
+        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 7, 4, 5, 0, 0, 17)
+      else: pularCampo(buf, pos, wt)
+    of 10:
+      if wt == 2:
+        result.kind = "call"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 12:
+      if wt == 2: result = decodificarProtocol(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 26:
+      if wt == 2: result = decodificarSticker(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 86:
+      if wt == 2:
+        result.kind = "sticker"
+        result.mimetype = "image/webp"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 31:
+      if wt == 2:
+        let inner = decodificarDeviceSent(lerSlice(buf, pos))
+        if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
+          result = inner
+      else: pularCampo(buf, pos, wt)
+    of 37, 40, 53, 55, 58, 59, 62, 74, 118, 134:
+      if wt == 2:
+        let inner = decodificarFutureProof(lerSlice(buf, pos))
+        if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
+          result = inner
+      else: pularCampo(buf, pos, wt)
+    of 46:
+      if wt == 2: result = decodificarReaction(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 63:
+      # Sem `result = ...`: o prazo (campo 35) pode vir antes e não pode se perder.
+      if wt == 2: decodificarPinInChat(lerSlice(buf, pos), result)
+      else: pularCampo(buf, pos, wt)
+    of 35:
+      if wt == 2: result.pinSegundos = duracaoAddOn(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 49, 60, 64, 93, 111, 119:
+      if wt == 2:
+        result.kind = "poll"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 14, 25, 36, 42, 45:
+      # Mensagens de contas comerciais: HSM (14), template (25), lista (36), botões (42), interativa (45).
+      if wt == 2:
+        let sub = lerSlice(buf, pos)
+        let t = case campo
+                of 14: textoHsm(sub)
+                of 25: textoTemplate(sub)
+                of 36: textoCampos(sub, [1, 2, 7]).join("\n")
+                of 42: textoCampos(sub, [1, 6, 7]).join("\n")
+                else: textoInterativo(sub)
+        result.kind = "chat"
+        if t.len > 0: result.text = t
+        elif result.text.len == 0: result.text = "Mensagem interativa"
+      else: pularCampo(buf, pos, wt)
+    of 29, 39, 43, 48:
+      if wt == 2:
+        let sub = lerSlice(buf, pos)
+        let t = case campo
+                of 39: textoCampos(sub, [1, 5]).join("\n")
+                of 48: (let b = subMsg(sub, 1); if b.len > 0: textoCampos(b, [1]).join("") else: "")
+                else: textoCampos(sub, [2]).join("")
+        result.kind = "chat"
+        if t.len > 0: result.text = t
+        elif result.text.len == 0: result.text = "Resposta selecionada"
+      else: pularCampo(buf, pos, wt)
+    of 28, 30, 38:
+      if wt == 2:
+        result.kind = "chat"
+        if result.text.len == 0:
+          result.text = case campo
+                        of 28: "Convite para grupo"
+                        of 30: "Produto"
+                        else: "Pedido"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 83:
+      if wt == 2:
+        result.kind = "chat"
+        if result.text.len == 0: result.text = "Álbum de mídia"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 75:
+      if wt == 2:
+        result.kind = "chat"
+        result.text = "Evento"
+        pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc extrairRawMidia(msg: PbE2EMessage, slice: string): string =
+  if msg.kind == "audio_sticker" and msg.audioMsgRaw.len > 0:
+    msg.audioMsgRaw
+  elif msg.kind in ["ptt", "audio", "image", "video", "document", "sticker"]:
+    slice
+  else:
+    ""
+
+proc reciboComLeitura(buf: string): bool =
+  ## UserReceipt: readTimestamp (3) ou playedTimestamp (4) preenchido = lida/reproduzida.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo in [3, 4] and wt == 0:
+      if lerVarint(buf, pos) > 0'u64: return true
+    else: pularCampo(buf, pos, wt)
+
+
+proc decodificarWebMessage(buf: string): PbWebMessage =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        let k = decodificarMessageKey(lerSlice(buf, pos))
+        result.remoteJid = k.remoteJid
+        result.fromMe = k.fromMe
+        result.id = k.id
+        result.participant = k.participant
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2:
+        let slice = lerSlice(buf, pos)
+        result.msg = decodificarE2EMessage(slice)
+        result.rawE2E = extrairRawMidia(result.msg, slice)
+      else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.timestamp = int64(lerVarint(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0:
+        result.status = int32(lerVarint(buf, pos))
+        result.hasStatus = true
+      else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2 and result.participant.len == 0: result.participant = lerSlice(buf, pos)
+      else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0:
+        let ts2 = int64(lerVarint(buf, pos))
+        if result.timestamp == 0 and ts2 > 0: result.timestamp = ts2
+      else: pularCampo(buf, pos, wt)
+    of 19:
+      if wt == 2: result.pushname = lerSlice(buf, pos)
+      else: pularCampo(buf, pos, wt)
+    of 37:
+      if wt == 2: result.verifiedBizName = lerSlice(buf, pos)
+      else: pularCampo(buf, pos, wt)
+    of 16:
+      # ignore: no lote INITIAL_STATUS_V3 do pareamento é o único sinal de Status já visto no celular.
+      if wt == 0: result.statusVisto = result.statusVisto or lerVarint(buf, pos) != 0
+      else: pularCampo(buf, pos, wt)
+    of 48:
+      if wt == 0: result.statusVisto = result.statusVisto or lerVarint(buf, pos) != 0
+      else: pularCampo(buf, pos, wt)
+    of 40:
+      if wt == 2:
+        if reciboComLeitura(lerSlice(buf, pos)): result.statusVisto = true
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarHistorySyncMsg(buf: string): PbWebMessage =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: return decodificarWebMessage(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarConversation(buf: string): PbConversation =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.id = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.messages.add decodificarHistorySyncMsg(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 0: result.lastMsgTimestamp = lerVarint(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.unreadCount = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 12:
+      if wt == 0: result.conversationTimestamp = lerVarint(buf, pos) else: pularCampo(buf, pos, wt)
+    of 13:
+      if wt == 2: result.name = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 16:
+      if wt == 0: result.archived = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 19:
+      if wt == 0: result.markedAsUnread = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 24:
+      if wt == 0: result.pinned = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 25:
+      if wt == 0: result.muteEndTime = lerVarint(buf, pos) else: pularCampo(buf, pos, wt)
+    of 35:
+      if wt == 0: result.isParentGroup = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 36:
+      if wt == 0: result.isDefaultSubgroup = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 37:
+      if wt == 2: result.parentGroupId = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 38:
+      if wt == 2: result.displayName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 39:
+      if wt == 2: result.pnJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 42:
+      if wt == 2: result.lidJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 46:
+      if wt == 0: result.locked = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPushname(buf: string): PbPushname =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.id = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.pushname = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPnLidMap(buf: string): PbPnLidMap =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.pnJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.lidJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarInlineContact(buf: string): PbInlineContact =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.pnJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.lidJid = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.fullName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.firstName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarHistorySyncInner(buf: string): PbHistorySync =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 0: result.syncType = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.conversations.add decodificarConversation(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.statusMsgs.add decodificarWebMessage(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 0: result.chunkOrder = uint32(lerVarint(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0:
+        result.progress = uint32(lerVarint(buf, pos))
+        result.hasProgress = true
+      else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 2: result.pushnames.add decodificarPushname(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 15:
+      if wt == 2: result.pnToLidMappings.add decodificarPnLidMap(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 20:
+      if wt == 2: result.inlineContacts.add decodificarInlineContact(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarHistorySyncEvent*(buf: string): PbHistorySync =
+  ## HistorySync (Neonize event wrapper): campo 1 = Data (WAWebProtobufsHistorySync.HistorySync)
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: return decodificarHistorySyncInner(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarMessageSource(buf: string): PbMessageSource =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.chat = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.sender = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.isFromMe = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.isGroup = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result.senderAlt = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 2: result.recipientAlt = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc nomeDeVnameDetails(buf: string): string =
+  ## VerifiedNameCertificate.Details: verifiedName = campo 4.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 4 and wt == 2: result = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarVerifiedName(buf: string): string =
+  ## Neonize VerifiedName: Certificate = 1 (details em bytes no campo 1), Details = 2.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 2 and wt == 2:
+      let n = nomeDeVnameDetails(lerSlice(buf, pos))
+      if n.len > 0: result = n
+    elif campo == 1 and wt == 2:
+      let cert = lerSlice(buf, pos)
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(cert, p2, c2, w2):
+        if c2 == 1 and w2 == 2:
+          let n = nomeDeVnameDetails(lerSlice(cert, p2))
+          if n.len > 0 and result.len == 0: result = n
+        else: pularCampo(cert, p2, w2)
+    else: pularCampo(buf, pos, wt)
+
+proc codificarJidArray*(jids: openArray[PbJid]): string =
+  ## Neonize JIDArray: repeated JID JIDS = 1.
+  for j in jids: addMsgField(result, 1, codificarJid(j))
+
+proc decodificarNomesVerificados*(buf: string): seq[(PbJid, string)] =
+  ## GetUserInfoReturnFunction: UsersInfo = 1 (JID = 1, UserInfo = 2 → VerifiedName = 1).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let item = lerSlice(buf, pos)
+      var jid: PbJid
+      var nome = ""
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(item, p2, c2, w2):
+        if c2 == 1 and w2 == 2: jid = decodificarJid(lerSlice(item, p2))
+        elif c2 == 2 and w2 == 2:
+          let vn = subMsg(lerSlice(item, p2), 1)
+          if vn.len > 0: nome = decodificarVerifiedName(vn).strip()
+        else: pularCampo(item, p2, w2)
+      if jid.user.len > 0 and nome.len > 0: result.add (jid, nome)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarMessageInfo(buf: string): PbMessageInfo =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.source = decodificarMessageSource(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.id = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.msgType = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result.pushname = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.timestamp = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 9:
+      if wt == 2: result.mediaType = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 11:
+      if wt == 2: result.verifiedName = decodificarVerifiedName(lerSlice(buf, pos)).strip()
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarNeonizeMessage*(buf: string): PbNeonizeMessage =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.info = decodificarMessageInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2:
+        let slice = lerSlice(buf, pos)
+        result.msg = decodificarE2EMessage(slice)
+        result.rawE2E = extrairRawMidia(result.msg, slice)
+      else: pularCampo(buf, pos, wt)
+    of 9:
+      if wt == 0: result.isEdit = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarReceipt*(buf: string): PbReceipt =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.source = decodificarMessageSource(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.messageIds.add lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.timestamp = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.receiptType = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc midiaTemEndereco*(raw: string, prof = 0): bool =
+  ## waE2E.Message com mídia: true se a mídia tem url (1) ou directPath. Sem os dois a DLL responde
+  ## "no url present" e nenhuma nova tentativa resolve (o WhatsApp nunca mandou o endereço).
+  ## Sem mídia reconhecida devolve true: quem decide é a DLL.
+  if prof > 4: return true
+  var pos = 0
+  var campo, wt: int
+  while lerTag(raw, pos, campo, wt):
+    if wt != 2:
+      pularCampo(raw, pos, wt)
+      continue
+    let dp = case campo
+             of 3: 11          # imageMessage
+             of 7: 10          # documentMessage
+             of 8: 9           # audioMessage
+             of 9, 66: 13      # videoMessage / ptvMessage
+             of 26: 8          # stickerMessage
+             else: 0
+    let sub = lerSlice(raw, pos)
+    if dp > 0:
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(sub, p2, c2, w2):
+        if w2 == 2 and (c2 == 1 or c2 == dp):
+          if lerSlice(sub, p2).len > 0: return true
+        else: pularCampo(sub, p2, w2)
+      return false
+    if campo in [37, 40, 53, 55, 58, 59, 62, 74, 118, 134]:   # FutureProofMessage { message = 1 }
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(sub, p2, c2, w2):
+        if c2 == 1 and w2 == 2: return midiaTemEndereco(lerSlice(sub, p2), prof + 1)
+        pularCampo(sub, p2, w2)
+  true
+
+type PbPresence* = object
+  de*: PbJid
+  indisponivel*: bool
+  lastSeen*: int64          ## Unix (s); 0 quando online ou escondido pela privacidade
+
+proc decodificarPresence*(buf: string): PbPresence =
+  ## Neonize.Presence (evento 20): From=1, Unavailable=2, LastSeen=3.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.de = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: result.indisponivel = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.lastSeen = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarJidCampo1*(buf: string): PbJid =
+  ## ChatDelete (51) e ChatClear (54) têm campo 1 = JID.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: return decodificarJid(lerSlice(buf, pos))
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarActionBool(buf: string): tuple[flag: bool, ts: int64] =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 0: result.flag = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: result.ts = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarChatEstadoEv*(buf: string): PbChatEstadoEv =
+  ## ChatArchive (46), ChatPin (47), ChatMute (48), ChatMarkAsRead (49): 1=JID, 3=Action.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2:
+        let a = decodificarActionBool(lerSlice(buf, pos))
+        result.flag = a.flag
+        result.muteEndTimestamp = a.ts
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarMsgDeleteForMe*(buf: string): PbMsgDeleteForMe =
+  ## MessageDeleteForMe (52): 1=ChatJID, 4=MessageID.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.chatJid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.msgId = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarBoolCampo1(buf: string): bool =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 0: result = lerVarint(buf, pos) != 0
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarStrCampo1(buf: string): string =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: return lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarGroupParticipant(buf: string): PbGroupParticipant =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.lid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2: result.phoneNumber = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.isAdmin = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 0: result.isSuperAdmin = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result.displayName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarGroupInfo(buf: string): PbGroupInfo =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 2: result.name = decodificarStrCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result.isLocked = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 2: result.isAnnounce = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 10:
+      if wt == 2: result.isParent = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 11:
+      if wt == 2: result.linkedParentJid = decodificarJid(decodificarStrCampo1(lerSlice(buf, pos))) else: pularCampo(buf, pos, wt)
+    of 12:
+      if wt == 2: result.isDefaultSubGroup = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 15:
+      if wt == 2: result.participants.add decodificarGroupParticipant(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarJoinedGroupsRet*(buf: string): PbJoinedGroupsRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.groups.add decodificarGroupInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc codificarMensagemTexto*(texto: string, quotedId: string = "",
+                             quotedTexto: string = "",
+                             quotedParticipant: string = "",
+                             quotedRemoteJid: string = "",
+                             mentionedJids: seq[string] = @[],
+                             quotedMsgRaw: string = ""): string =
+  ## Codifica `waE2E.Message` como texto simples (`conversation=1`) ou com resposta/menções (`extendedTextMessage=6`).
+  ## quotedMsgRaw: a mensagem citada original (mídia com prévia, legenda, duração); senão vai só o texto.
+  ## quotedRemoteJid: só quando a citada é de OUTRA conversa (ex.: responder em particular a um grupo).
+  result = ""
+  if quotedId.len == 0 and mentionedJids.len == 0:
+    addStr(result, 1, texto)
+    return
+
+  var ctx = ""
+  if quotedId.len > 0:
+    addStr(ctx, 1, quotedId)
+    if quotedParticipant.len > 0:
+      addStr(ctx, 2, jidParaWhatsAppString(quotedParticipant))
+    if quotedMsgRaw.len > 0:
+      addMsgField(ctx, 3, quotedMsgRaw)
+    else:
+      var qMsg = ""
+      addStr(qMsg, 1, quotedTexto)
+      addMsgField(ctx, 3, qMsg)
+    if quotedRemoteJid.len > 0:
+      addStr(ctx, 4, jidParaWhatsAppString(quotedRemoteJid))
+  for m in mentionedJids:
+    let jw = jidParaWhatsAppString(m)
+    if jw.len > 0:
+      addStr(ctx, 15, jw)
+
+  var ext = ""
+  addStr(ext, 1, texto)
+  addTag(ext, 17, 2)
+  addVarint(ext, uint64(ctx.len))
+  ext.add ctx
+
+  addTag(result, 6, 2)
+  addVarint(result, uint64(ext.len))
+  result.add ext
+
+type
+  PbUploadRet* = object
+    erro*, url*, directPath*, mediaKey*, fileEncSha256*, fileSha256*, sidecar*: string
+    fileLength*: uint64
+
+proc decodificarUploadRet*(buf: string): PbUploadRet =
+  ## UploadReturnFunction: 1 = UploadResponse, 2 = Error.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 2 and wt == 2: result.erro = lerSlice(buf, pos)
+    elif campo == 1 and wt == 2:
+      let ur = lerSlice(buf, pos)
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(ur, p2, c2, w2):
+        if w2 == 2 and c2 in [1, 2, 4, 5, 6, 8]:
+          let v = lerSlice(ur, p2)
+          case c2
+          of 1: result.url = v
+          of 2: result.directPath = v
+          of 4: result.mediaKey = v
+          of 5: result.fileEncSha256 = v
+          of 8: result.sidecar = v
+          else: result.fileSha256 = v
+        elif c2 == 7 and w2 == 0: result.fileLength = lerVarint(ur, p2)
+        else: pularCampo(ur, p2, w2)
+    else: pularCampo(buf, pos, wt)
+
+proc codificarMensagemVoz*(up: PbUploadRet, segundos: int, waveform: string, mediaKeyTs: int64): string =
+  ## waE2E.Message{audioMessage(8)} como mensagem de voz (PTT), com a mídia já enviada ao servidor.
+  var a = ""
+  addStr(a, 1, up.url)
+  addStr(a, 2, "audio/ogg; codecs=opus")
+  addStr(a, 3, up.fileSha256)
+  addTag(a, 4, 0)
+  addVarint(a, up.fileLength)
+  addU32(a, 5, uint32(max(0, segundos)))
+  addBool(a, 6, true)
+  addStr(a, 7, up.mediaKey)
+  addStr(a, 8, up.fileEncSha256)
+  addStr(a, 9, up.directPath)
+  addI64(a, 10, mediaKeyTs)
+  if waveform.len > 0: addStr(a, 19, waveform)
+  addMsgField(result, 8, a)
+
+proc codificarMensagemMidia*(up: PbUploadRet, tipoMidia: int, mime, nomeArq, legenda: string,
+                             mediaKeyTs: int64): string =
+  ## waE2E.Message com a mídia já enviada. tipoMidia: 0 imagem, 1 vídeo, 2 áudio, 3 documento (o mesmo
+  ## índice do Upload). Documento com legenda vai dentro de documentWithCaptionMessage, como no app oficial.
+  var a = ""
+  addStr(a, 1, up.url)
+  addStr(a, 2, mime)
+  case tipoMidia
+  of 0:
+    if legenda.len > 0: addStr(a, 3, legenda)
+    addStr(a, 4, up.fileSha256)
+    addTag(a, 5, 0); addVarint(a, up.fileLength)
+    addStr(a, 8, up.mediaKey)
+    addStr(a, 9, up.fileEncSha256)
+    addStr(a, 11, up.directPath)
+    addI64(a, 12, mediaKeyTs)
+    addMsgField(result, 3, a)
+  of 1:
+    addStr(a, 3, up.fileSha256)
+    addTag(a, 4, 0); addVarint(a, up.fileLength)
+    addStr(a, 6, up.mediaKey)
+    if legenda.len > 0: addStr(a, 7, legenda)
+    addStr(a, 11, up.fileEncSha256)
+    addStr(a, 13, up.directPath)
+    addI64(a, 14, mediaKeyTs)
+    if up.sidecar.len > 0: addStr(a, 18, up.sidecar)
+    addMsgField(result, 9, a)
+  of 2:
+    addStr(a, 3, up.fileSha256)
+    addTag(a, 4, 0); addVarint(a, up.fileLength)
+    addStr(a, 7, up.mediaKey)
+    addStr(a, 8, up.fileEncSha256)
+    addStr(a, 9, up.directPath)
+    addI64(a, 10, mediaKeyTs)
+    addMsgField(result, 8, a)
+  else:
+    addStr(a, 3, nomeArq)
+    addStr(a, 4, up.fileSha256)
+    addTag(a, 5, 0); addVarint(a, up.fileLength)
+    addStr(a, 7, up.mediaKey)
+    addStr(a, 8, nomeArq)
+    addStr(a, 9, up.fileEncSha256)
+    addStr(a, 10, up.directPath)
+    addI64(a, 11, mediaKeyTs)
+    if legenda.len > 0:
+      addStr(a, 20, legenda)
+      var interna = ""
+      addMsgField(interna, 7, a)
+      var futuro = ""
+      addMsgField(futuro, 1, interna)
+      addMsgField(result, 53, futuro)
+    else:
+      addMsgField(result, 7, a)
+
+proc contextoEncaminhada(): string =
+  addU32(result, 21, 1)      # ContextInfo.forwardingScore
+  addBool(result, 22, true)  # ContextInfo.isForwarded
+
+proc codificarTextoEncaminhado*(texto: string): string =
+  var ext = ""
+  addStr(ext, 1, texto)
+  addMsgField(ext, 17, contextoEncaminhada())
+  addMsgField(result, 6, ext)
+
+proc refazerContexto(raw, ctxNovo: string): string =
+  ## Cópia da mensagem sem a citação/menções antigas (contextInfo) e sem o messageContextInfo da original;
+  ## ctxNovo (se houver) entra no lugar. Texto simples só vira extendedText quando há contexto novo.
+  const comContexto = [3, 4, 5, 6, 7, 8, 9, 26]   # image, contact, location, extText, document, audio, video, sticker
+  var pos = 0
+  var campo, wt: int
+  while pos < raw.len:
+    let inicio = pos
+    if not lerTag(raw, pos, campo, wt): break
+    if campo == 1 and wt == 2 and ctxNovo.len > 0:
+      var ext = ""
+      addStr(ext, 1, lerSlice(raw, pos))
+      addMsgField(ext, 17, ctxNovo)
+      addMsgField(result, 6, ext)
+    elif campo == 35:
+      pularCampo(raw, pos, wt)
+    elif wt == 2 and campo in comContexto:
+      let interno = lerSlice(raw, pos)
+      var novo = ""
+      var p2 = 0
+      var c2, w2: int
+      while p2 < interno.len:
+        let i2 = p2
+        if not lerTag(interno, p2, c2, w2): break
+        pularCampo(interno, p2, w2)
+        if c2 != 17: novo.add interno[i2 ..< p2]
+      if ctxNovo.len > 0: addMsgField(novo, 17, ctxNovo)
+      addMsgField(result, campo, novo)
+    else:
+      pularCampo(raw, pos, wt)
+      result.add raw[inicio ..< pos]
+
+proc codificarEncaminhada*(raw: string): string =
+  ## Mesma mensagem (a mídia continua no servidor: sem baixar nem reenviar o arquivo), marcada como encaminhada.
+  refazerContexto(raw, contextoEncaminhada())
+
+proc mensagemParaCitacao*(raw: string): string =
+  ## A mensagem original como vai dentro da resposta (quotedMessage): sem o contexto dela.
+  refazerContexto(raw, "")
+
+proc decodificarSendResponse(buf: string): tuple[ts: int64, id: string] =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 0: result.ts = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.id = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarSendMessageRet*(buf: string): PbSendMessageRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2:
+        let sr = decodificarSendResponse(lerSlice(buf, pos))
+        result.timestamp = sr.ts
+        result.id = sr.id
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPrivacySettings*(buf: string): PbPrivacySettings =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 0: result.groupAdd = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 0: result.lastSeen = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.status = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.profile = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 0: result.readReceipts = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.callAdd = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 0: result.online = int32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarTryFetchPrivacySettingsRet*(buf: string): PbPrivacySettings =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result = decodificarPrivacySettings(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarPrivacySettingsEv*(buf: string): PbPrivacySettingsEv =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.settings = decodificarPrivacySettings(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 0: result.readReceiptsChanged = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarBuildMessageRet*(buf: string): PbBuildMessageRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.msgBytes = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarDownloadRet*(buf: string): PbDownloadRet =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.dados = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+type MutacaoApp = tuple[indices: seq[string], version: int32, valor: string]
+
+proc codificarPatchInfoN(patchType: int32, mutacoes: openArray[MutacaoApp], tsMs: int64): string =
+  ## Neonize PatchInfo: 1 timestamp, 2 tipo (1 CRITICAL_BLOCK, 2 CRITICAL_UNBLOCK_LOW, 3 REGULAR_LOW,
+  ## 4 REGULAR_HIGH, 5 REGULAR), 3 MutationInfo repetido {1 índice, 2 versão, 3 SyncActionValue}.
+  result = ""
+  addI64(result, 1, tsMs)
+  addI32(result, 2, patchType)
+  for m in mutacoes:
+    var mut = ""
+    for idx in m.indices:
+      addStr(mut, 1, idx)
+    addI32(mut, 2, m.version)
+    addMsgField(mut, 3, m.valor)
+    addMsgField(result, 3, mut)
+
+proc codificarPatchInfo(patchType: int32, indices: seq[string], version: int32,
+                        syncActionValue: string, tsMs: int64): string =
+  codificarPatchInfoN(patchType, [(indices, version, syncActionValue)], tsMs)
+
+proc codificarIntervaloMsgs(chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string,
+                            lastMsgTsSec: int64): string =
+  ## SyncActionMessageRange: 1 lastMessageTimestamp, 2 lastSystemMessageTimestamp, 3 messages {1 key, 2 timestamp}.
+  result = ""
+  addI64(result, 1, lastMsgTsSec)
+  addI64(result, 2, lastMsgTsSec)
+  if lastMsgId.len > 0:
+    var mk = ""
+    addStr(mk, 1, jidParaWhatsAppString(chatJid))
+    addBool(mk, 2, lastFromMe)
+    addStr(mk, 3, lastMsgId)
+    if lastParticipantJid.len > 0:
+      addStr(mk, 4, jidParaWhatsAppString(lastParticipantJid))
+    var sm = ""
+    addMsgField(sm, 1, mk)
+    addI64(sm, 2, lastMsgTsSec)
+    addMsgField(result, 3, sm)
+
+proc valorPinConversa(fixar: bool, agoraMs: int64): string =
+  var act = ""
+  addBool(act, 1, fixar)
+  result = ""
+  addI64(result, 1, agoraMs)
+  addMsgField(result, 5, act)
+
+proc codificarPatchArquivar*(chatJid: string, arquivar: bool, lastMsgId: string, lastFromMe: bool,
+                             lastParticipantJid: string, lastMsgTsSec: int64, agoraMs: int64): string =
+  ## appstate.BuildArchive (whatsmeow): REGULAR_LOW, ["archive", jid] versão 3 com archiveChatAction (17)
+  ## {1 archived, 2 messageRange}; arquivar também desafixa (["pin_v1", jid], como no WhatsApp).
+  let chatWa = jidParaWhatsAppString(chatJid)
+  var act = ""
+  addBool(act, 1, arquivar)
+  addMsgField(act, 2, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 17, act)
+  var muts: seq[MutacaoApp] = @[(@["archive", chatWa], 3'i32, val)]
+  if arquivar: muts.add((@["pin_v1", chatWa], 5'i32, valorPinConversa(false, agoraMs)))
+  codificarPatchInfoN(3'i32, muts, agoraMs)
+
+proc codificarPatchApagarConversa*(chatJid: string, lastMsgId: string, lastFromMe: bool,
+                                   lastParticipantJid: string, lastMsgTsSec: int64,
+                                   deleteMedia: bool, agoraMs: int64): string =
+  ## appstate.BuildDeleteChat (whatsmeow): REGULAR_HIGH (4), ["deleteChat", jid, "0"/"1"] versão 6 com
+  ## deleteChatAction (22) {1 messageRange}.
+  var act = ""
+  addMsgField(act, 1, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 22, act)
+  codificarPatchInfo(4'i32, @["deleteChat", jidParaWhatsAppString(chatJid), (if deleteMedia: "1" else: "0")],
+                     6'i32, val, agoraMs)
+
+proc codificarPatchContato*(jid, nomeCompleto, primeiroNome, lidJid: string, agoraMs: int64): string =
+  ## Salva/edita na agenda do celular: CRITICAL_UNBLOCK_LOW (2), ["contact", jid] versão 2 com
+  ## contactAction (3) {1 fullName, 2 firstName, 3 lidJID, 4 saveOnPrimaryAddressbook}.
+  var act = ""
+  addStr(act, 1, nomeCompleto)
+  addStr(act, 2, primeiroNome)
+  if lidJid.len > 0: addStr(act, 3, lidJid)
+  addBool(act, 4, true)
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 3, act)
+  codificarPatchInfo(2'i32, @["contact", jidParaWhatsAppString(jid)], 2'i32, val, agoraMs)
+
+proc decodificarBlocklistRet*(buf: string): tuple[jids: seq[string], erro: string] =
+  ## GetBlocklistReturnFunction: 1 Blocklist {1 DHash, 2 JIDs, 4 Items {1 LID, 2 PN, 3 Active}}, 2 Error.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let bl = lerSlice(buf, pos)
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(bl, p2, c2, w2):
+        if c2 == 2 and w2 == 2:
+          let j = jidParaString(decodificarJid(lerSlice(bl, p2)))
+          if j.len > 0 and j notin result.jids: result.jids.add j
+        elif c2 == 4 and w2 == 2:
+          let it = lerSlice(bl, p2)
+          var p3 = 0
+          var c3, w3: int
+          while lerTag(it, p3, c3, w3):
+            if (c3 == 1 or c3 == 2) and w3 == 2:
+              let j = jidParaString(decodificarJid(lerSlice(it, p3)))
+              if j.len > 0 and '@' in j and j.split('@')[0].len > 0 and j notin result.jids: result.jids.add j
+            else: pularCampo(it, p3, w3)
+        else: pularCampo(bl, p2, w2)
+    elif campo == 2 and wt == 2:
+      result.erro = lerSlice(buf, pos)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc codificarPinMensagem*(chatJid: string, fromMe: bool, msgId, participanteJid: string,
+                           fixar: bool, segundos: int64, agoraMs: int64): string =
+  ## waE2E.Message com PinInChatMessage (63) — fixar (1) ou desafixar (2) para todos — e, ao fixar,
+  ## o prazo em MessageContextInfo (35: 5 = segundos, 9 = STATIC). A chave segue o BuildMessageKey do
+  ## whatsmeow: participante só em grupo e quando a mensagem não é minha.
+  var chave = ""
+  addStr(chave, 1, jidParaWhatsAppString(chatJid))
+  addBool(chave, 2, fromMe)
+  addStr(chave, 3, msgId)
+  if participanteJid.len > 0: addStr(chave, 4, jidParaWhatsAppString(participanteJid))
+  var pin = ""
+  addMsgField(pin, 1, chave)
+  addI32(pin, 2, (if fixar: 1'i32 else: 2'i32))
+  addI64(pin, 3, agoraMs)
+  result = ""
+  if fixar:
+    var ctx = ""
+    addU32(ctx, 5, uint32(segundos))
+    addI32(ctx, 9, 1'i32)
+    addMsgField(result, 35, ctx)
+  addMsgField(result, 63, pin)
+
+proc codificarPatchFixarConversa*(chatJid: string, fixar: bool, agoraMs: int64): string =
+  ## PatchInfo de appstate.BuildPin (whatsmeow): REGULAR_LOW (3), índice ["pin_v1", jid], versão 5,
+  ## SyncActionValue.pinAction (5) {pinned}.
+  codificarPatchInfo(3'i32, @["pin_v1", jidParaWhatsAppString(chatJid)], 5'i32,
+                     valorPinConversa(fixar, agoraMs), agoraMs)
+
+proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
+                                       participantJid: string, msgTsSec: int64,
+                                       deleteMedia: bool = true,
+                                       agoraMs: int64 = 0): string =
+  ## Constrói `PatchInfo` (`REGULAR_HIGH=4`) para apagar mensagem "para mim" via AppStateSync.
+  let chatWa = jidParaWhatsAppString(chatJid)
+  let partWa = if participantJid.len > 0: jidParaWhatsAppString(participantJid) else: "0"
+  let fromStr = if fromMe: "1" else: "0"
+  var act = ""
+  addBool(act, 1, deleteMedia)
+  addI64(act, 2, msgTsSec)
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 18, act)
+  codificarPatchInfo(4'i32, @["deleteMessageForMe", chatWa, msgId, fromStr, partWa],
+                     3'i32, val, agoraMs)
+
+proc codificarPatchClearChat*(chatJid: string, lastMsgId: string, lastFromMe: bool,
+                              lastParticipantJid: string, lastMsgTsSec: int64,
+                              deleteMedia: bool, agoraMs: int64 = 0): string =
+  ## Constrói `PatchInfo` (`REGULAR_HIGH=4`) para limpar conversa (`clearChat`) via AppStateSync.
+  let chatWa = jidParaWhatsAppString(chatJid)
+  let delStr = if deleteMedia: "1" else: "0"
+  var act = ""
+  addMsgField(act, 1, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 21, act)
+  codificarPatchInfo(4'i32, @["clearChat", chatWa, delStr, "0"],
+                     6'i32, val, agoraMs)

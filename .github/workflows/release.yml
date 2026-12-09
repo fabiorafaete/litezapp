@@ -24,23 +24,23 @@ jobs:
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' atualizadorapp/versao.nim)
+          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' src/updater/atualizadorapp/versao.nim)
           echo "Tag: $tag — VERSAO_APP: $versao"
           if [ "$tag" != "$versao" ]; then
-            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em atualizadorapp/versao.nim."
+            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em src/updater/atualizadorapp/versao.nim."
             exit 1
           fi
 
       - name: Compilar o LitZap (release)
-        run: nim c -d:release --app:gui -o:main.exe main.nim
+        run: nim c -d:release -o:main.exe src/main.nim
 
       - name: Montar a pasta da release
         shell: bash
         run: |
           mkdir -p release
           cp main.exe release/
-          cp sqlcipher.dll libssl-1_1-x64.dll libcrypto-1_1-x64.dll release/
-          cp -r lib release/lib
+          # As DLLs não vão na release do app: ficam no pacote litezapp-bin.zip da release bin-dlls.
+          # O autoatualizador só troca o main.exe (verificado pelo SHA256SUMS assinado).
 
       - name: Gerar SHA256SUMS
         shell: bash
@@ -71,8 +71,5 @@ jobs:
         with:
           files: |
             release/main.exe
-            release/sqlcipher.dll
-            release/libssl-1_1-x64.dll
-            release/libcrypto-1_1-x64.dll
             release/SHA256SUMS
             release/SHA256SUMS.minisig

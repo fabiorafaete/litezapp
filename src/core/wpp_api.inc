@@ -1,0 +1,24 @@
+# LiteZapp — Utilitários de texto, IDs e estado de sessão (Neonize FFI).
+# Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
+
+proc pararServidor(e: var Estado)
+proc garantirServidor(e: var Estado, kind: int, payload: string): bool
+
+proc acaoIndisponivel(acao: string) =
+  ## Ação que ainda não tem export Neonize ligado no cliente: avisa sem fingir sucesso.
+  enviarEvento(EV_ERRO, acao & ": ainda não disponível nesta versão.")
+
+proc primeiroNaoVazio(xs: varargs[string]): string =
+  for x in xs:
+    if x.strip().len > 0: return x.strip()
+
+proc limpar(s: string): string =
+  result = s
+  for c in [SEP_REG, SEP_CAMPO, SEP_GRUPO, '\r', '\n']:
+    result = result.replace(c, ' ')
+
+proc parteUsuario(id: string): string =
+  let i = id.find('@')
+  if i > 0: id[0 ..< i] else: id
+
+proc ehGrupo(id: string): bool = id.endsWith("@g.us")

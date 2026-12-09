@@ -34,7 +34,7 @@ Qualquer PR/commit que adicione UI sem esse cuidado é considerado incompleto.
 
 Antes de criar algo novo, olhe como já é feito aqui:
 
-- **Estrutura**: `atualizadorapp/` = versão e atualização; `tests/` = testes; conexão com o WhatsApp via Neonize.
+- **Estrutura**: `src/` = código do app; `src/updater/atualizadorapp/` = versão e atualização; `tests/` = testes; conexão com o WhatsApp via Neonize.
 - **Nomenclatura**: nomes de arquivos, funções e variáveis em português, no mesmo estilo dos arquivos vizinhos (ex.: `wpp_*.inc` para protocolo WhatsApp, `acessibilidade.nim` para a camada de acessibilidade).
 - **Nim**: siga o estilo de indentação, convenções de nome (camelCase para procs/vars, conforme já usado) e a forma como módulos são importados/incluídos (`.inc` vs `.nim`) já presente no arquivo mais próximo do que você está editando.
 - Não invente abstração nova, dependência nova ou padrão novo se já existe um jeito estabelecido de fazer a mesma coisa no repositório.

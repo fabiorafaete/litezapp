@@ -1,4 +1,4 @@
-## Testa a verificação de assinatura minisign (atualizadorapp/minisign.nim) usando um par Ed25519
+## Testa a verificação de assinatura minisign (src/updater/atualizadorapp/minisign.nim) usando um par Ed25519
 ## gerado na hora via criptoffi (não depende de ter o executável `minisign` instalado para testar).
 import std/[unittest, base64]
 import criptoffi

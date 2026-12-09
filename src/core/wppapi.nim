@@ -1,0 +1,219 @@
+import std/[json, os, strutils, locks, times, tables, base64, algorithm, sets]
+import winim/lean
+import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
+import neonize_ffi, protobuf_mini, ../utils/qrcodegen
+import std/math, ../utils/opusdec
+import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
+from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe, tipoDeEnvio
+export registro
+
+
+# Partes do módulo, na ordem em que o código precisa delas (ver cada arquivo .inc).
+include "wpp_filas.inc"
+include "wpp_ligacao_fila.inc"
+include "wpp_comandos.inc"
+include "wpp_estado.inc"
+include "wpp_api.inc"
+include "wpp_mensagens.inc"
+include "wpp_conversas_estado.inc"
+include "wpp_sincronizacao.inc"
+include "wpp_servidor.inc"
+include "wpp_sessao.inc"
+include "wpp_presenca.inc"
+include "wpp_webhook.inc"
+include "wpp_ticks.inc"
+include "wpp_envio.inc"
+include "wpp_historico.inc"
+include "wpp_acoes_msg.inc"
+include "wpp_saidas.inc"
+include "wpp_fixadas.inc"
+include "wpp_acoes_conversa.inc"
+include "wpp_conversas_cmd.inc"
+include "wpp_ligacoes.inc"
+include "wpp_status.inc"
+
+proc cmdSair(e: var Estado) =
+  finalizarChamadaForcada(e, "A ligação foi encerrada porque a sessão foi desconectada.")
+  esquecerMemoriaChat()
+  e.saidas.setLen(0)
+  fixadasPorChat.clear()
+  fixadasOcultas.clear()
+  ultimoPayloadFix.clear()
+  histUltimaAncora.clear()
+  histSemCrescer.clear()
+  histAutoPedido.clear()
+  e.convCarregado = false
+  e.convArq.clear()
+  e.convSil.clear()
+  e.srvArquivadas.clear()
+  e.srvSilencio.clear()
+  e.convFix.clear()
+  e.srvFixadas.clear()
+  e.srvGrupo.clear()
+  e.srvCom.clear()
+  e.comOculta.clear()
+  e.comNomePai.clear()
+  e.comAnuncio.clear()
+  e.meuUser = ""
+  e.meusIds.clear()
+  e.meuLidBuscado = false
+  e.ultimoEvMeusIds = ""
+  esquecerMeuUsuarioWpp()
+  meuNomeWpp = ""
+  nomesJidsGlobal.clear()
+  contatosAgendaGlobal.clear()
+  e.lidFone.clear()
+  lidFoneGlobal.clear()
+  lidFalhou.clear()
+  e.contatosAgenda.clear()
+  e.chatsHist.clear()
+  e.histPushnames.clear()
+  e.histContatos.clear()
+  e.ultimasHist.clear()
+  e.gruposMeta.clear()
+  e.gruposAtualizadosEm = 0
+  e.chatsDirty = false
+  try: metaGravar("chats_tempos", "")
+  except Exception: discard
+  e.agendaAtualizadaEm = 0
+  e.grupoParticipantes.clear()
+  e.grupoSouAdmin.clear()
+  e.grupoPartConsulta.clear()
+  enviarEvento(EV_MEUS_IDS, "")
+  discard neonizeLogout()
+  neonizeParar()
+  e.neonizeOnline = false
+  limparMarcadorSessao()
+  e.modo = mOciosa
+  e.chatId = ""
+  e.syncAtiva = false
+  e.syncPendente = false
+  try: limparTudoLocal()
+  except Exception: discard
+  resetarSyncStatus()
+  enviarEvento(EV_DESCONECTADO, "Sessão encerrada com sucesso.")
+
+proc threadWpp*() {.thread.} =
+  marcarWppIniciado()
+  defer: marcarWppEncerrado()
+  let erroBanco = abrirBanco()
+  if erroBanco.len == 0:
+    try: migrarHistorico()
+    except Exception: registrarExcecao("Migração do histórico falhou")
+  if erroBanco.len > 0:
+    escreverLog("BANCO: " & erroBanco)
+    enviarEvento(EV_ERRO, erroBanco)
+    return
+  var e = Estado(cfg: carregarConfig(), modo: mOciosa, naoLidas: initTable[string, int](),
+                 primeiraLista: true, confirmacaoLeitura: true)
+  while true:
+    try:
+      processarEventosNeonize(e)
+      var k = 0
+      var s = ""
+      if proximoComando(k, s):
+        case k
+        of CMD_ENCERRAR:
+          # Grava primeiro o que a DLL já recebeu (e confirmou ao WhatsApp); depois para o cliente.
+          if e.modo != mLogin: guardarEventosAoEncerrar(e)
+          if s == "1":
+            if e.modo in {mConectado, mReconectando, mLogin}: fecharSessao(e, 3000)
+            pararServidor(e)
+          else: soltarServidor(e)
+          liberarDesktopOculto()
+          fecharBanco()
+          acquire(lockFilas)
+          try: limparFila(filaEv); limparFila(filaCmd)
+          finally: release(lockFilas)
+          return
+        of CMD_INICIAR: cmdIniciar(e)
+        of CMD_QR: cmdQr(e, s == "1")
+        of CMD_FONE: cmdFone(e, s)
+        of CMD_CANCELAR:
+          if e.modo == mLogin: fecharSessao(e)
+          e.modo = mOciosa
+          enviarEvento(EV_PRONTO)
+        of CMD_ABRIR: cmdAbrir(e, s)
+        of CMD_FECHAR_CHAT:
+          e.chatId = ""
+          esquecerMemoriaChat()
+        of CMD_ENVIAR, CMD_ANEXO, CMD_ENVIAR_AUDIO, CMD_RESPONDER: enfileirarSaida(e, k, s)
+        of CMD_BAIXAR_AUDIO: cmdBaixarAudio(e, s, false)
+        of CMD_PREFETCH_AUDIO: cmdBaixarAudio(e, s, true)
+        of CMD_MARCAR_REPRODUZIDO:
+          let pRec = s.split(SEP_CAMPO, 1)
+          if pRec.len == 2 and pRec[0].len > 0 and pRec[1].len > 0:
+            enviarReciboLeituraChat(e, normalizarJid(pRec[0]), @[pRec[1]], played = true)
+        of CMD_PRESENCA: cmdPresenca(e, s)
+        of CMD_BUSCAR: cmdBuscar(e, s)
+        of CMD_MAIS_ANTIGAS: cmdMaisAntigas(e)
+        of CMD_APAGAR_MENSAGEM: cmdApagarMensagem(e, s)
+        of CMD_ENCAMINHAR: cmdEncaminhar(e, s)
+        of CMD_REAGIR: cmdReagir(e, s)
+        of CMD_EDITAR: cmdEditar(e, s)
+        of CMD_FIXAR: cmdFixar(e, s)
+        of CMD_FAVORITAR: cmdFavoritar(e, s)
+        of CMD_LISTAR_FIXADAS: cmdListarFixadas(e, s)
+        of CMD_DENUNCIAR: cmdDenunciar(e, s)
+        of CMD_SALVAR_MIDIA: cmdSalvarMidia(e, s)
+        of CMD_ARQUIVAR: cmdArquivar(e, s)
+        of CMD_SILENCIAR: cmdSilenciar(e, s)
+        of CMD_LIMPAR_CONVERSA: cmdLimparConversa(e, s)
+        of CMD_FIXAR_CONVERSA: cmdFixarConversa(e, s)
+        of CMD_SAIR_GRUPO: cmdSairGrupo(e, s)
+        of CMD_ADD_MEMBROS: cmdAdicionarMembros(e, s)
+        of CMD_COMUNIDADE: cmdComunidade(e, s)
+        of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
+        of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
+        of CMD_LISTAR_STATUS: cmdListarStatus(e)
+        of CMD_MARCAR_STATUS_VISTO: cmdMarcarStatusVisto(e, s)
+        of CMD_PUBLICAR_STATUS: cmdPublicarStatus(e, s)
+        of CMD_REMOVER_STATUS: cmdRemoverStatus(e, s)
+        of CMD_VISTOS_STATUS: cmdVerVistosStatus(e, s)
+        of CMD_RESPONDER_STATUS: cmdResponderStatus(e, s)
+        of CMD_REAGIR_STATUS: cmdReagirStatus(e, s)
+        of CMD_LISTAR_CONTATOS: atualizarAgendaContatos(e)   # agenda de até 5 min vale; mudanças no celular chegam por ContactSyncEv
+        of CMD_SALVAR_CONTATO: cmdSalvarContato(e, s)
+        of CMD_REMOVER_CONTATO: cmdRemoverContato(e, s)
+        of CMD_BLOQUEAR: cmdBloquear(e, s)
+        of CMD_APAGAR_CONVERSA: cmdApagarConversa(e, s)
+        of CMD_LIGAR: cmdLigar(e, s)
+        of CMD_CHAMADA_ATENDER: cmdChamadaAtender(e, s)
+        of CMD_CHAMADA_ENCERRAR: cmdChamadaEncerrar(e, s)
+        of CMD_CHAMADA_MUDO: cmdChamadaMudo(e, s)
+        of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
+        of CMD_SAIR: cmdSair(e)
+        of CMD_ATUALIZAR:
+          if e.modo == mConectado:
+            e.ultimoChats = 0
+            atualizarChats(e)
+        of CMD_RETOMAR: e.retomou = true
+        else: discard
+        continue
+      if e.retomou and e.modo != mConectado:
+        if e.modo == mReconectando:
+          e.reconProx = 0
+          e.reconForcar = true
+        e.retomou = false
+      tickChamada(e)
+      case e.modo
+      of mLogin: tickLogin(e)
+      of mConectado: tickConectado(e)
+      of mReconectando: tickReconectando(e)
+      of mOciosa, mAtualizando: discard
+      tickPresenca(e)   # conversa aberta: reassina a presença e expira o "online" velho
+      tickStatus(e)   # Status: lista do banco, recibos/remoções pendentes e histórico de status@broadcast
+      atualizarEstadoBandeja(e)
+
+      # Com eventos ou comandos esperando, não dorme: a fila anda sem os 60 ms de pausa por volta.
+      let t0 = epochTime()
+      if not (neonizeTemEventos() or haComandoPendente()): sleep(20)
+      if epochTime() - t0 > 20.0:
+        e.retomou = true
+    except Exception:
+      registrarExcecao("Erro no laço do Neonize")
+      sleep(500)
+    let t1 = epochTime()
+    if not (neonizeTemEventos() or haComandoPendente()): sleep(40)
+    if epochTime() - t1 > 20.0:
+      e.retomou = true
