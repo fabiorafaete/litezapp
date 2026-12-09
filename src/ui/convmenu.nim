@@ -3,7 +3,7 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em convregras.nim.
 ## O popup é o mesmo das mensagens (msgmenu.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
-import acessibilidade, winutil, msgacoes, msgmenu, convregras
+import acessibilidade, winutil, msgmenu, convregras
 
 const
   BASE_LISTA = 3000

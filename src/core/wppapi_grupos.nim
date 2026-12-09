@@ -1,7 +1,7 @@
 ## LiteZapp — Normalização de agenda de contatos, grupos,
 ## participantes/administradores e envio de menções.
 import std/[json, strutils, tables, sets, algorithm]
-import sessao, mencoes
+import mencoes
 
 type
   RespGrupo* = object

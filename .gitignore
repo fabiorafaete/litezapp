@@ -26,3 +26,6 @@ bin/
 # Variáveis de ambiente locais
 .env
 .env.local
+
+# Instruções locais do Claude Code (não vão para o servidor)
+CLAUDE.md

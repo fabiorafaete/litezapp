@@ -30,7 +30,19 @@ when defined(release):
   switch("lineTrace", "off")
   switch("excessiveStackTrace", "off")
   switch("define", "strip")
+  # Checagens de limite/nil continuam LIGADAS de propósito (estabilidade > poucos KB).
+  # Também NÃO usamos -march=native (o exe tem que rodar em qualquer PC x64) nem --panics:on.
+  #
+  # Núcleos para o LTO: no Windows o -flto=auto cai para modo serial (sem jobserver do make).
+  let nucleos = (if getEnv("NUMBER_OF_PROCESSORS") != "": getEnv("NUMBER_OF_PROCESSORS") else: "4")
   # LTO de verdade: precisa estar na compilação E no link (antes só estava no link e não fazia nada).
+  # -flto=N: usa todos os núcleos no link. -fno-fat-lto-objects: .o só com bytecode LTO (build mais rápido).
+  # -fno-semantic-interposition: o GCC pode fazer inline entre funções do próprio exe (seguro em .exe).
+  # -fmerge-constants: junta strings/constantes iguais. -fno-ident: tira a string de versão do GCC.
   # Seções separadas + --gc-sections tiram do binário as funções do C/Nim que ninguém usa.
-  switch("passC", "-flto=4 -ffunction-sections -fdata-sections -fno-ident")
-  switch("passL", "-flto=4 -Wl,--gc-sections -Wl,-O1 -s")
+  switch("passC", "-flto=" & nucleos & " -fno-fat-lto-objects -fuse-linker-plugin -fno-semantic-interposition " &
+                  "-ffunction-sections -fdata-sections -fmerge-constants -fno-ident -pipe")
+  # --as-needed: não importa DLLs que não são usadas. --no-insert-timestamp: build reproduzível.
+  # --dynamicbase/--nxcompat/--high-entropy-va: ASLR e DEP (segurança, sem custo).
+  switch("passL", "-flto=" & nucleos & " -fuse-linker-plugin -Wl,--gc-sections -Wl,-O1 -Wl,--as-needed " &
+                  "-Wl,--no-insert-timestamp -Wl,--dynamicbase,--nxcompat,--high-entropy-va -s")

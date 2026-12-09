@@ -1,7 +1,7 @@
 ## Armazenamento híbrido: o SQLite guarda só o caminho RELATIVO; os arquivos reais ficam em
 ## %LOCALAPPDATA%\liteZapp\media\{images,voice,video,docs}\<id-seguro>.<ext>
 ## Módulo puro (sem Windows e sem banco): usado pelo banco e pelo thread do Neonize.
-import std/[os, strutils, json, base64]
+import std/[os, strutils]
 import dados
 
 type

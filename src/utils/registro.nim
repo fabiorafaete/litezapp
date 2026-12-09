@@ -9,7 +9,7 @@
 ## acontecer, a pasta nem é criada.
 ##
 ## Nunca levanta exceção e nunca mostra nada ao usuário. Pode ser chamado de qualquer thread.
-import std/[os, times, locks, strutils, hashes]
+import std/[os, times, locks, hashes]
 
 const
   PASTA_LOG = "log"

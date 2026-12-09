@@ -36,6 +36,7 @@ const
   CMD_CHAMADA_ATENDER* = 31  ## id da ligação que está tocando
   CMD_CHAMADA_ENCERRAR* = 32 ## id (vazio = a reservada): recusa (tocando), cancela ou encerra
   CMD_CHAMADA_MUDO*   = 33   ## id SEP_CAMPO "1" (desativar o microfone) / "0" (ativar)
+  CMD_CHAMADA_CAMERA* = 34   ## id SEP_CAMPO "1" ligar / "0" desligar / "a" aceitar o vídeo do outro SEP_CAMPO ligação já é de vídeo(1/0)
   CMD_CHAMADA_RECUSAR_OUTRA* = 35   ## (interno) id de uma 2ª ligação a recusar
   CMD_ARQUIVAR*       = 36   ## chatId, grupo(1/0), arquivar(1/0)
   CMD_SILENCIAR*      = 37   ## chatId, grupo(1/0), até quando (0 = ativar; -1 = sempre; senão segundos Unix)

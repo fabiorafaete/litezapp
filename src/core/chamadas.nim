@@ -65,6 +65,7 @@ const
     atMicrofone: 2]
 
   ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)
+  ROTULO_ATALHO_CAMERA_JANELA* = "Control E"      ## idem, liga/desliga a câmera (e na conversa, em ligação)
   ROTULO_ATALHO_LIGAR_VOZ* = "Control L"          ## na conversa aberta (tratado em chatview.nim)
   ROTULO_ATALHO_LIGAR_VIDEO* = "Control Shift L"
   ROTULO_ITEM_VOZ* = "Chamada de voz, " & ROTULO_ATALHO_LIGAR_VOZ           ## 1º item depois do nome (seta para o lado ou para baixo)
@@ -89,6 +90,10 @@ type
     aeNegada   ## pedido de atender/encerrar/microfone não cumprido: a ligação em curso continua
     aeNaoIniciou  ## pedido de ligar recusado (regra ou servidor): fechar a janela já aberta
     aeMudoOutro  ## o microfone do OUTRO lado mudou (mudo)
+    aeCamera     ## a DLL confirmou a câmera local ligada/desligada (camera)
+    aeVideoOutro ## a câmera do OUTRO lado mudou (camera; pedidoVideo = pediu para passar a vídeo)
+    aeOrientacao ## o vídeo do outro lado girou (orientacao: quartos de volta, sentido horário)
+    aeQuadroChave ## o outro lado perdeu quadros: o próximo enviado deve ser quadro-chave
 
   EventoChamada* = object
     acao*: AcaoEv
@@ -103,6 +108,9 @@ type
     duracaoSeg*: int           ## aeFim: tempo conectado
     resultado*: string         ## aeFim: canceled, missed, rejected, connected... (nomes do wa-js; vazio = não informado)
     texto*: string             ## aeNegada (ou fim sem detalhe): frase pronta para falar
+    camera*: bool              ## aeCamera / aeVideoOutro: câmera ligada
+    pedidoVideo*: bool         ## aeVideoOutro: o outro lado pediu para passar a ligação a vídeo
+    orientacao*: int           ## aeVideoOutro / aeOrientacao
 
 # ==============================================================================
 # Codificação dos eventos (thread do servidor / webhook  ->  janela)
@@ -112,7 +120,8 @@ proc bit(b: bool): string = (if b: "1" else: "0")
 proc codificar*(ev: EventoChamada): string =
   [$ord(ev.acao), ev.id, $ord(ev.direcao), bit(ev.video), bit(ev.grupo), ev.peer, ev.grupoId,
    $ord(ev.fase), bit(ev.mudo), bit(ev.porMim), bit(ev.conectou), $ev.duracaoSeg,
-   ev.resultado.replace(SEP_CH, ' '), ev.texto.replace(SEP_CH, ' ')].join($SEP_CH)
+   ev.resultado.replace(SEP_CH, ' '), ev.texto.replace(SEP_CH, ' '),
+   bit(ev.camera), bit(ev.pedidoVideo), $ev.orientacao].join($SEP_CH)
 
 proc inteiroEmFaixa(s: string, alto: int): int =
   try: result = parseInt(s)
@@ -120,15 +129,16 @@ proc inteiroEmFaixa(s: string, alto: int): int =
   if result < 0 or result > alto: result = -1
 
 proc decodificar*(s: string, ev: var EventoChamada): bool =
-  let f = s.split(SEP_CH, 13)
-  if f.len < 14: return false
+  let f = s.split(SEP_CH, 16)
+  if f.len < 17: return false
   let a = inteiroEmFaixa(f[0], ord(high(AcaoEv)))
   let d = inteiroEmFaixa(f[2], ord(high(Direcao)))
   let fa = inteiroEmFaixa(f[7], ord(high(Fase)))
   if a < 0 or d < 0 or fa < 0: return false
   ev = EventoChamada(acao: AcaoEv(a), id: f[1], direcao: Direcao(d), video: f[3] == "1", grupo: f[4] == "1",
                      peer: f[5], grupoId: f[6], fase: Fase(fa), mudo: f[8] == "1", porMim: f[9] == "1",
-                     conectou: f[10] == "1", resultado: f[12], texto: f[13])
+                     conectou: f[10] == "1", resultado: f[12], texto: f[13], camera: f[14] == "1",
+                     pedidoVideo: f[15] == "1", orientacao: max(0, inteiroEmFaixa(f[16], 3)))
   try: ev.duracaoSeg = parseInt(f[11])
   except ValueError: ev.duracaoSeg = 0
   true
@@ -252,6 +262,67 @@ proc textoMicrofone*(mudo: bool): string =
 proc rotuloMicrofone*(mudo: bool): string =
   if mudo: "Microfone desativado" else: "Microfone ativado"
 
+const
+  TEXTO_SEM_CAMERA_LIGAR* = "Nenhuma câmera encontrada. Iniciando chamada de voz."
+  TEXTO_SEM_CAMERA_ATENDER* = "Chamada de vídeo atendida sem câmera local."
+  TEXTO_SEM_CAMERA* = "Nenhuma câmera encontrada."
+  TEXTO_CAMERA_FALHOU* = "Não foi possível usar a câmera. Ela pode estar em uso por outro programa."
+  TEXTO_VIDEO_INDISPONIVEL* = "Esta versão do programa não faz chamada de vídeo."
+
+type
+  RecursoVideo* = enum
+    rvdOk          ## DLL com vídeo e câmera presente
+    rvdSemSuporte  ## a DLL do Neonize não tem os exports de vídeo
+    rvdSemCamera   ## nenhuma câmera no Windows
+
+  MomentoVideo* = enum
+    mvLigar     ## pedido de chamada de vídeo: sem recurso, vira voz
+    mvAtender   ## chamada de vídeo recebida: atende só recebendo o vídeo
+    mvAlternar  ## Control E em ligação
+
+proc avaliarVideo*(dllTemVideo: bool, temCamera: proc(): bool): RecursoVideo =
+  ## Padrão do WhatsApp: sem câmera a ligação segue (voz ao ligar; só recebendo ao atender), nunca falha.
+  if not dllTemVideo: rvdSemSuporte
+  elif not temCamera(): rvdSemCamera
+  else: rvdOk
+
+type CameraAoConectar* = enum
+  ccNada         ## voz, já decidida, ou feita por mim (a câmera já abriu ao chamar)
+  ccLigar        ## recebida de vídeo com câmera: liga e envia
+  ccSoReceber    ## recebida de vídeo sem câmera: atende só recebendo (aviso TEXTO_SEM_CAMERA_ATENDER)
+
+proc cameraAoConectar*(video, cameraLigada: bool, direcao: Direcao, recurso: proc(): RecursoVideo): CameraAoConectar =
+  ## Padrão do WhatsApp ao conectar uma chamada de vídeo. `recurso` só é consultado quando precisa (abre o MF).
+  if not video or cameraLigada or direcao == dirSaida: ccNada
+  elif recurso() == rvdOk: ccLigar
+  else: ccSoReceber
+
+proc textoFalhaCamera*(automatica: bool, direcao: Direcao, semDispositivo: bool): string =
+  ## A câmera parou sozinha (ocupada, desconectada, sem codificador).
+  if automatica and direcao == dirEntrada: TEXTO_SEM_CAMERA_ATENDER
+  elif semDispositivo: TEXTO_SEM_CAMERA
+  else: TEXTO_CAMERA_FALHOU
+
+proc textoSemVideo*(r: RecursoVideo, m: MomentoVideo): string =
+  if r == rvdOk: return ""
+  case m
+  of mvLigar:
+    if r == rvdSemSuporte: TEXTO_VIDEO_INDISPONIVEL & " Iniciando chamada de voz." else: TEXTO_SEM_CAMERA_LIGAR
+  of mvAtender: TEXTO_SEM_CAMERA_ATENDER
+  of mvAlternar:
+    if r == rvdSemSuporte: TEXTO_VIDEO_INDISPONIVEL else: TEXTO_SEM_CAMERA
+
+proc textoCamera*(ligada: bool): string =
+  if ligada: "Câmera ligada." else: "Câmera desligada."
+
+proc rotuloCamera*(ligada: bool): string =
+  if ligada: "Câmera ligada" else: "Câmera desligada"
+
+proc textoCameraOutro*(nome: string, ligada, pedido: bool): string =
+  if not ligada: nome & " desligou a câmera."
+  elif pedido: nome & " ligou a câmera. Para ligar a sua, " & ROTULO_ATALHO_CAMERA_JANELA & "."
+  else: nome & " ligou a câmera."
+
 proc rotuloBotaoA*(f: Fase, mudo: bool): string =
   ## Botão da esquerda (padrão do WhatsApp): Atender ao receber; microfone nas demais fases; "" = escondido.
   case f
@@ -312,6 +383,8 @@ type
     fase*: Fase
     mudo*: bool
     outroMudo*: bool        ## microfone do outro lado (último estado informado pela rede)
+    camera*: bool           ## câmera local ligada (enviando vídeo)
+    cameraOutro*: bool      ## câmera do outro lado ligada (recebendo vídeo)
     conectouEm*: float      ## epochTime da conexão (0 = ainda não conectou)
 
 proc nomeExibido*(c: Chamada): string =
@@ -321,16 +394,21 @@ proc nomeExibido*(c: Chamada): string =
 proc podeAtender*(c: Chamada): bool = c.ativa and c.direcao == dirEntrada and c.fase == faseRecebendo
 proc podeMudo*(c: Chamada): bool =
   c.ativa and c.fase in {faseChamando, faseTocando, faseConectando, faseEmLigacao}
+proc podeCamera*(c: Chamada): bool =
+  ## Em ligação sempre (voz pode passar a vídeo); antes de atender, só na chamada de vídeo feita.
+  c.ativa and (c.fase in {faseConectando, faseEmLigacao} or
+               (c.video and c.direcao == dirSaida and c.fase in {faseChamando, faseTocando}))
+proc temVideo*(c: Chamada): bool = c.ativa and (c.camera or c.cameraOutro)
 
 # ==============================================================================
 # Eventos da DLL (SetCallCallback) -> eventos da janela
 # ==============================================================================
 type
   EventoNeonizeCh* = object
-    nome*: string      ## incoming, state, peer_accept, ready, mute, ended
+    nome*: string      ## incoming, state, peer_accept, ready, mute, ended, video, video_orient, keyframe
     id*, peer*: string
     video*, mudo*: bool
-    detalhe*: string   ## state: calling/ringing/connecting/active...; ended: motivo
+    detalhe*: string   ## state: calling/ringing/connecting/active...; ended: motivo; video: "estado,orientação,pedido"
 
 proc lerEventoNeonizeCh*(raw: string, ev: var EventoNeonizeCh): bool =
   let f = raw.split('|', 5)
@@ -396,6 +474,24 @@ proc traduzirEventoNeonize*(n: EventoNeonizeCh, c: Chamada, agora: float): seq[E
       ev.acao = aeMudoOutro
       ev.mudo = n.mudo
       result.add ev
+  of "video":
+    # Estado da câmera do outro lado. `video` já vem como "ligada ou pedindo para ligar".
+    let d = n.detalhe.split(',')
+    ev.acao = aeVideoOutro
+    ev.camera = n.video
+    ev.pedidoVideo = d.len >= 3 and d[2] == "1"
+    ev.orientacao = (if d.len >= 2: max(0, inteiroEmFaixa(d[1], 3)) else: 0)
+    if ev.camera != c.cameraOutro or ev.pedidoVideo: result.add ev
+    elif ev.camera:
+      ev.acao = aeOrientacao
+      result.add ev
+  of "video_orient":
+    ev.acao = aeOrientacao
+    ev.orientacao = max(0, inteiroEmFaixa(n.detalhe, 3))
+    result.add ev
+  of "keyframe":
+    ev.acao = aeQuadroChave
+    result.add ev
   of "ended":
     ev.acao = aeFim
     ev.conectou = c.conectouEm > 0.0

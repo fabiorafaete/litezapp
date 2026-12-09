@@ -73,6 +73,10 @@ type
   FnCallStart = proc(id, target: cstring, video: bool): pointer {.cdecl, gcsafe.}
   FnCallId = proc(id, callId: cstring): pointer {.cdecl, gcsafe.}
   FnCallMute = proc(id, callId: cstring, muted: bool): pointer {.cdecl, gcsafe.}
+  FnCallVideoOn = proc(id, callId: cstring, enabled: cint): pointer {.cdecl, gcsafe.}
+  FnCallSendVideo = proc(id, callId: cstring, data: pointer, length: cint): cint {.cdecl, gcsafe.}
+  FnVideoCb* = proc(uuid, callId: cstring, data: pointer, length: cint) {.cdecl, gcsafe.}
+  FnSetVideoCb = proc(cb: FnVideoCb) {.cdecl, gcsafe.}
   FnFreeBytes = proc(p: ptr BytesReturn) {.cdecl, gcsafe.}
   FnFreePtr = proc(p: pointer) {.cdecl, gcsafe.}
   FnGetVersion = proc(): cstring {.cdecl, gcsafe.}
@@ -177,6 +181,10 @@ var
   fnCallStart: FnCallStart
   fnCallAnswer, fnCallHangup: FnCallId
   fnCallSetMute: FnCallMute
+  fnCallStartVideo, fnCallAcceptVideo, fnCallStopVideo: FnCallId
+  fnCallSetVideoEnabled: FnCallVideoOn
+  fnCallSendVideo: FnCallSendVideo
+  fnSetVideoCallback: FnSetVideoCb
 
   filaCs: CriticalSection
   csIniciado = false
@@ -184,6 +192,7 @@ var
   chHead, chTail: PNeonizeEvNode        ## eventos de ligação: fila própria, esvaziada pela janela da ligação
   avisoChHwnd: pointer                  ## janela avisada (PostMessage) a cada evento de ligação
   avisoChMsg: uint32
+  receptorVideo: FnVideoCb
 
   thrGo: Thread[cstring]
   goRodando* {.volatile.} = false
@@ -386,6 +395,14 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnCallHangup = cast[FnCallId](winGetProcAddress(dllHandle, cstring("CallHangup")))
   fnCallSetMute = cast[FnCallMute](winGetProcAddress(dllHandle, cstring("CallSetMute")))
   if fnSetCallCallback != nil: fnSetCallCallback(cbChamada)
+  # Vídeo da ligação: opcional, uma DLL sem ele só faz ligação de voz.
+  fnCallStartVideo = cast[FnCallId](winGetProcAddress(dllHandle, cstring("CallStartVideo")))
+  fnCallAcceptVideo = cast[FnCallId](winGetProcAddress(dllHandle, cstring("CallAcceptVideo")))
+  fnCallStopVideo = cast[FnCallId](winGetProcAddress(dllHandle, cstring("CallStopVideo")))
+  fnCallSetVideoEnabled = cast[FnCallVideoOn](winGetProcAddress(dllHandle, cstring("CallSetVideoEnabled")))
+  fnCallSendVideo = cast[FnCallSendVideo](winGetProcAddress(dllHandle, cstring("CallSendVideo")))
+  fnSetVideoCallback = cast[FnSetVideoCb](winGetProcAddress(dllHandle, cstring("SetVideoCallback")))
+  if fnSetVideoCallback != nil and receptorVideo != nil: fnSetVideoCallback(receptorVideo)
   # Mídia por arquivo (streaming, com progresso e cancelamento): opcionais, sem elas usa a memória.
   fnUploadFile = cast[FnUploadFile](winGetProcAddress(dllHandle, cstring("UploadFile")))
   fnDownloadToPath = cast[FnDownloadToPath](winGetProcAddress(dllHandle, cstring("DownloadToPath")))
@@ -473,6 +490,33 @@ proc neonizeCallHangup*(callId: string): string =
 proc neonizeCallSetMute*(callId: string, mudo: bool): string =
   if dllHandle == nil or fnCallSetMute == nil: return SEM_LIGACAO_NA_DLL
   erroDaDll(pedirCallEmMta(pcMute, callId, mudo))
+
+# ---- Vídeo da ligação (H.264 Annex-B; a codificação e o desenho ficam em videochamada.nim) ----
+type OpVideo* = enum ovIniciar, ovAceitar, ovParar, ovLigar, ovDesligar
+
+proc neonizeVideoDisponivel*(): bool = fnCallSendVideo != nil and fnCallSetVideoEnabled != nil
+
+proc neonizeCallVideo*(callId: string, op: OpVideo): string =
+  ## Sinalização do vídeo (sem dispositivo de som: não precisa da thread MTA).
+  if dllHandle == nil or not neonizeVideoDisponivel(): return "Esta versão do Neonize não faz vídeo."
+  let id = cstring(GO_UUID)
+  let r = case op
+    of ovIniciar: fnCallStartVideo(id, cstring(callId))
+    of ovAceitar: fnCallAcceptVideo(id, cstring(callId))
+    of ovParar: fnCallStopVideo(id, cstring(callId))
+    of ovLigar: fnCallSetVideoEnabled(id, cstring(callId), 1)
+    of ovDesligar: fnCallSetVideoEnabled(id, cstring(callId), 0)
+  erroDaDll(lerCStrEFree(r))
+
+proc neonizeCallSendVideo*(callId: cstring, dados: pointer, n: cint): cint {.gcsafe.} =
+  ## Um quadro da câmera. Roda na thread da câmera a cada quadro: não aloca. 0 = enviado.
+  if fnCallSendVideo == nil: return 1
+  fnCallSendVideo(cstring(GO_UUID), callId, dados, n)
+
+proc definirReceptorVideo*(cb: FnVideoCb) =
+  ## Quem desenha o vídeo do outro lado. O callback roda numa goroutine: só memória nativa, sem ORC.
+  receptorVideo = cb
+  if fnSetVideoCallback != nil: fnSetVideoCallback(cb)
 
 proc workerNeonize(dbCstr: cstring) {.thread.} =
   {.gcsafe.}:

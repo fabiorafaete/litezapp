@@ -1,4 +1,4 @@
-import std/[json, os, strutils, locks, times, tables, base64, algorithm, sets]
+import std/[json, os, strutils, locks, times, tables, algorithm, sets]
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
 import neonize_ffi, protobuf_mini, ../utils/qrcodegen
@@ -181,6 +181,7 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_ATENDER: cmdChamadaAtender(e, s)
         of CMD_CHAMADA_ENCERRAR: cmdChamadaEncerrar(e, s)
         of CMD_CHAMADA_MUDO: cmdChamadaMudo(e, s)
+        of CMD_CHAMADA_CAMERA: cmdChamadaCamera(e, s)
         of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:

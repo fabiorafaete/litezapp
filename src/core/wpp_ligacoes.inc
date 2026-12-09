@@ -113,6 +113,32 @@ proc cmdChamadaMudo(e: var Estado, payload: string) =
     return
   emitirCh(aeMudo, f[0], dirSaida, mudo = mudo)
 
+proc cmdChamadaCamera(e: var Estado, payload: string) =
+  ## payload = id SEP_CAMPO acao(1/0/a) SEP_CAMPO jaEhVideo(1/0). Ligar numa ligação de voz pede a passagem a
+  ## vídeo; numa de vídeo, só reativa a câmera. Desligar mantém o vídeo do outro lado chegando. A janela já
+  ## mudou na hora: só a confirmação de ligar (camera=1) ou a falha (camera=0) voltam como aeCamera.
+  let f = campos(payload, 3)
+  if f.len < 3 or f[0].len == 0: return
+  let id = f[0]
+  let jaVideo = f[2] == "1"
+  case f[1]
+  of "a":
+    let erro = neonizeCallVideo(id, ovAceitar)
+    if erro.len > 0: logarFalhaLigacao("CallAcceptVideo", erro)
+  of "1":
+    var erro = neonizeCallVideo(id, if jaVideo: ovLigar else: ovIniciar)
+    if erro.len > 0 and jaVideo: erro = neonizeCallVideo(id, ovIniciar)
+    if erro.len > 0:
+      logarFalhaLigacao("Câmera (ligar)", erro)
+      negarLigacao(TEXTO_CAMERA_FALHOU)
+      emitirCh(aeCamera, id, dirSaida)
+      return
+    enviarEventoChamada(EventoChamada(acao: aeCamera, id: id, camera: true))
+  else:
+    var erro = neonizeCallVideo(id, ovDesligar)
+    if erro.len > 0: erro = neonizeCallVideo(id, ovParar)
+    if erro.len > 0: logarFalhaLigacao("Câmera (desligar)", erro)
+
 proc cmdChamadaRecusarOutra(e: var Estado, id: string) =
   ## Chegou uma 2ª ligação durante outra: recusa sozinha (não há ligação em espera).
   if id.len == 0: return

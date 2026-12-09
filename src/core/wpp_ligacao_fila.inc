@@ -126,7 +126,8 @@ proc proximoEventoNeonizeCh*(ev: var EventoNeonizeCh): bool =
   ## local do whatsmeow sabe; sem rede). Roda na thread da interface.
   var raw = ""
   while popChamadaNeonize(raw):
-    escreverLog("LIGACAO evento: " & raw)   # diagnóstico: estado, mídia pronta e motivo do fim vindos da DLL
+    if not raw.startsWith("keyframe|"):     # pedido de quadro-chave chega a cada perda de pacote: só polui o log
+      escreverLog("LIGACAO evento: " & raw)   # diagnóstico: estado, mídia pronta e motivo do fim vindos da DLL
     if not lerEventoNeonizeCh(raw, ev): continue
     let p = canonicoLigacao(ev.peer)
     if p.len > 0: ev.peer = p

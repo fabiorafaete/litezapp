@@ -5100,12 +5100,16 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if not repetidaTecla: discard alternarPausaGravacao()
     return true
 
-  # --- ligações: Control L = voz, Control Shift L = vídeo, Control D = microfone (durante a ligação) ---
+  # --- ligações: Control L = voz, Control Shift L = vídeo; durante a ligação Control D = microfone e
+  #     Control E = câmera (vale mais que o Control E de encaminhar) ---
   if ctrlOn and not altOn and msg.wParam == ord('L').WPARAM:
     if not repetidaTecla: ligarDaConversa(shiftOn)
     return true
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('D').WPARAM and chamadaAtiva():
     if not repetidaTecla: alternarMicrofoneLigacao()
+    return true
+  if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('E').WPARAM and chamadaAtiva():
+    if not repetidaTecla: alternarCameraLigacao()
     return true
   # Controle do nome do contato: as setas percorrem nome -> chamada de voz -> chamada de vídeo; Enter liga.
   if foco == hwndLblMsg and chatAbertoId.len > 0 and not ctrlOn and not altOn and not shiftOn:

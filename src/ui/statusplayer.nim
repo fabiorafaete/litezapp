@@ -86,15 +86,15 @@ type
   FnMpvCmd = proc (ctx: pointer, args: ptr cstring): cint {.cdecl, gcsafe.}
   FnMpvWaitEv = proc (ctx: pointer, timeout: cdouble): ptr MpvEvent {.cdecl, gcsafe.}
 
-  ApiMpv = object
-    lib: LibHandle
-    create: FnMpvCreate
-    init: FnMpvInit
-    terminate: FnMpvTerminate
-    setOptStr: FnMpvSetOptStr
-    setProp: FnMpvSetProp
+  ApiMpv* = object
+    lib*: LibHandle
+    create*: FnMpvCreate
+    init*: FnMpvInit
+    terminate*: FnMpvTerminate
+    setOptStr*: FnMpvSetOptStr
+    setProp*: FnMpvSetProp
     getProp: FnMpvGetProp
-    cmd: FnMpvCmd
+    cmd*: FnMpvCmd
     waitEv: FnMpvWaitEv
 
 # GDI+ (gdiplus.dll já é inicializada por qrview.iniciarGdiplus na main)
@@ -266,6 +266,10 @@ proc carregarLibMpv(erroOut: var string): bool =
     return false
   mpvCarregou = true
   true
+
+proc obterApiMpv*(erroOut: var string): ApiMpv =
+  ## A mesma libmpv do player de Status, para outros módulos (vídeo da ligação). lib == nil: falhou.
+  if carregarLibMpv(erroOut): result = mpvApi
 
 proc cmdMpv(args: openArray[string]): bool =
   if mpvCtx == nil or mpvApi.cmd == nil: return false

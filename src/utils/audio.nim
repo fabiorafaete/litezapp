@@ -8,7 +8,7 @@ from midia import pastaCategoria, cmVoz
 # Configuração de inclusão de diretórios e linkagem com a biblioteca libopus pré-compilada (.a/.lib) e Media Foundation
 # Os caminhos (-I e -L) ficam no config.nims da raiz do projeto.
 {.passC: "-DHAVE_CONFIG_H -DMA_NO_WEBAUDIO -DMA_NO_JACK".}
-{.passL: "-lole32 -lmfplat -lmfreadwrite -lmfuuid -lmingw32 -lopus".}
+{.passL: "-lole32 -lmfuuid -lmingw32 -lopus".}
 
 # Decodificador OGG Vorbis (stb_vorbis, domínio público), compilado à parte. O arquivo stb_vorbis.c
 # fica na mesma pasta deste .nim. Serve para os sons do sistema em .ogg (a voz do WhatsApp é Opus).
@@ -29,6 +29,41 @@ proc stb_vorbis_decode_memory(mem: ptr uint8, len: cint, channels: ptr cint, sam
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+
+/* Media Foundation sob demanda (sem import estático): o exe abre em Windows N/KN sem Media Feature Pack;
+   lá só a decodificação via MF falha (mf_decode_file_to_pcm devolve -2). DLLs ficam carregadas até o fim. */
+#define AUD_MF_FUNCOES(X) \
+    X(mfplat, MFStartup) X(mfplat, MFShutdown) X(mfplat, MFCreateMediaType) X(mfrw, MFCreateSourceReaderFromURL)
+#define AUD_MF_PTR(dll, f) static __typeof__(f) *aud_##f;
+AUD_MF_FUNCOES(AUD_MF_PTR)
+
+static INIT_ONCE audMfUma = INIT_ONCE_STATIC_INIT;
+static BOOL audMfOk;
+
+static BOOL CALLBACK audMfCarregar(PINIT_ONCE uma, PVOID param, PVOID *ctx) {
+    (void)uma; (void)param; (void)ctx;
+    HMODULE mfplat = LoadLibraryExW(L"mfplat.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE mfrw = LoadLibraryExW(L"mfreadwrite.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    BOOL ok = mfplat && mfrw;
+#define AUD_MF_SYM(dll, f) if (ok) ok = (aud_##f = (__typeof__(f) *)(void *)GetProcAddress(dll, #f)) != NULL;
+    AUD_MF_FUNCOES(AUD_MF_SYM)
+    if (!ok) {
+        if (mfrw) FreeLibrary(mfrw);
+        if (mfplat) FreeLibrary(mfplat);
+    }
+    audMfOk = ok;
+    return TRUE;
+}
+
+static HRESULT audMFStartup(ULONG versao, DWORD flags) {
+    InitOnceExecuteOnce(&audMfUma, audMfCarregar, NULL, NULL);
+    return audMfOk ? aud_MFStartup(versao, flags) : HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
+}
+
+#define MFStartup audMFStartup
+#define MFShutdown aud_MFShutdown
+#define MFCreateMediaType aud_MFCreateMediaType
+#define MFCreateSourceReaderFromURL aud_MFCreateSourceReaderFromURL
 
 static ma_device g_capDevice;
 static bool g_isCapturing = false;
