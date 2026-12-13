@@ -167,6 +167,9 @@ proc ehStatusDeAudioTipo*(tipo: string): bool =
 proc ehStatusDeVideoTipo*(tipo: string): bool =
   tipo.toLowerAscii() in ["video", "gif"]
 
+proc ehStatusGifTipo*(tipo: string): bool =
+  tipo.toLowerAscii() == "gif"
+
 proc ehStatusDeImagemTipo*(tipo: string): bool =
   tipo.toLowerAscii() in ["image", "sticker"]
 
@@ -336,6 +339,8 @@ proc iniciarVideoMpv(caminho: string, erroOut: var string): bool =
   var pFlag: cint = 0
   discard mpvApi.setProp(mpvCtx, "pause", MPV_FORMAT_FLAG, pFlag.addr)
   videoPausado = false
+  # GIF / figurinha animada: repete como no WhatsApp e não avança sozinho (igual à imagem).
+  discard cmdMpv(["set", "loop-file", (if ehStatusGifTipo(itemAtual.tipo): "inf" else: "no")])
   if not cmdMpv(["loadfile", caminho, "replace"]):
     erroOut = "O componente de vídeo não conseguiu abrir este arquivo."
     pararVideoMpv(true)
@@ -864,7 +869,8 @@ proc corCoracaoParaFundo(bgCor: COLORREF): COLORREF =
   if lum > 150: COLORREF(0x002828C6) else: COLORREF(0x005252FF)
 
 proc desenharCabecalhoComCurtidas(dc: HDC, larg: int, bgCor, fgCor: COLORREF, altCab = 34) =
-  let curtTxt = if itemAtual.fromMe: "❤️ " & $itemAtual.curtidasCount else: ""
+  # No canto do meu Status: o coração com o total, só quando já há curtidas (sem "❤️ 0").
+  let curtTxt = if itemAtual.fromMe and itemAtual.curtidasCount > 0: "❤️ " & $itemAtual.curtidasCount else: ""
   let wCurt = if curtTxt.len > 0: 112 else: 0
   desenharBarraTexto(dc, cabecalhoItemStatus(),
     RECT(left: 0, top: 0, right: max(40, larg - wCurt).int32, bottom: altCab.int32),

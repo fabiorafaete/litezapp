@@ -2,7 +2,7 @@
 ## Os callbacks Go rodam em goroutines externas ao runtime Nim,
 ## portanto usam apenas heap Win32 (`HeapAlloc`) + `CRITICAL_SECTION` sem tocar no coletor ORC.
 
-import std/[os, strutils]
+import std/[os, strutils, json]
 import protobuf_mini
 
 type
@@ -60,15 +60,30 @@ type
   FnBuildEdit = proc(id: cstring, chatBuf: pointer, chatLen: cint, msgId: cstring, novoBuf: pointer, novoLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnStrStr = proc(id, valor: cstring): pointer {.cdecl, gcsafe.}
   FnPutContactName = proc(id: cstring, buf: pointer, size: cint, fullName, firstName: cstring): pointer {.cdecl, gcsafe.}
+  FnPutPinned = proc(id: cstring, buf: pointer, size: cint, pinned: bool): pointer {.cdecl, gcsafe.}
   FnUpdateBlocklist = proc(id: cstring, buf: pointer, size: cint, action, dhash: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnGetBlocklist = proc(id: cstring, dhash: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnUpload = proc(id: cstring, buf: pointer, size: cint, mediaType: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnBuildReaction = proc(id: cstring, chatBuf: pointer, chatLen: cint, senderBuf: pointer, senderLen: cint, msgId, reaction: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnCallCb = proc(uuid: cstring, payload: cstring) {.cdecl, gcsafe.}
+  # Grupos (JID do grupo + parâmetro): devolvem NULL (ok) ou o texto do erro, salvo os de BytesReturn.
+  FnJidStr = proc(id: cstring, buf: pointer, size: cint, valor: cstring): pointer {.cdecl, gcsafe.}
+  FnJidBool = proc(id: cstring, buf: pointer, size: cint, valor: bool): pointer {.cdecl, gcsafe.}
+  FnJidBoolBytes = proc(id: cstring, buf: pointer, size: cint, valor: bool): ptr BytesReturn {.cdecl, gcsafe.}
+  FnSetGroupTopic = proc(id: cstring, buf: pointer, size: cint, anterior, novo, texto: cstring): pointer {.cdecl, gcsafe.}
+  FnUpdateParticipants = proc(id: cstring, buf: pointer, size: cint, parts: pointer, partsLen: cint,
+                              acao: cstring): ptr BytesReturn {.cdecl, gcsafe.}
+  FnSetDisappearing = proc(id: cstring, buf: pointer, size: cint, timer, settingTs: int64): pointer {.cdecl, gcsafe.}
+  FnLinkGroup = proc(id: cstring, pai: pointer, paiLen: cint, filho: pointer, filhoLen: cint): pointer {.cdecl, gcsafe.}
+  FnLzCom1 = proc(id, comunidade: cstring): pointer {.cdecl, gcsafe.}
+  FnLzCom2 = proc(id, comunidade, grupo: cstring): pointer {.cdecl, gcsafe.}
+  FnJidBytes = proc(id: cstring, buf: pointer, size: cint, params: pointer, paramsLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnUploadFile = proc(id, path: cstring, mediaType: cint, tag: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnDownloadToPath = proc(id: cstring, buf: pointer, size: cint, path, tag: cstring): pointer {.cdecl, gcsafe.}
   FnTransferProgress = proc(tag: cstring): clonglong {.cdecl, gcsafe.}
   FnCancelTransfer = proc(tag: cstring) {.cdecl, gcsafe.}
+  FnReagirStatus = proc(id, autor, statusId, emoji: cstring): pointer {.cdecl, gcsafe.}
+  FnEnviarStatus = proc(id: cstring, msg: pointer, size: cint, destinatarios: cstring): pointer {.cdecl, gcsafe.}
   FnSetCallCb = proc(cb: FnCallCb) {.cdecl, gcsafe.}
   FnCallStart = proc(id, target: cstring, video: bool): pointer {.cdecl, gcsafe.}
   FnCallId = proc(id, callId: cstring): pointer {.cdecl, gcsafe.}
@@ -162,10 +177,12 @@ var
   fnUpload: FnUpload
   fnBuildReaction: FnBuildReaction
   fnSendAppState: FnSendAppState
+  fnSendPeerMessage: FnGetBytesPayload
   fnBuildEdit: FnBuildEdit
   fnSubscribePresence: FnSendAppState
   fnSendPresence: FnStrStr
   fnPutContactName: FnPutContactName
+  fnPutPinned: FnPutPinned
   fnUpdateBlocklist: FnUpdateBlocklist
   fnGetBlocklist: FnGetBlocklist
   fnDownloadAny: FnGetBytesPayload
@@ -173,10 +190,25 @@ var
   fnDownloadToPath: FnDownloadToPath
   fnTransferProgress: FnTransferProgress
   fnCancelTransfer: FnCancelTransfer
+  fnReagirStatus: FnReagirStatus   ## LiteZapp: curtida de Status só para o autor (litezapp_meustatus.go)
+  fnEnviarStatus: FnEnviarStatus   ## LiteZapp: publicar/apagar Status para a lista de privacidade escolhida
   fnFreeBytesStruct: FnFreeBytes
   fnFreeString: FnFreePtr
   fnGetVersion: FnGetVersion
   fnGetUserInfo: FnGetBytesPayload
+  fnGetGroupInfo: FnGetBytesPayload
+  fnCreateGroup: FnGetBytesPayload
+  fnLinkGroup: FnLinkGroup
+  fnGruposDaComunidade, fnSairComunidade: FnLzCom1   ## LiteZapp (litezapp_comunidade.go)
+  fnEntrarGrupoComunidade: FnLzCom2
+  fnLeaveGroup: FnSendAppState
+  fnSetGroupName, fnSetGroupMemberAddMode: FnJidStr
+  fnSetGroupAnnounce, fnSetGroupLocked, fnSetGroupJoinApproval: FnJidBool
+  fnSetGroupTopic: FnSetGroupTopic
+  fnUpdateGroupParticipants: FnUpdateParticipants
+  fnSetDisappearingTimer: FnSetDisappearing
+  fnGetGroupInviteLink: FnJidBoolBytes
+  fnGetProfilePicture: FnJidBytes
   fnSetCallCallback: FnSetCallCb
   fnCallStart: FnCallStart
   fnCallAnswer, fnCallHangup: FnCallId
@@ -377,14 +409,34 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnUpload = cast[FnUpload](winGetProcAddress(dllHandle, cstring("Upload")))
   fnBuildReaction = cast[FnBuildReaction](winGetProcAddress(dllHandle, cstring("BuildReaction")))
   fnSendAppState = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SendAppState")))
+  fnSendPeerMessage = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("SendPeerMessage")))
   fnBuildEdit = cast[FnBuildEdit](winGetProcAddress(dllHandle, cstring("BuildEdit")))
   fnSubscribePresence = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SubscribePresence")))
   fnSendPresence = cast[FnStrStr](winGetProcAddress(dllHandle, cstring("SendPresence")))
   fnPutContactName = cast[FnPutContactName](winGetProcAddress(dllHandle, cstring("PutContactName")))
+  fnPutPinned = cast[FnPutPinned](winGetProcAddress(dllHandle, cstring("PutPinned")))
   fnUpdateBlocklist = cast[FnUpdateBlocklist](winGetProcAddress(dllHandle, cstring("UpdateBlocklist")))
   fnGetBlocklist = cast[FnGetBlocklist](winGetProcAddress(dllHandle, cstring("GetBlocklist")))
   fnDownloadAny = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("DownloadAny")))
   fnGetUserInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetUserInfo")))
+  # Grupos, temporárias e foto do perfil: opcionais, uma DLL sem eles só avisa "indisponível".
+  fnGetGroupInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetGroupInfo")))
+  fnCreateGroup = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("CreateGroup")))
+  fnLinkGroup = cast[FnLinkGroup](winGetProcAddress(dllHandle, cstring("LinkGroup")))
+  fnGruposDaComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzGruposDaComunidade")))
+  fnSairComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzSairComunidade")))
+  fnEntrarGrupoComunidade = cast[FnLzCom2](winGetProcAddress(dllHandle, cstring("LzEntrarGrupoComunidade")))
+  fnLeaveGroup = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("LeaveGroup")))
+  fnSetGroupName = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupName")))
+  fnSetGroupMemberAddMode = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupMemberAddMode")))
+  fnSetGroupAnnounce = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupAnnounce")))
+  fnSetGroupLocked = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupLocked")))
+  fnSetGroupJoinApproval = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupJoinApprovalMode")))
+  fnSetGroupTopic = cast[FnSetGroupTopic](winGetProcAddress(dllHandle, cstring("SetGroupTopic")))
+  fnUpdateGroupParticipants = cast[FnUpdateParticipants](winGetProcAddress(dllHandle, cstring("UpdateGroupParticipants")))
+  fnSetDisappearingTimer = cast[FnSetDisappearing](winGetProcAddress(dllHandle, cstring("SetDisappearingTimer")))
+  fnGetGroupInviteLink = cast[FnJidBoolBytes](winGetProcAddress(dllHandle, cstring("GetGroupInviteLink")))
+  fnGetProfilePicture = cast[FnJidBytes](winGetProcAddress(dllHandle, cstring("GetProfilePicture")))
   pega(fnFreeBytesStruct, FnFreeBytes, "FreeBytesStruct")
   pega(fnFreeString, FnFreePtr, "FreeString")
   fnGetVersion = cast[FnGetVersion](winGetProcAddress(dllHandle, cstring("GetVersion")))
@@ -408,6 +460,8 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnDownloadToPath = cast[FnDownloadToPath](winGetProcAddress(dllHandle, cstring("DownloadToPath")))
   fnTransferProgress = cast[FnTransferProgress](winGetProcAddress(dllHandle, cstring("TransferProgress")))
   fnCancelTransfer = cast[FnCancelTransfer](winGetProcAddress(dllHandle, cstring("CancelTransfer")))
+  fnReagirStatus = cast[FnReagirStatus](winGetProcAddress(dllHandle, cstring("LzReagirStatus")))
+  fnEnviarStatus = cast[FnEnviarStatus](winGetProcAddress(dllHandle, cstring("LzEnviarStatus")))
   true
 
 proc neonizeVersao*(): string =
@@ -666,11 +720,12 @@ proc neonizeSendMessage*(destinoJid, texto: string, quotedId: string = "",
   let msgBytes = codificarMensagemTexto(texto, quotedId, quotedTexto, quotedParticipant, "", mentionedJids, quotedMsgRaw)
   neonizeSendRawMessage(destinoJid, msgBytes)
 
-proc neonizeRevokeMessage*(chatJid, senderJid, msgId: string): PbSendMessageRet =
+proc neonizeMontarRevoke*(chatJid, senderJid, msgId: string): tuple[msgBytes, erro: string] =
+  ## Só monta a mensagem de "apagar para todos" (BuildRevoke); quem chama decide para onde enviar.
   if dllHandle == nil or fnBuildRevoke == nil or fnSendMessage == nil:
-    return PbSendMessageRet(erro: "BuildRevoke indisponível na DLL.")
+    return ("", "BuildRevoke indisponível na DLL.")
   if chatJid.len == 0 or msgId.len == 0:
-    return PbSendMessageRet(erro: "Parâmetros insuficientes para revogar mensagem.")
+    return ("", "Parâmetros insuficientes para revogar mensagem.")
   let cBytes = codificarJid(parsearJidString(chatJid))
   let sBytes = if senderJid.len > 0: codificarJid(parsearJidString(senderJid))
                else: codificarJid(PbJid(isEmpty: true))
@@ -678,13 +733,19 @@ proc neonizeRevokeMessage*(chatJid, senderJid, msgId: string): PbSendMessageRet 
   let pS = if sBytes.len > 0: unsafeAddr sBytes[0] else: nil
   let rawBuilt = lerBytesRet(fnBuildRevoke(cstring(GO_UUID), pC, cint(cBytes.len), pS, cint(sBytes.len), cstring(msgId)))
   if rawBuilt.len == 0:
-    return PbSendMessageRet(erro: "Resposta vazia em BuildRevoke.")
+    return ("", "Resposta vazia em BuildRevoke.")
   let built = decodificarBuildMessageRet(rawBuilt)
   if built.erro.len > 0:
-    return PbSendMessageRet(erro: built.erro)
+    return ("", built.erro)
   if built.msgBytes.len == 0:
-    return PbSendMessageRet(erro: "Mensagem de revogação vazia.")
-  neonizeSendRawMessage(chatJid, built.msgBytes)
+    return ("", "Mensagem de revogação vazia.")
+  (built.msgBytes, "")
+
+proc neonizeRevokeMessage*(chatJid, senderJid, msgId: string): PbSendMessageRet =
+  ## Apaga para todos (BuildRevoke + SendMessage).
+  let m = neonizeMontarRevoke(chatJid, senderJid, msgId)
+  if m.erro.len > 0: return PbSendMessageRet(erro: m.erro)
+  neonizeSendRawMessage(chatJid, m.msgBytes)
 
 proc neonizeEditMessage*(chatJid, msgId, novoTexto: string): PbSendMessageRet =
   ## Edição de mensagem própria (BuildEdit + SendMessage). O WhatsApp só aceita até 15 min após o envio.
@@ -767,6 +828,29 @@ proc neonizeBytesTransferidos*(tag: string): int64 =
 proc neonizeCancelarTransferencia*(tag: string) =
   if fnCancelTransfer != nil and tag.len > 0: fnCancelTransfer(cstring(tag))
 
+proc neonizeReagirStatus*(autor, statusId, emoji: string): string =
+  ## Curtida de Status como no app oficial: reação ao próprio Status, por status@broadcast, só para o autor
+  ## (nada na conversa particular). emoji vazio tira a curtida. Devolve "" se deu certo, senão o erro.
+  if dllHandle == nil or fnReagirStatus == nil:
+    return "Curtida de Status indisponível nesta DLL do Neonize."
+  if autor.len == 0 or statusId.len == 0: return "Status inválido para curtir."
+  lerCStrEFree(fnReagirStatus(cstring(GO_UUID), cstring(autor), cstring(statusId), cstring(emoji)))
+
+proc neonizeEnviarStatus*(msgBytes: string, destinatarios: seq[string]): PbSendMessageRet =
+  ## Publica (ou apaga, com a mensagem de revogação) um Status por status@broadcast, cifrado só para
+  ## `destinatarios` (e os meus aparelhos). Lista vazia = a privacidade do Status guardada no servidor.
+  if dllHandle == nil or fnEnviarStatus == nil:
+    return PbSendMessageRet(erro: "Publicar Status indisponível nesta DLL do Neonize. Atualize a pasta bin.")
+  if msgBytes.len == 0: return PbSendMessageRet(erro: "Status vazio.")
+  let bruto = lerCStrEFree(fnEnviarStatus(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len),
+                                          cstring(destinatarios.join(","))))
+  try:
+    let j = parseJson(bruto)
+    result = PbSendMessageRet(erro: j{"erro"}.getStr(), id: j{"id"}.getStr(), timestamp: j{"t"}.getBiggestInt(0))
+  except CatchableError:
+    result = PbSendMessageRet(erro: "Resposta inválida ao publicar o Status.")
+  if result.erro.len == 0 and result.id.len == 0: result.erro = "O WhatsApp não confirmou o Status."
+
 proc neonizeReactMessage*(chatJid, senderJid, msgId, emoji: string): PbSendMessageRet =
   ## senderJid vazio = mensagem minha (como no BuildRevoke). emoji vazio remove a reação.
   if dllHandle == nil or fnBuildReaction == nil or fnSendMessage == nil:
@@ -795,6 +879,24 @@ proc neonizeSendAppState*(patchBytes: string): string =
   if patchBytes.len == 0:
     return "Patch AppState vazio."
   lerCStrEFree(fnSendAppState(cstring(GO_UUID), unsafeAddr patchBytes[0], cint(patchBytes.len)))
+
+proc neonizePedirRecuperacaoAppState*(colecao: string, agoraSeg: int64): string =
+  ## Pede ao celular a cópia completa da coleção (ex.: "critical_unblock_low", a agenda) quando ela falha na
+  ## verificação ("mismatching LTHash"). Vai por SendPeerMessage, que garante a sessão com o celular
+  ## (enviarPeerLz). "" = enviado; senão o erro. A agenda chega depois (AppStateSyncComplete / ContactSync).
+  if dllHandle == nil or fnSendPeerMessage == nil: return "SendPeerMessage indisponível na DLL."
+  let msg = codificarPedidoRecuperacaoAppState(colecao, agoraSeg)
+  let raw = lerBytesRet(fnSendPeerMessage(cstring(GO_UUID), unsafeAddr msg[0], cint(msg.len)))
+  if raw.len == 0: return "Resposta vazia ao pedir a recuperação."
+  decodificarSendMessageRet(raw).erro
+
+proc neonizePutPinned*(jid: string, fixada: bool): string =
+  ## Grava fixada/desafixada no banco local do whatsmeow (whatsmeow_chat_settings), que é lido ao abrir.
+  ## O celular é avisado à parte, pelo patch de AppState (neonizeSendAppState).
+  if dllHandle == nil or fnPutPinned == nil: return "PutPinned indisponível na DLL."
+  let b = codificarJid(parsearJidString(jid))
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnPutPinned(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), fixada))
 
 proc neonizePutContactName*(jid, nomeCompleto, primeiroNome: string): string =
   ## Grava o nome na base local do whatsmeow (de onde GetAllContacts lê). Nomes vazios = deixa de ser salvo.
@@ -875,3 +977,176 @@ proc neonizeRequestHistorySync*(chatJid, oldestMsgId: string, fromMe: bool, time
   if raw.len == 0:
     return PbSendMessageRet(erro: "Resposta vazia em RequestHistorySync.")
   decodificarSendMessageRet(raw)
+
+# ---------------------------------------------------------------------------------------------
+# Grupos, recado, foto do perfil e mensagens temporárias. Rodam no thread do WPP (bloqueiam só ele).
+# Retorno "" = deu certo; senão o texto do erro (para o log; a tela fala uma frase própria).
+# ---------------------------------------------------------------------------------------------
+const SEM_FUNCAO = " indisponível nesta versão da DLL Neonize."
+
+proc jidBytes(jid: string): string =
+  ## JID para a DLL: "c.us" vira "s.whatsapp.net"; vazio fica vazio (quem chama confere).
+  if jid.strip().len == 0: "" else: codificarJid(parsearJidString(jid))
+
+proc neonizeGetGroupInfo*(grupo: string): tuple[info: PbGroupInfo, erro: string] =
+  ## Só um grupo (mais leve que GetJoinedGroups): nome, descrição, permissões, temporárias e participantes.
+  if dllHandle == nil or fnGetGroupInfo == nil: return (PbGroupInfo(), "GetGroupInfo" & SEM_FUNCAO)
+  let b = jidBytes(grupo)
+  if b.len == 0: return (PbGroupInfo(), "JID inválido.")
+  let raw = lerBytesRet(fnGetGroupInfo(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
+  if raw.len == 0: return (PbGroupInfo(), "Resposta vazia em GetGroupInfo.")
+  decodificarGetGroupInfoRet(raw)
+
+proc neonizeCriarGrupo*(nome: string, jids: seq[string], comunidade = false): tuple[info: PbGroupInfo, erro: string] =
+  ## Cria um grupo (com os participantes) ou uma comunidade (sem participantes; o WhatsApp cria junto o grupo
+  ## de avisos). Devolve o grupo como o servidor o registrou.
+  if dllHandle == nil or fnCreateGroup == nil: return (PbGroupInfo(), "CreateGroup" & SEM_FUNCAO)
+  var lista: seq[PbJid]
+  for j in jids:
+    if j.strip().len > 0: lista.add parsearJidString(j)
+  let b = codificarReqCreateGroup(nome, lista, comunidade)
+  let raw = lerBytesRet(fnCreateGroup(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
+  if raw.len == 0: return (PbGroupInfo(), "Resposta vazia em CreateGroup.")
+  decodificarGetGroupInfoRet(raw)
+
+proc neonizeVincularGrupo*(comunidade, grupo: string): string =
+  ## Põe um grupo existente (do qual sou admin) dentro da comunidade.
+  if dllHandle == nil or fnLinkGroup == nil: return "LinkGroup" & SEM_FUNCAO
+  let p = jidBytes(comunidade)
+  let f = jidBytes(grupo)
+  if p.len == 0 or f.len == 0: return "JID inválido."
+  lerCStrEFree(fnLinkGroup(cstring(GO_UUID), unsafeAddr p[0], cint(p.len), unsafeAddr f[0], cint(f.len)))
+
+type GrupoDaComunidade* = tuple[jid, nome: string, avisos: bool]
+
+proc neonizeGruposDaComunidade*(comunidade: string): tuple[grupos: seq[GrupoDaComunidade], erro: string] =
+  ## Todos os grupos da comunidade (os que participo e os que posso pedir para entrar), com o de avisos marcado.
+  if dllHandle == nil or fnGruposDaComunidade == nil: return (@[], "LzGruposDaComunidade" & SEM_FUNCAO)
+  let bruto = lerCStrEFree(fnGruposDaComunidade(cstring(GO_UUID), cstring(comunidade)))
+  if bruto.startsWith("ERRO\x1f"): return (@[], bruto[5 .. ^1])
+  for reg in bruto.split('\x1e'):
+    let f = reg.split('\x1f')
+    if f.len >= 3 and f[0].len > 0: result.grupos.add (jid: f[0], nome: f[1], avisos: f[2] == "1")
+
+proc neonizeEntrarGrupoComunidade*(comunidade, grupo: string): tuple[resultado, detalhe: string] =
+  ## Como tocar num grupo da comunidade no app oficial: resultado "entrou", "pedido" (aguarda um admin) ou
+  ## "erro"; detalhe = resposta do servidor (para o log).
+  if dllHandle == nil or fnEntrarGrupoComunidade == nil: return ("erro", "LzEntrarGrupoComunidade" & SEM_FUNCAO)
+  let bruto = lerCStrEFree(fnEntrarGrupoComunidade(cstring(GO_UUID), cstring(comunidade), cstring(grupo)))
+  let i = bruto.find('\x1f')
+  let cab = if i < 0: bruto else: bruto[0 ..< i]
+  let det = if i < 0: "" else: bruto[i + 1 .. ^1]
+  result = ((if cab in ["entrou", "pedido"]: cab else: "erro"), det)
+
+proc neonizeSairComunidade*(comunidade: string): string =
+  ## Sai da comunidade e de todos os grupos dela. Devolve "" se deu certo, senão o erro.
+  if dllHandle == nil or fnSairComunidade == nil: return "LzSairComunidade" & SEM_FUNCAO
+  lerCStrEFree(fnSairComunidade(cstring(GO_UUID), cstring(comunidade)))
+
+proc neonizeSairDoGrupo*(grupo: string): string =
+  if dllHandle == nil or fnLeaveGroup == nil: return "LeaveGroup" & SEM_FUNCAO
+  let b = jidBytes(grupo)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnLeaveGroup(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
+
+proc neonizeNomeDoGrupo*(grupo, nome: string): string =
+  if dllHandle == nil or fnSetGroupName == nil: return "SetGroupName" & SEM_FUNCAO
+  let b = jidBytes(grupo)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnSetGroupName(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cstring(nome)))
+
+proc neonizeDescricaoDoGrupo*(grupo, idAnterior, texto: string): string =
+  ## idAnterior = topicId atual (vazio se não houver); o novo id a DLL gera sozinha.
+  if dllHandle == nil or fnSetGroupTopic == nil: return "SetGroupTopic" & SEM_FUNCAO
+  let b = jidBytes(grupo)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnSetGroupTopic(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cstring(idAnterior),
+                               cstring(""), cstring(texto)))
+
+type ConfigGrupo* = enum
+  cgSoAdminsEnviam      ## SetGroupAnnounce
+  cgSoAdminsEditam      ## SetGroupLocked
+  cgAprovarNovos        ## SetGroupJoinApprovalMode
+  cgSoAdminsAdicionam   ## SetGroupMemberAddMode ("admin_add" / "all_member_add")
+
+proc neonizeConfigDoGrupo*(grupo: string, cfg: ConfigGrupo, ligar: bool): string =
+  let b = jidBytes(grupo)
+  if dllHandle == nil: return "Neonize não carregada."
+  if b.len == 0: return "JID inválido."
+  let p = unsafeAddr b[0]
+  case cfg
+  of cgSoAdminsEnviam:
+    if fnSetGroupAnnounce == nil: return "SetGroupAnnounce" & SEM_FUNCAO
+    lerCStrEFree(fnSetGroupAnnounce(cstring(GO_UUID), p, cint(b.len), ligar))
+  of cgSoAdminsEditam:
+    if fnSetGroupLocked == nil: return "SetGroupLocked" & SEM_FUNCAO
+    lerCStrEFree(fnSetGroupLocked(cstring(GO_UUID), p, cint(b.len), ligar))
+  of cgAprovarNovos:
+    if fnSetGroupJoinApproval == nil: return "SetGroupJoinApprovalMode" & SEM_FUNCAO
+    lerCStrEFree(fnSetGroupJoinApproval(cstring(GO_UUID), p, cint(b.len), ligar))
+  of cgSoAdminsAdicionam:
+    if fnSetGroupMemberAddMode == nil: return "SetGroupMemberAddMode" & SEM_FUNCAO
+    lerCStrEFree(fnSetGroupMemberAddMode(cstring(GO_UUID), p, cint(b.len),
+                                         cstring(if ligar: "admin_add" else: "all_member_add")))
+
+proc neonizeMembrosDoGrupo*(grupo: string, jids: seq[string], acao: string): tuple[falhas: seq[tuple[jid: string, codigo: int]], erro: string] =
+  ## acao: "add", "remove", "promote" ou "demote". `falhas` = quem não mudou (com o código do servidor).
+  if dllHandle == nil or fnUpdateGroupParticipants == nil:
+    result.erro = "UpdateGroupParticipants" & SEM_FUNCAO
+    return
+  let b = jidBytes(grupo)
+  var lista: seq[PbJid]
+  for j in jids:
+    if j.strip().len > 0: lista.add parsearJidString(j)
+  if b.len == 0 or lista.len == 0:
+    result.erro = "Parâmetros inválidos."
+    return
+  let arr = codificarJidArray(lista)
+  let raw = lerBytesRet(fnUpdateGroupParticipants(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
+                                                  unsafeAddr arr[0], cint(arr.len), cstring(acao)))
+  if raw.len == 0:
+    result.erro = "Resposta vazia em UpdateGroupParticipants."
+    return
+  let r = decodificarUpdateParticipantsRet(raw)
+  result.erro = r.erro
+  for f in r.falhas: result.falhas.add (jid: jidParaString(f.jid), codigo: f.codigo)
+
+proc neonizeTemporarias*(chat: string, segundos: int64): string =
+  ## Mensagens temporárias da conversa (0, 86400, 604800 ou 7776000). A DLL recebe time.Duration (nanossegundos).
+  if dllHandle == nil or fnSetDisappearingTimer == nil: return "SetDisappearingTimer" & SEM_FUNCAO
+  let b = jidBytes(chat)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnSetDisappearingTimer(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
+                                      segundos * 1_000_000_000'i64, 0'i64))
+
+proc neonizeLinkDoGrupo*(grupo: string, revogar = false): tuple[texto, erro: string] =
+  if dllHandle == nil or fnGetGroupInviteLink == nil: return ("", "GetGroupInviteLink" & SEM_FUNCAO)
+  let b = jidBytes(grupo)
+  if b.len == 0: return ("", "JID inválido.")
+  let raw = lerBytesRet(fnGetGroupInviteLink(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), revogar))
+  if raw.len == 0: return ("", "Resposta vazia em GetGroupInviteLink.")
+  decodificarStrErro(raw, 1, 2)
+
+proc neonizeFotoDoPerfil*(jid: string): tuple[url, erro: string] =
+  ## Endereço da foto em tamanho real. Sem foto (ou escondida pela privacidade): url vazia.
+  if dllHandle == nil or fnGetProfilePicture == nil: return ("", "GetProfilePicture" & SEM_FUNCAO)
+  let b = jidBytes(jid)
+  if b.len == 0: return ("", "JID inválido.")
+  let params = codificarProfilePictureParams(false)
+  let raw = lerBytesRet(fnGetProfilePicture(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
+                                            unsafeAddr params[0], cint(params.len)))
+  if raw.len == 0: return ("", "")
+  decodificarProfilePictureRet(raw)
+
+proc neonizeRecados*(jids: seq[string]): seq[tuple[jid, recado: string]] =
+  ## GetUserInfo: o recado ("sobre") de cada contato. Quem esconde o recado vem com texto vazio.
+  if dllHandle == nil or fnGetUserInfo == nil or jids.len == 0: return
+  var lista: seq[PbJid]
+  for s in jids:
+    var j = parsearJidString(s)
+    if j.user.len > 0: lista.add j
+  if lista.len == 0: return
+  let req = codificarJidArray(lista)
+  let raw = lerBytesRet(fnGetUserInfo(cstring(GO_UUID), unsafeAddr req[0], cint(req.len)))
+  if raw.len == 0: return
+  for r in decodificarRecados(raw): result.add (jid: jidParaString(r.jid), recado: r.recado)

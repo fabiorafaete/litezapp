@@ -20,6 +20,30 @@ proc tickSaidas(e: var Estado) {.gcsafe.}
 proc tickStatus(e: var Estado) {.gcsafe.}
 proc tickMidias(e: var Estado) {.gcsafe.}
 
+const
+  HIST_ESPERA_RECONECTAR = 60.0   ## segundos de conexão sem o histórico principal antes de reconectar
+  HIST_ESPERA_MAXIMA = 180.0      ## depois disso a sincronização inicial termina com o que chegou
+  HIST_MAX_RECONEXOES = 2
+
+proc aguardandoHistoricoInicial(e: Estado, agora: float): bool =
+  ## Sincronização inicial ainda sem o histórico principal do celular (INITIAL_BOOTSTRAP, RECENT ou FULL),
+  ## dentro do tempo máximo de espera. Enquanto isso ela não é dada por concluída: antes, terminava logo após
+  ## o OfflineSync e a lista ficava vazia ou só com as poucas conversas do NON_BLOCKING_DATA.
+  e.histEsperaDesde > 0.0 and not e.histInicialRecebido and agora - e.histEsperaDesde < HIST_ESPERA_MAXIMA
+
+proc vigiarHistoricoInicial(e: var Estado, agora: float) =
+  ## O pacote do histórico pode ficar no servidor e só ser entregue numa nova conexão (visto no log: chegou um
+  ## segundo depois de reconectar). Sem ele após HIST_ESPERA_RECONECTAR, reconecta guardando a sessão (como ao
+  ## voltar da suspensão), no máximo HIST_MAX_RECONEXOES vezes por pareamento.
+  if e.modo != mConectado or e.histReconexoes >= HIST_MAX_RECONEXOES: return
+  if agora - e.bootConectadoEm < HIST_ESPERA_RECONECTAR: return
+  inc e.histReconexoes
+  try: escreverLog("Histórico do celular não chegou em " & $int(agora - e.histEsperaDesde) &
+                   " s: reconectando para recebê-lo (tentativa " & $e.histReconexoes & ").")
+  except Exception: discard
+  iniciarReconexao(e, false, "Aguardando as conversas do celular. Reconectando para recebê-las.")
+  e.reconForcar = true
+
 
 proc tickConectado(e: var Estado) =
   let agora = epochTime()
@@ -50,12 +74,17 @@ proc tickConectado(e: var Estado) =
 
   tickSaidas(e)
 
+  if e.agendaRecarregarEm > 0.0 and agora >= e.agendaRecarregarEm:
+    atualizarAgendaContatos(e, forcar = true)   # zera agendaRecarregarEm
+
   if e.msgsOfflineSuprimidas > 0 and not emRajadaOffline(e):
     avisarResumoOffline(e)
 
   if e.syncPrimeira and e.bootConectadoEm > 0:
-    if e.offlineSyncConcluido and agora - e.bootConectadoEm > 6.0:
-      concluirBootstrapNeonize(e, true)
+    if aguardandoHistoricoInicial(e, agora):
+      vigiarHistoricoInicial(e, agora)
+    elif e.offlineSyncConcluido and agora - e.bootConectadoEm > 6.0:
+      concluirBootstrapNeonize(e, e.histInicialRecebido)
     elif e.chatsHist.len > 0 and agora - e.bootConectadoEm > 25.0:
       concluirBootstrapNeonize(e, false)
 

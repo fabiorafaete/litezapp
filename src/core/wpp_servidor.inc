@@ -9,6 +9,8 @@ proc temInternet(): bool =
   wininetConectado(addr f, 0) != 0
 
 proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.}
+proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.}
+proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.}
 proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.}
 proc resetarSyncStatus() {.gcsafe.}
 
@@ -17,6 +19,11 @@ proc atualizarPrivacidadeLeitura(e: var Estado, forcar: bool = false) =
   if ps.erro.len == 0 and ps.readReceipts != 0:
     e.privacidadeCarregada = true
     e.confirmacaoLeitura = ps.readReceipts != 7
+
+proc agendarReleituraAgenda(e: var Estado, atraso = 2.0) =
+  ## Eventos que chegam em rajada (AppStateSyncComplete por coleção, ContactSync, um PushName por mensagem):
+  ## uma releitura só da agenda, logo depois (tickConectado), em vez de reler os contatos a cada evento.
+  if e.agendaRecarregarEm == 0.0: e.agendaRecarregarEm = epochTime() + atraso
 
 proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   if not e.syncPrimeira: return
@@ -32,7 +39,10 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   else:
     enviarEvento(EV_BOOT_FIM, "0")
   e.chatsDirty = false
-  atualizarChats(e)
+  # Releitura final da agenda com tudo o que chegou (e, uma vez por pareamento, o pedido da cópia completa);
+  # ela mesma atualiza a lista de conversas.
+  if e.modo == mConectado: atualizarAgendaContatos(e, forcar = true)
+  else: atualizarChats(e)
 
 proc entrarConectado(e: var Estado) =
   esquecerMemoriaChat()
@@ -62,6 +72,10 @@ proc entrarConectado(e: var Estado) =
   e.histAnunciar = e.syncPrimeira
   e.bootPctAtual = 0
   e.bootConectadoEm = epochTime()
+  # Aparelho recém-conectado: começa a espera pelo histórico principal do celular (vigiarHistoricoInicial).
+  e.histInicialRecebido = false
+  e.histReconexoes = 0
+  e.histEsperaDesde = if e.syncPrimeira: e.bootConectadoEm else: 0.0
   salvarMarcadorSessao()
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   if e.syncPrimeira:
@@ -98,6 +112,10 @@ proc retomarConectado(e: var Estado) =
   e.histAnunciar = e.syncPrimeira
   e.bootPctAtual = 0
   e.bootConectadoEm = epochTime()
+  # Reconexão (ou app reaberto) no meio da sincronização inicial: a espera pelo histórico continua de onde
+  # estava; com conversas já gravadas, não há o que esperar.
+  if not e.syncPrimeira: e.histEsperaDesde = 0.0
+  elif e.histEsperaDesde == 0.0: e.histEsperaDesde = e.bootConectadoEm
   salvarMarcadorSessao()
   if e.syncPrimeira:
     bootProgresso(e.bootPctAtual, 1, "Sincronizando conversas")

@@ -1,0 +1,86 @@
+## LiteZapp — tela "Comunidade" (Enter numa comunidade da guia Comunidades), como no WhatsApp.
+##
+## Quatro partes, passadas com Tab: Comunidade (nome, descrição, Avisos e, para admin, editar), Grupos de que
+## você participa, Grupos para participar e Opções. Enter num grupo de que participa abre a conversa; num grupo
+## para participar, pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
+## A tela acompanha o servidor: o grupo em que você entrou passa de parte sozinho, sem fechar.
+## Só monta e mostra: o que cada ação faz fica em AcoesComunidade (chatview_acoes.inc).
+import winim/lean
+import acessibilidade, comunidaderegras, gruporegras, dadoscontato, dadosgrupo
+
+type
+  AcoesComunidade* = object
+    ## Cada proc devolve true para fechar a tela antes de seguir (ex.: abrir uma conversa).
+    abrirConversa*: proc (id, nome: string): bool
+    entrar*: proc (g: GrupoCom)
+    salvarNome*: proc (nome: string)
+    salvarDescricao*: proc (descricao: string)
+    convidar*: proc ()
+    adicionarGrupos*: proc (dlg: HWND)
+    sair*: proc (dlg: HWND): bool
+
+  AtualizacaoComunidade* = proc (): tuple[mudou: bool, c: ComunidadeUI]
+    ## Relida enquanto a tela está aberta: mudou = true quando o servidor mandou a comunidade de novo.
+
+proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade,
+                        atualizado: AtualizacaoComunidade = nil) =
+  var c = inicial
+  var topo, opcoes: seq[ItemComunidade]
+  var participo, paraEntrar: seq[GrupoCom]
+
+  proc montar(): seq[SecaoLista] =
+    topo = itensComunidade(c)
+    opcoes = itensOpcoesComunidade(c)
+    participo = gruposQueParticipo(c)
+    paraEntrar = gruposParaParticipar(c)
+    var s0 = SecaoLista(nome: "Comunidade")
+    for it in topo: s0.textos.add textoItemComunidade(c, it)
+    var s1 = SecaoLista(nome: tituloGruposQueParticipo(participo.len))
+    for g in participo: s1.textos.add textoGrupoCom(g)
+    if participo.len == 0: s1.textos.add textoSemGrupos(c, participo = true)
+    var s2 = SecaoLista(nome: tituloGruposParaParticipar(paraEntrar.len))
+    for g in paraEntrar: s2.textos.add textoGrupoCom(g)
+    if paraEntrar.len == 0: s2.textos.add textoSemGrupos(c, participo = false)
+    var s3 = SecaoLista(nome: "Opções")
+    for it in opcoes: s3.textos.add textoItemComunidade(c, it)
+    @[s0, s1, s2, s3]
+
+  proc acionarItem(dlg: HWND, it: ItemComunidade): bool =
+    var novo = ""
+    case it
+    of icNome, icDescricao: falar(textoItemComunidade(c, it))   # só leitura
+    of icAvisos: return acoes.abrirConversa(c.avisos, c.nome)
+    of icEditarNome:
+      if pedirTextoCurto(dlg, "Editar nome", "Nome da comunidade", c.nome, LIMITE_NOME_COMUNIDADE, novo):
+        acoes.salvarNome(novo)
+    of icEditarDescricao:
+      if pedirTextoCurto(dlg, textoItemComunidade(c, it), "Descrição da comunidade", c.descricao,
+                         LIMITE_DESCRICAO_COMUNIDADE, novo, multilinha = true):
+        acoes.salvarDescricao(novo)
+    of icConvidar: acoes.convidar()
+    of icAdicionarGrupos: acoes.adicionarGrupos(dlg)
+    of icSair: return acoes.sair(dlg)
+
+  var recarregar: proc (): seq[SecaoLista] = nil
+  if atualizado != nil:
+    recarregar = proc (): seq[SecaoLista] =
+      let a = atualizado()
+      if not a.mudou: return
+      c = a.c
+      montar()
+
+  mostrarSecoesAcionaveis(pai, "Comunidade " & c.nome, montar(),
+    proc (dlg: HWND, secao, i: int): tuple[fechar: bool, novoTexto: string] =
+      case secao
+      of 0:
+        if i < topo.len: result.fechar = acionarItem(dlg, topo[i])
+      of 1:
+        if i < participo.len: result.fechar = acoes.abrirConversa(participo[i].id, participo[i].nome)
+        else: falar(textoSemGrupos(c, participo = true))
+      of 2:
+        if i >= paraEntrar.len: falar(textoSemGrupos(c, participo = false))
+        elif paraEntrar[i].estado == egcPedido: falar("Pedido enviado. Aguardando um admin aprovar.")
+        else: acoes.entrar(paraEntrar[i])
+      else:
+        if i < opcoes.len: result.fechar = acionarItem(dlg, opcoes[i]),
+    recarregar)

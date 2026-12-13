@@ -48,20 +48,17 @@ type
     rotulo*: string   ## como falar
 
 const
-  # Se um atalho já pertence a outro programa, os próximos conjuntos são tentados em ordem.
-  ATALHOS_GLOBAIS*: array[AcaoAtalho, array[3, Atalho]] = [
+  # Principal e uma alternativa: se o principal já pertence a outro programa, a alternativa é usada.
+  ATALHOS_GLOBAIS*: array[AcaoAtalho, array[2, Atalho]] = [
     atAtender: [Atalho(mods: MOD_ALT_CH, tecla: ord('A'), rotulo: "Alt A"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('A'), rotulo: "Control Shift A"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x78, rotulo: "Control Shift F9")],
+                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('A'), rotulo: "Control Shift A")],
     atRecusar: [Atalho(mods: MOD_ALT_CH, tecla: ord('R'), rotulo: "Alt R"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('R'), rotulo: "Control Shift R"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x79, rotulo: "Control Shift F10")],
+                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('R'), rotulo: "Control Shift R")],
     atMicrofone: [Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('D'), rotulo: "Control Shift D"),
-                  Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x7A, rotulo: "Control Shift F11"),
-                  Atalho(mods: 0, tecla: 0, rotulo: "")]]
+                  Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x7A, rotulo: "Control Shift F11")]]
   QUANTIDADE_ATALHOS_GLOBAIS*: array[AcaoAtalho, int] = [
-    atAtender: 3,
-    atRecusar: 3,
+    atAtender: 2,
+    atRecusar: 2,
     atMicrofone: 2]
 
   ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)

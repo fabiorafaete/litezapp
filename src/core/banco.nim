@@ -11,6 +11,7 @@
 ##   para mostrar as últimas mensagens na hora; o WAL deixa leitor e gravador trabalharem juntos.
 import std/[os, strutils, tables, dynlib, hashes, algorithm, sets, times, json, base64]
 import dados, cripto, midia
+from nomecontato import lerNome
 
 const
   LIB_SQLCIPHER = "sqlcipher.dll"
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS mensagens (
   mencionados TEXT NOT NULL DEFAULT '', mencoes_nomes TEXT NOT NULL DEFAULT '',
   cit_autor TEXT NOT NULL DEFAULT '', cit_texto TEXT NOT NULL DEFAULT '',
   cit_tipo TEXT NOT NULL DEFAULT '', cit_eu INTEGER NOT NULL DEFAULT 0,
-  transcricao TEXT NOT NULL DEFAULT '', reacoes TEXT NOT NULL DEFAULT '');
+  transcricao TEXT NOT NULL DEFAULT '', reacoes TEXT NOT NULL DEFAULT '',
+  rem_jid TEXT NOT NULL DEFAULT '', cit_jid TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
 CREATE INDEX IF NOT EXISTS ix_msg_ligacoes ON mensagens (chat_id, t) WHERE tipo = 'call_log';
 CREATE TABLE IF NOT EXISTS sync_estado (chat_id TEXT PRIMARY KEY, ultimo_t INTEGER NOT NULL);
@@ -57,7 +59,9 @@ CREATE TABLE IF NOT EXISTS status_meta (
   from_me INTEGER NOT NULL DEFAULT 0,
   view_count INTEGER NOT NULL DEFAULT 0,
   reacao_minha TEXT NOT NULL DEFAULT '',
-  reacoes_json TEXT NOT NULL DEFAULT '');
+  reacoes_json TEXT NOT NULL DEFAULT '',
+  vistos_json TEXT NOT NULL DEFAULT '',
+  destinatarios TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_status_meta_ordem ON status_meta (is_viewed ASC, timestamp DESC);
 CREATE INDEX IF NOT EXISTS ix_status_meta_exp ON status_meta (expiration);
 CREATE TABLE IF NOT EXISTS status_vistos_pendentes (
@@ -300,7 +304,9 @@ proc abrirUmaVez(recuperavel: var bool): string =
       ("cit_tipo", "TEXT NOT NULL DEFAULT ''"),
       ("cit_eu", "INTEGER NOT NULL DEFAULT 0"),
       ("transcricao", "TEXT NOT NULL DEFAULT ''"),
-      ("reacoes", "TEXT NOT NULL DEFAULT ''")
+      ("reacoes", "TEXT NOT NULL DEFAULT ''"),
+      ("rem_jid", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_jid", "TEXT NOT NULL DEFAULT ''")
     ]:
       if colSpec[0] notin existentes:
         execSql("ALTER TABLE mensagens ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
@@ -316,7 +322,9 @@ proc abrirUmaVez(recuperavel: var bool): string =
                     ("from_me", "INTEGER NOT NULL DEFAULT 0"),
                     ("view_count", "INTEGER NOT NULL DEFAULT 0"),
                     ("reacao_minha", "TEXT NOT NULL DEFAULT ''"),
-                    ("reacoes_json", "TEXT NOT NULL DEFAULT ''")]:
+                    ("reacoes_json", "TEXT NOT NULL DEFAULT ''"),
+                    ("vistos_json", "TEXT NOT NULL DEFAULT ''"),     # quem viu os MEUS Status
+                    ("destinatarios", "TEXT NOT NULL DEFAULT ''")]:  # para quem publiquei (o apagar vai igual)
       if colSpec[0] notin colsStatus:
         execSql("ALTER TABLE status_meta ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
 
@@ -353,7 +361,7 @@ proc abrirBancoLeitura*(): bool =
     let stCol = preparar("PRAGMA table_info(mensagens);")
     try:
       while passo(stCol) == SQLITE_ROW:
-        if col(stCol, 1) == "reacoes":
+        if col(stCol, 1) == "cit_jid":   # coluna mais nova: sem ela o gravador ainda não migrou
           temSchemaAtual = true
           break
     finally:
@@ -524,13 +532,15 @@ proc ligarMsg(st: PStmt, chatId: string, m: MsgInfo) =
   liga(st, 18, b(m.citEu))
   liga(st, 19, m.transcricao)
   liga(st, 20, m.reacoes)
+  liga(st, 21, m.remJid)
+  liga(st, 22, m.citJid)
 
 proc inserirMsgs(chatId: string, msgs: seq[MsgInfo]) =
   ## Sem transação própria: quem chama é que abre o BEGIN/COMMIT.
   let st = preparar("INSERT OR REPLACE INTO mensagens " &
     "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes) " &
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
   try:
     for m in msgs:
       ligarMsg(st, chatId, m)
@@ -547,7 +557,7 @@ proc apagarMsgsDoChat(chatId: string) =
     fim(st)
 
 const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes"
+                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid"
 
 proc msgDaLinha(st: PStmt): MsgInfo =
   result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
@@ -556,7 +566,7 @@ proc msgDaLinha(st: PStmt): MsgInfo =
                    tipo: col(st, 10), mencionados: deserializarMencionados(col(st, 11)),
                    mencoesNomes: col(st, 12), citAutor: col(st, 13), citTexto: col(st, 14),
                    citTipo: col(st, 15), citEu: colI(st, 16) != 0, transcricao: col(st, 17),
-                   reacoes: col(st, 18))
+                   reacoes: col(st, 18), remJid: col(st, 19), citJid: col(st, 20))
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
@@ -591,26 +601,39 @@ proc hashMsgs(msgs: seq[MsgInfo]): Hash =
   for m in msgs:
     h = h !& hash(m.id) !& hash(m.texto) !& m.ack !& int(m.t) !& int(m.tAck) !&
         m.duracao !& ord(m.ehAudio) !& hash(m.mencoesNomes) !& hash(m.citTexto) !&
-        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& hash(m.transcricao) !& hash(m.reacoes) !& m.mencionados.len
+        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& hash(m.transcricao) !& hash(m.reacoes) !& hash(m.remJid) !& hash(m.citJid) !& m.mencionados.len
     for j in m.mencionados:
       h = h !& hash(j)
   !$h
 
-proc mesclarTranscricoesExistentes(chatId: string, msgs: seq[MsgInfo]): seq[MsgInfo] =
-  ## Preserva transcrições já salvas no SQLite mesmo se outro thread sincronizar o chat.
+proc manterPerfil*(novo, antigo: string): string =
+  ## Nome gravado ao vivo com o perfil ("+55 11 99999-0000 ~Ana") não volta a ser só o número quando a mesma
+  ## mensagem chega de novo pelo histórico, que vem sem o PushName. Qualquer outro nome novo vale.
+  let n = lerNome(novo)
+  if n.salvo.len > 0 or n.perfil.len > 0 or n.fone.len == 0: return novo
+  let a = lerNome(antigo)
+  if a.salvo.len == 0 and a.perfil.len > 0 and a.fone == n.fone: antigo else: novo
+
+proc mesclarDadosExistentes(chatId: string, msgs: seq[MsgInfo]): seq[MsgInfo] =
+  ## Preserva o que já está salvo no SQLite e a versão nova não traz, mesmo se outro thread sincronizar o
+  ## chat: a transcrição e o "~perfil" de quem enviou e de quem foi citado (ver manterPerfil).
   result = msgs
-  var salvas = initTable[string, string]()
-  let st = preparar("SELECT id, transcricao FROM mensagens WHERE chat_id = ? AND transcricao <> ''")
+  var salvas = initTable[string, tuple[transcricao, remetente, citAutor: string]]()
+  let st = preparar("SELECT id, transcricao, remetente, cit_autor FROM mensagens WHERE chat_id = ? AND " &
+                    "(transcricao <> '' OR instr(remetente, '~') > 0 OR instr(cit_autor, '~') > 0)")
   try:
     liga(st, 1, chatId)
     while passo(st) == SQLITE_ROW:
-      salvas[col(st, 0)] = col(st, 1)
+      salvas[col(st, 0)] = (col(st, 1), col(st, 2), col(st, 3))
   finally:
     fim(st)
   if salvas.len == 0: return
   for i in 0 ..< result.len:
-    if result[i].transcricao.len == 0 and result[i].id.len > 0 and salvas.hasKey(result[i].id):
-      result[i].transcricao = salvas[result[i].id]
+    if result[i].id.len == 0 or not salvas.hasKey(result[i].id): continue
+    let s = salvas[result[i].id]
+    if result[i].transcricao.len == 0: result[i].transcricao = s.transcricao
+    result[i].remetente = manterPerfil(result[i].remetente, s.remetente)
+    result[i].citAutor = manterPerfil(result[i].citAutor, s.citAutor)
 
 proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
   ## Troca TODAS as mensagens do chat pelas informadas (uma transação). Não grava se nada mudou
@@ -619,7 +642,7 @@ proc substituirMsgs*(chatId: string, msgs: seq[MsgInfo]) =
   let h = hashMsgs(msgs)
   if hashesChat.hasKey(chatId) and hashesChat[chatId] == h: return
   emTransacao:
-    let preservadas = mesclarTranscricoesExistentes(chatId, msgs)
+    let preservadas = mesclarDadosExistentes(chatId, msgs)
     apagarMsgsDoChat(chatId)
     inserirMsgs(chatId, preservadas)
   hashesChat[chatId] = h
@@ -709,7 +732,7 @@ proc gravarLote*(lote: seq[LoteChat]) =
     try:
       sy = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
       for c in lote:
-        let preservadas = mesclarTranscricoesExistentes(c.chatId, c.msgs)
+        let preservadas = mesclarDadosExistentes(c.chatId, c.msgs)
         apagarMsgsDoChat(c.chatId)
         inserirMsgs(c.chatId, preservadas)
         liga(sy, 1, c.chatId)
@@ -721,8 +744,8 @@ proc gravarLote*(lote: seq[LoteChat]) =
 
 const SQL_UPSERT_MSG = "INSERT INTO mensagens " &
   "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-  "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes) " &
-  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
+  "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
+  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
   "ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id, remetente=excluded.remetente, " &
   "texto=excluded.texto, hora=excluded.hora, eu=excluded.eu, eh_audio=excluded.eh_audio, " &
   "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo, " &
@@ -730,7 +753,9 @@ const SQL_UPSERT_MSG = "INSERT INTO mensagens " &
   "cit_autor=excluded.cit_autor, cit_texto=excluded.cit_texto, " &
   "cit_tipo=excluded.cit_tipo, cit_eu=excluded.cit_eu, " &
   "transcricao=CASE WHEN excluded.transcricao <> '' THEN excluded.transcricao ELSE mensagens.transcricao END, " &
-  "reacoes=CASE WHEN excluded.reacoes <> '' THEN excluded.reacoes ELSE mensagens.reacoes END"
+  "reacoes=CASE WHEN excluded.reacoes <> '' THEN excluded.reacoes ELSE mensagens.reacoes END, " &
+  "rem_jid=CASE WHEN excluded.rem_jid <> '' THEN excluded.rem_jid ELSE mensagens.rem_jid END, " &
+  "cit_jid=CASE WHEN excluded.cit_jid <> '' THEN excluded.cit_jid ELSE mensagens.cit_jid END"
 
 proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
   ## Grava SOMENTE estas mensagens (novas ou alteradas) do chat, numa transação (UPSERT).
@@ -738,7 +763,7 @@ proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
   emTransacao:
     let st = preparar(SQL_UPSERT_MSG)
     try:
-      for m in msgs:
+      for m in mesclarDadosExistentes(chatId, msgs):
         ligarMsg(st, chatId, m)
         executar(st)
     finally:
@@ -757,7 +782,7 @@ proc gravarLoteUpsert*(lote: seq[LoteChat]) =
                       "ON CONFLICT(chat_id) DO UPDATE SET ultimo_t = max(ultimo_t, excluded.ultimo_t)")
     try:
       for c in lote:
-        for m in c.msgs:
+        for m in mesclarDadosExistentes(c.chatId, c.msgs):
           ligarMsg(st, c.chatId, m)
           executar(st)
         liga(sy, 1, c.chatId)
@@ -797,6 +822,23 @@ proc chatsComTexto*(q: string, normalizar: proc (s: string): string {.nimcall, g
       let cid = col(st, 0)
       if cid in result: continue
       if q in normalizar(col(st, 1)): result.incl cid
+  finally:
+    fim(st)
+
+proc perfisGravadosBanco*(): seq[tuple[jid, nome: string]] =
+  ## Nomes gravados com "~" (o nome de perfil que veio com a mensagem) e o jid da pessoa, das mensagens mais
+  ## antigas às mais novas: quem enviou e quem foi citado numa resposta. O WhatsApp manda o PushName junto
+  ## com a mensagem e nem sempre de novo depois; gravado aqui, ele continua valendo nas próximas sessões.
+  let st = preparar("""
+    SELECT CASE WHEN rem_jid <> '' THEN rem_jid ELSE chat_id END, remetente, t FROM mensagens
+     WHERE eu = 0 AND instr(remetente, '~') > 0
+    UNION ALL
+    SELECT cit_jid, cit_autor, t FROM mensagens
+     WHERE cit_eu = 0 AND cit_jid <> '' AND instr(cit_autor, '~') > 0
+    ORDER BY 3""")
+  try:
+    while passo(st) == SQLITE_ROW:
+      result.add (col(st, 0), col(st, 1))
   finally:
     fim(st)
 
@@ -1514,6 +1556,77 @@ proc registrarReacaoMeuStatusBanco*(statusId, jid, nome, emoji: string, t: int64
     finally:
       fim(stUp)
 
+proc registrarVistoMeuStatusBanco*(statusId, jid, nome: string, t: int64): int =
+  ## Quem viu um Status MEU (recibo de leitura). Uma entrada por pessoa (a primeira vez vale); o contador
+  ## de visualizações acompanha a lista. Devolve o total, ou -1 se o Status não é meu / não existe.
+  result = -1
+  if db == nil or statusId.len == 0 or jid.len == 0: return
+  var atualStr = ""
+  var meu = false
+  let stSel = preparar("SELECT vistos_json, from_me FROM status_meta WHERE status_id = ?")
+  try:
+    liga(stSel, 1, statusId)
+    if passo(stSel) == SQLITE_ROW:
+      atualStr = col(stSel, 0)
+      meu = colI(stSel, 1) != 0
+  finally:
+    fim(stSel)
+  if not meu: return
+  var arr = newJArray()
+  if atualStr.len > 0:
+    try:
+      let j = parseJson(atualStr)
+      if j.kind == JArray: arr = j
+    except Exception: discard
+  let jidLow = jid.strip().toLowerAscii()
+  for it in arr:
+    if it.kind == JObject and it{"jid"}.getStr("").strip().toLowerAscii() == jidLow:
+      return arr.len   # já registrado
+  arr.add(%* {"jid": jid, "name": nome, "t": t})
+  emTransacao:
+    let stUp = preparar("UPDATE status_meta SET vistos_json = ?, view_count = ? WHERE status_id = ?")
+    try:
+      liga(stUp, 1, $arr)
+      liga(stUp, 2, int64(arr.len))
+      liga(stUp, 3, statusId)
+      executar(stUp)
+    finally:
+      fim(stUp)
+  result = arr.len
+
+proc vistosMeuStatusBanco*(statusId: string): tuple[vistos, reacoes: string] =
+  ## Listas JSON de quem viu e de quem curtiu um Status meu.
+  if db == nil or statusId.len == 0: return
+  let st = preparar("SELECT vistos_json, reacoes_json FROM status_meta WHERE status_id = ?")
+  try:
+    liga(st, 1, statusId)
+    if passo(st) == SQLITE_ROW: result = (col(st, 0), col(st, 1))
+  finally:
+    fim(st)
+
+proc gravarDestinatariosStatusBanco*(statusId: string, destinatarios: seq[string]) =
+  if db == nil or statusId.len == 0: return
+  emTransacao:
+    let st = preparar("UPDATE status_meta SET destinatarios = ? WHERE status_id = ?")
+    try:
+      liga(st, 1, destinatarios.join(","))
+      liga(st, 2, statusId)
+      executar(st)
+    finally:
+      fim(st)
+
+proc destinatariosStatusBanco*(statusId: string): seq[string] =
+  ## Para quem o Status foi publicado (vazio = a privacidade do servidor na hora).
+  if db == nil or statusId.len == 0: return
+  let st = preparar("SELECT destinatarios FROM status_meta WHERE status_id = ?")
+  try:
+    liga(st, 1, statusId)
+    if passo(st) == SQLITE_ROW:
+      for d in col(st, 0).split(','):
+        if d.strip().len > 0: result.add d.strip()
+  finally:
+    fim(st)
+
 proc lerStatusMetaPorIdBanco*(statusId: string): StatusMetaInfo =
   if db == nil or statusId.len == 0: return
   let st = preparar("SELECT status_id, author_jid, contato, timestamp, expiration, media_type, caption, horario, media, is_viewed, cor_fundo, cor_texto, from_me, view_count, reacao_minha, reacoes_json FROM status_meta WHERE status_id = ? LIMIT 1")
@@ -1552,8 +1665,8 @@ proc salvarOuRemoverReacaoStatusDmBanco*(idReg, chatId, remetente, texto, hora: 
       )
       let st = preparar("INSERT OR REPLACE INTO mensagens " &
         "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-        "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes) " &
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       try:
         ligarMsg(st, chatId, m)
         executar(st)

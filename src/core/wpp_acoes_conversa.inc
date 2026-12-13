@@ -233,6 +233,98 @@ proc buscarNomesComerciais(e: var Estado) =
     except Exception: discard
     i += 50
 
+var nomesReemitidos {.threadvar.}: string
+  ## conversa + nomes novos que já foram reenviados à tela: a mesma mudança não vai duas vezes (a agenda é
+  ## relida a cada PushName/ContactSync e o cache continua com o nome da época da mensagem).
+
+proc reemitirChatComOculto(e: var Estado) =
+  ## Contatos ou participantes chegaram depois de a conversa aberta ir para a tela (ela abre com as mensagens
+  ## gravadas, antes de conectar): se ela mostrava algum número mascarado, ou se agora se conhece o nome salvo
+  ## ou o nome de perfil de quem enviou, vai de novo com os nomes de agora.
+  if e.chatId.len == 0: return
+  let msgs = carregarCacheChat(e.chatId)
+  var memo = initTable[string, string]()
+  var mudou = false
+  for m in msgs:
+    if (not m.euMesmo and ehNumeroOculto(m.remetente)) or (not m.citEu and ehNumeroOculto(m.citAutor)):
+      emitirListaMsgsParaGui(e.chatId, msgs)
+      return
+    if m.euMesmo or m.remJid.len == 0 or memo.hasKey(m.remJid): continue
+    memo[m.remJid] = nomeAtualDoJid(m.remJid)
+    let agora = lerNome(memo[m.remJid])
+    let gravado = lerNome(m.remetente)
+    if agora.salvo != gravado.salvo and agora.salvo.len > 0 or
+       agora.salvo.len == 0 and agora.perfil.len > 0 and gravado.perfil.len == 0:
+      mudou = true
+  if not mudou: return
+  var assinatura = e.chatId
+  for jid, nome in memo: assinatura.add "\x1c" & jid & "=" & nome
+  if assinatura == nomesReemitidos: return
+  nomesReemitidos = assinatura
+  emitirListaMsgsParaGui(e.chatId, msgs)
+
+const META_COPIA_AGENDA = "agenda_copia_pedida_2"
+  ## no banco: some ao desconectar o aparelho (limparTudoLocal). "_2": a marca antiga foi gravada quando a cópia
+  ## ainda era descartada pelo whatsmeow (versão igual à da base); vale pedir mais uma vez.
+
+var
+  agendaPedidaEm {.threadvar.}: float    ## última vez que a agenda foi pedida ao celular
+  agendaPedidas {.threadvar.}: int       ## quantas vezes nesta sessão
+
+proc copiaAgendaJaPedida(): bool =
+  try: metaLer(META_COPIA_AGENDA) == "1"
+  except Exception: true   # sem banco não há onde marcar: não arrisca pedir em toda conexão
+
+proc pedirAgendaAoCelular(e: Estado, totalContatos, salvos: int) =
+  ## A agenda (FullName/FirstName) vem no pacote de AppState "critical_unblock_low", que muitas vezes chega
+  ## incompleto (visto: 195 nomes salvos, contra 926 da cópia completa) ou é recusado na verificação
+  ## ("mismatching LTHash"). Pede ao celular a cópia completa (recuperação, como o WhatsApp Web); o whatsmeow
+  ## a aplica (mesmo na versão igual à da base: whatsmeow-lz) e o evento 56 relê a agenda. Só depois da
+  ## sincronização inicial: durante ela a agenda ainda está vazia por natureza, e o pedido disputava com os
+  ## pacotes que o celular manda logo após o pareamento (Status, nomes de perfil, histórico recente). Pede:
+  ##  - uma vez por pareamento;
+  ##  - sem nenhum nome salvo: no máximo a cada 2 min e 5 vezes por sessão.
+  if totalContatos == 0 or agendaPedidas >= 5 or e.modo != mConectado or e.syncPrimeira: return
+  let agora = epochTime()
+  if agendaPedidaEm > 0.0 and agora - agendaPedidaEm < 120.0: return
+  if salvos > 0 and copiaAgendaJaPedida(): return
+  agendaPedidaEm = agora
+  inc agendaPedidas
+  let err = neonizePedirRecuperacaoAppState("critical_unblock_low", int64(agora))
+  if err.len > 0:
+    try: escreverLog("Agenda: falha ao pedir a cópia completa ao celular: " & err)
+    except Exception: discard
+    return
+  try: escreverLog("Agenda com " & $salvos & " nomes salvos: cópia completa pedida ao celular.")
+  except Exception: discard
+  try: metaGravar(META_COPIA_AGENDA, "1")
+  except Exception: discard
+
+proc esquecerNomesDaConta() =
+  ## Desconectar o aparelho: sai da memória tudo o que se sabia de nomes e números da conta (o banco é apagado
+  ## à parte). Sem isso, o novo pareamento herdava caches antigos (nomes comerciais, mascarados, perfis
+  ## gravados) e o limite de pedidos da agenda já gasto.
+  nomesJidsGlobal.clear()
+  contatosAgendaGlobal.clear()
+  meuNomeWpp = ""
+  lidFoneGlobal.clear()
+  lidDoFoneGlobal.clear()
+  lidFoneIndexados = 0
+  lidFalhou.clear()
+  ocultoDoLid.clear()
+  lidsDoOculto.clear()
+  lidsNoGrupo.clear()
+  ocultoNoGrupo.clear()
+  nomesCelularGlobal.clear()
+  nomesComerciais.clear()
+  nomesComerciaisLidos = false
+  perfisGravados.clear()
+  perfisGravadosLidos = false
+  nomesVerifConsultados.clear()
+  nomesReemitidos = ""
+  agendaPedidas = 0
+  agendaPedidaEm = 0.0
+
 proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
   ## Sincroniza contatos via Neonize GetAllContacts() + inline/pushnames de HistorySyncEv,
   ## garantindo prioridade de nome salvo na agenda > perfil > número.
@@ -240,6 +332,7 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
   let agora = epochTime()
   if not forcar and e.agendaAtualizadaEm > 0.0 and agora - e.agendaAtualizadaEm < 300.0:
     return
+  e.agendaRecarregarEm = 0.0   # esta releitura já cobre a que estava marcada
   let ignorarLids = carregarLidsContatosRemovidos()
   var novos = initTable[string, RegistroContato]()
   var foneToLid = initTable[string, string]()
@@ -249,6 +342,8 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
       foneToLid[pNorm] = lidKey
 
   let ret = neonizeGetAllContacts()
+  var novosOcultos: Table[string, string]
+  var novosLidsDoOculto: Table[string, seq[string]]
   for c in ret.contacts:
     if c.jid.user.len == 0: continue
     let sv = c.jid.server.toLowerAscii()
@@ -263,14 +358,20 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
     var num = ""
     if jidNorm.endsWith("@lid"):
       altLid = jidNorm
-      if e.lidFone.hasKey(jidNorm):
-        jidReg = normalizarJid(e.lidFone[jidNorm])
+      let red = c.info.redactedPhone.strip(chars = Whitespace + {'~'})
+      if ehNumeroOculto(red):
+        novosOcultos[jidNorm] = red
+        novosLidsDoOculto.mgetOrPut(red, @[]).add jidNorm
+      let pn = foneDoLid(e, jidNorm)   # mapa do projeto ou base local do whatsmeow (lid_map)
+      if pn.len > 0:
+        e.lidFone[jidNorm] = pn
+        jidReg = pn
         num = extrairNumeroJid(jidReg)
     else:
       num = extrairNumeroJid(jidNorm)
       if foneToLid.hasKey(jidNorm): altLid = foneToLid[jidNorm]
     let candSalvo = primeiroNaoNumerico([c.info.fullName, c.info.firstName])
-    let candPerfil = primeiroNaoNumerico([c.info.businessName, c.info.pushName])
+    let candPerfil = primeiroPerfil([c.info.businessName, c.info.pushName])
     let reg = RegistroContato(
       nomeSalvo: candSalvo,
       nomePerfil: candPerfil,
@@ -290,12 +391,20 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
     )
     registrarContatoAgenda(novos, jidNorm, lid, reg)
 
+  var salvos = 0
+  for reg in novos.values:
+    if reg.nomeSalvo.len > 0: inc salvos
+  pedirAgendaAoCelular(e, ret.contacts.len, salvos)
   if novos.len > 0:
     e.agendaAtualizadaEm = agora
   e.contatosAgenda = novos
   contatosAgendaGlobal = novos
+  if ret.contacts.len > 0:
+    ocultoDoLid = novosOcultos
+    lidsDoOculto = novosLidsDoOculto
   for k, v in e.lidFone:
     lidFoneGlobal[k] = v
+  if ret.contacts.len > 0 or e.histContatos.len > 0: reemitirChatComOculto(e)
   var regsContatos: seq[string]
   var vistosChave, vistosNomesSalvos = initHashSet[string]()
   var ordens = newSeq[string]()
@@ -306,7 +415,7 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
   for k in ordens:
     let reg = novos[k]
     let melhor = escolherMelhorNome(reg.nomeSalvo, reg.nomePerfil, reg.numero, "")
-    if melhor.len == 0 or pareceTelefone(melhor): continue
+    if melhor.len == 0 or (pareceTelefone(melhor) and not ehNomePerfil(melhor)): continue   # só o número
     adicionarMapaNomes(nomesJidsGlobal, k, melhor)
     var jidCanon = k
     if k.endsWith("@lid"):
@@ -328,8 +437,13 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
     enviarEvento(EV_CONTATOS_SALVOS, regsContatos.join($SEP_REG))
   try: buscarNomesComerciais(e)
   except Exception: discard
+  atualizarNomesParticipantes(e)
   if e.modo == mConectado:
+    # A conversa aberta (ex.: grupo) foi para a tela antes de os nomes chegarem (PUSH_NAME, agenda):
+    # vai de novo com os nomes de agora. Só reenvia quando algum remetente mudou.
+    reemitirChatComOculto(e)
     atualizarChats(e)
+    statusSinalizar()   # nomes novos também na lista de Status, sem esperar a revisão periódica
   else:
     reenviarListaChats(e)
 
@@ -420,10 +534,25 @@ proc cmdRemoverContato(e: var Estado, payload: string) {.gcsafe.} =
     atualizarAgendaContatos(e, forcar = true)
     emitirResultadoContato(true, "r", jid, "", "")
 
-proc emitirParticipantesGrupo(groupId: string, souAdmin: bool,
-                                participantes: seq[ParticipanteGrupo]) =
+proc limparTextoLongo(s: string): string =
+  ## Como limpar(), mas mantém as quebras de linha (descrição do grupo).
+  result = s.replace("\r\n", "\n")
+  for c in [SEP_REG, SEP_CAMPO, SEP_GRUPO, '\r']:
+    result = result.replace(c, ' ')
+
+proc metaDoGrupo(e: var Estado, groupId: string): string =
+  ## 4ª parte do EV_PARTICIPANTES_GRUPO: conhecido(1/0), descrição, id da descrição, só admins editam (1/0),
+  ## só admins enviam (1/0), temporárias (segundos), descrição conhecida (1/0). Sem o grupo no cache: "0".
+  if not e.gruposMeta.hasKey(groupId): return "0"
+  let g = e.gruposMeta[groupId]
+  "1" & SEP_CAMPO & limparTextoLongo(g.topic) & SEP_CAMPO & limpar(g.topicId) & SEP_CAMPO &
+    (if g.isLocked: "1" else: "0") & SEP_CAMPO & (if g.isAnnounce: "1" else: "0") & SEP_CAMPO &
+    $g.ephemeralTimer & SEP_CAMPO & (if g.temTopico: "1" else: "0")
+
+proc emitirParticipantesGrupo(e: var Estado, groupId: string) =
+  ## EV_PARTICIPANTES_GRUPO: groupId SEP_GRUPO souAdmin SEP_GRUPO regs SEP_GRUPO meta (metaDoGrupo).
   var regs: seq[string]
-  for p in participantes:
+  for p in e.grupoParticipantes.getOrDefault(groupId, @[]):
     regs.add(
       limpar(p.jid) & SEP_CAMPO &
       limpar(p.numero) & SEP_CAMPO &
@@ -433,7 +562,135 @@ proc emitirParticipantesGrupo(groupId: string, souAdmin: bool,
       (if p.ehAdmin: "1" else: "0")
     )
   enviarEvento(EV_PARTICIPANTES_GRUPO,
-    groupId & SEP_GRUPO & (if souAdmin: "1" else: "0") & SEP_GRUPO & regs.join($SEP_REG))
+    groupId & SEP_GRUPO & (if e.grupoSouAdmin.getOrDefault(groupId, false): "1" else: "0") & SEP_GRUPO &
+    regs.join($SEP_REG) & SEP_GRUPO & metaDoGrupo(e, groupId))
+
+proc exibicaoParticipante(salvo, push, num, oculto: string, soLid: bool): string =
+  ## Nome do participante na lista do grupo: salvo > "telefone ~perfil" > "~perfil" > mascarado > número.
+  ## Telefone só quando é telefone mesmo (participante só com @lid não tem número conhecido).
+  let foneFmt = if soLid or num.len < 8: "" else: formatarFone(num)
+  primeiroNaoVazio(salvo,
+                   (if foneFmt.len > 0: comPerfil(foneFmt, push) else: ""),
+                   (if push.len > 0: comPerfil("", push) else: ""),
+                   (if oculto.len > 0: numeroOcultoLegivel(oculto)
+                    elif soLid: NOME_LID_DESCONHECIDO else: num))
+
+proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.} =
+  ## A agenda foi relida (PushName, contatos ou nome comercial que chegaram depois): os participantes já
+  ## guardados sem nome salvo e sem perfil ganham o que se sabe agora. Sem isso, ficavam só com o número até
+  ## o grupo ser consultado de novo. Só mexe em quem estava sem nome; a conversa aberta recebe a lista nova.
+  for gId, parts in e.grupoParticipantes.mpairs:
+    var mudou = false
+    for p in parts.mitems:
+      if p.nome.len > 0 or p.pushname.len > 0: continue
+      let reg = buscarRegistroAgenda(e.contatosAgenda, p.jid, p.numero, e.lidFone)
+      let push = if reg.nomeSalvo.len > 0: "" else: perfilDe(e, jidsDaPessoa(p.jid))
+      if reg.nomeSalvo.len == 0 and push.len == 0: continue
+      p.nome = reg.nomeSalvo
+      p.pushname = push
+      p.nomeExibicao = exibicaoParticipante(p.nome, push, p.numero, "", p.jid.endsWith("@lid"))
+      registrarParticipanteNoMapa(nomesJidsGlobal, p)
+      mudou = true
+    if mudou and gId == e.chatId:
+      emitirParticipantesGrupo(e, gId)
+
+proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.} =
+  ## Chegaram nomes de perfil que o app ainda não conhecia (mensagens do histórico ou ao vivo): os participantes
+  ## sem nome e a conversa aberta passam a mostrá-los já, sem esperar a próxima releitura da agenda.
+  if e.modo != mConectado: return
+  atualizarNomesParticipantes(e)
+  reemitirChatComOculto(e)
+  statusSinalizar()   # a lista de Status refaz os nomes (só vai à tela se algum mudou)
+
+proc registrarGrupoNeonize(e: var Estado, g: PbGroupInfo, agora: float) {.gcsafe.} =
+  ## Um grupo vindo do Neonize (GetJoinedGroups ou GetGroupInfo): metadados, participantes, admins e vínculos.
+  let gId = normalizarJid(jidParaString(g.jid))
+  if gId.len == 0 or not ehGrupo(gId): return
+  e.gruposMeta[gId] = g
+  let parentId = normalizarJid(jidParaString(g.linkedParentJid))
+  var parts: seq[ParticipanteGrupo]
+  var souAdmin = false
+  var ocultos: Table[string, string]
+  var lidsGrupo: HashSet[string]
+  for gp in g.participants:
+    let jStr = normalizarJid(jidParaString(gp.jid))
+    let lStr = normalizarJid(jidParaString(gp.lid))
+    var pnStr = normalizarJid(jidParaString(gp.phoneNumber))
+    if lStr.endsWith("@lid") and (pnStr.len == 0 or pnStr.endsWith("@lid")) and
+       (jStr.len == 0 or jStr.endsWith("@lid")):
+      pnStr = foneDoLid(e, lStr)   # grupo sem o telefone do participante: base local do whatsmeow
+    if lStr.endsWith("@lid") and pnStr.len > 0 and not pnStr.endsWith("@lid"):
+      e.lidFone[lStr] = pnStr
+      lidFoneGlobal[lStr] = pnStr
+    elif lStr.endsWith("@lid") and jStr.len > 0 and not jStr.endsWith("@lid"):
+      e.lidFone[lStr] = jStr
+      lidFoneGlobal[lStr] = jStr
+    let jidPref = if pnStr.len > 0 and not pnStr.endsWith("@lid"): pnStr
+                  elif jStr.len > 0 and not jStr.endsWith("@lid"): jStr
+                  elif lStr.len > 0: lStr
+                  else: jStr
+    if jidPref.len == 0: continue
+    if (ehMeuContato(e, jidPref) or (jStr.len > 0 and ehMeuContato(e, jStr)) or
+        (lStr.len > 0 and ehMeuContato(e, lStr)) or (pnStr.len > 0 and ehMeuContato(e, pnStr))) and
+       (gp.isAdmin or gp.isSuperAdmin):
+      souAdmin = true
+    let num = if not jidPref.endsWith("@lid"): parteUsuario(jidPref)
+              elif pnStr.len > 0: parteUsuario(pnStr)
+              else: parteUsuario(jidPref)
+    let reg = buscarRegistroAgenda(e.contatosAgenda, jidPref, num, e.lidFone)
+    # Quem esconde o telefone vem com DisplayName = número mascarado ("+55∙∙∙∙∙∙∙∙92"): isso não é nome.
+    # Como no WhatsApp: salvo > telefone real > nome público > mascarado (só quando não há mais nada).
+    # Grupo em modo @lid traz o lid em `jid` (e `lid` vazio); outros trazem o telefone. Guarda tudo o que
+    # identifica o participante, para achar quem é o dono de um número mascarado neste grupo.
+    for x in [jStr, lStr, pnStr]:
+      if x.len > 0: lidsGrupo.incl x
+    let disp = gp.displayName.strip()
+    let oculto = if ehNumeroOculto(disp): disp.strip(chars = Whitespace + {'~'}) else: ""
+    # Perfil: o DisplayName do grupo; senão o conhecido por qualquer jid da pessoa (grupo em modo @lid traz
+    # o lid em `jid` e o PushName costuma estar guardado só nele).
+    var candsPerfil = jidsDaPessoa(jidPref)
+    for x in [jStr, lStr]:
+      if x.len > 0 and x notin candsPerfil: candsPerfil.add x
+    var push = if oculto.len == 0: perfilDoNome(disp) else: ""
+    if push.len == 0: push = perfilDe(e, candsPerfil)
+    let foneFmt = if jidPref.endsWith("@lid") or num.len < 8: "" else: formatarFone(num)
+    let exib = exibicaoParticipante(reg.nomeSalvo, push, num, oculto, jidPref.endsWith("@lid"))
+    if oculto.len > 0:
+      ocultos[oculto] = (if ocultos.hasKey(oculto): "" else: exib)   # dois iguais no grupo: não adivinha
+    let pObj = ParticipanteGrupo(
+      jid: jidPref,
+      numero: num,
+      nome: reg.nomeSalvo,
+      pushname: push,
+      nomeExibicao: exib,
+      ehAdmin: gp.isAdmin or gp.isSuperAdmin
+    )
+    parts.add pObj
+    registrarParticipanteNoMapa(nomesJidsGlobal, pObj)
+    if lStr.len > 0 and exib.len > 0 and not pareceNumero(exib):
+      adicionarMapaNomes(nomesJidsGlobal, lStr, exib)
+    elif lStr.len > 0 and foneFmt.len > 0 and not nomesJidsGlobal.hasKey(lStr):
+      # Menção "@<lid>" de quem não está salvo: mostra o telefone formatado, não os dígitos do @lid.
+      adicionarMapaNomes(nomesJidsGlobal, lStr, foneFmt)
+  e.grupoParticipantes[gId] = parts
+  ocultoNoGrupo[gId] = ocultos
+  lidsNoGrupo[gId] = lidsGrupo
+  e.grupoSouAdmin[gId] = souAdmin
+  e.grupoPartConsulta[gId] = agora
+  if g.isParent:
+    var cur = e.chatsHist.getOrDefault(gId, PbConversation(id: gId))
+    if g.name.len > 0: cur.name = g.name
+    cur.isParentGroup = true
+    e.chatsHist[gId] = cur
+  else:
+    var cur = e.chatsHist.getOrDefault(gId, PbConversation(id: gId))
+    if cur.name.len == 0 and g.name.len > 0: cur.name = g.name
+    if cur.displayName.len == 0 and g.name.len > 0: cur.displayName = g.name
+    cur.isDefaultSubgroup = cur.isDefaultSubgroup or g.isDefaultSubGroup
+    cur.locked = cur.locked or g.isLocked
+    if parentId.len > 0 and cur.parentGroupId.len == 0:
+      cur.parentGroupId = parentId
+    e.chatsHist[gId] = cur
 
 proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   ## Sincroniza grupos e comunidades via Neonize GetJoinedGroups() (nomes, participantes, admins e vínculos).
@@ -444,79 +701,20 @@ proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   e.gruposAtualizadosEm = agora
   let res = neonizeGetJoinedGroups()
   if res.erro.len > 0 or res.groups.len == 0: return
-  for g in res.groups:
-    let gId = normalizarJid(jidParaString(g.jid))
-    if gId.len == 0 or not ehGrupo(gId): continue
-    e.gruposMeta[gId] = g
-    let parentId = normalizarJid(jidParaString(g.linkedParentJid))
-    var parts: seq[ParticipanteGrupo]
-    var souAdmin = false
-    for gp in g.participants:
-      let jStr = normalizarJid(jidParaString(gp.jid))
-      let lStr = normalizarJid(jidParaString(gp.lid))
-      var pnStr = normalizarJid(jidParaString(gp.phoneNumber))
-      if lStr.endsWith("@lid") and (pnStr.len == 0 or pnStr.endsWith("@lid")) and
-         (jStr.len == 0 or jStr.endsWith("@lid")):
-        pnStr = foneDoLid(e, lStr)   # grupo sem o telefone do participante: base local do whatsmeow
-      if lStr.endsWith("@lid") and pnStr.len > 0 and not pnStr.endsWith("@lid"):
-        e.lidFone[lStr] = pnStr
-        lidFoneGlobal[lStr] = pnStr
-      elif lStr.endsWith("@lid") and jStr.len > 0 and not jStr.endsWith("@lid"):
-        e.lidFone[lStr] = jStr
-        lidFoneGlobal[lStr] = jStr
-      let jidPref = if pnStr.len > 0 and not pnStr.endsWith("@lid"): pnStr
-                    elif jStr.len > 0 and not jStr.endsWith("@lid"): jStr
-                    elif lStr.len > 0: lStr
-                    else: jStr
-      if jidPref.len == 0: continue
-      if (ehMeuContato(e, jidPref) or (jStr.len > 0 and ehMeuContato(e, jStr)) or
-          (lStr.len > 0 and ehMeuContato(e, lStr)) or (pnStr.len > 0 and ehMeuContato(e, pnStr))) and
-         (gp.isAdmin or gp.isSuperAdmin):
-        souAdmin = true
-      let num = if not jidPref.endsWith("@lid"): parteUsuario(jidPref)
-                elif pnStr.len > 0: parteUsuario(pnStr)
-                else: parteUsuario(jidPref)
-      let reg = buscarRegistroAgenda(e.contatosAgenda, jidPref, num, e.lidFone)
-      let push = if gp.displayName.strip().len > 0: gp.displayName.strip()
-                 elif reg.nomePerfil.len > 0: reg.nomePerfil
-                 elif lStr.len > 0 and e.histPushnames.hasKey(lStr): e.histPushnames[lStr]
-                 else: e.histPushnames.getOrDefault(jidPref, "")
-      # Telefone formatado só quando é telefone mesmo (participante só com @lid não tem número conhecido).
-      let foneFmt = if jidPref.endsWith("@lid") or num.len < 8: "" else: formatarFone(num)
-      let exib = primeiroNaoVazio(reg.nomeSalvo, push, foneFmt,
-                                  (if jidPref.endsWith("@lid"): NOME_LID_DESCONHECIDO else: num))
-      let pObj = ParticipanteGrupo(
-        jid: jidPref,
-        numero: num,
-        nome: reg.nomeSalvo,
-        pushname: push,
-        nomeExibicao: exib,
-        ehAdmin: gp.isAdmin or gp.isSuperAdmin
-      )
-      parts.add pObj
-      registrarParticipanteNoMapa(nomesJidsGlobal, pObj)
-      if lStr.len > 0 and exib.len > 0 and not pareceNumero(exib):
-        adicionarMapaNomes(nomesJidsGlobal, lStr, exib)
-      elif lStr.len > 0 and foneFmt.len > 0 and not nomesJidsGlobal.hasKey(lStr):
-        # Menção "@<lid>" de quem não está salvo: mostra o telefone formatado, não os dígitos do @lid.
-        adicionarMapaNomes(nomesJidsGlobal, lStr, foneFmt)
-    e.grupoParticipantes[gId] = parts
-    e.grupoSouAdmin[gId] = souAdmin
-    e.grupoPartConsulta[gId] = agora
-    if g.isParent:
-      var cur = e.chatsHist.getOrDefault(gId, PbConversation(id: gId))
-      if g.name.len > 0: cur.name = g.name
-      cur.isParentGroup = true
-      e.chatsHist[gId] = cur
-    else:
-      var cur = e.chatsHist.getOrDefault(gId, PbConversation(id: gId))
-      if cur.name.len == 0 and g.name.len > 0: cur.name = g.name
-      if cur.displayName.len == 0 and g.name.len > 0: cur.displayName = g.name
-      cur.isDefaultSubgroup = cur.isDefaultSubgroup or g.isDefaultSubGroup
-      cur.locked = cur.locked or g.isLocked
-      if parentId.len > 0 and cur.parentGroupId.len == 0:
-        cur.parentGroupId = parentId
-      e.chatsHist[gId] = cur
+  for g in res.groups: registrarGrupoNeonize(e, g, agora)
+  reemitirChatComOculto(e)
+
+proc recarregarGrupo(e: var Estado, groupId: string) {.gcsafe.} =
+  ## Relê só este grupo (GetGroupInfo, leve) e manda à tela. Sem a função na DLL (ou com erro), relê todos.
+  if e.modo != mConectado: return
+  let r = neonizeGetGroupInfo(groupId)
+  if r.erro.len == 0 and r.info.jid.user.len > 0:
+    registrarGrupoNeonize(e, r.info, epochTime())
+    reemitirChatComOculto(e)
+  else:
+    if r.erro.len > 0: escreverLog("GRUPO (" & groupId & "): GetGroupInfo: " & r.erro)
+    atualizarGruposNeonize(e, forcar = true)
+  if e.grupoParticipantes.hasKey(groupId): emitirParticipantesGrupo(e, groupId)
 
 proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   let groupId = payload.strip()
@@ -524,15 +722,11 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   garantirMeusIdsWpp(e)
   atualizarAgendaContatos(e)
   if e.grupoParticipantes.hasKey(groupId):
-    emitirParticipantesGrupo(groupId, e.grupoSouAdmin.getOrDefault(groupId, false),
-                             e.grupoParticipantes[groupId])
+    emitirParticipantesGrupo(e, groupId)
     if epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
       return
   if e.modo != mConectado: return
-  atualizarGruposNeonize(e, forcar = true)
-  if e.grupoParticipantes.hasKey(groupId):
-    emitirParticipantesGrupo(groupId, e.grupoSouAdmin.getOrDefault(groupId, false),
-                             e.grupoParticipantes[groupId])
+  recarregarGrupo(e, groupId)
 
 proc nomeRealDeLidGravado(e: var Estado, nome: string, memo: var Table[string, string]): string =
   ## Nome gravado que é só número: se esses dígitos forem de um @lid (não telefone), devolve o nome salvo
@@ -605,9 +799,7 @@ proc cmdAbrir(e: var Estado, payload: string) =
   e.ultimoTextoPres = ""
 
   if not ehGrupo(e.chatId):
-    var idsC = @[e.chatId]
-    if e.lidFone.hasKey(e.chatId): idsC.add e.lidFone[e.chatId]
-    let tc = textoDoCache(idsC, epochTime())
+    let tc = textoDoCache(idsDaPessoaPres(e, e.chatId), epochTime())
     if tc.len > 0: enviarEvento(EV_PRESENCA, e.chatId & SEP_CAMPO & tc)
 
   migrarAliasesLid(e, e.chatId)
@@ -618,6 +810,11 @@ proc cmdAbrir(e: var Estado, payload: string) =
     e.primeiroIdMsgs = emCache[0].id
   emitirListaMsgsParaGui(e.chatId, emCache)
   emitirFonesDosLidsMencionados(e, emCache)
+
+  if ehGrupo(e.chatId):
+    # Membros (cabeçalho, menções, Dados do grupo): o que já está em memória vai na hora; relê do servidor só
+    # se a consulta tiver mais de 30 s (cmdParticipantesGrupo).
+    cmdParticipantesGrupo(e, e.chatId)
 
   if e.modo != mConectado: return
 

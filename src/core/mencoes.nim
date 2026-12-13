@@ -1,6 +1,9 @@
 ## LiteZapp — Menções (`@`), `@todos` (i18n/admin), estado de edição e formatação acessível
 ## de mensagens e respostas (citações) sem dependência de interface gráfica.
 import std/[strutils, tables, sets, unicode]
+import telefones, nomecontato
+export telefones   # formatarFoneLimpo / codigoDoPais (padrão de número do WhatsApp)
+export nomecontato # como o nome de um contato aparece em cada lugar (remetenteGrupo, tituloPrivado...)
 
 const
   LIMITE_NOMES_VISIVEIS* = 4
@@ -94,26 +97,6 @@ proc extrairNumeroJid*(id: string): string =
   let u = parteUsuarioJid(id)
   if u.len > 0 and u.allCharsInSet(Digits): u else: ""
 
-proc formatarFoneLimpo*(dig: string): string =
-  ## Número no padrão internacional que o WhatsApp mostra para quem não está salvo.
-  ## Ex.: +55 93 99208-8821, +55 93 9208-8821, +1 (555) 123-4567, +351 912 345 678.
-  if dig.len == 13 and dig.startsWith("55"):
-    "+55 " & dig[2 .. 3] & " " & dig[4 .. 8] & "-" & dig[9 .. 12]
-  elif dig.len == 12 and dig.startsWith("55"):
-    "+55 " & dig[2 .. 3] & " " & dig[4 .. 7] & "-" & dig[8 .. 11]
-  elif dig.len == 11 and dig.startsWith("1"):
-    "+1 (" & dig[1 .. 3] & ") " & dig[4 .. 6] & "-" & dig[7 .. 10]
-  elif dig.len == 12 and dig.startsWith("351"):
-    "+351 " & dig[3 .. 5] & " " & dig[6 .. 8] & " " & dig[9 .. 11]
-  elif dig.len == 11 and dig.startsWith("34"):
-    "+34 " & dig[2 .. 4] & " " & dig[5 .. 6] & " " & dig[7 .. 8] & " " & dig[9 .. 10]
-  elif dig.len == 12 and dig.startsWith("44"):
-    "+44 " & dig[2 .. 5] & " " & dig[6 .. 11]
-  elif dig.len > 0:
-    "+" & dig
-  else:
-    ""
-
 proc formatarSeFone*(nome: string): string =
   ## Nome que é só um número (ex.: "559392088821" ou "+5593...") vira o número formatado.
   let t = nome.strip()
@@ -125,20 +108,112 @@ proc formatarSeFone*(nome: string): string =
     if c in Digits: dig.add c
   if dig.len >= 8: formatarFoneLimpo(dig) else: t
 
+const MarcasOcultas = ["\u2219", "\u2022", "\u22C5", "\u00B7"]
+  ## Pontos com que o WhatsApp esconde o número de quem ocultou o telefone ("+55∙∙∙∙∙∙∙∙92"). O leitor de
+  ## tela lê cada um como "operador bolinha", "marcador"...
+
+proc tamMarcaOculta(s: string, i: int): int =
+  for m in MarcasOcultas:
+    if s.continuesWith(m, i): return m.len
+  0
+
+proc ehNumeroOculto*(s: string): bool =
+  ## "+55∙∙∙∙∙∙∙∙92": número que o WhatsApp mostra mascarado (não é nome nem telefone completo).
+  let t = s.strip(chars = Whitespace + {'~'})
+  var i, marcas = 0
+  while i < t.len:
+    let m = tamMarcaOculta(t, i)
+    if m > 0:
+      inc marcas
+      i += m
+    elif t[i] in Digits + {'+', ' ', '-', '(', ')', '.'}: inc i
+    else: return false
+  marcas >= 2
+
+proc numeroOcultoLegivel*(s: string): string =
+  ## "+55∙∙∙∙∙∙∙∙92" -> "+55 número oculto, final 92" (o que o WhatsApp mostra, sem símbolos para o leitor).
+  let t = s.strip(chars = Whitespace + {'~'})
+  var ini, fim = ""
+  var i = 0
+  var depois = false
+  while i < t.len:
+    let m = tamMarcaOculta(t, i)
+    if m > 0:
+      depois = true
+      fim = ""
+      i += m
+    else:
+      if t[i] in Digits: (if depois: fim.add t[i] else: ini.add t[i])
+      inc i
+  result = (if ini.len > 0: "+" & ini & " número oculto" else: "Número oculto")
+  if fim.len > 0: result.add ", final " & fim
+
+proc semNumeroOculto*(texto: string): string =
+  ## Troca no texto cada número mascarado ("+55∙∙∙∙∙∙∙∙92") pela forma legível. Só casa "+dígitos" seguido de
+  ## duas ou mais marcas: marcadores e pontos de uma mensagem comum ficam como estão.
+  var i = 0
+  while i < texto.len:
+    if texto[i] == '+' and i + 1 < texto.len and texto[i + 1] in Digits:
+      var j = i + 1
+      while j < texto.len and texto[j] in Digits: inc j
+      var k = j
+      var marcas = 0
+      while k < texto.len:
+        let m = tamMarcaOculta(texto, k)
+        if m > 0:
+          inc marcas
+          k += m
+        elif texto[k] == ' ' and marcas > 0 and k + 1 < texto.len and tamMarcaOculta(texto, k + 1) > 0: inc k
+        else: break
+      if marcas >= 2:
+        while k < texto.len and texto[k] in Digits: inc k
+        result.add numeroOcultoLegivel(texto[i ..< k])
+        i = k
+        continue
+    result.add texto[i]
+    inc i
+
 proc pareceTelefone*(s: string): bool =
-  ## True quando `s` contém apenas dígitos e pontuação telefônica (ex.: "+55 11 99999-0000").
+  ## True quando `s` contém apenas dígitos e pontuação telefônica (ex.: "+55 11 99999-0000"), ou é um número
+  ## mascarado pelo WhatsApp: nos dois casos não é um nome.
   let t = s.strip()
   if t.len == 0: return false
+  if ehNumeroOculto(t): return true
   for c in t:
     if c notin Digits + {'+', ' ', '-', '(', ')', '.'}: return false
   true
+
+proc ehNomePerfil*(s: string): bool =
+  ## Nome de perfil (PushName) de verdade: qualquer texto que a pessoa escolheu, mesmo só pontuação ("." ou
+  ## "..."), como o WhatsApp mostra ("~."). Só não vale telefone (8 ou mais dígitos), número mascarado, ou um
+  ## nome já montado com o número na frente ("+55 11 99999-0000 ~Ana").
+  let t = s.strip(chars = Whitespace + {'~'})
+  if t.len == 0 or ehNumeroOculto(t): return false
+  if t.len > 1 and t[0] == '+' and t[1] in Digits: return false
+  var digitos = 0
+  for c in t:
+    if c in Digits: inc digitos
+  not (digitos >= 8 and pareceTelefone(t))
+
+proc primeiroPerfil*(itens: openArray[string]): string =
+  ## O primeiro nome de perfil válido da lista (ver ehNomePerfil), sem espaços nas pontas.
+  for it in itens:
+    if ehNomePerfil(it): return it.strip()
+  ""
+
+proc perfilDoNome*(nome: string): string =
+  ## O nome de perfil contido num nome guardado: "Ana", "~Ana" e "+55 11 99999-0000 ~Ana" dão "Ana"; número,
+  ## número mascarado ou vazio dão "". Os mapas de nomes guardam essas formas misturadas.
+  let id = lerNome(nome)
+  let p = if id.perfil.len > 0: id.perfil else: id.salvo
+  if ehNomePerfil(p): p else: ""
 
 proc escolherMelhorNome*(nomeSalvo, nomePerfil, numero: string, fallback: string = ""): string =
   ## Prioridade estrita: 1) contato salvo na agenda; 2) nome do perfil; 3) número formatado.
   let s = nomeSalvo.strip()
   if s.len > 0 and not pareceTelefone(s): return s
   let p = nomePerfil.strip()
-  if p.len > 0 and not pareceTelefone(p): return p
+  if ehNomePerfil(p): return p
   let dig = extrairNumeroJid(numero)
   if dig.len > 0: return formatarFoneLimpo(dig)
   let f = fallback.strip()
@@ -548,6 +623,17 @@ proc limparMencoesNoTexto*(texto: string,
     result.add texto[i]
     inc i
 
+proc listaFalada*(nomes: openArray[string], limite: int = LIMITE_NOMES_VISIVEIS): string =
+  ## Lista como se fala: "Ana", "Ana e Bia", "Ana, Bia e Caio"; acima do limite, "Ana, Bia, Caio, Davi e mais
+  ## 3 pessoas" (o leitor de tela não precisa ler todos os nomes para dar a ideia).
+  let n = nomes.len
+  if n == 0: return ""
+  if n <= max(limite, 1):
+    if n == 1: return nomes[0]
+    return nomes[0 ..< n - 1].join(", ") & " e " & nomes[n - 1]
+  let extras = n - limite
+  nomes[0 ..< limite].join(", ") & " e mais " & $extras & (if extras == 1: " pessoa" else: " pessoas")
+
 proc resumoMencionados*(jids: openArray[string],
                         mapaNomes: Table[string, string],
                         meusIds: HashSet[string],
@@ -573,29 +659,22 @@ proc resumoMencionados*(jids: openArray[string],
     result.nomes.add n
 
   if result.nomes.len == 0: return
-  if completo or result.nomes.len <= LIMITE_NOMES_VISIVEIS:
-    result.resumo = result.nomes.join(", ")
-  else:
-    let extras = result.nomes.len - LIMITE_NOMES_VISIVEIS
-    var visiveis = newStringOfCap(64)
-    for idx in 0 ..< LIMITE_NOMES_VISIVEIS:
-      if idx > 0: visiveis.add ", "
-      visiveis.add result.nomes[idx]
-    result.resumo = visiveis & " e mais " & $extras
+  result.resumo = listaFalada(result.nomes, if completo: result.nomes.len else: LIMITE_NOMES_VISIVEIS)
 
 proc rotuloPreviaMidia*(tipo: string): string =
+  ## Nome do tipo de mídia, sem símbolos (o leitor de tela lê exatamente isto).
   case tipo.strip().toLowerAscii()
-  of "ptt", "audio": "[Áudio]"
-  of "audio_sticker": "[Figurinha de áudio]"
-  of "image": "[Imagem]"
-  of "video", "ptv": "[Vídeo]"
-  of "document": "[Documento]"
-  of "sticker": "[Figurinha]"
-  of "location": "[Localização]"
-  of "vcard", "multi_vcard": "[Contato]"
-  of "call_log": "[Chamada]"
-  of "status", "status_reacao": "[Status]"
-  else: "[Mensagem]"
+  of "ptt", "audio": "Áudio"
+  of "audio_sticker": "Figurinha de áudio"
+  of "image": "Imagem"
+  of "video", "ptv": "Vídeo"
+  of "document": "Documento"
+  of "sticker": "Figurinha"
+  of "location": "Localização"
+  of "vcard", "multi_vcard": "Contato"
+  of "call_log": "Chamada"
+  of "status", "status_reacao": "Status"
+  else: "Mensagem"
 
 proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
   result = s.replace("\r", " ").replace("\n", " ").strip()
@@ -606,10 +685,20 @@ proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
   result = result[0 ..< n] & "..."
 
 proc formatarPreviaCitacao*(cit: InfoCitacao): string =
-  let limpa = cit.previa.strip()
-  if limpa.len > 0:
-    return truncarPreviaUtf8(limpa, 64)
-  rotuloPreviaMidia(cit.tipo)
+  ## Trecho da mensagem citada, cortado no fim de uma palavra e sem reticências (vai no fim da linha).
+  let limpa = cit.previa.replace("\r", " ").replace("\n", " ").strip()
+  if limpa.len == 0: return rotuloPreviaMidia(cit.tipo)
+  if limpa.len <= 64: return limpa
+  var n = 64
+  while n > 0 and (ord(limpa[n]) and 0xC0) == 0x80: dec n
+  let corte = limpa.rfind(' ', last = n - 1)
+  if corte >= 24: n = corte
+  limpa[0 ..< n].strip()
+
+proc juntarFrase(corpo, resto: string): string =
+  ## "corpo. resto", sem ponto duplo quando o corpo já termina em pontuação.
+  if corpo.len == 0: return resto
+  if corpo[^1] in {'.', '!', '?', ':'}: corpo & " " & resto else: corpo & ". " & resto
 
 proc formatarLinhaMsgAcessivel*(selPrefixo, quemBase: string,
                                 euMesmo: bool,
@@ -617,15 +706,17 @@ proc formatarLinhaMsgAcessivel*(selPrefixo, quemBase: string,
                                 cit: InfoCitacao,
                                 nomesMencResumo: string,
                                 ehVozBotao: bool): string =
-  ## Formata a linha no padrão natural do WhatsApp para leitores de tela:
-  ## - Você mencionou João, Maria: ...
-  ## - João mencionou Você, Maria: ...
-  ## - Você respondeu a Maria: 'prévia' — resposta
-  ## - João mencionou Você e respondeu a Maria: 'prévia' — resposta
+  ## Linha no padrão do WhatsApp para leitores de tela, só com vírgula, dois-pontos e ponto (nada de aspas,
+  ## travessão ou colchetes, que o leitor fala como símbolo):
+  ## - João mencionou Você, Maria: texto
+  ## - João respondeu a Maria: resposta. Mensagem respondida: trecho
+  ## - João mencionou Você e Ana, e respondeu a Maria: resposta. Mensagem respondida: trecho
+  ## - João mencionou Ana, Bia, Caio, Davi e mais 3 pessoas: texto
+  ## - João respondeu ao seu status: resposta. Status: trecho
   let temCit = cit.autorNome.len > 0 or cit.autorEu or cit.previa.len > 0 or cit.tipo.len > 0
   let temMent = nomesMencResumo.len > 0
 
-  result = newStringOfCap(selPrefixo.len + quemBase.len + nomesMencResumo.len + corpoLimpo.len + cit.previa.len + 56)
+  result = newStringOfCap(selPrefixo.len + quemBase.len + nomesMencResumo.len + corpoLimpo.len + cit.previa.len + 64)
   result.add selPrefixo
   result.add(if euMesmo: "Você" else: quemBase)
 
@@ -633,45 +724,37 @@ proc formatarLinhaMsgAcessivel*(selPrefixo, quemBase: string,
     result.add " mencionou "
     result.add nomesMencResumo
 
-  if temCit:
-    if cit.tipo == "status_reacao":
-      let alvoSt = if cit.autorEu: "seu status"
-                   elif cit.autorNome.len > 0: "status de " & cit.autorNome
-                   else: "status"
-      result.add " reagiu ao " & alvoSt & ": '" & formatarPreviaCitacao(cit) & "'"
-      if corpoLimpo.len > 0:
-        result.add " — " & corpoLimpo
-    elif cit.tipo == "status":
-      let alvoSt = if cit.autorEu: "seu status"
-                   elif cit.autorNome.len > 0: "status de " & cit.autorNome
-                   else: "status"
-      result.add(if temMent: " e respondeu ao " else: " respondeu ao ")
-      result.add alvoSt
-      result.add ": '"
-      result.add formatarPreviaCitacao(cit)
-      result.add "'"
-      if ehVozBotao or corpoLimpo.len > 0:
-        result.add " — "
-        result.add corpoLimpo
-    else:
-      let alvoCit = if cit.autorEu: "você"
-                    elif cit.autorNome.len > 0: cit.autorNome
-                    else: "contato"
-      result.add(if temMent: " e respondeu a " else: " respondeu a ")
-      result.add alvoCit
-      result.add ": '"
-      result.add formatarPreviaCitacao(cit)
-      result.add "'"
-      if ehVozBotao or corpoLimpo.len > 0:
-        result.add " — "
-        result.add corpoLimpo
+  if not temCit:
+    if ehVozBotao and not temMent: result.add ", " & corpoLimpo
+    else: result.add ": " & corpoLimpo
+    result = semNumeroOculto(result)
+    return
+
+  let ehStatus = cit.tipo in ["status", "status_reacao"]
+  let alvo =
+    if ehStatus:
+      if cit.autorEu: "seu status"
+      elif cit.autorNome.len > 0: "status de " & cit.autorNome
+      else: "status"
+    elif cit.autorEu: "você"
+    elif cit.autorNome.len > 0: cit.autorNome
+    else: "contato"
+  let acao =
+    if cit.tipo == "status_reacao": "reagiu ao "
+    elif ehStatus: "respondeu ao "
+    else: "respondeu a "
+  # Depois da lista de mencionados ("Ana e Bia"), a vírgula separa as duas ações: "mencionou Ana e Bia, e
+  # respondeu a Caio" (sem ela, o "e" da lista e o da resposta se confundem).
+  result.add(if temMent: ", e " & acao else: " " & acao)
+  result.add alvo
+  let citado = (if ehStatus: "Status: " else: "Mensagem respondida: ") & formatarPreviaCitacao(cit)
+  if corpoLimpo.len > 0:
+    result.add ": "
+    result.add juntarFrase(corpoLimpo, citado)
   else:
-    if ehVozBotao:
-      result.add(if temMent: " — " else: ", ")
-      result.add corpoLimpo
-    else:
-      result.add ": "
-      result.add corpoLimpo
+    result.add ". "
+    result.add citado
+  result = semNumeroOculto(result)
 
 proc formatarTextoMsgComContexto*(selPrefixo, quemBase, textoBruto: string,
                                   euMesmo: bool,
@@ -715,13 +798,19 @@ proc serializarMapaNomes*(mapa: Table[string, string], jids: openArray[string], 
   partes.join("\x1c")
 
 proc preencherMapaNomesSerializado*(mapa: var Table[string, string], serializado: string,
-                                          apenasAusentes: bool = false) =
+                                          apenasAusentes: bool = false, atual: bool = false) =
+  ## `atual`: os nomes vieram escolhidos agora pelo núcleo (salvo > telefone real formatado) e valem sobre o
+  ## que o mapa já tinha (nome público antigo), inclusive o telefone; número mascarado nunca entra.
   if serializado.len == 0: return
   for item in serializado.split('\x1c'):
     let eq = item.find('=')
     if eq > 0 and eq + 1 < item.len:
       let jid = normalizarJidContato(item[0 ..< eq])
       let nome = item[eq + 1 .. ^1]
+      if jid.len == 0 or ehNumeroOculto(nome): continue
+      if atual:
+        if not nome.strip().allCharsInSet(Digits): adicionarMapaNomes(mapa, jid, nome)
+        continue
       # Para @lid o telefone formatado é justamente o que se quer mostrar (os dígitos do @lid não são número).
       if jid.len == 0 or (pareceTelefone(nome) and not jid.endsWith("@lid")): continue
       if apenasAusentes and mapa.hasKey(jid) and not pareceTelefone(mapa[jid]): continue

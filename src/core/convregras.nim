@@ -7,9 +7,10 @@
 ## Já funcionam: arquivar, fixar, silenciar, limpar conversa, bloquear, adicionar aos contatos (na UI, pelo
 ## diálogo de novaconversa.nim), sair do grupo e adicionar membros. Ainda são esqueleto (só avisam por voz):
 ## as opções da lista (novo grupo, nova comunidade, marcar todas como lidas, favoritas).
+## As ações de grupo e de dados do contato que vão ao servidor ficam em grupoacoes.nim.
 import winim/lean
 import std/[strutils, times, sets]
-import acessibilidade, wppapi
+import acessibilidade, wppapi, gruporegras, metaiaregras, grupoacoes
 
 type
   ConversaInfo* = object
@@ -36,11 +37,27 @@ type
 
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
+    acDados                              ## "Dados do contato" / "Dados do grupo"
     acBloquear, acAdicionarContato, acLimparConversa, acApagarConversa, acArquivar, acFixar, acSilenciar
     acAdicionarMembros, acSairGrupo      ## só em grupo
 
   DuracaoSilencio* = enum     ## só vale para acSilenciar; dsNenhuma = ativar as notificações de novo
     dsNenhuma, ds8Horas, ds1Semana, dsSempre
+
+  AcaoMaisOpcoes* = enum      ## botão "Mais opções" (⋮) do cabeçalho da conversa aberta, na ordem do WhatsApp
+    amoNenhuma
+    amoAdicionarMembros, amoEditarNome, amoEditarDescricao, amoMidia  ## só grupo
+    amoAdicionarContato, amoPesquisar, amoSilenciar
+    amoTemporarias, amoPermissoes, amoAdicionarComunidade                          ## só grupo
+    amoLimparConversa, amoExportar, amoBloquear
+    amoDenunciar, amoSairGrupo                                                    ## só grupo
+
+  ItemDadosContato* = enum    ## linhas de "Dados do contato" (nome/número no cabeçalho), na ordem da tela
+    idcFoto, idcNome, idcNumero, idcRecado
+    idcMidia, idcTemporarias, idcTrancar, idcGruposComum, idcFavoritos, idcDenunciar
+
+  RecadoContato* = object     ## recado ("sobre") do perfil; vazio = nada guardado ainda
+    texto*, data*: string
 
 # ---------------------------------------------------------------------------------------------
 # Estado da conversa (o texto do menu muda conforme estas respostas)
@@ -50,7 +67,7 @@ proc contatoSalvo*(info: ConversaInfo): bool =
   ## Usa agenda real sincronizada quando disponível; senão usa heurística de nome vs telefone.
   if info.salvoAgenda >= 0: return info.salvoAgenda == 1
   let n = info.nome.strip()
-  if n.len == 0: return false
+  if n.len == 0 or n[0] == '~': return false   # "~Nome" é o perfil (PushName), nunca um nome da agenda
   for c in n:
     if c notin {'0'..'9', '+', ' ', '-', '(', ')'}: return true
   false
@@ -120,8 +137,7 @@ proc dadosComando(info: ConversaInfo, valor: string): string =
 
 proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   case acao
-  of alNovoGrupo: falar("Novo grupo: ainda não disponível.")
-  of alNovaComunidade: falar("Nova comunidade: ainda não disponível.")
+  of alNovoGrupo, alNovaComunidade: discard   # telas próprias (ui/novogrupo.nim), abertas pela UI
   of alMarcarTodasLidas: falar("Marcar todas como lidas: ainda não disponível.")
   of alFavoritas: falar("Favoritas: ainda não disponível.")
   of alNenhuma: discard
@@ -138,6 +154,7 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     falar("Aguarde, limpando a conversa em segundo plano.")
     enviarComando(CMD_LIMPAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
   of acApagarConversa:
+    if podeSairDoGrupo(info): enviarComando(CMD_SAIR_GRUPO, info.id)   # grupo ativo: sai antes de apagar
     falar("Aguarde, apagando a conversa em segundo plano.")
     enviarComando(CMD_APAGAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
   of acArquivar:
@@ -156,12 +173,93 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     enviarComando(CMD_SILENCIAR, dadosComando(info, $ate))
     result = EfeitoConv(mudouSil: true, silAte: ate)
   of acAdicionarMembros: discard        # quem chama escolhe os contatos e usa adicionarMembros
+  of acDados: discard                   # a tela (Dados do contato / do grupo) é aberta pela UI
   of acSairGrupo:
     if MessageBoxW(pai, "Sair do grupo " & nomeDaConversa(info) & "? Você deixará de receber as mensagens dele.",
                    "Sair do grupo", MB_YESNO or MB_ICONQUESTION) == IDYES:
       falar("Saindo do grupo.")
       enviarComando(CMD_SAIR_GRUPO, info.id)
   of acNenhuma: discard
+
+# ---------------------------------------------------------------------------------------------
+# Cabeçalho da conversa aberta: "Mais opções" (⋮) e "Dados do contato"
+# Aqui só QUAIS itens existem e o estado deles; os rótulos e a tela ficam em convmenu.nim / dadoscontato.nim.
+# ---------------------------------------------------------------------------------------------
+
+proc acoesMaisOpcoesGrupo(g: GrupoPerfilUI): seq[AcaoMaisOpcoes] =
+  ## Menu do grupo, na ordem do WhatsApp; some o que o usuário não tem permissão de usar. "Dados do grupo"
+  ## não fica aqui: abre pelo nome do grupo no cabeçalho (Enter ou clique) ou por Ctrl+I.
+  if g.mostrarAdicionarMembros: result.add amoAdicionarMembros
+  if g.mostrarEditarNome: result.add amoEditarNome
+  if g.mostrarEditarDescricao: result.add amoEditarDescricao
+  result.add [amoMidia, amoPesquisar, amoSilenciar]
+  # Temporárias: quem pode editar os dados do grupo (admin, ou todos se o grupo não for restrito).
+  if g.podeEditarDadosGrupo: result.add amoTemporarias
+  if g.mostrarPermissoes: result.add [amoPermissoes, amoAdicionarComunidade]
+  result.add [amoLimparConversa, amoExportar, amoDenunciar]
+  if g.mostrarSairGrupo: result.add amoSairGrupo
+
+proc acoesMaisOpcoes*(info: ConversaInfo, propria: bool, grupo = GrupoPerfilUI()): seq[AcaoMaisOpcoes] =
+  ## Ordem do WhatsApp. Grupo: menu próprio (acoesMaisOpcoesGrupo, conforme `grupo`). Contato: "Adicionar aos
+  ## contatos" só se ainda não salvo; a conversa consigo mesmo não tem "Adicionar aos contatos" nem "Bloquear".
+  ## Robô (Meta IA) não é contato da agenda: sem "Adicionar aos contatos".
+  if info.grupo: return acoesMaisOpcoesGrupo(grupo)
+  let contato = not propria
+  if contato and not contatoSalvo(info) and not ehRoboWhatsApp(info.id): result.add amoAdicionarContato
+  result.add amoPesquisar
+  result.add amoSilenciar
+  if contato and not ehRoboWhatsApp(info.id): result.add amoTemporarias
+  result.add amoLimparConversa
+  result.add amoExportar
+  if contato: result.add amoBloquear
+
+proc itensDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato] =
+  ## Contato: todas as linhas. Conversa consigo mesmo: sem grupos em comum e sem denunciar.
+  ## Robô (Meta IA): sem grupos em comum (não participa de grupos).
+  ## (Grupo tem tela própria: gruporegras.nim / dadosgrupo.nim.)
+  result = @[idcFoto, idcNome, idcNumero, idcRecado, idcMidia, idcTemporarias, idcTrancar]
+  if not propria and not ehRoboWhatsApp(info.id): result.add idcGruposComum
+  result.add idcFavoritos
+  if not propria: result.add idcDenunciar
+
+proc nomeParaDados*(nomeSalvo, nomePerfil, numeroFormatado: string): string =
+  ## Nome salvo na agenda; senão "~Nome público" (como o WhatsApp mostra quem não está salvo); senão o número.
+  let s = nomeSalvo.strip()
+  if s.len > 0: return s
+  let p = nomePerfil.strip(chars = {'~', ' '})
+  if p.len > 0: return "~" & p
+  numeroFormatado
+
+proc recadoLocal*(jid: string): RecadoContato =
+  ## Ponto único de leitura do recado, local-first (sem rede, a tela abre na hora): o que veio por último do
+  ## servidor (GetUserInfo, pedido ao abrir a conversa e os dados do contato; grupoacoes.infoContato).
+  RecadoContato(texto: infoContato(jid).recado)
+
+proc contatoFavorito*(jid: string): bool =
+  ## Favoritos (lista de contatos favoritos do WhatsApp) ainda não existe no projeto: sempre "não".
+  discard jid
+  false
+
+proc avisarIndisponivel*(nome: string) =
+  ## Placeholder único para as opções que só existem na tela por enquanto.
+  falar(nome & ": ainda não disponível.")
+
+proc executarMaisOpcoesPendente*(acao: AcaoMaisOpcoes) =
+  ## Itens do "Mais opções" sem implementação ainda (a DLL não exporta). Ao implementar, trocar o aviso.
+  case acao
+  of amoMidia: avisarIndisponivel("Mídia do grupo")
+  of amoAdicionarComunidade: avisarIndisponivel("Adicionar grupo a uma comunidade")
+  else: discard
+
+proc executarDadosContatoPendente*(item: ItemDadosContato, info: ConversaInfo) =
+  ## Itens de "Dados do contato" sem implementação ainda. Ao implementar, trocar o aviso pela rotina real.
+  case item
+  of idcMidia: avisarIndisponivel("Mídia, links e docs")
+  of idcTrancar: avisarIndisponivel("Trancar conversa")
+  of idcFavoritos:
+    avisarIndisponivel(if contatoFavorito(info.id): "Remover dos Favoritos" else: "Adicionar aos Favoritos")
+  of idcDenunciar: avisarIndisponivel("Denunciar " & nomeDaConversa(info))
+  of idcFoto, idcTemporarias, idcGruposComum, idcNome, idcNumero, idcRecado: discard
 
 proc adicionarMembros*(info: ConversaInfo, numeros: seq[string]) =
   ## Contatos já escolhidos pelo usuário (números sem @c.us). O servidor confere a permissão no grupo.

@@ -1,0 +1,877 @@
+## Parte de chatview.nim (incluída com `include`: mesmo módulo, mesmas variáveis e mesma ordem).
+## Lista de mensagens: linhas, histórico, transcrição, progresso de mídia e ações sobre mensagens.
+
+proc chaveProgresso(id: string): string =
+  ## "local:N" (envio ainda sem mensagem real) ou só o hash do id (o mesmo com _out/_in, @lid ou @c.us).
+  if id.startsWith("local:"): id else: idBaseMsg(id)
+
+proc textoProgressoMsg(m: MsgUi): string =
+  ## Texto de envio/download em andamento ("" se não há).
+  if m.chave.len > 0 and progMidia.hasKey(m.chave): return progMidia[m.chave]
+  if m.id.len > 0: return progMidia.getOrDefault(chaveProgresso(m.id))
+
+proc formatarLinhaBase(m: MsgUi): string =
+  let sel = if marcada(m.id): "Selecionada, " else: ""
+  if msgEhVoz(m):
+    let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
+    let temCit = m.citAutor.len > 0 or m.citEu or m.citTexto.len > 0 or m.citTipo.len > 0
+    if not m.euMesmo and not ehGrupoId(chatAbertoId) and not temCit and m.mencionados.len == 0:
+      return sel & "Botão reproduzir mensagem de voz" & dur
+    let quemVoz = if m.euMesmo: "Você" elif ehGrupoId(chatAbertoId): m.remetente else: chatAbertoNome
+    let rotVoz = if m.euMesmo: "botão mensagem de voz" & dur else: "botão reproduzir mensagem de voz" & dur
+    return formatarTextoMsgComContexto(
+      sel, quemVoz, rotVoz, m.euMesmo, m.mencionados,
+      m.citAutor, m.citTexto, m.citTipo, m.citEu, true, "", mapaNomesChatAberto, meusContatos
+    )
+
+  let quemBase = if m.euMesmo: "Você" else: m.remetente
+  var sufixo = ""
+  if msgEhReproduzivel(m):
+    let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
+    sufixo = dur & " [Reproduzir]"
+  else:
+    let nLinks = qtdLinksMsg(m)
+    if nLinks > 0: sufixo = " " & rotuloLinks(nLinks)
+  formatarTextoMsgComContexto(
+    sel, quemBase, m.texto, m.euMesmo, m.mencionados,
+    m.citAutor, m.citTexto, m.citTipo, m.citEu, false, sufixo, mapaNomesChatAberto, meusContatos
+  )
+
+proc formatarLinhaMsg(m: MsgUi): string =
+  ## Linha da mensagem + estado (fixada / favoritada / transcrição), para o leitor de tela dizer sem abrir o menu.
+  result = formatarLinhaBase(m)
+  if m.id.len == 0: return
+  var marcas: seq[string]
+  if estaFixada(m.id): marcas.add "fixada"
+  if estaFavoritada(m.id): marcas.add "favoritada"
+  if marcas.len > 0: result &= " (" & marcas.join(", ") & ")"
+  if msgEhVoz(m):
+    # Transcrevendo (também de novo, com outro modelo) vale sobre o texto antigo; se falhar, o antigo volta.
+    if m.transcrevendo:
+      result &= " - Transcrevendo..."
+    elif m.transcricao.len > 0:
+      result &= " | Transcrição: " & m.transcricao
+
+proc formatarRodapeMsg(m: MsgUi): string =
+  # Em andamento, o rodapé mostra só o progresso; a linha com o nome do arquivo não muda.
+  let prog = textoProgressoMsg(m)
+  if prog.len > 0: return prog
+  if m.euMesmo:
+    let h = if m.horaAck.len > 0: m.horaAck else: m.hora
+    result = textoStatus(m.ehAudio or msgEhVoz(m), m.ack, h, ehGrupoId(chatAbertoId))
+  elif m.hora.len > 0:
+    result = m.hora
+
+proc formatarLinhaCompleta(m: MsgUi): string =
+  ## Mensagem + reação + estado, numa linha só (como no WhatsApp): "Você: Oi — 👍 2 — entregue às 15:03".
+  result = formatarLinhaMsg(m)
+  if ehApagada(m): return   # como no WhatsApp: apagada não mostra reações, horário nem confirmação de entrega
+  let reacTxt = formatarReacoesMsg(m.reacoes)
+  if reacTxt.len > 0: result &= " — " & reacTxt
+  let rodape = formatarRodapeMsg(m)
+  if rodape.len > 0: result &= " — " & rodape
+
+proc listaSubstituir(lista: HWND, i: int, texto: string) =
+  discard SendMessageW(lista, LB_DELETESTRING, i.WPARAM, 0)
+  var w = utf8ToWchar(texto)
+  discard SendMessageW(lista, LB_INSERTSTRING, i.WPARAM, cast[LPARAM](w[0].addr))
+  if lista == hwndListMsg and i >= 0 and i < linhasTela.len: linhasTela[i] = texto
+
+proc indiceTodas(id: string): int =
+  for i in 0 ..< todasMsgs.len:
+    if todasMsgs[i].id == id: return i
+  -1
+
+proc ultimaLinhaDaMsg(i: int): int =
+  for r in countdown(linhaMsg.len - 1, 0):
+    if linhaMsg[r] == i: return r
+  -1
+
+proc mesmaMsg(a, b: MsgUi): bool
+
+proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bool) =
+  let ini = max(0, min(inicio, max(todasMsgs.len - 1, 0)))
+  # Mesma janela com mensagens novas no fim e/ou linhas alteradas: troca só essas linhas e acrescenta
+  # as novas. Sem LB_RESETCONTENT o leitor de tela não perde a posição e a lista não pisca.
+  let nAnt = msgsAtuais.len
+  var incremental = nAnt > 0 and todasMsgs.len - ini >= nAnt and linhasTela.len == nAnt and
+                    linhaMsg.len == nAnt and SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int == nAnt
+  if incremental:
+    for i in 0 ..< nAnt:
+      if not mesmaMsg(msgsAtuais[i], todasMsgs[ini + i]):
+        incremental = false
+        break
+  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+  try:
+    if incremental:
+      msgsAtuais = todasMsgs[ini .. ^1]
+      for i in 0 ..< nAnt:
+        let txt = formatarLinhaCompleta(msgsAtuais[i])
+        if txt != linhasTela[i]: listaSubstituir(hwndListMsg, i, txt)
+      for i in nAnt ..< msgsAtuais.len:
+        let txt = formatarLinhaCompleta(msgsAtuais[i])
+        listaAdicionar(hwndListMsg, txt)
+        linhasTela.add txt
+        linhaMsg.add(i)
+    else:
+      discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
+      msgsAtuais.setLen(0)
+      if todasMsgs.len > 0: msgsAtuais = todasMsgs[ini .. ^1]
+      linhaMsg.setLen(0)
+      linhasTela.setLen(0)
+      for i, m in msgsAtuais:
+        let txt = formatarLinhaCompleta(m)
+        listaAdicionar(hwndListMsg, txt)
+        linhasTela.add txt
+        linhaMsg.add(i)
+      if msgsAtuais.len == 0: listaAviso("Carregando...")
+    idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
+    var sel = -1
+    if not irParaFim and selId.len > 0:
+      for i, m in msgsAtuais:
+        if m.id == selId:
+          sel = if selUltima: ultimaLinhaDaMsg(i) else: linhaDaMsg(i)
+          break
+    if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
+    if sel >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+  finally:
+    discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndListMsg, nil, TRUE)
+  atualizarBotaoReproduzir()
+
+proc msgsDoCorpo(corpo: string): seq[MsgUi] =
+  for reg in corpo.split(SEP_REG):
+    if reg.len == 0: continue
+    let f = reg.split(SEP_CAMPO)
+    if f.len < 6: continue
+    let txt = f[3]
+    let ehAud = not txt.startsWith("Vídeo") and
+      ((f[5] == "1") or txt.startsWith("Mensagem de voz") or txt.startsWith("Áudio"))
+    var ack = ACK_DESCONHECIDO
+    var dur = 0
+    if f.len >= 8:
+      try:
+        ack = parseInt(f[6])
+        dur = parseInt(f[7])
+      except ValueError: discard
+    var mencion: seq[string]
+    if f.len >= 10 and f[9].len > 0:
+      for j in f[9].split(','):
+        let jt = j.strip()
+        if jt.len > 0: mencion.add jt
+    let menNomes = if f.len >= 11: f[10] else: ""
+    if menNomes.len > 0:
+      preencherMapaNomesSerializado(mapaNomesChatAberto, menNomes, atual = true)
+    result.add MsgUi(
+      id: f[0],
+      euMesmo: f[1] == "1",
+      remetente: f[2],
+      texto: txt,
+      hora: f[4],
+      ehAudio: ehAud,
+      ack: ack,
+      duracao: dur,
+      horaAck: (if f.len >= 9: f[8] else: ""),
+      mencionados: mencion,
+      mencoesNomes: menNomes,
+      citAutor: (if f.len >= 12: f[11] else: ""),
+      citTexto: (if f.len >= 13: f[12] else: ""),
+      citTipo: (if f.len >= 14: f[13] else: ""),
+      citEu: (f.len >= 15 and f[14] == "1"),
+      transcricao: (if f.len >= 16: f[15] else: ""),
+      reacoes: (if f.len >= 17: f[16] else: "")
+    )
+
+proc mesmaMsg(a, b: MsgUi): bool =
+  if a.id.len > 0 or b.id.len > 0: a.id == b.id
+  else: a.hora == b.hora and a.remetente == b.remetente and a.texto == b.texto
+
+proc msgsLocais(): seq[MsgUi] =
+  for s in saidas:
+    if s.chat == chatAbertoId:
+      result.add MsgUi(chave: s.chave, remetente: "Você", texto: s.rotulo, euMesmo: true,
+                       ehAudio: s.rotulo.startsWith("Mensagem de voz"), ack: s.ack,
+                       mencionados: s.meta.mencionados, citAutor: s.meta.citAutor,
+                       citTexto: s.meta.citTexto, citTipo: s.meta.citTipo, citEu: s.meta.citEu)
+
+proc refrescarLocais() =
+  if chatAbertoId.len == 0: return
+  let selAntes = indiceMsgSelecionada()
+  let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
+  let estavaNoFim = selAntes < 0 or selAntes >= msgsAtuais.len - 1
+  var reais: seq[MsgUi]
+  for m in todasMsgs:
+    if m.chave.len == 0: reais.add m
+  todasMsgs = reais & msgsLocais()
+  var inicio = if idPrimeiraVisivel.len > 0: indiceTodas(idPrimeiraVisivel) else: -1
+  if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
+  reconstruirLista(inicio, selId, false, estavaNoFim)
+
+proc descartarSaidasProntas(chat: string) =
+  var restantes: seq[Saida]
+  for s in saidas:
+    if not (s.pronta and s.chat == chat): restantes.add s
+  saidas = restantes
+
+proc preencherMsgs*(payload: string) =
+  if payload == ultimoPayloadMsgs: return
+  # "+chat": só o trecho final da conversa (a 1ª mensagem já está em tela); o resto é mantido.
+  let cauda = payload.len > 0 and payload[0] == '+'
+  let p = (if cauda: payload[1 .. ^1] else: payload).split(SEP_GRUPO, 1)
+  if p.len < 2 or p[0] != chatAbertoId: return
+  ultimoPayloadMsgs = payload
+
+  var novas = msgsDoCorpo(p[1])
+
+  descartarSaidasProntas(p[0])
+  if cauda and novas.len == 0: return
+  if novas.len == 0:
+    var haReais = false
+    for m in todasMsgs:
+      if m.chave.len == 0:
+        haReais = true
+        break
+    if haReais:
+      # A conversa foi apagada/esvaziada no WhatsApp: a tela acompanha.
+      resetarHistorico()
+      msgsAtuais.setLen(0)
+      linhaMsg.setLen(0)
+      if msgsLocais().len > 0: refrescarLocais()
+      else: listaAviso("Nenhuma mensagem nesta conversa.")
+    elif msgsLocais().len > 0: refrescarLocais()
+    elif linhaMsg.len == 0 and todasMsgs.len == 0:
+      listaAviso("Nenhuma mensagem nesta conversa.")   # troca o "Carregando..."
+    return
+
+  # O 1º payload do thread depois de abrir traz só as 300 mais novas. Se o usuário já rolou além
+  # disso lendo páginas locais, não deixa o histórico encolher (nem a lista pular).
+  if aguardaPrimeiroPayload or cauda:
+    if not cauda: aguardaPrimeiroPayload = false
+    if todasMsgs.len > 0:
+      for i in countdown(todasMsgs.high, 0):   # no trecho final a âncora está perto do fim
+        if mesmaMsg(todasMsgs[i], novas[0]):
+          if i > 0: novas = todasMsgs[0 ..< i] & novas
+          break
+
+  let selAntes = indiceMsgSelecionada()
+  let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
+  let estavaNoFim = selAntes < 0 or selAntes >= msgsAtuais.len - 1
+  let primeiroAntes = idPrimeiraVisivel
+  var idUltimaAntes = ""
+  for i in countdown(todasMsgs.high, 0):
+    if todasMsgs[i].chave.len == 0:
+      idUltimaAntes = todasMsgs[i].id
+      break
+  var transAntigas = initTable[string, tuple[txt: string, emCurso: bool]]()
+  for m in todasMsgs:
+    if m.id.len > 0 and (m.transcricao.len > 0 or m.transcrevendo):
+      transAntigas[m.id] = (m.transcricao, m.transcrevendo)
+  for m in novas.mitems:
+    if m.id.len == 0: continue
+    if aguardandoAudioTranscricao.hasKey(m.id) or transcricaoEmAndamento(m.id):
+      m.transcrevendo = true
+    elif transAntigas.hasKey(m.id):
+      if m.transcricao.len == 0 and transAntigas[m.id].txt.len > 0:
+        m.transcricao = transAntigas[m.id].txt
+      if transAntigas[m.id].emCurso and m.transcricao.len == 0:
+        m.transcrevendo = true
+  todasMsgs = novas
+  # Mensagem nova de outra pessoa na conversa aberta, com a janela em uso: new-message-1.
+  # (idUltimaAntes vazio = conversa recém-aberta ou histórico carregando: não toca.)
+  if idUltimaAntes.len > 0 and novas[^1].id.len > 0 and novas[^1].id != idUltimaAntes and
+     not novas[^1].euMesmo and GetForegroundWindow() == hwndPai:
+    tocarSom(sNovaNaConversa)
+
+  todasMsgs.add msgsLocais()
+  var inicio = if primeiroAntes.len > 0: indiceTodas(primeiroAntes) else: -1
+  if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
+  var alvo = selId
+  var alvoUltima = false
+  var irFim = estavaNoFim and not aguardandoMais
+
+  if aguardandoMais and inicio > 0:
+    aguardandoMais = false
+    irFim = false
+    if modoCarga == 2:
+      inicio = 0
+      alvo = todasMsgs[0].id
+    else:
+      alvo = todasMsgs[inicio - 1].id
+      alvoUltima = true
+      inicio = max(0, inicio - JANELA_MSGS)
+    modoCarga = 0
+
+  reconstruirLista(inicio, alvo, alvoUltima, irFim)
+  msgPrimeiraCarga = false
+
+proc substituirLinha(r: int, texto: string) =
+  ## Troca o texto de uma linha da lista de mensagens mantendo a seleção.
+  let atual = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+  listaSubstituir(hwndListMsg, r, texto)
+  if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
+  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
+  discard InvalidateRect(hwndListMsg, nil, TRUE)
+
+proc atualizarEstadoTranscricaoUi(msgId, texto: string, emCurso: bool,
+                                  anunciarConclusao: bool = false, erroTexto: string = "") =
+  var achouNaLista = false
+  for m in todasMsgs.mitems:
+    if m.id == msgId:
+      m.transcrevendo = emCurso
+      if texto.len > 0: m.transcricao = texto
+  for i in 0 ..< msgsAtuais.len:
+    if msgsAtuais[i].id != msgId: continue
+    achouNaLista = true
+    msgsAtuais[i].transcrevendo = emCurso
+    if texto.len > 0: msgsAtuais[i].transcricao = texto
+    let r = linhaDaMsg(i)
+    if r >= 0:
+      let novaLinha = formatarLinhaCompleta(msgsAtuais[i])
+      substituirLinha(r, novaLinha)
+      if anunciarConclusao:
+        if GetFocus() == hwndListMsg and indiceMsgSelecionada() == i:
+          notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+          notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+          if texto.len > 0 and not leitorDeTelaAtivo():
+            falar(novaLinha, false)
+        elif texto.len > 0:
+          falar("Transcrição concluída: " & texto, false)
+    break
+  if anunciarConclusao:
+    if erroTexto.len > 0:
+      falar(erroTexto, false)
+    elif not achouNaLista and texto.len > 0:
+      falar("Transcrição concluída: " & texto, false)
+
+proc transcreverMensagemSelecionada*() =
+  ## Ctrl+T ou menu: transcreve sob demanda; se já houver transcrição, transcreve de novo com o
+  ## modelo escolhido agora (útil depois de trocar a qualidade nas Configurações).
+  if not transcricaoDisponivel():
+    if not transcricaoAtivaNasConfigs():
+      falar("Ative a transcrição nas configurações de Conversas.")
+    else:
+      falar("O modelo de transcrição ainda não está disponível.")
+    return
+
+  let idx = indiceMsgSelecionada()
+  if idx < 0 or idx >= msgsAtuais.len: return
+  let m = msgsAtuais[idx]
+  if m.chave.len != 0 or m.id.len == 0 or not msgEhVoz(m) or ehApagada(m):
+    falar("Selecione uma mensagem de voz para transcrever.")
+    return
+
+  if m.transcrevendo or transcricaoEmAndamento(m.id) or aguardandoAudioTranscricao.hasKey(m.id):
+    falar("Transcrevendo...")
+    return
+
+  atualizarEstadoTranscricaoUi(m.id, "", true)
+  falar("Transcrevendo...")
+
+  let arq = caminhoCacheParaId(m.id)
+  if arq.len > 0:
+    if not solicitarTranscricao(m.id, chatAbertoId, arq, hwndPai):
+      atualizarEstadoTranscricaoUi(m.id, "", false, true, "Não foi possível iniciar a transcrição.")
+  else:
+    aguardandoAudioTranscricao[m.id] = chatAbertoId
+    enviarComando(CMD_PREFETCH_AUDIO, m.id)
+
+proc aoAudioParaTranscricao*(msgId, caminho: string) =
+  if not aguardandoAudioTranscricao.hasKey(msgId): return
+  let chatOrig = aguardandoAudioTranscricao[msgId]
+  aguardandoAudioTranscricao.del(msgId)
+  if caminho.len > 0 and fileExists(caminho):
+    if not solicitarTranscricao(msgId, chatOrig, caminho, hwndPai):
+      atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível iniciar a transcrição.")
+  else:
+    atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível baixar este áudio para transcrever.")
+
+proc tratarResultadosTranscricao*() =
+  var res: ResultadoTranscricao
+  while proximoResultadoTranscricao(res):
+    if res.ok and res.texto.len > 0:
+      atualizarEstadoTranscricaoUi(res.msgId, res.texto, false, true)
+    else:
+      let msgErro = if res.erro.len > 0: res.erro else: "Não foi possível transcrever o áudio."
+      atualizarEstadoTranscricaoUi(res.msgId, "", false, true, msgErro)
+
+proc aoSaida*(payload: string) =
+  ## EV_SAIDA: estado de um envio. Só atualiza a linha na tela; nada é falado.
+  let f = payload.split(SEP_CAMPO, 3)
+  if f.len < 4: return
+  let chave = f[0]
+  var k = -1
+  for i in 0 ..< saidas.len:
+    if saidas[i].chave == chave:
+      k = i
+      break
+  if f[2] == "f":
+    if k >= 0: saidas.delete(k)
+    if f[1] == chatAbertoId: refrescarLocais()
+    return
+  let ack = case f[2]
+    of "p": ACK_PENDENTE
+    of "e": ACK_RELOGIO
+    else: ACK_ENVIADA
+  if k < 0:
+    var mMeta = SaidaMeta()
+    for idxMeta in 0 ..< proxSaidasMeta.len:
+      if proxSaidasMeta[idxMeta].rotuloMatch.strip() == f[3].strip():
+        mMeta = proxSaidasMeta[idxMeta]
+        proxSaidasMeta.delete(idxMeta)
+        break
+    saidas.add Saida(chave: chave, chat: f[1], rotulo: f[3], ack: ack, pronta: f[2] == "x", meta: mMeta)
+    if f[1] == chatAbertoId: refrescarLocais()
+    return
+  saidas[k].ack = ack
+  saidas[k].pronta = f[2] == "x"
+  if f[1] != chatAbertoId: return
+  if saidas[k].pronta:
+    # A mensagem real já chegou antes deste aviso (mesma fila de eventos): tira a cópia local agora.
+    descartarSaidasProntas(f[1])
+    refrescarLocais()
+    return
+  for m in todasMsgs.mitems:
+    if m.chave == chave: m.ack = ack
+  for i in 0 ..< msgsAtuais.len:
+    if msgsAtuais[i].chave != chave: continue
+    msgsAtuais[i].ack = ack
+    let r = linhaDaMsg(i)
+    if r >= 0: substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
+    return
+
+proc atualizarRodapeProgresso(i: int) =
+  ## Atualiza a linha da mensagem i (texto + estado, numa linha só) mantendo a seleção.
+  let r = linhaDaMsg(i)
+  if r >= 0: substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
+
+proc aoProgressoMidia*(payload: string) =
+  ## EV_MIDIA_PROG: alvo, pct (-1 = terminou), texto pronto e (envio) o id real da mensagem.
+  ## Só muda o rodapé; nada é falado. No envio, a linha local ("local:N") e a mensagem real recebem o mesmo texto.
+  let f = payload.split(SEP_CAMPO, 3)
+  if f.len < 3 or f[0].len == 0: return
+  var chaves = @[chaveProgresso(f[0])]
+  if f.len > 3 and f[3].len > 0: chaves.add chaveProgresso(f[3])
+  let pct = try: parseInt(f[1]) except ValueError: -1
+  var mudou = false
+  for k in chaves:
+    if pct < 0:
+      if progMidia.hasKey(k):
+        progMidia.del(k)
+        mudou = true
+    elif progMidia.getOrDefault(k) != f[2]:
+      progMidia[k] = f[2]
+      mudou = true
+  if not mudou: return
+  for i in 0 ..< msgsAtuais.len:
+    let m = msgsAtuais[i]
+    if (m.chave.len > 0 and m.chave in chaves) or (m.id.len > 0 and chaveProgresso(m.id) in chaves):
+      atualizarRodapeProgresso(i)
+
+proc pedirMaisAntigas(modo: int) =
+  if chatAbertoId.len == 0: return
+  if fimHistorico:
+    falar("Início da conversa.", false)
+    return
+  let agora = int64(GetTickCount64())
+  if aguardandoMais and agora - aguardandoDesde < 20000: return
+  aguardandoMais = true
+  aguardandoDesde = agora
+  modoCarga = modo
+  enviarComando(CMD_MAIS_ANTIGAS, chatAbertoId)
+  falar("Carregando mensagens mais antigas.", false)
+
+proc aoFimHistorico*(idChat: string) =
+  if idChat != chatAbertoId: return
+  fimHistorico = true
+  if aguardandoMais:
+    aguardandoMais = false
+    modoCarga = 0
+    falar("Início da conversa.", false)
+
+proc paginarLocal(): bool =
+  ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
+  ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
+  ## continua de onde parou, sem salto.
+  if chatAbertoId.len == 0 or todasMsgs.len == 0 or todasMsgs[0].id.len == 0: return false
+  let corpo = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA, todasMsgs[0].id)
+  let p = corpo.split(SEP_GRUPO, 1)
+  if p.len < 2: return false
+  var velhas: seq[MsgUi]
+  let comparar = min(todasMsgs.len, 100)   # repetidas só existem na borda (mesmo horário)
+  for m in msgsDoCorpo(p[1]):
+    var repetida = false
+    for i in 0 ..< comparar:
+      if mesmaMsg(todasMsgs[i], m):
+        repetida = true
+        break
+    if not repetida: velhas.add m
+  if velhas.len == 0 or velhas[^1].id.len == 0: return false
+  let ancora = velhas[^1].id
+  todasMsgs = velhas & todasMsgs
+  reconstruirLista(0, ancora, true, false)
+  if not leitorDeTelaAtivo():
+    let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+    if r >= 0: falar(listaTexto(hwndListMsg, r))
+  true
+
+proc subirMensagens(): bool =
+  let row = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  if row > 0 or todasMsgs.len == 0: return false
+  let ini = indiceTodas(idPrimeiraVisivel)
+  if ini > 0:
+    reconstruirLista(max(0, ini - JANELA_MSGS), todasMsgs[ini - 1].id, true, false)
+    if not leitorDeTelaAtivo():
+      let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+      if r >= 0: falar(listaTexto(hwndListMsg, r))
+    return true
+  if paginarLocal(): return true      # 1º: SQLite local (instantâneo)
+  pedirMaisAntigas(1)                 # 2º: só se o banco local acabou, busca no servidor
+  true
+
+proc irParaMaisAntiga() =
+  if todasMsgs.len == 0: return
+  reconstruirLista(0, todasMsgs[0].id, false, false)
+  if not leitorDeTelaAtivo():
+    falar(listaTexto(hwndListMsg, 0))
+  if not fimHistorico: pedirMaisAntigas(2)
+
+proc irParaMaisRecente() =
+  if linhaMsg.len == 0: return
+  let r = linhaMsg.len - 1
+  discard SendMessageW(hwndListMsg, LB_SETCURSEL, r.WPARAM, 0)
+  atualizarBotaoReproduzir()
+  if not leitorDeTelaAtivo(): falar(listaTexto(hwndListMsg, r))
+
+proc limparEstadoChat*() =
+  liberarLeituraLocal()    # chamado no fim do logout (EV_DESCONECTADO): o banco novo já existe
+  msgIdAguardandoDownload = ""
+  pararReproducao()
+  descartarVoz(false, false)
+  sairModoEnvio(false)
+  fecharSeletorMencoes(false)
+  chatAbertoId = ""
+  chatAbertoProprio = false
+  meusContatos.clear()
+  grupoParticipantesCache.clear()
+  grupoAdminCache.clear()
+  grupoParticipantesAberto.setLen(0)
+  grupoSouAdminAberto = false
+  grupoMetaAberto = MetaGrupoUI()
+  grupoMetaCache.clear()
+  mencoesAtivas.setLen(0)
+  rascunhoMencoesPreEdicao.setLen(0)
+  rascunhosMencoes.clear()
+  mapaNomesContatosGlobal.clear()
+  mapaNomesSalvos.clear()
+  mapaLidFoneUi.clear()
+  contatosSalvosLista.setLen(0)
+  mapaNomesChatAberto.clear()
+  comAvisos = false
+  chatSoAdmin = false
+  comPaiAberta = ""
+  comAdmin = ""
+  comCache.clear()
+  limparFila()
+  resetarHistorico()
+  painelMsgAberto = false
+  saidas.setLen(0)
+  proxSaidasMeta.setLen(0)
+  alvoCitMeta = ("", "", "", false)
+  progMidia.clear()
+  aguardandoAudioTranscricao.clear()
+  fecharJanelaStatus()
+  statusVistos.clear()
+  statusVistosCarregado = false
+  itensStatus.setLen(0)
+  gruposStatus.setLen(0)
+  statusGruposVisiveis.setLen(0)
+  ultimoErroStatusLista = ""
+  statusSincronizadoUmaVez = false
+  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
+  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
+  ultimoPayloadMsgs = ""
+  chatIds.setLen(0)
+  chatNomes.setLen(0)
+  chatLinhas.setLen(0)
+  chatNaoLidas.setLen(0)
+  chatProprio.setLen(0)
+  chatUltimaMsg.setLen(0)
+  chatUltimaDeMim.setLen(0)
+  chatUltimoAck.setLen(0)
+  chatUltimoAutor.setLen(0)
+  chatNomesNorm.setLen(0)
+  chatTelefones.setLen(0)
+  chatPerfis.setLen(0)
+  chatVisiveis.setLen(0)
+  listaConvIds.setLen(0)
+  listaConvLinhas.setLen(0)
+  buscaIds.setLen(0)
+  discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
+  setWinText(hwndEditBusca, "")
+  msgsAtuais.setLen(0)
+  linhaMsg.setLen(0)
+  linhasTela.setLen(0)
+  discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
+  listaAdicionar(hwndListConv, "Carregando...")
+  listaAviso("Carregando...")
+  fixadasChat.setLen(0)
+  atualizarFixadasUI()
+
+proc alvosMsgs(): seq[MsgUi] =
+  if selIds.len > 0:
+    for m in todasMsgs:
+      if marcada(m.id): result.add m
+  else:
+    let i = indiceMsgSelecionada()
+    if i >= 0 and i < msgsAtuais.len and msgsAtuais[i].chave.len == 0: result.add msgsAtuais[i]
+
+proc redesenharMarcas(i: int = -1) =
+  let atual = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+  for k in 0 ..< msgsAtuais.len:
+    if i < 0 or i == k:
+      let r = linhaDaMsg(k)
+      if r >= 0: listaSubstituir(hwndListMsg, r, formatarLinhaCompleta(msgsAtuais[k]))
+  if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
+  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
+  discard InvalidateRect(hwndListMsg, nil, TRUE)
+
+proc redesenharMsgsPorId(ids: seq[string]) =
+  ## Reescreve só as linhas das mensagens cujo estado (fixada/favoritada) mudou. Aceita o id da tela ou a
+  ## chave (chaveMsg): o servidor pode mandar o id da fixada sem o sufixo _out/_in.
+  for k in 0 ..< msgsAtuais.len:
+    if msgsAtuais[k].id in ids or chaveMsg(msgsAtuais[k].id) in ids: redesenharMarcas(k)
+
+proc aoComunidade*(payload: string) =
+  ## Resposta do CMD_COMUNIDADE (chega pelo EV_FIXADAS com o prefixo "COM").
+  let p = payload.split(SEP_GRUPO)
+  if p.len < 4: return
+  comCache[p[1]] = payload                                   # também para a tela Comunidade, se aberta
+  versaoComunidade[p[1]] = versaoComunidade.getOrDefault(p[1], 0) + 1
+  if p[1] != chatAbertoId or not chatSoAdmin: return
+  carregarComunidade(payload, chatAbertoId)
+  atualizarComunidadeUI()
+  if comAdmin == "0": avisarSomenteLeitura()
+
+proc aoFixadas*(payload: string) =
+  ## EV_FIXADAS: lista real de fixadas da conversa (confirma ou corrige o estado otimista).
+  if payload.startsWith("COM" & SEP_GRUPO):
+    aoComunidade(payload)
+    return
+  var chat = ""
+  let lista = lerFixadas(payload, chat)
+  if chat.len == 0 or chat != chatAbertoId: return
+  inc fixadasEventos
+  var antes, depois, mudou: seq[string]   # chaves (chaveMsg): o mesmo id pode vir com ou sem _out/_in
+  var novas: seq[MsgFixada]
+  for f in fixadasChat: antes.add chaveMsg(f.id)
+  for f in lista:
+    let k = chaveMsg(f.id)
+    depois.add k
+    if k notin antes:
+      novas.add f
+      mudou.add k
+  fixadasChat = lista
+  atualizarFixadasUI()
+  for k in antes:
+    if k notin depois: mudou.add k
+  if mudou.len > 0: redesenharMsgsPorId(mudou)
+  # Fixada por outro aparelho (o celular) com a conversa aberta: avisa. Fixar aqui já entra na lista antes do evento.
+  if fixadasEventos > 2 and novas.len > 0:
+    falar(if novas.len == 1: "Mensagem fixada. " & linhaFixada(novas[0]) else: $novas.len & " mensagens fixadas.")
+
+proc aoFavoritas*(payload: string) =
+  ## EV_FAVORITAS: ids que falharam; desfaz o estado otimista e atualiza as linhas.
+  aplicarResultadoFavoritar(payload)
+  let f = payload.split(SEP_CAMPO, 1)
+  if f.len == 2: redesenharMsgsPorId(f[1].split(','))
+
+proc alternarModoSel() =
+  if chatAbertoId.len == 0: return
+  if modoSel:
+    limparSel()
+    redesenharMarcas()
+    falar("Seleção cancelada.")
+  else:
+    modoSel = true
+    falar("Modo de seleção ativado. Pressione Espaço nas mensagens para selecionar.")
+
+proc marcarMsgFocada() =
+  let i = indiceMsgSelecionada()
+  if i < 0 or i >= msgsAtuais.len or msgsAtuais[i].id.len == 0: return
+  modoSel = true
+  let ficou = alternarMarca(msgsAtuais[i].id)
+  redesenharMarcas(i)
+  let n = selIds.len
+  falar((if ficou: "Selecionada, " else: "Desmarcada, ") & $n & (if n == 1: " item na fila" else: " itens na fila"))
+
+proc apagarAlvos() =
+  ## Delete: mostra "Apagar para mim" / "Apagar para todos" (só se todas forem suas) e executa na hora.
+  let ms = alvosMsgs()
+  if ms.len == 0: return
+  # Conversa comigo mesmo: "para mim" já apaga de vez; "para todos" não faz sentido.
+  let op = perguntarApagar(hwndPai, podeApagarParaTodos(ms) and not ehConversaPropria(chatAbertoId))
+  if op == oaNenhuma:
+    falar("Cancelado.")
+  elif apagarMsgs(hwndPai, chatAbertoId, ms, op == oaParaTodos):
+    limparSel()
+    atualizarFixadasUI()   # apagar a mensagem fixada tira a fixação (apagarMsgs já a tirou da lista)
+    redesenharMarcas()
+  discard SetFocus(hwndListMsg)
+
+proc encaminharAlvos() =
+  let ms = alvosMsgs()
+  if ms.len > 0 and encaminharMsgs(hwndPai, hFonteChat, chatAbertoId, ms, chatIds, chatNomes):
+    limparSel()
+    redesenharMarcas()
+  discard SetFocus(hwndListMsg)
+
+proc trechoMsg(m: MsgUi): string =
+  let t = m.texto.replace("\n", " ").strip()
+  if t.len <= 40: return t
+  var n = 40
+  while n > 0 and (ord(t[n]) and 0xC0) == 0x80: dec n   # não corta no meio de um caractere UTF-8
+  t[0 ..< n] & "..."
+
+proc iniciarResposta(m: MsgUi) =
+  if m.id.len == 0: return
+  modoEnvio = meResponder
+  alvoEnvioId = m.id
+  # Conversa individual: o mesmo nome da lista de conversas (número formatado se não estiver salvo).
+  let autorNome = if m.euMesmo: "Você"
+                  elif not ehGrupoId(chatAbertoId) and chatAbertoNome.len > 0: chatAbertoNome
+                  else: formatarSeFone(m.remetente)
+  let quem = if m.euMesmo: "você" else: semNumeroOculto(autorNome)
+  alvoCitMeta = (
+    autor: autorNome,
+    texto: limparMencoesNoTexto(m.texto, mapaNomesChatAberto, meusContatos),
+    tipo: (if msgEhVoz(m): "ptt" else: "chat"),
+    eu: m.euMesmo
+  )
+  setWinText(hwndLblEdit, "Respondendo a " & quem & ": " & trechoMsg(m))
+  discard SetFocus(hwndEditMsg)
+  falar("Respondendo a " & quem & ". Digite a resposta e pressione Enter. Esc cancela.")
+
+proc iniciarEdicao(m: MsgUi) =
+  if m.id.len == 0: return
+  fecharSeletorMencoes(false)
+  if modoEnvio != meEditar:
+    rascunhoPreEdicao = getWinText(hwndEditMsg)
+    rascunhoMencoesPreEdicao = mencoesAtivas
+  mencoesAtivas.setLen(0)
+  modoEnvio = meEditar
+  alvoEnvioId = m.id
+  setWinText(hwndLblEdit, "Editando mensagem")
+  definirTextoEditSilencioso(m.texto)
+  discard SetFocus(hwndEditMsg)
+  discard SendMessageW(hwndEditMsg, EM_SETSEL, 0, -1)
+  falar("Editando mensagem. Altere o texto e pressione Enter. Esc cancela.")
+
+proc responderEmParticular(m: MsgUi) =
+  ## Abre a conversa particular com o autor e deixa no campo a referência à mensagem do grupo.
+  if not abrirConversaDoAutor(m): return
+  let ref0 = "Sobre \"" & trechoMsg(m) & "\": "
+  setWinText(hwndEditMsg, ref0)
+  discard SetFocus(hwndEditMsg)
+  discard SendMessageW(hwndEditMsg, EM_SETSEL, ref0.len.WPARAM, ref0.len.LPARAM)
+
+proc abrirLinkDaMensagem(m: MsgUi, forcarPergunta: bool = false) =
+  ## Enter, duplo clique ou menu: abre o link da mensagem no navegador padrão do Windows. A lista de mensagens é
+  ## a mesma em qualquer conversa (particular, grupo, comunidade, avisos), então isto vale para todas.
+  ## Regras em linkregras.nim; aviso, botões e escolha entre vários links em msgmenu.abrirLinksDaMensagem.
+  if qtdLinksMsg(m) == 0: return
+  discard abrirLinksDaMensagem(hwndPai, m.texto, forcarPergunta)
+  discard SetFocus(hwndListMsg)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava
+
+proc visualizarMidia(m: MsgUi) =
+  if not msgEhImagemVideo(m) or m.id.len == 0: return
+  falar("Preparando a prévia da mídia.", false)
+  enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
+
+proc atualizarReacaoNaListaUi(msgId, reacoesNovas: string, anunciarLista: bool = false) =
+  for m in todasMsgs.mitems:
+    if m.id == msgId:
+      m.reacoes = reacoesNovas
+      break
+  for i in 0 ..< msgsAtuais.len:
+    if msgsAtuais[i].id != msgId: continue
+    if msgsAtuais[i].reacoes == reacoesNovas: return
+    msgsAtuais[i].reacoes = reacoesNovas
+    let r = linhaDaMsg(i)
+    if r >= 0:
+      substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
+      if anunciarLista and GetFocus() == hwndListMsg and indiceMsgSelecionada() == i:
+        notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+    break
+
+proc aoReacaoMsgAtualizada*(payload: string) =
+  let f = payload.split(SEP_CAMPO, 2)
+  if f.len < 3 or f[0] != chatAbertoId or f[1].len == 0: return
+  atualizarReacaoNaListaUi(f[1], f[2], anunciarLista = true)
+
+proc reagirMsgSelecionadaCom(emoji: string) =
+  let idx = indiceMsgSelecionada()
+  if idx < 0 or idx >= msgsAtuais.len:
+    falar("Selecione uma mensagem para reagir.")
+    return
+  let m = msgsAtuais[idx]
+  if ehApagada(m) or m.id.startsWith("lzstreact_"):
+    falar("Não é possível reagir a esta mensagem.")
+    return
+  if m.id.len == 0:
+    falar("Aguarde o envio da mensagem antes de reagir.")
+    return
+  let alt = alternarReacaoMsg(m.reacoes, emoji)
+  atualizarReacaoNaListaUi(m.id, alt.nova, anunciarLista = false)
+  reagirMsg(chatAbertoId, m.id, alt.emojiFinal, anunciarPadrao = false)
+  falar(if alt.removida: "Reação removida." else: alt.emojiFinal)
+
+proc abrirMenuMensagem() =
+  ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
+  let alvos = alvosMsgs()
+  if alvos.len == 0: return
+  let grupo = ehGrupoId(chatAbertoId)
+  var emoji = ""
+  let acao = escolherAcaoMsg(hwndPai, alvos, grupo, emoji)
+  case acao
+  of amDados: mostrarDadosMsg(hwndPai, alvos[0], grupo, meusContatos, mapaNomesChatAberto)
+  of amResponder: iniciarResposta(alvos[0])
+  of amResponderPrivado: responderEmParticular(alvos[0])
+  of amAbrirConversa: discard abrirConversaDoAutor(alvos[0])
+  of amAbrirLink: abrirLinkDaMensagem(alvos[0])
+  of amConfirmarLinks:
+    discard definirConfirmarAbertura(true)
+    falar("Vou voltar a perguntar antes de abrir links.")
+  of amCopiar:
+    if copiarMsgs(hwndPai, alvos) and selIds.len > 0:
+      limparSel()
+      redesenharMarcas()
+  of amReagir:
+    if emoji.len == 0:
+      let cur = minhaReacaoNaMsg(alvos[0].reacoes)
+      if cur.len > 0: reagirMsgSelecionadaCom("")
+      else: reagirMsg(chatAbertoId, alvos[0].id, "")
+    else:
+      reagirMsgSelecionadaCom(emoji)
+  of amEncaminhar: encaminharAlvos()
+  of amFixar:
+    fixarMsg(hwndPai, chatAbertoId, alvos[0])
+    atualizarFixadasUI()
+    redesenharMsgsPorId(@[alvos[0].id])
+  of amFavoritar:
+    favoritarMsgs(chatAbertoId, alvos)
+    if selIds.len > 0:
+      limparSel()
+      redesenharMarcas()
+    else:
+      redesenharMsgsPorId(@[alvos[0].id])
+  of amEditar: iniciarEdicao(alvos[0])
+  of amVisualizar: visualizarMidia(alvos[0])
+  of amTranscrever: transcreverMensagemSelecionada()
+  of amSalvar: salvarMidia(alvos[0])
+  of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
+  of amApagar: apagarAlvos()
+  of amNenhuma: discard
+  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+    discard SetFocus(hwndListMsg)

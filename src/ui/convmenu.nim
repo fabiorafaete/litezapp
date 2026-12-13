@@ -3,12 +3,14 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em convregras.nim.
 ## O popup é o mesmo das mensagens (msgmenu.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
-import acessibilidade, winutil, msgmenu, convregras
+import acessibilidade, winutil, msgmenu, convregras, gruporegras
 
 const
   BASE_LISTA = 3000
   BASE_CONV = 3100
   BASE_SILENCIO = 3200
+  BASE_MAIS_OPCOES = 3300
+  BASE_TEMPORARIAS = 3400
 
 proc rotuloLista(a: AcaoLista): string =
   case a
@@ -20,6 +22,7 @@ proc rotuloLista(a: AcaoLista): string =
 
 proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   case a
+  of acDados: (if info.grupo: "Dados do grupo" else: "Dados do contato")
   of acBloquear: (if estaBloqueado(info): "Desbloquear" else: "Bloquear")
   of acAdicionarContato: "Adicionar aos contatos"
   of acLimparConversa: "Limpar conversa"
@@ -30,6 +33,34 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   of acAdicionarMembros: "Adicionar membros"
   of acSairGrupo: "Sair do grupo"
   of acNenhuma: ""
+
+proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
+  ## Nomes do menu ⋮ do WhatsApp; Silenciar e Bloquear trocam de texto conforme o estado.
+  case a
+  of amoAdicionarMembros: "Adicionar membros"
+  of amoEditarNome: "Editar nome"
+  of amoEditarDescricao: "Editar descrição"
+  of amoMidia: "Mídia do grupo"
+  of amoTemporarias: "Mensagens temporárias"
+  of amoPermissoes: "Permissões do grupo"
+  of amoAdicionarComunidade: "Adicionar grupo a uma comunidade"
+  of amoDenunciar: "Denunciar"
+  of amoSairGrupo: "Sair do grupo"
+  of amoAdicionarContato: "Adicionar aos contatos"
+  of amoPesquisar: "Pesquisar"
+  of amoSilenciar: (if estaSilenciada(info): "Reativar notificações" else: "Silenciar notificações")
+  of amoLimparConversa: "Limpar conversa"
+  of amoExportar: "Exportar conversa"
+  of amoBloquear: (if estaBloqueado(info): "Desbloquear" else: "Bloquear")
+  of amoNenhuma: ""
+
+proc rotuloTemporaria(d: DuracaoTemporaria): string =
+  case d
+  of dtDesativadas: "Desativadas"
+  of dt24Horas: "24 horas"
+  of dt7Dias: "7 dias"
+  of dt90Dias: "90 dias"
+  of dtNenhuma: ""
 
 proc rotuloDuracao(d: DuracaoSilencio): string =
   case d
@@ -46,22 +77,23 @@ proc adicionarCabecalho(hMenu: HMENU, texto: string) =
 
 proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   ## Contato: Bloquear (e Adicionar aos contatos, se não estiver salvo). Grupo: sem essas duas.
-  ## Apagar (ou Limpar, em grupo ativo), Arquivar e Silenciar valem para qualquer conversa; Fixar não vale para arquivada (como no WhatsApp).
+  ## Limpar, Apagar, Arquivar e Silenciar valem para qualquer conversa; Fixar não vale para arquivada (como no WhatsApp).
+  ## Apagar um grupo do qual você ainda participa sai dele antes (o WhatsApp só apaga grupo de que já saiu).
   ## Grupo ainda ativo: Sair do grupo e, havendo permissão, Adicionar membros.
+  ## Primeiro de todos: Dados do contato / Dados do grupo (a mesma tela do cabeçalho da conversa).
+  result.add acDados
   if not info.grupo:
     result.add acBloquear
     if not contatoSalvo(info): result.add acAdicionarContato
-  # Como na tela inicial do WhatsApp: uma opção só. "Apagar conversa" (com "apagar também as mídias")
-  # para contato e grupo do qual já saiu; grupo ativo não pode ser apagado, então fica "Limpar conversa".
-  if not info.grupo or not podeSairDoGrupo(info): result.add acApagarConversa
-  else: result.add acLimparConversa
+  result.add acLimparConversa
+  result.add acApagarConversa
   result.add acArquivar
   if not info.arquivada: result.add acFixar
   result.add acSilenciar
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 
-proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false): bool =
+proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false, saiDoGrupo = false): bool =
   ## Diálogo "Limpar conversa" (ou "Apagar conversa", com apagar = true), como no WhatsApp: texto, caixa
   ## "apagar também as mídias" (desmarcada), botões Limpar/Apagar e Cancelar. Tab percorre texto -> caixa ->
   ## botão -> Cancelar. Esc cancela.
@@ -78,7 +110,8 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  let texto = if apagar: "Apagar a conversa com " & nome & "? Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp."
+  let texto = if apagar and saiDoGrupo: "Sair e apagar o grupo " & nome & "? Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp."
+              elif apagar: "Apagar a conversa com " & nome & "? Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp."
               else: "Limpar a conversa com " & nome & "? Todas as mensagens serão apagadas deste aparelho e do WhatsApp."
   let edTexto = criarControleDlg(dlg, "EDIT", texto,
     WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD, 12, 12, cw - 24, 70, ID_LIMP_TEXTO, font, WS_EX_CLIENTEDGE)
@@ -127,107 +160,6 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
   discard SetForegroundWindow(pai)
   resultado == 1
 
-proc escolherContatos*(pai: HWND, titulo: string, nomes: seq[string]): seq[int] =
-  ## Lista de contatos com marcação múltipla nativa: Espaço seleciona/desmarca, Enter confirma, Esc cancela.
-  const
-    ID_CONT_LISTA  = 7101
-    ID_CONT_OK     = 7102
-    ID_CONT_CANCEL = 7103
-  if nomes.len == 0:
-    falar("Nenhum contato disponível.")
-    return
-  let dlg = criarDialogoModal(pai, titulo, 480, 420)
-  if dlg == 0: return
-  var rc: RECT
-  discard GetClientRect(dlg, rc.addr)
-  let cw = rc.right.int
-  let ch = rc.bottom.int
-  let font = fontePadraoDialogo()
-  let lst = criarControleDlg(dlg, "LISTBOX", "",
-    WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT,
-    12, 12, cw - 24, ch - 80, ID_CONT_LISTA, font, WS_EX_CLIENTEDGE)
-  let btnOk = criarControleDlg(dlg, "BUTTON", "Adicionar",
-    WS_TABSTOP or BS_PUSHBUTTON, 12, ch - 56, (cw - 36) div 2, 36, ID_CONT_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar",
-    WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, ch - 56, (cw - 36) div 2, 36, ID_CONT_CANCEL, font)
-
-  var marc = newSeq[bool](nomes.len)
-  for n in nomes:
-    listaAdicionar(lst, n)
-  discard SendMessageW(lst, LB_SETCURSEL, 0, 0)
-
-  proc qtdMarcados(): int =
-    for b in marc:
-      if b: inc result
-
-  proc alternarContatoAtual() =
-    let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-    if i < 0 or i >= nomes.len: return
-    marc[i] = not marc[i]
-    let texto = if marc[i]: "Selecionado, " & nomes[i] else: nomes[i]
-    discard SendMessageW(lst, WM_SETREDRAW, 0, 0)
-    listaSubstituir(lst, i, texto)
-    discard SendMessageW(lst, LB_SETCURSEL, i.WPARAM, 0)
-    discard SendMessageW(lst, WM_SETREDRAW, 1, 0)
-    discard InvalidateRect(lst, nil, TRUE)
-    falar((if marc[i]: "Selecionado, " else: "Desmarcado, ") & nomes[i])
-
-  discard EnableWindow(pai, FALSE)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(lst)
-  if not leitorDeTelaAtivo():
-    falar(titulo)
-
-  var resultado = 0          # 0 = aberto, 1 = adicionar, 2 = cancelar
-  var msg: MSG
-  while resultado == 0 and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
-    let foco = GetFocus()
-    if msg.message == WM_CHAR and foco == lst and msg.wParam == VK_SPACE.WPARAM:
-      continue
-    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
-        resultado = 2
-        break
-      if foco == lst and msg.wParam == VK_SPACE:
-        if (msg.lParam and (1 shl 30)) == 0: alternarContatoAtual()
-        continue
-      if foco == btnCancel and (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE):
-        resultado = 2
-        break
-      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco == btnOk):
-        if qtdMarcados() > 0:
-          resultado = 1
-          break
-        falar("Selecione ao menos um contato.")
-        continue
-    if msg.message == WM_LBUTTONDBLCLK and msg.hwnd == lst:
-      alternarContatoAtual()
-      continue
-    if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnCancel:
-        resultado = 2
-        break
-      if msg.hwnd == btnOk:
-        if qtdMarcados() > 0:
-          resultado = 1
-          break
-        falar("Selecione ao menos um contato.")
-    if IsDialogMessage(dlg, msg.addr) != 0: continue
-    discard TranslateMessage(msg.addr)
-    discard DispatchMessage(msg.addr)
-    if msg.message == WM_KEYDOWN and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM] and
-       foco == lst and not leitorDeTelaAtivo():
-      let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-      if i >= 0 and i < nomes.len:
-        falar(listaTexto(lst, i))
-
-  if resultado == 1:
-    for i, b in marc:
-      if b: result.add i
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
-
 proc escolherAcaoLista*(pai: HWND): AcaoLista =
   ## Devolve a opção escolhida (alNenhuma = menu fechado com Esc).
   let hMenu = CreatePopupMenu()
@@ -263,3 +195,56 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
   if cmd > BASE_CONV and cmd <= BASE_CONV + ord(high(AcaoConversa)):
     return AcaoConversa(cmd - BASE_CONV)
   acNenhuma
+
+proc escolherAcaoMaisOpcoes*(pai, ancora: HWND, info: ConversaInfo, propria: bool, grupo: GrupoPerfilUI,
+                             duracao: var DuracaoSilencio, temporaria: var DuracaoTemporaria): AcaoMaisOpcoes =
+  ## Botão "Mais opções" (⋮) do cabeçalho da conversa aberta. Abre logo abaixo do botão, com o 1º item
+  ## selecionado; setas (ou Tab) andam sem dar a volta nas pontas, Enter escolhe, Esc fecha (amoNenhuma).
+  ## Submenus: Silenciar (duração; com a conversa silenciada vira "Reativar notificações", duracao = dsNenhuma)
+  ## e, em grupo, Mensagens temporárias (temporaria).
+  duracao = dsNenhuma
+  temporaria = dtNenhuma
+  let acoes = acoesMaisOpcoes(info, propria, grupo)
+  if acoes.len == 0: return amoNenhuma
+  let hMenu = CreatePopupMenu()
+  for a in acoes:
+    if a == amoSilenciar and not estaSilenciada(info):
+      let hSub = CreatePopupMenu()
+      for d in [ds8Horas, ds1Semana, dsSempre]:
+        discard AppendMenuW(hSub, MF_STRING, (BASE_SILENCIO + ord(d)).UINT_PTR, rotuloDuracao(d))
+      discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloMaisOpcoes(a, info))
+    elif a == amoTemporarias:
+      let hSub = CreatePopupMenu()
+      for d in [dtDesativadas, dt24Horas, dt7Dias, dt90Dias]:
+        # A opção em vigor vem marcada (o leitor de tela diz "marcado"), como o botão de opção do WhatsApp.
+        let marca = if d == grupo.temporaria: MF_CHECKED else: MF_UNCHECKED
+        discard AppendMenuW(hSub, (MF_STRING or marca).UINT, (BASE_TEMPORARIAS + ord(d)).UINT_PTR, rotuloTemporaria(d))
+      discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloMaisOpcoes(a, info))
+    else:
+      discard AppendMenuW(hMenu, MF_STRING, (BASE_MAIS_OPCOES + ord(a)).UINT_PTR, rotuloMaisOpcoes(a, info))
+  falar("Mais opções. " & tituloMenuConversa(info) & ".")
+  let cmd = mostrarPopup(pai, hMenu, ancora, semVolta = true)
+  if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
+    duracao = DuracaoSilencio(cmd - BASE_SILENCIO)
+    return amoSilenciar
+  if cmd > BASE_TEMPORARIAS and cmd <= BASE_TEMPORARIAS + ord(high(DuracaoTemporaria)):
+    temporaria = DuracaoTemporaria(cmd - BASE_TEMPORARIAS)
+    return amoTemporarias
+  if cmd > BASE_MAIS_OPCOES and cmd <= BASE_MAIS_OPCOES + ord(high(AcaoMaisOpcoes)):
+    return AcaoMaisOpcoes(cmd - BASE_MAIS_OPCOES)
+  amoNenhuma
+
+proc escolherDuracaoTemporaria*(pai, ancora: HWND, atual = dtNenhuma): DuracaoTemporaria =
+  ## "Mensagens temporárias" fora do Mais opções (Dados do contato e Dados do grupo): Desativadas, 24 horas,
+  ## 7 dias, 90 dias; a opção em vigor vem marcada. Esc = dtNenhuma.
+  let hMenu = CreatePopupMenu()
+  adicionarCabecalho(hMenu, "Mensagens temporárias" &
+                     (if atual != dtNenhuma: ": " & textoTemporaria(atual) else: ""))
+  for d in [dtDesativadas, dt24Horas, dt7Dias, dt90Dias]:
+    let marca = if d == atual: MF_CHECKED else: MF_UNCHECKED
+    discard AppendMenuW(hMenu, (MF_STRING or marca).UINT, (BASE_TEMPORARIAS + ord(d)).UINT_PTR, rotuloTemporaria(d))
+  falar("Mensagens temporárias.")
+  let cmd = mostrarPopup(pai, hMenu, ancora, semVolta = true)
+  if cmd > BASE_TEMPORARIAS and cmd <= BASE_TEMPORARIAS + ord(high(DuracaoTemporaria)):
+    DuracaoTemporaria(cmd - BASE_TEMPORARIAS)
+  else: dtNenhuma

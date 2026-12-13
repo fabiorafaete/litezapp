@@ -235,13 +235,9 @@ proc tituloCabecalhoVistos(lista: seq[VisualizadorStatus], total: int): string =
   else: base & "."
 
 proc formatarLinhaVisualizador(v: VisualizadorStatus): string =
+  ## Lista enxuta, como no app oficial: só o nome, e o coração ao lado de quem também curtiu ("Geovana ❤️").
   result = v.nome
-  if v.reacao.len > 0:
-    if v.reacao in ["❤️", "❤", "💚", "🩷"]:
-      result &= " — ❤️ Curtiu"
-    else:
-      result &= " — " & v.reacao
-  if v.horario.len > 0: result &= " — " & v.horario
+  if v.reacao.len > 0: result &= " ❤️"
 
 var
   dlgVistosAberto: HWND = 0
@@ -458,7 +454,6 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   var vozPausada, vozPreviaTocando, avisou650, avisou700, encerrarDlg = false
   var vozSegundos = 0
   var modoPriv = mpsContatos
-  var privacidadeAlterada = false
   var jidsMarcados = initHashSet[string]()
   var chavesMarcadas = initHashSet[string]()
   var contatosPrivTodos = filtrarContatosSalvos(contatosNsAtualizados)
@@ -678,8 +673,15 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     okOut = true
     erroOut = ""
     if modoPriv == mpsContatos:
-      if privacidadeAlterada and not payload.isNil:
+      # "Meus contatos": todos os contatos da agenda recebem (sem lista carregada, vale a do servidor).
+      if not payload.isNil:
+        var todos: seq[string]
+        for c in contatosPrivTodos:
+          let jPriv = jidParaPrivacidade(c)
+          if jPriv.len > 0 and not jPriv.toLowerAscii().endsWith("@lid") and c.digitos.len >= 8:
+            todos.add jPriv
         payload["privacyMode"] = %"contacts"
+        if todos.len > 0: payload["contacts"] = %todos
       return
 
     var todosValidados, selecionados, excluidos, nomesSel, nomesExc: seq[string]
@@ -713,9 +715,10 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         if todosValidados.len > 0:
           payload["contacts"] = %todosValidados
     else:
-      if excluidos.len == 0:
-        if privacidadeAlterada and not payload.isNil:
+      if excluidos.len == 0:   # ninguém excluído = "Meus contatos"
+        if not payload.isNil:
           payload["privacyMode"] = %"contacts"
+          if todosValidados.len > 0: payload["contacts"] = %todosValidados
         return
       if todosValidados.len == 0 and contatosPrivTodos.len > 0:
         okOut = false
@@ -905,7 +908,6 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc selecionarModoPriv(alvo: HWND, manterMarcado: bool = true) =
     let mudouFoco = GetFocus() != alvo
-    privacidadeAlterada = true
     if manterMarcado:
       for c in checksPriv: setChecked(c, c == alvo)
     elif isChecked(alvo):
@@ -933,7 +935,6 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     let c = contatosPrivVisiveis[sel]
     let marcado = not contatoMarcado(c)
     definirContatoMarcado(c, marcado)
-    privacidadeAlterada = true
     discard SendMessageW(lstPrivCont, WM_SETREDRAW, 0, 0)
     listaSubstituir(lstPrivCont, sel, (if marcado: "Marcado, " else: "") & c.nomeCompleto)
     discard SendMessageW(lstPrivCont, LB_SETCURSEL, sel.WPARAM, 0)

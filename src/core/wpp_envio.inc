@@ -11,7 +11,7 @@ proc parsearJidsCsv(csv: string): seq[string] =
       result.add norm
 
 proc resolverDestinoEnvio(e: var Estado, chatId: string): string =
-  let norm = normalizarJid(chatId)
+  let norm = destinoEnvioMetaIA(normalizarJid(chatId))
   if norm.endsWith("@lid"):
     let res = resolverFoneDeLid(e, norm)
     if res.len > 0: return normalizarJid(res)
@@ -39,8 +39,16 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
       if m.tipo.len > 0: citTipo = m.tipo
       quotedParticipant =
         if m.euMesmo: (if e.meuUser.len > 0: e.meuUser & "@c.us" else: "")
-        elif grupo or ehGrupo(chatNorm): e.msgRemetentes.getOrDefault(quotedId, "")
+        elif grupo or ehGrupo(chatNorm):
+          (let r = e.msgRemetentes.getOrDefault(quotedId, ""); if r.len > 0: r else: m.remJid)
         else: chatNorm
+      if not citEu:
+        # Nome pelo jid de quem foi citado (salvo > telefone real), não pelo nome gravado, que em mensagem
+        # antiga pode ser o número mascarado ("+55∙∙∙∙∙∙∙∙92") ou só o nome público.
+        let pelojid = if quotedParticipant.len > 0: resolverNomeContatoMsg(e, quotedParticipant, "") else: ""
+        citAutor = if pelojid.len > 0 and pelojid != NOME_LID_DESCONHECIDO and "número oculto" notin pelojid:
+                     pelojid
+                   else: nomeDoOculto(chatNorm, m.remetente)
       break
     # Mídia citada vai como a original (prévia, legenda, duração), como no celular.
     try:
@@ -53,6 +61,8 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     if not goRodando or not neonizeConectado():
       return reOffline
     let detalhe = if ret.erro.len > 0: msgFalha & " " & ret.erro else: msgFalha
+    try: escreverLog("Envio para " & destJid & " falhou: " & ret.erro)   # sem o texto da mensagem
+    except Exception: discard
     enviarEvento(EV_ERRO, detalhe)
     return reFalhou
 
@@ -71,7 +81,8 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     citAutor: citAutor,
     citTexto: quotedTexto,
     citTipo: citTipo,
-    citEu: citEu
+    citEu: citEu,
+    citJid: (if citEu: "" else: normalizarJid(quotedParticipant))
   )
   return registrarEnviada(e, chatNorm, novaMsg, msgOk)
 
@@ -92,10 +103,10 @@ proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: 
   conv.conversationTimestamp = max(conv.conversationTimestamp, uint64(ts))
   e.chatsHist[chatNorm] = conv
   e.ultimasHist[chatNorm] = (limpar(novaMsg.texto), true, ACK_ENVIADA, ts, "", "")
-  if e.modo == mConectado:
-    atualizarChats(e)
-
+  # "Enviada" sai já; a lista de conversas é refeita logo depois (até 0,2 s), junto com outras mudanças,
+  # em vez de segurar o aviso e o próximo envio da fila enquanto ela é montada.
   if msgOk.len > 0: enviarEvento(EV_ENVIADO, msgOk)
+  if e.modo == mConectado: marcarChatsDirty(e)
   e.ultimoMsgs = 0
   reEnviada
 

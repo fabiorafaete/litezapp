@@ -72,6 +72,7 @@ type
     quotedKind*: string
     quotedText*: string
     mentionedJids*: seq[string]
+    expiracao*: uint32       ## ContextInfo.expiration: mensagens temporárias ligadas na conversa (segundos; 0 = não informado)
 
   PbE2EMessage* = object
     kind*: string          ## chat, image, video, ptt, audio, audio_sticker, document, sticker, location, contact, poll, reaction, protocol_revoke, protocol_edit, call
@@ -82,6 +83,7 @@ type
     fileLength*: uint64
     seconds*: int
     ptt*: bool
+    gif*: bool             ## vídeo com gifPlayback (GIF / figurinha animada): toca em loop
     targetId*: string
     targetFromMe*: bool
     targetChat*: string
@@ -90,6 +92,9 @@ type
     pinTipo*: int          ## kind "pin": 1 = fixou, 2 = desafixou (PinInChatMessage.type)
     pinTsMs*: int64        ## quando foi fixada (senderTimestampMS)
     pinSegundos*: int64    ## prazo da fixação (MessageContextInfo.messageAddOnDurationInSecs); 0 = não informado
+    ehTemporarias*: bool   ## ProtocolMessage EPHEMERAL_SETTING: mudaram as mensagens temporárias da conversa
+    temporariasSeg*: int64 ## novo prazo (segundos; 0 = desativadas)
+    temporariasTs*: int64  ## quando a mudança foi feita (ephemeralSettingTimestamp); 0 = não informado
 
   PbNeonizeMessage* = object
     info*: PbMessageInfo
@@ -164,6 +169,8 @@ type
     archived*: bool
     pinned*: uint32
     muteEndTime*: uint64
+    ephemeralExpiration*: uint32       ## mensagens temporárias da conversa (segundos; 0 = desativadas)
+    ephemeralSettingTimestamp*: int64  ## quando foram mudadas (0 = não informado)
     isParentGroup*: bool
     isDefaultSubgroup*: bool
     parentGroupId*: string
@@ -179,10 +186,15 @@ type
     isAdmin*: bool
     isSuperAdmin*: bool
     displayName*: string
+    erro*: int                   ## Error: ao criar o grupo, != 0 = não entrou (403 privacidade, 404 sem WhatsApp...)
 
   PbGroupInfo* = object
     jid*: PbJid
     name*: string
+    topic*: string               ## descrição do grupo (GroupTopic.Topic)
+    topicId*: string             ## id da descrição atual: SetGroupTopic pede como "previousID"
+    temTopico*: bool             ## o servidor mandou o GroupTopic (descrição conhecida, mesmo vazia)
+    ephemeralTimer*: uint32      ## mensagens temporárias em segundos (0 = desativadas)
     isLocked*: bool
     isAnnounce*: bool
     isParent*: bool
@@ -250,6 +262,10 @@ proc addI64(buf: var string, campo: int, v: int64) =
   addTag(buf, campo, 0)
   addVarint(buf, cast[uint64](v))
 
+proc addFixed32(buf: var string, campo: int, v: uint32) =
+  addTag(buf, campo, 5)
+  for i in 0 .. 3: buf.add char((v shr (8 * i)) and 0xFF)
+
 proc addMsgField(buf: var string, campo: int, payload: string) =
   addTag(buf, campo, 2)
   addVarint(buf, uint64(payload.len))
@@ -270,6 +286,18 @@ proc codificarJid*(j: PbJid): string =
   addStr(result, 5, j.server)
   if j.isEmpty:
     addBool(result, 6, true)
+
+proc codificarReqCreateGroup*(nome: string, participantes: seq[PbJid], comunidade: bool): string =
+  ## Neonize.ReqCreateGroup: name = 1, Participants = 2 (JID), CreateKey = 3 (obrigatório no proto2; a
+  ## whatsmeow gera a sua), GroupParent = 4 {IsParent = 1, DefaultMembershipApprovalMode = 2}: comunidade.
+  addStr(result, 1, nome)
+  for p in participantes: addMsgField(result, 2, codificarJid(p))
+  addStr(result, 3, "")
+  if comunidade:
+    var pai = ""
+    addBool(pai, 1, true)
+    addStr(pai, 2, "request_required")   # como no WhatsApp: entrar nos grupos da comunidade pede aprovação
+    addMsgField(result, 4, pai)
 
 proc jidParaString*(j: PbJid): string =
   if j.user.len == 0 and j.server.len == 0:
@@ -505,6 +533,8 @@ proc decodificarContextInfo(buf: string): PbQuotedCtx =
       else: pularCampo(buf, pos, wt)
     of 15:
       if wt == 2: result.mentionedJids.add lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 25:
+      if wt == 0: result.expiracao = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
 
@@ -547,7 +577,8 @@ proc decodificarDeviceSent(buf: string): PbE2EMessage =
     else:
       pularCampo(buf, pos, wt)
 
-proc decodificarMediaCampos(buf: string, res: var PbE2EMessage, campoMime, campoCap, campoLen, campoSeg, campoPtt, campoNome, campoCtx: int) =
+proc decodificarMediaCampos(buf: string, res: var PbE2EMessage, campoMime, campoCap, campoLen, campoSeg, campoPtt, campoNome, campoCtx: int,
+                            campoGif = 0) =
   var pos = 0
   var campo, wt: int
   while lerTag(buf, pos, campo, wt):
@@ -556,6 +587,7 @@ proc decodificarMediaCampos(buf: string, res: var PbE2EMessage, campoMime, campo
     elif campoLen > 0 and campo == campoLen and wt == 0: res.fileLength = lerVarint(buf, pos)
     elif campoSeg > 0 and campo == campoSeg and wt == 0: res.seconds = int(lerVarint(buf, pos))
     elif campoPtt > 0 and campo == campoPtt and wt == 0: res.ptt = lerVarint(buf, pos) != 0
+    elif campoGif > 0 and campo == campoGif and wt == 0: res.gif = lerVarint(buf, pos) != 0
     elif campoNome > 0 and campo == campoNome and wt == 2:
       let s = lerSlice(buf, pos)
       if res.filename.len == 0 or campo == 8: res.filename = s
@@ -656,10 +688,15 @@ proc decodificarProtocol(buf: string): PbE2EMessage =
   var kId, kRemote: string
   var kFromMe = false
   var editedText = ""
+  var tempSeg, tempTs: int64
   var pos = 0
   var campo, wt: int
   while lerTag(buf, pos, campo, wt):
     case campo
+    of 4:
+      if wt == 0: tempSeg = int64(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 0: tempTs = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
     of 1:
       if wt == 2:
         let k = decodificarMessageKey(lerSlice(buf, pos))
@@ -683,6 +720,10 @@ proc decodificarProtocol(buf: string): PbE2EMessage =
     result.text = editedText
   else:
     result.kind = "protocol"
+    if protoType == 3:            # EPHEMERAL_SETTING
+      result.ehTemporarias = true
+      result.temporariasSeg = tempSeg
+      result.temporariasTs = tempTs
 
 proc textoCampos(buf: string, campos: openArray[int]): seq[string] =
   ## Strings (wire 2) dos campos pedidos, na ordem da lista.
@@ -737,6 +778,56 @@ proc textoTemplate(buf: string): string =
   if im.len > 0: return textoInterativo(im)
   ""
 
+proc textoRespostaIA*(buf: string): string =
+  ## AIRichResponseMessage (resposta da Meta IA): submessages = 2, cada uma com texto (3), imagem com
+  ## legenda (4 → 2), código (5 → blocos 2 → conteúdo 2) ou tabela (6 → título 2, linhas 1 → itens 1).
+  ## Vira texto simples, na ordem, para o leitor de tela ler como qualquer mensagem.
+  var partes: seq[string]
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo != 2 or wt != 2:
+      pularCampo(buf, pos, wt)
+      continue
+    let sub = lerSlice(buf, pos)
+    var p2 = 0
+    var c2, w2: int
+    while lerTag(sub, p2, c2, w2):
+      if w2 != 2:
+        pularCampo(sub, p2, w2)
+        continue
+      let corpo = lerSlice(sub, p2)
+      case c2
+      of 3: partes.add corpo
+      of 4: partes.add textoCampos(corpo, [2])
+      of 5:
+        var p3 = 0
+        var c3, w3: int
+        while lerTag(corpo, p3, c3, w3):
+          if c3 == 2 and w3 == 2: partes.add textoCampos(lerSlice(corpo, p3), [2])
+          else: pularCampo(corpo, p3, w3)
+      of 6:
+        var p3 = 0
+        var c3, w3: int
+        while lerTag(corpo, p3, c3, w3):
+          if c3 == 2 and w3 == 2: partes.add lerSlice(corpo, p3)
+          elif c3 == 1 and w3 == 2:
+            let linha = lerSlice(corpo, p3)
+            var itens: seq[string]
+            var p4 = 0
+            var c4, w4: int
+            while lerTag(linha, p4, c4, w4):
+              if c4 == 1 and w4 == 2: itens.add lerSlice(linha, p4)
+              else: pularCampo(linha, p4, w4)
+            partes.add itens.join(" | ")
+          else: pularCampo(corpo, p3, w3)
+      else: discard
+  var limpas: seq[string]
+  for p in partes:
+    let t = p.strip()
+    if t.len > 0: limpas.add t
+  limpas.join("\n")
+
 proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
   var pos = 0
   var campo, wt: int
@@ -778,7 +869,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
     of 9, 66:
       if wt == 2:
         result.kind = "video"
-        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 7, 4, 5, 0, 0, 17)
+        decodificarMediaCampos(lerSlice(buf, pos), result, 2, 7, 4, 5, 0, 0, 17, campoGif = 8)  # 8 = gifPlayback
       else: pularCampo(buf, pos, wt)
     of 10:
       if wt == 2:
@@ -803,7 +894,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
           result = inner
       else: pularCampo(buf, pos, wt)
-    of 37, 40, 53, 55, 58, 59, 62, 74, 118, 134:
+    of 37, 40, 53, 55, 58, 59, 62, 67, 74, 104, 118, 134:   # 67/104: mensagens de robô (Meta IA)
       if wt == 2:
         let inner = decodificarFutureProof(lerSlice(buf, pos))
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
@@ -864,6 +955,14 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         result.kind = "chat"
         if result.text.len == 0: result.text = "Álbum de mídia"
         pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 97:
+      # Resposta da Meta IA (richResponseMessage): texto, código e tabelas viram texto simples.
+      if wt == 2:
+        let t = textoRespostaIA(lerSlice(buf, pos))
+        if t.len > 0:
+          result.kind = "chat"
+          result.text = t
       else: pularCampo(buf, pos, wt)
     of 75:
       if wt == 2:
@@ -972,6 +1071,10 @@ proc decodificarConversation(buf: string): PbConversation =
       if wt == 0: result.lastMsgTimestamp = lerVarint(buf, pos) else: pularCampo(buf, pos, wt)
     of 6:
       if wt == 0: result.unreadCount = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 9:
+      if wt == 0: result.ephemeralExpiration = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 10:
+      if wt == 0: result.ephemeralSettingTimestamp = cast[int64](lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
     of 12:
       if wt == 0: result.conversationTimestamp = lerVarint(buf, pos) else: pularCampo(buf, pos, wt)
     of 13:
@@ -1137,6 +1240,13 @@ proc codificarJidArray*(jids: openArray[PbJid]): string =
   ## Neonize JIDArray: repeated JID JIDS = 1.
   for j in jids: addMsgField(result, 1, codificarJid(j))
 
+proc decodificarStrCampoN(buf: string, alvo: int): string =
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == alvo and wt == 2: return lerSlice(buf, pos)
+    pularCampo(buf, pos, wt)
+
 proc decodificarNomesVerificados*(buf: string): seq[(PbJid, string)] =
   ## GetUserInfoReturnFunction: UsersInfo = 1 (JID = 1, UserInfo = 2 → VerifiedName = 1).
   var pos = 0
@@ -1155,6 +1265,24 @@ proc decodificarNomesVerificados*(buf: string): seq[(PbJid, string)] =
           if vn.len > 0: nome = decodificarVerifiedName(vn).strip()
         else: pularCampo(item, p2, w2)
       if jid.user.len > 0 and nome.len > 0: result.add (jid, nome)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarRecados*(buf: string): seq[tuple[jid: PbJid, recado: string]] =
+  ## GetUserInfoReturnFunction: UsersInfo = 1 (JID = 1, UserInfo = 2 → Status = 2, o recado/"sobre").
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let item = lerSlice(buf, pos)
+      var jid: PbJid
+      var recado = ""
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(item, p2, c2, w2):
+        if c2 == 1 and w2 == 2: jid = decodificarJid(lerSlice(item, p2))
+        elif c2 == 2 and w2 == 2: recado = decodificarStrCampoN(lerSlice(item, p2), 2).strip()
+        else: pularCampo(item, p2, w2)
+      if jid.user.len > 0: result.add (jid: jid, recado: recado)
     else: pularCampo(buf, pos, wt)
 
 proc decodificarMessageInfo(buf: string): PbMessageInfo =
@@ -1350,8 +1478,31 @@ proc decodificarGroupParticipant(buf: string): PbGroupParticipant =
       if wt == 0: result.isSuperAdmin = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
     of 6:
       if wt == 2: result.displayName = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 7:
+      if wt == 0: result.erro = int(cast[int32](uint32(lerVarint(buf, pos) and 0xFFFFFFFF'u64))) else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
+
+proc decodificarGroupTopic(buf: string): tuple[texto, id: string] =
+  ## GroupTopic: Topic = 1, TopicID = 2 (TopicDeleted = 5 vem junto do texto vazio).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.texto = lerSlice(buf, pos)
+    elif campo == 2 and wt == 2: result.id = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarEphemeral(buf: string): uint32 =
+  ## GroupEphemeral: IsEphemeral = 1, DisappearingTimer = 2 (segundos).
+  var pos = 0
+  var campo, wt: int
+  var ativo = false
+  var timer = 0'u32
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 0: ativo = lerVarint(buf, pos) != 0
+    elif campo == 2 and wt == 0: timer = uint32(lerVarint(buf, pos))
+    else: pularCampo(buf, pos, wt)
+  if ativo: timer else: 0'u32
 
 proc decodificarGroupInfo(buf: string): PbGroupInfo =
   var pos = 0
@@ -1362,6 +1513,15 @@ proc decodificarGroupInfo(buf: string): PbGroupInfo =
       if wt == 2: result.jid = decodificarJid(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
     of 4:
       if wt == 2: result.name = decodificarStrCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2:
+        let t = decodificarGroupTopic(lerSlice(buf, pos))
+        result.topic = t.texto
+        result.topicId = t.id
+        result.temTopico = true
+      else: pularCampo(buf, pos, wt)
+    of 8:
+      if wt == 2: result.ephemeralTimer = decodificarEphemeral(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
     of 6:
       if wt == 2: result.isLocked = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
     of 7:
@@ -1388,6 +1548,59 @@ proc decodificarJoinedGroupsRet*(buf: string): PbJoinedGroupsRet =
       if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
+
+proc decodificarGetGroupInfoRet*(buf: string): tuple[info: PbGroupInfo, erro: string] =
+  ## GetGroupInfoReturnFunction: GroupInfo = 1, Error = 2.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.info = decodificarGroupInfo(lerSlice(buf, pos))
+    elif campo == 2 and wt == 2: result.erro = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarUpdateParticipantsRet*(buf: string): tuple[falhas: seq[tuple[jid: PbJid, codigo: int]], erro: string] =
+  ## UpdateGroupParticipantsReturnFunction: Error = 1, participants = 2 (GroupParticipant: JID = 1,
+  ## PhoneNumber = 3, Error = 7). Error != 0 num participante = a mudança não valeu para ele (403 privacidade,
+  ## 408 saiu há pouco, 409 já está no grupo...).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.erro = lerSlice(buf, pos)
+    elif campo == 2 and wt == 2:
+      let item = lerSlice(buf, pos)
+      var jid, fone: PbJid
+      var codigo = 0
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(item, p2, c2, w2):
+        if c2 == 1 and w2 == 2: jid = decodificarJid(lerSlice(item, p2))
+        elif c2 == 3 and w2 == 2: fone = decodificarJid(lerSlice(item, p2))
+        elif c2 == 7 and w2 == 0: codigo = int(cast[int32](uint32(lerVarint(item, p2) and 0xFFFFFFFF'u64)))
+        else: pularCampo(item, p2, w2)
+      if codigo != 0: result.falhas.add (jid: (if fone.user.len > 0: fone else: jid), codigo: codigo)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarStrErro*(buf: string, campoTexto, campoErro: int): tuple[texto, erro: string] =
+  ## Retornos simples "texto + erro" (GetGroupInviteLinkReturnFunction: InviteLink = 1, Error = 2).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == campoTexto and wt == 2: result.texto = lerSlice(buf, pos)
+    elif campo == campoErro and wt == 2: result.erro = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarProfilePictureRet*(buf: string): tuple[url, erro: string] =
+  ## GetProfilePictureReturnFunction: Picture = 1 (ProfilePictureInfo: URL = 1), Error = 2.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.url = decodificarStrCampo1(lerSlice(buf, pos))
+    elif campo == 2 and wt == 2: result.erro = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc codificarProfilePictureParams*(previa: bool): string =
+  ## GetProfilePictureParams: Preview = 1 (false = foto em tamanho real).
+  addBool(result, 1, previa)
 
 proc codificarMensagemTexto*(texto: string, quotedId: string = "",
                              quotedTexto: string = "",
@@ -1460,8 +1673,19 @@ proc decodificarUploadRet*(buf: string): PbUploadRet =
         else: pularCampo(ur, p2, w2)
     else: pularCampo(buf, pos, wt)
 
-proc codificarMensagemVoz*(up: PbUploadRet, segundos: int, waveform: string, mediaKeyTs: int64): string =
+proc codificarStatusTexto*(texto: string, fundoArgb, textoArgb: uint32, fonte: int32): string =
+  ## Status de texto: waE2E.Message{extendedTextMessage(6){text 1, textArgb 7, backgroundArgb 8, font 9}}.
+  var t = ""
+  addStr(t, 1, texto)
+  addFixed32(t, 7, textoArgb)
+  addFixed32(t, 8, fundoArgb)
+  addI32(t, 9, fonte)
+  addMsgField(result, 6, t)
+
+proc codificarMensagemVoz*(up: PbUploadRet, segundos: int, waveform: string, mediaKeyTs: int64,
+                           fundoArgb = 0'u32): string =
   ## waE2E.Message{audioMessage(8)} como mensagem de voz (PTT), com a mídia já enviada ao servidor.
+  ## fundoArgb (campo 20): só no Status de voz, a cor de fundo que o WhatsApp mostra.
   var a = ""
   addStr(a, 1, up.url)
   addStr(a, 2, "audio/ogg; codecs=opus")
@@ -1475,6 +1699,7 @@ proc codificarMensagemVoz*(up: PbUploadRet, segundos: int, waveform: string, med
   addStr(a, 9, up.directPath)
   addI64(a, 10, mediaKeyTs)
   if waveform.len > 0: addStr(a, 19, waveform)
+  if fundoArgb != 0: addFixed32(a, 20, fundoArgb)
   addMsgField(result, 8, a)
 
 proc codificarMensagemMidia*(up: PbUploadRet, tipoMidia: int, mime, nomeArq, legenda: string,
@@ -1765,6 +1990,24 @@ proc codificarPatchContato*(jid, nomeCompleto, primeiroNome, lidJid: string, ago
   addMsgField(val, 3, act)
   codificarPatchInfo(2'i32, @["contact", jidParaWhatsAppString(jid)], 2'i32, val, agoraMs)
 
+proc codificarPedidoRecuperacaoAppState*(colecao: string, agoraSeg: int64): string =
+  ## waE2E.Message pedindo ao celular uma cópia completa de uma coleção de AppState que falhou na verificação
+  ## (LTHash), como o WhatsApp Web faz (whatsmeow BuildAppStateRecoveryRequest):
+  ## Message.protocolMessage (12) { type (2) = PEER_DATA_OPERATION_REQUEST_MESSAGE (16),
+  ##   peerDataOperationRequestMessage (16) { peerDataOperationRequestType (1) = COMPANION_SYNCD_SNAPSHOT_FATAL_RECOVERY (8),
+  ##     syncdCollectionFatalRecoveryRequest (7) { collectionName (1), timestamp (2) } } }
+  ## A resposta chega como mensagem para o próprio aparelho e o whatsmeow a aplica sozinho (handleAppStateRecovery).
+  var req = ""
+  addStr(req, 1, colecao)
+  addI64(req, 2, agoraSeg)
+  var pedido = ""
+  addI32(pedido, 1, 8'i32)
+  addMsgField(pedido, 7, req)
+  var proto = ""
+  addI32(proto, 2, 16'i32)
+  addMsgField(proto, 16, pedido)
+  addMsgField(result, 12, proto)
+
 proc decodificarBlocklistRet*(buf: string): tuple[jids: seq[string], erro: string] =
   ## GetBlocklistReturnFunction: 1 Blocklist {1 DHash, 2 JIDs, 4 Items {1 LID, 2 PN, 3 Active}}, 2 Error.
   var pos = 0
@@ -1814,6 +2057,31 @@ proc codificarPinMensagem*(chatJid: string, fromMe: bool, msgId, participanteJid
     addI32(ctx, 9, 1'i32)
     addMsgField(result, 35, ctx)
   addMsgField(result, 63, pin)
+
+# Silêncio de conversa no LiteZapp: 0 = não silenciada; -1 = para sempre; senão até quando (segundos Unix).
+# Em PbConversation.muteEndTime (uint64) o -1 fica guardado como cast (o maior valor): "para sempre" ganha
+# de qualquer prazo ao juntar as fontes pelo maior valor.
+
+proc silencioParaPb*(silencio: int64): uint64 {.inline.} = cast[uint64](silencio)
+proc silencioDePb*(muteEndTime: uint64): int64 {.inline.} = cast[int64](muteEndTime)
+
+proc silencioDeMuteAction*(muted: bool, muteEndMs: int64): int64 =
+  ## MuteAction do WhatsApp (evento 48): o fim vem em milissegundos e -1 (ou ausente) = para sempre.
+  if not muted: 0'i64
+  elif muteEndMs > 0: muteEndMs div 1000
+  else: -1'i64
+
+proc codificarPatchSilenciar*(chatJid: string, silencio: int64, agoraMs: int64): string =
+  ## PatchInfo de appstate.BuildMute (whatsmeow): REGULAR_HIGH (4), índice ["mute", jid], versão 2,
+  ## SyncActionValue.muteAction (4) {1 muted, 2 muteEndTimestamp em ms; -1 = para sempre}.
+  var act = ""
+  addBool(act, 1, silencio != 0)
+  if silencio != 0:
+    addI64(act, 2, (if silencio < 0: -1'i64 else: silencio * 1000))
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 4, act)
+  codificarPatchInfo(4'i32, @["mute", jidParaWhatsAppString(chatJid)], 2'i32, val, agoraMs)
 
 proc codificarPatchFixarConversa*(chatJid: string, fixar: bool, agoraMs: int64): string =
   ## PatchInfo de appstate.BuildPin (whatsmeow): REGULAR_LOW (3), índice ["pin_v1", jid], versão 5,

@@ -4,6 +4,8 @@ import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes
 import neonize_ffi, protobuf_mini, ../utils/qrcodegen
 import std/math, ../utils/opusdec
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
+import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
+import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe, tipoDeEnvio
 export registro
 
@@ -29,6 +31,7 @@ include "wpp_saidas.inc"
 include "wpp_fixadas.inc"
 include "wpp_acoes_conversa.inc"
 include "wpp_conversas_cmd.inc"
+include "wpp_grupos.inc"
 include "wpp_ligacoes.inc"
 include "wpp_status.inc"
 
@@ -59,12 +62,8 @@ proc cmdSair(e: var Estado) =
   e.meuLidBuscado = false
   e.ultimoEvMeusIds = ""
   esquecerMeuUsuarioWpp()
-  meuNomeWpp = ""
-  nomesJidsGlobal.clear()
-  contatosAgendaGlobal.clear()
+  esquecerNomesDaConta()
   e.lidFone.clear()
-  lidFoneGlobal.clear()
-  lidFalhou.clear()
   e.contatosAgenda.clear()
   e.chatsHist.clear()
   e.histPushnames.clear()
@@ -76,9 +75,13 @@ proc cmdSair(e: var Estado) =
   try: metaGravar("chats_tempos", "")
   except Exception: discard
   e.agendaAtualizadaEm = 0
+  e.agendaRecarregarEm = 0.0
   e.grupoParticipantes.clear()
   e.grupoSouAdmin.clear()
   e.grupoPartConsulta.clear()
+  e.histInicialRecebido = false
+  e.histEsperaDesde = 0.0
+  e.histReconexoes = 0
   enviarEvento(EV_MEUS_IDS, "")
   discard neonizeLogout()
   neonizeParar()
@@ -137,7 +140,10 @@ proc threadWpp*() {.thread.} =
         of CMD_FECHAR_CHAT:
           e.chatId = ""
           esquecerMemoriaChat()
-        of CMD_ENVIAR, CMD_ANEXO, CMD_ENVIAR_AUDIO, CMD_RESPONDER: enfileirarSaida(e, k, s)
+        of CMD_ENVIAR, CMD_ANEXO, CMD_ENVIAR_AUDIO, CMD_RESPONDER:
+          enfileirarSaida(e, k, s)
+          # Sai já, nesta volta do laço, sem esperar a próxima drenagem de eventos (até 50 ms ou uma rajada).
+          if e.modo == mConectado: tickSaidas(e)
         of CMD_BAIXAR_AUDIO: cmdBaixarAudio(e, s, false)
         of CMD_PREFETCH_AUDIO: cmdBaixarAudio(e, s, true)
         of CMD_MARCAR_REPRODUZIDO:
@@ -177,6 +183,20 @@ proc threadWpp*() {.thread.} =
         of CMD_REMOVER_CONTATO: cmdRemoverContato(e, s)
         of CMD_BLOQUEAR: cmdBloquear(e, s)
         of CMD_APAGAR_CONVERSA: cmdApagarConversa(e, s)
+        of CMD_GRUPO_NOME: cmdGrupoNome(e, s)
+        of CMD_GRUPO_DESCRICAO: cmdGrupoDescricao(e, s)
+        of CMD_GRUPO_MEMBRO: cmdGrupoMembro(e, s)
+        of CMD_GRUPO_CONFIG: cmdGrupoConfig(e, s)
+        of CMD_TEMPORARIAS: cmdTemporarias(e, s)
+        of CMD_GRUPO_LINK: cmdGrupoLink(e, s)
+        of CMD_INFO_CONTATO: cmdInfoContato(e, s)
+        of CMD_FOTO_PERFIL: cmdFotoPerfil(e, s)
+        of CMD_BUSCAR_NA_CONVERSA: cmdBuscarNaConversa(e, s)
+        of CMD_EXPORTAR_CONVERSA: cmdExportarConversa(e, s)
+        of CMD_CRIAR_GRUPO: cmdCriarGrupo(e, s)
+        of CMD_CRIAR_COMUNIDADE: cmdCriarComunidade(e, s)
+        of CMD_VINCULAR_GRUPOS: cmdVincularGrupos(e, s)
+        of CMD_SAIR_COMUNIDADE: cmdSairComunidade(e, s)
         of CMD_LIGAR: cmdLigar(e, s)
         of CMD_CHAMADA_ATENDER: cmdChamadaAtender(e, s)
         of CMD_CHAMADA_ENCERRAR: cmdChamadaEncerrar(e, s)

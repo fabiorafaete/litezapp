@@ -13,7 +13,7 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
-Ctrl+1 a Ctrl+6 — Troca rapidamente entre as guias (Todas, Não lidas, Grupos, Arquivadas, Ligações e Status).
+Ctrl+1 a Ctrl+7 — Troca rapidamente entre as guias (Todas, Não lidas, Grupos, Arquivadas, Ligações, Status e Comunidades).
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
@@ -32,19 +32,42 @@ R — Responde à mensagem selecionada.
 Alt+R — Abre o menu acessível de reações da mensagem selecionada.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio.
-Tecla Aplicação — Abre as opções da conversa ou da mensagem selecionada.
+Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
+Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
+E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
+Ctrl+Shift+E — Abre o seletor de emojis na conversa.
+Shift+Tab nas mensagens — Vai para o nome do contato; mais um Shift+Tab vai para Mais opções.
+Setas no nome do contato — Direita/baixo e esquerda/cima percorrem: nome, Chamada de voz e Chamada de vídeo.
+Enter no nome do contato ou do grupo — Abre Dados do contato ou Dados do grupo (Esc fecha); Enter numa chamada — Liga.
+Em Dados do contato — Setas percorrem as linhas; Enter ou Espaço aciona; Esc fecha.
+Em Dados do grupo — Três partes: Grupo, Membros e Opções (Sair e Denunciar). Setas andam dentro da parte; Tab / Shift+Tab passam para a próxima / anterior; Enter ou Espaço aciona; Enter num membro abre as opções dele.
+Seta para cima no aviso "Somente admins podem enviar mensagens" — Volta para as mensagens.
+Enter ou Espaço em Mais opções — Abre o menu da conversa (Esc fecha).
+Alt+M — Abre Mais opções da conversa aberta, de qualquer ponto da conversa.
+Ctrl+I — Abre Dados do contato ou Dados do grupo da conversa aberta.
+
+COMUNIDADES (GUIA COMUNIDADES — CTRL+7)
+Enter numa comunidade — Abre a tela da comunidade; Tab passa pelas partes: Comunidade, Grupos de que você participa, Grupos para participar e Opções.
+Enter em Avisos ou num grupo de que participa — Abre a conversa.
+Enter num grupo para participar — Pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
+Opções — Sair da comunidade; para admin também Convidar membros, Adicionar grupos existentes e editar nome e descrição.
+
+NOVO GRUPO E NOVA COMUNIDADE (Mais opções da tela inicial)
+Novo grupo — Pesquise e marque os membros com Espaço; Enter avança; depois digite o nome e Enter cria o grupo.
+Nova comunidade — Nome e descrição (opcional); Enter avança; marque os grupos de que você é admin (opcional) e Enter cria.
+Esc — No primeiro passo cancela; no segundo volta ao anterior.
 
 LIGAÇÕES
 Ctrl+L — Faz uma chamada de voz na conversa aberta.
 Ctrl+Shift+L — Faz uma chamada de vídeo na conversa aberta.
-Ctrl+D — Liga/desliga o microfone na janela da chamada.
+Ctrl+D — Liga/desliga o microfone durante a ligação.
+Ctrl+E — Liga/desliga a câmera durante a ligação (fora da ligação, Ctrl+E encaminha).
 Alt+A — Atende uma chamada recebida; atalho global, de qualquer programa.
 Alt+R — Recusa a chamada ou encerra a ligação; atalho global, de qualquer programa.
-Ctrl+Shift+A — Alternativa para atender se Alt+A estiver ocupado.
-Ctrl+Shift+R — Alternativa para recusar/encerrar se Alt+R estiver ocupado.
-Ctrl+Shift+D — Liga/desliga o microfone durante a ligação.
-Ctrl+Shift+F9/F10 — Alternativas para atender/recusar se os atalhos anteriores estiverem ocupados.
-Ctrl+Shift+F11 — Alternativa para o microfone se Ctrl+Shift+D estiver ocupado.
+Ctrl+Shift+A — Alternativa para atender, só se Alt+A estiver ocupado por outro programa.
+Ctrl+Shift+R — Alternativa para recusar/encerrar, só se Alt+R estiver ocupado.
+Ctrl+Shift+D — Liga/desliga o microfone durante a ligação; atalho global, de qualquer programa.
+Ctrl+Shift+F11 — Alternativa para o microfone, só se Ctrl+Shift+D estiver ocupado.
 
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 

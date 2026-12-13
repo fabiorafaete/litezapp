@@ -293,14 +293,22 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
                    "Remover contato", (MB_YESNO or MB_ICONQUESTION).UINT) != IDYES:
       discard SetFocus(lstContatos)
       return
+    # O foco fica no contato seguinte (ou no anterior, se era o último), não volta ao topo da lista.
+    let sel = SendMessageW(lstContatos, LB_GETCURSEL, 0, 0).int
+    var vizinho = ""
+    for k in [sel + 1, sel - 1]:
+      if k >= 0 and k < visiveis.len and not visiveis[k].sintetico:
+        vizinho = visiveis[k].item.jid
+        break
     let ix = acharIndiceContato(itensAtuais, ent.item.jid)
     if ix >= 0: itensAtuais.delete(ix)
     preparadosSujos = true
     if aoRemoverLocal != nil: aoRemoverLocal(ent.item.jid)
     enviarComando(CMD_REMOVER_CONTATO, ent.item.jid)
-    preencherLista()
+    preencherLista(vizinho)
     falar("Contato removido: " & ent.item.nomeCompleto & ".")
     discard SetFocus(if visiveis.len > 0: lstContatos else: edBusca)
+    anunciarItemLista()
 
   proc abrirMenuContato() =
     var ent: EntradaVisivel
@@ -383,6 +391,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
 
   var msg: MSG
   while not encerrado and not fechouPeloX and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirShiftF10(msg)
     if msg.message == WM_TIMER and msg.hwnd == dlg and msg.wParam == TIMER_BUSCA_NC:
       discard KillTimer(dlg, TIMER_BUSCA_NC)
       if not emFormulario:
@@ -436,7 +445,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
           confirmarContato()
           continue
         if foco == lstContatos and not repetida:
-          if msg.wParam == VK_APPS or (msg.wParam == VK_F10 and shiftOn):
+          if msg.wParam == VK_APPS:
             abrirMenuContato()
             continue
           if msg.wParam == VK_F2:

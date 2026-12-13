@@ -1,4 +1,4 @@
-# LiteZapp — Comandos da conversa: arquivar, silenciar e limpar.
+# LiteZapp — Comandos da conversa: arquivar, fixar, silenciar, limpar, bloquear e apagar.
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 
 proc ultimaChaveConversa(e: var Estado, id: string): tuple[msgId: string, euMesmo: bool, participante: string, ts: int64] =
@@ -12,6 +12,16 @@ proc ultimaChaveConversa(e: var Estado, id: string): tuple[msgId: string, euMesm
     if ehGrupo(id) and not ult.euMesmo:
       result.participante = e.msgRemetentes.getOrDefault(ult.id, "")
     if ult.t > 0: result.ts = ult.t
+
+proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] =
+  ## O celular guarda o estado da conversa individual pelo @lid (é assim que os eventos 46/47/48 chegam):
+  ## com o número, o servidor aceita o patch, mas o celular não aplica. Grupo e @lid ficam como estão.
+  ## `locais`: as formas (número e @lid) a gravar no banco do whatsmeow.
+  let jid = normalizarJid(id)
+  let lid = if ehGrupo(jid) or jid.endsWith("@lid"): "" else: lidDoNumero(e, jid)
+  result.patch = if lid.len > 0: lid else: jid
+  result.locais = @[jid]
+  if lid.len > 0: result.locais.add lid
 
 proc cmdArquivar(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), arquivar (1/0). Vale aqui na hora e é repassado ao WhatsApp se houver conexão.
@@ -42,28 +52,33 @@ proc cmdArquivar(e: var Estado, payload: string) =
   let acao = if arq: "arquivada" else: "desarquivada"
   enviarEvento(EV_ACAO_OK, "Conversa " & acao & (if noWhatsapp: "." else: " neste computador."))
 
+proc textoSilencio(silencio: int64): string =
+  ## Mesmos tempos da tela (convregras.silencioAte): 8 horas, 1 semana ou sempre.
+  if silencio == 0: "Notificações ativadas"
+  elif silencio < 0: "Notificações silenciadas para sempre"
+  elif silencio - agoraConv() <= 9 * 3600: "Notificações silenciadas por 8 horas"
+  else: "Notificações silenciadas por 1 semana"
+
 proc cmdSilenciar(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), até quando (0 = ativar notificações; -1 = para sempre; senão segundos Unix).
+  ## Vale aqui na hora (convSil) e vai ao WhatsApp pelo patch "mute"; o evento 48 confirma e, a partir daí,
+  ## vale o servidor (conciliarSilencio). Se o envio falhar, a escolha continua valendo neste computador.
   let f = campos(payload, 3)
   if f.len < 3 or f[0].len == 0: return
-  var ate = 0'i64
-  try: ate = parseBiggestInt(f[2])
+  var silencio = 0'i64
+  try: silencio = parseBiggestInt(f[2])
   except ValueError: return
   garantirEstadoConv(e)
-  e.convSil[f[0]] = ate
+  e.convSil[f[0]] = silencio
   salvarEstadoConv(e)
   reenviarListaChats(e)
-  let agora = agoraConv()
-  # Neonize: repassar ao WhatsApp com SendAppState (patch Mute; evento 48 já chega). Por ora vale só aqui.
-  let aviso = " Só neste computador."
-  if ate == 0:
-    enviarEvento(EV_ACAO_OK, "Notificações ativadas." & aviso)
-  elif ate < 0:
-    enviarEvento(EV_ACAO_OK, "Notificações silenciadas para sempre." & aviso)
-  elif ate - agora <= 9 * 3600:
-    enviarEvento(EV_ACAO_OK, "Notificações silenciadas por 8 horas." & aviso)
-  else:
-    enviarEvento(EV_ACAO_OK, "Notificações silenciadas por 1 semana." & aviso)
+  var noWhatsapp = false
+  if e.modo == mConectado:
+    let jids = jidsAppStateConversa(e, f[0])
+    let err = neonizeSendAppState(codificarPatchSilenciar(jids.patch, silencio, int64(epochTime() * 1000.0)))
+    noWhatsapp = err.len == 0
+    if not noWhatsapp: escreverLog("SILENCIAR (" & jids.patch & "): " & err)
+  enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & (if noWhatsapp: "." else: " neste computador."))
 
 proc cmdLimparConversa(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), apagar mídias (1/0). Roda no thread do WPP: a tela já avisou "aguarde" e segue livre.
@@ -122,64 +137,20 @@ proc cmdFixarConversa(e: var Estado, payload: string) =
   reenviarListaChats(e)
   var noWhatsapp = false
   if e.modo == mConectado:
-    # Sincroniza com o celular e os outros aparelhos (app state "pin_v1", como no WhatsApp).
-    let err = neonizeSendAppState(codificarPatchFixarConversa(id, fixar, int64(epochTime() * 1000.0)))
+    # Como no mapa do Neonize: patch "pin_v1" de AppState (celular e outros aparelhos) + PutPinned (banco local).
+    let jids = jidsAppStateConversa(e, id)
+    let err = neonizeSendAppState(codificarPatchFixarConversa(jids.patch, fixar, int64(epochTime() * 1000.0)))
     noWhatsapp = err.len == 0
     if noWhatsapp:
+      for j in jids.locais:
+        let errLocal = neonizePutPinned(j, fixar)
+        if errLocal.len > 0: escreverLog("FIXAR_CONVERSA PutPinned (" & j & "): " & errLocal)
       if fixar: e.srvFixadas.incl id else: e.srvFixadas.excl id
       if e.chatsHist.hasKey(id): e.chatsHist[id].pinned = (if fixar: 1'u32 else: 0'u32)
     else:
       escreverLog("FIXAR_CONVERSA (" & id & "): " & err)
   enviarEvento(EV_ACAO_OK, "Conversa " & (if fixar: "fixada" else: "desafixada") &
                (if noWhatsapp: "." else: " neste computador."))
-
-proc cmdSairGrupo(e: var Estado, payload: string) =
-  ## chatId do grupo.
-  let id = payload
-  if id.len == 0 or not ehGrupo(id): return
-  if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível sair do grupo.")
-    return
-  # Neonize: LeaveGroup; no sucesso: e.srvGrupo[id] = "0", reenviarListaChats, EV_ACAO_OK "Você saiu do grupo."
-  acaoIndisponivel("Sair do grupo")
-
-proc cmdAdicionarMembros(e: var Estado, payload: string) =
-  ## chatId do grupo, números dos contatos separados por vírgula.
-  let f = campos(payload, 2)
-  if f.len < 2 or f[0].len == 0 or not ehGrupo(f[0]): return
-  var nums: seq[string]
-  for n in f[1].split(','):
-    if n.len > 0: nums.add n
-  if nums.len == 0: return
-  if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível adicionar os membros.")
-    return
-  # Neonize: UpdateGroupParticipants(grupo, nums, "add").
-  acaoIndisponivel("Adicionar membros")
-
-proc enviarComunidade(avisos, admin: string, regs: seq[string]) =
-  ## Vai pelo EV_FIXADAS com o prefixo "COM": COM SEP_GRUPO idAvisos SEP_GRUPO admin(1/0/?) SEP_GRUPO regs
-  ## (reg = id SEP_CAMPO nome SEP_CAMPO p participa / d disponível; regs separados por SEP_REG).
-  enviarEvento(EV_FIXADAS, "COM" & SEP_GRUPO & avisos & SEP_GRUPO & admin & SEP_GRUPO & regs.join($SEP_REG))
-
-proc cmdComunidade(e: var Estado, payload: string) =
-  ## idAvisos, idComunidade.
-  let f = campos(payload, 2)
-  if f.len < 2 or f[0].len == 0 or f[1].len == 0: return
-  if e.modo != mConectado: return
-  # Neonize: GetSubGroups(comunidade) -> regs (id SEP_CAMPO nome SEP_CAMPO p|d); admin "?" = não se sabe.
-  e.comAdmin[f[0]] = "?"
-  enviarComunidade(f[0], "?", @[])
-
-proc cmdEntrarSubgrupo(e: var Estado, payload: string) =
-  ## idSubgrupo, idComunidade, idAvisos.
-  let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0 or not ehGrupo(f[0]): return
-  if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível pedir entrada no grupo.")
-    return
-  # Neonize: JoinGroupWithLink / JoinGroupWithInvite; depois cmdComunidade(e, f[2] & SEP_CAMPO & f[1]).
-  acaoIndisponivel("Entrar no grupo da comunidade")
 
 # ---------------------------------------------------------------------------------------------
 # Bloquear / desbloquear contato (UpdateBlocklist). A tela recebe a lista inteira em EV_BLOQUEADOS.
@@ -275,3 +246,88 @@ proc cmdApagarConversa(e: var Estado, payload: string) =
   salvarEstadoConv(e)
   removerConversaLocal(e, id, delMidias)
   enviarEvento(EV_ACAO_OK, "Conversa apagada.")
+
+# ---------------------------------------------------------------------------------------------
+# Mais opções: Pesquisar na conversa e Exportar conversa (só o banco local: nada vai ao servidor)
+# ---------------------------------------------------------------------------------------------
+const BUSCA_PAGINA = 300   ## mensagens lidas (e decifradas) por vez: a busca para na primeira que casar
+
+proc cmdBuscarNaConversa(e: var Estado, payload: string) =
+  ## chatId, termo, antesDeId. Procura da mais nova para a mais antiga (ou a partir da anterior a `antesDeId`,
+  ## para "procurar a próxima"), uma página por vez, no thread do WPP: a tela não trava.
+  let f = campos(payload, 3)
+  if f.len < 2 or f[0].len == 0: return
+  let q = normalizarBusca(f[1].strip())
+  let antes = if f.len > 2: f[2] else: ""
+  var achada = ""
+  if q.len > 0 and abrirBancoLeitura():
+    var vistos = initHashSet[string]()
+    if antes.len > 0: vistos.incl antes
+    var cursor = antes
+    var paginas = 0
+    try:
+      while achada.len == 0 and paginas < 400:
+        inc paginas
+        let pag = carregarMsgsRecentes(f[0], BUSCA_PAGINA, cursor)
+        var novas = 0
+        for k in countdown(pag.len - 1, 0):
+          let m = pag[k]
+          if m.id in vistos: continue
+          vistos.incl m.id
+          inc novas
+          if q in normalizarBusca(m.texto) or (m.transcricao.len > 0 and q in normalizarBusca(m.transcricao)):
+            achada = m.id
+            break
+        if pag.len < BUSCA_PAGINA or novas == 0: break
+        cursor = pag[0].id
+    except Exception:
+      registrarExcecao("Erro ao pesquisar na conversa")
+  enviarEvento(EV_BUSCA_CONVERSA, f[0] & SEP_CAMPO & limpar(f[1]) & SEP_CAMPO & achada)
+
+proc nomeArquivoSeguro(nome: string): string =
+  for c in nome:
+    result.add (if c in {'\\', '/', ':', '*', '?', '"', '<', '>', '|'} or c < ' ': '_' else: c)
+  result = result.strip()
+  if result.len == 0: result = "conversa"
+  if result.len > 80: result = result[0 ..< 80]
+
+proc textoExportado(m: MsgInfo): string =
+  ## Como o "Exportar conversa" do WhatsApp sem mídia: a legenda ou "<Mídia oculta>".
+  let t = m.texto.strip()
+  if m.tipo in ["chat", "", "text"] or t.len > 0 and m.tipo notin ["ptt", "audio"]:
+    return (if t.len > 0: t else: "<Mídia oculta>")
+  if m.ehAudio and m.transcricao.len > 0: "<Áudio> " & m.transcricao
+  else: "<Mídia oculta>"
+
+proc cmdExportarConversa(e: var Estado, payload: string) =
+  ## chatId, nome. Todas as mensagens guardadas neste computador, da mais antiga para a mais nova.
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0: return
+  var msgs: seq[MsgInfo]
+  try:
+    if abrirBancoLeitura(): msgs = carregarMsgs(f[0])
+  except Exception:
+    registrarExcecao("Erro ao ler a conversa para exportar")
+  if msgs.len == 0:
+    enviarEvento(EV_ERRO, "Não há mensagens desta conversa guardadas neste computador para exportar.")
+    return
+  var linhas: seq[string]
+  for m in msgs:
+    let quando = if m.t > 0: fromUnix(m.t).local.format("dd/MM/yyyy HH:mm") else: m.hora
+    let autor = if m.euMesmo: "Você" elif m.remetente.len > 0: m.remetente else: f[1]
+    linhas.add "[" & quando & "] " & autor & ": " & textoExportado(m)
+  let base = pastaDownloads() / ("Conversa do WhatsApp com " & nomeArquivoSeguro(f[1]))
+  var caminho = base & ".txt"
+  var n = 2
+  while fileExists(caminho):
+    caminho = base & " (" & $n & ").txt"
+    inc n
+  try:
+    createDir(pastaDownloads())
+    writeFile(caminho, "\xEF\xBB\xBF" & linhas.join("\r\n") & "\r\n")   # com BOM: o Bloco de Notas abre certo
+  except Exception:
+    registrarExcecao("Erro ao gravar a conversa exportada")
+    enviarEvento(EV_ERRO, "Não foi possível gravar o arquivo na pasta Downloads.")
+    return
+  enviarEvento(EV_ACAO_OK, "Conversa exportada: " & $msgs.len & (if msgs.len == 1: " mensagem" else: " mensagens") &
+               " em " & extractFilename(caminho) & ", na pasta Downloads.")

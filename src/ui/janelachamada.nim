@@ -22,7 +22,7 @@
 ##                         Control E liga/desliga a câmera (também na conversa, durante a ligação),
 ##                         Esc recusa (tocando) ou cancela (chamando); Alt+F4 equivale a recusar/encerrar.
 ##   De qualquer programa: Alt A atende, Alt R recusa/encerra, Control Shift D microfone.
-##                         Se Alt A/R já estiverem registrados por outro programa, tenta Control Shift A/R e depois F9/F10.
+##                         Se Alt A/R já estiverem registrados por outro programa, usa Control Shift A/R.
 ##                         F11 é a alternativa para o microfone se Control Shift D estiver ocupado.
 ##                         Só existem enquanto a ligação está em curso.
 import winim/lean

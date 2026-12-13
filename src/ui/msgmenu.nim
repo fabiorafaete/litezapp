@@ -117,23 +117,70 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
 # Popup (Tab/Shift+Tab andam como as setas, como no diálogo do WhatsApp)
 # ---------------------------------------------------------------------------------------------
 
-var hookTabMenu: HHOOK = 0
+var
+  hookTabMenu: HHOOK = 0
+  menuSemVolta: HMENU = 0   ## menu aberto que não dá a volta nas pontas (0 = comportamento padrão do Windows)
+
+proc estadoItemMenu(h: HMENU, i: int): UINT = GetMenuState(h, i.UINT, MF_BYPOSITION)
+
+proc itemRealcado(h: HMENU): int =
+  ## Posição do item destacado no menu, ou -1.
+  result = -1
+  for i in 0 ..< GetMenuItemCount(h).int:
+    let st = estadoItemMenu(h, i)
+    if st != UINT.high and (st and MF_HILITE) != 0: return i
+
+proc menuEmUso(raiz: HMENU): HMENU =
+  ## O menu onde as setas estão agindo: o submenu aberto mais fundo que já tem item destacado.
+  result = raiz
+  while true:
+    let i = itemRealcado(result)
+    if i < 0: return
+    let sub = GetSubMenu(result, i.int32)
+    if sub == 0 or itemRealcado(sub) < 0: return
+    result = sub
+
+proc pontasDoMenu(h: HMENU): tuple[primeiro, ultimo: int] =
+  ## Primeiro e último item navegáveis (separadores não contam).
+  result = (-1, -1)
+  for i in 0 ..< GetMenuItemCount(h).int:
+    let st = estadoItemMenu(h, i)
+    # item com submenu traz a contagem no byte alto (pode acender o bit de separador): checar MF_POPUP antes
+    if st == UINT.high or ((st and MF_POPUP) == 0 and (st and MF_SEPARATOR) != 0): continue
+    if result.primeiro < 0: result.primeiro = i
+    result.ultimo = i
 
 proc filtroTabMenu(nCode: cint, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   if nCode == 2 and lParam != 0:   # MSGF_MENU: mensagem do laço interno do menu
     let m = cast[ptr MSG](lParam)
     if m.message == WM_KEYDOWN and m.wParam == VK_TAB:
       m.wParam = (if (GetKeyState(VK_SHIFT) and 0x8000) != 0: VK_UP else: VK_DOWN).WPARAM
+    # Sem dar a volta: no último item a seta para baixo não volta ao primeiro (e vice-versa); fica parado.
+    if menuSemVolta != 0 and m.message == WM_KEYDOWN and m.wParam in [VK_DOWN.WPARAM, VK_UP.WPARAM]:
+      let h = menuEmUso(menuSemVolta)
+      let atual = itemRealcado(h)
+      if atual >= 0:
+        let (primeiro, ultimo) = pontasDoMenu(h)
+        if (m.wParam == VK_DOWN.WPARAM and atual == ultimo) or (m.wParam == VK_UP.WPARAM and atual == primeiro):
+          return 1   # mensagem descartada
   CallNextHookEx(hookTabMenu, nCode, wParam, lParam)
 
-proc mostrarPopup*(pai: HWND, hMenu: HMENU): int =
-  ## Abre o menu na posição do cursor, já com o 1º item selecionado, e devolve o id escolhido (0 = nada).
+proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false): int =
+  ## Abre o menu na posição do cursor (ou logo abaixo de `ancora`), já com o 1º item selecionado, e devolve o
+  ## id escolhido (0 = nada). `semVolta`: as setas param no primeiro/último item em vez de dar a volta.
   var pt: POINT
-  discard GetCursorPos(pt.addr)
+  if ancora != 0:
+    var rc: RECT
+    discard GetWindowRect(ancora, rc.addr)
+    pt = POINT(x: rc.left, y: rc.bottom)
+  else:
+    discard GetCursorPos(pt.addr)
+  menuSemVolta = if semVolta: hMenu else: 0
   hookTabMenu = SetWindowsHookExW(WH_MSGFILTER, cast[HOOKPROC](filtroTabMenu), HINSTANCE(0), GetCurrentThreadId())
   keybd_event(VK_DOWN.BYTE, 0, 0, 0)
   keybd_event(VK_DOWN.BYTE, 0, KEYEVENTF_KEYUP, 0)
   result = TrackPopupMenu(hMenu, 0x0100 or 0x0080, pt.x, pt.y, 0, pai, nil).int
+  menuSemVolta = 0
   if hookTabMenu != 0:
     discard UnhookWindowsHookEx(hookTabMenu)
     hookTabMenu = 0

@@ -1,7 +1,7 @@
 proc registrarPinRecebido(chat, alvoId: string, fixar: bool, quandoSeg, segundos: int64) {.gcsafe.}   # em wpp_fixadas.inc
 proc atualizarBloqueados(e: var Estado) {.gcsafe.}   # em wpp_conversas_cmd.inc
 proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.gcsafe.}   # em wpp_status.inc
-proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage) {.gcsafe.}   # em wpp_status.inc
+proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage): bool {.gcsafe.}   # em wpp_status.inc
 proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
 
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false) {.gcsafe.}   # em wpp_conversas_cmd.inc
@@ -80,7 +80,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
     let nome = p.pushname.strip()
     if id.len > 0 and nome.len > 0:
       e.histPushnames[id] = nome
-      if not pareceTelefone(nome):
+      if ehNomePerfil(nome):
         adicionarMapaNomes(nomesJidsGlobal, id, nome)
       mudou = true
   for ic in hs.inlineContacts:
@@ -100,13 +100,22 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
         )
         contatosAgendaGlobal[k] = e.contatosAgenda[k]
       mudou = true
+  # Os nomes de perfil do celular (PUSH_NAME) costumam chegar segundos depois de os participantes dos grupos e
+  # as mensagens do histórico já terem ido para a tela só com o número. Relê a agenda: ela refaz os
+  # participantes sem nome, reenvia a conversa aberta e a lista com os nomes de agora.
+  if hs.pushnames.len > 0 and e.modo == mConectado:
+    atualizarAgendaContatos(e, forcar = true)
 
+  if hs.syncType in [0'i32, 2'i32, 3'i32]:
+    e.histInicialRecebido = true   # INITIAL_BOOTSTRAP, FULL ou RECENT: o histórico principal chegou
   if hs.syncType in [0'i32, 2'i32, 3'i32, 5'i32]:
     histPushEm = epochTime()   # o celular ainda está mandando histórico: pedidos por conversa esperam
   var lotesBatch: seq[LoteChat]
   var protosBatch: seq[RegMidiaProto]
+  var perfisNovos = false   ## mensagens deste lote trouxeram nome de perfil que o app não conhecia
   var chatAbertaMudou = false
-  for wm in hs.statusMsgs: tratarStatusHistorico(e, wm)
+  for wm in hs.statusMsgs:
+    if tratarStatusHistorico(e, wm): perfisNovos = true
   for c in hs.conversations:
     let rawId = c.id.strip()
     if rawId.len == 0: continue
@@ -128,10 +137,13 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
       try: migrarChatIdBanco(rawNorm, idCanon)
       except Exception: discard
     if idCanon == "status@broadcast":
-      for wm in c.messages: tratarStatusHistorico(e, wm)
+      for wm in c.messages:
+        if tratarStatusHistorico(e, wm): perfisNovos = true
       continue
     if idCanon.len == 0 or idCanon.endsWith("@broadcast") or idCanon.endsWith("@newsletter"):
       continue
+    if not ehGrupo(idCanon) and (c.ephemeralExpiration > 0'u32 or c.ephemeralSettingTimestamp > 0):
+      registrarTemporarias(e, idCanon, int64(c.ephemeralExpiration), c.ephemeralSettingTimestamp, avisar = false)
     if hs.syncType == 6:   # ON_DEMAND: resposta a RequestHistorySync (mesmo que sem mensagens mais antigas)
       let agoraResp = epochTime()
       histRespostaEm[idCanon] = agoraResp
@@ -180,12 +192,8 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
           registrarNomeComercial(idCanon, wm.verifiedBizName)
       let pushWm = wm.pushname.strip()
       if not wm.fromMe and pushWm.len > 0:
-        if remJid.len > 0:
-          e.histPushnames[remJid] = pushWm
-          if not pareceTelefone(pushWm): adicionarMapaNomes(nomesJidsGlobal, remJid, pushWm)
-        if rawRem.len > 0 and rawRem != remJid:
-          e.histPushnames[rawRem] = pushWm
-          if not pareceTelefone(pushWm): adicionarMapaNomes(nomesJidsGlobal, rawRem, pushWm)
+        if aprenderPerfil(e, remJid, pushWm): perfisNovos = true
+        if rawRem != remJid and aprenderPerfil(e, rawRem, pushWm): perfisNovos = true
       if wm.msg.kind == "pin":
         let quando = if wm.msg.pinTsMs > 0: wm.msg.pinTsMs div 1000 else: wm.timestamp
         registrarPinRecebido(idCanon, wm.msg.targetId, wm.msg.pinTipo == 1, quando, wm.msg.pinSegundos)
@@ -224,6 +232,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
   if protosBatch.len > 0:
     try: registrarMidiaProtos(protosBatch)
     except Exception: registrarExcecao("HistorySync: falha ao gravar protos de mídia")
+  if perfisNovos: atualizarPerfisNaTela(e)
 
   if chatAbertaMudou and e.chatId.len > 0:
     let todasOpen = carregarMsgs(e.chatId)
@@ -261,6 +270,7 @@ proc registrarAltJid(e: var Estado, principal, alternativo: PbJid) =
     except Exception: discard
 
 proc tratarReciboStatus(rc: PbReceipt, meu: bool): bool {.gcsafe.}
+proc tratarVistoMeuStatus(e: var Estado, rc: PbReceipt) {.gcsafe.}   # em wpp_status.inc
 
 proc aplicarEdicaoLocal(e: var Estado, chatCanon, alvoId, texto: string) =
   ## Troca o texto da mensagem editada (no celular, por outra pessoa ou aqui) no banco e na tela.
@@ -297,6 +307,9 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
       let altSnd = normalizarJid(jidParaString(src.senderAlt))
       if altRec.len > 0 and not altRec.endsWith("@lid"): chatCanon = altRec
       elif not src.isFromMe and altSnd.len > 0 and not altSnd.endsWith("@lid"): chatCanon = altSnd
+  # Meta IA: a resposta pode vir pelo JID de robô; ela pertence à conversa aberta com a Meta IA.
+  chatCanon = chatDaMetaIA(chatCanon)
+  let doRobo = not src.isFromMe and ehRoboWhatsApp(jidParaString(src.sender))
 
   if chatCanon == "status@broadcast":
     let s0 = normalizarJid(jidParaString(src.sender))
@@ -320,14 +333,9 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
       registrarNomeComercial(chatCanon, nm.info.verifiedName)
   let pushLimpo = nm.info.pushname.strip()
   if pushLimpo.len > 0 and not src.isFromMe:
-    if senderCanon.len > 0:
-      e.histPushnames[senderCanon] = pushLimpo
-      if not pareceTelefone(pushLimpo):
-        adicionarMapaNomes(nomesJidsGlobal, senderCanon, pushLimpo)
-    if rawSenderCanon.len > 0 and rawSenderCanon != senderCanon:
-      e.histPushnames[rawSenderCanon] = pushLimpo
-      if not pareceTelefone(pushLimpo):
-        adicionarMapaNomes(nomesJidsGlobal, rawSenderCanon, pushLimpo)
+    var perfilNovo = aprenderPerfil(e, senderCanon, pushLimpo)
+    if rawSenderCanon != senderCanon and aprenderPerfil(e, rawSenderCanon, pushLimpo): perfilNovo = true
+    if perfilNovo: atualizarPerfisNaTela(e)   # perfil que chegou agora: participantes e conversa aberta
 
   # Protocolo: revogação / edição
   if nm.msg.kind == "protocol_revoke" and nm.msg.targetId.len > 0:
@@ -355,6 +363,15 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if nm.msg.kind == "protocol_edit" and nm.msg.targetId.len > 0 and nm.msg.text.len > 0:
     aplicarEdicaoLocal(e, chatCanon, nm.msg.targetId, nm.msg.text)
     return
+
+  # Mensagens temporárias da conversa individual: o aviso de mudança e o prazo que vem em cada mensagem
+  if not ehGrupo(chatCanon):
+    let tsMsg = if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix()
+    if nm.msg.ehTemporarias:
+      registrarTemporarias(e, chatCanon, nm.msg.temporariasSeg,
+                           (if nm.msg.temporariasTs > 0: nm.msg.temporariasTs else: tsMsg))
+    elif nm.msg.ctx.expiracao > 0'u32:
+      registrarTemporarias(e, chatCanon, int64(nm.msg.ctx.expiracao), tsMsg)
 
   # Fixação de mensagem feita no celular ou por outro participante
   if nm.msg.kind == "pin":
@@ -404,6 +421,15 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   let ackIni = if src.isFromMe: ACK_ENVIADA else: -1
   let mi = pbMsgParaMsgInfo(e, chatCanon, msgId, senderCanon, src.isFromMe, rawTs, ackIni, nm.info.pushname, nm.msg)
   if mi.texto.len == 0: return
+  # Meta IA responde aos pedaços (streaming), cada um com o texto acumulado: o pedaço novo substitui a
+  # resposta anterior em vez de virar outra mensagem.
+  if doRobo:
+    let emCacheIA = carregarCacheChat(chatCanon)
+    if emCacheIA.len > 0:
+      let ult = emCacheIA[^1]
+      if not ult.euMesmo and ult.id != mi.id and continuaRespostaIA(ult.texto, mi.texto, mi.t - ult.t):
+        aplicarEdicaoLocal(e, chatCanon, ult.id, mi.texto)
+        return
 
   # Conversa fechada e mensagem inédita: grava só ela (UPSERT), sem ler/decifrar a conversa inteira.
   var rapido = false
@@ -462,8 +488,8 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
                      let gName = if e.gruposMeta.hasKey(chatCanon): e.gruposMeta[chatCanon].name else: ""
                      primeiroNaoVazio(gName, conv.displayName, conv.name, parteUsuario(chatCanon))
                    else:
-                     resolverNomeContatoMsg(e, chatCanon, nm.info.pushname)
-    let previa = formatarNotificacaoMsg(mi, e.meusIds)
+                     tituloPrivado(resolverNomeContatoMsg(e, chatCanon, nm.info.pushname))
+    let previa = formatarNotificacaoMsg(chatCanon, mi, e.meusIds)
     var avisar = true
     if emRajadaOffline(e):
       if e.avisosOffline >= 3:
@@ -498,9 +524,13 @@ proc tratarReciboNeonize(e: var Estado, payload: string) =
     else:
       let altRec = normalizarJid(jidParaString(rc.source.recipientAlt))
       if altRec.len > 0 and not altRec.endsWith("@lid"): chatCanon = altRec
+  chatCanon = chatDaMetaIA(chatCanon)   # recibos do que enviei à Meta IA chegam pelo JID de robô
   if chatCanon == "status@broadcast" or rc.receiptType in [5'i32, 7'i32]:
     let meu = rc.source.isFromMe or ehMeuContato(e, jidParaString(rc.source.sender))
-    if tratarReciboStatus(rc, meu) or chatCanon == "status@broadcast": return
+    if tratarReciboStatus(rc, meu): return
+    if chatCanon == "status@broadcast":
+      if not meu: tratarVistoMeuStatus(e, rc)   # alguém viu um Status meu
+      return
   if chatCanon.len == 0: return
   let tAck = normalizarTempoSeg(if rc.timestamp > 0: rc.timestamp else: getTime().toUnix())
 
@@ -565,12 +595,16 @@ proc concluirReconexao(e: var Estado) =
     retomarConectado(e)
     if avisou: enviarEvento(EV_STATUS, "Conexão com o WhatsApp restabelecida.")
 
+proc saidaPronta(e: Estado): bool {.inline.} =
+  ## Há mensagem minha na fila de envio esperando a vez (não um reenvio adiado).
+  e.saidas.len > 0 and epochTime() >= e.saidaProx
+
 proc processarEventosNeonize(e: var Estado) =
-  ## Drena os eventos, mas cede a vez a um comando pendente (enviar, abrir conversa) a cada 50 ms:
-  ## uma rajada de histórico não atrasa envio nem recebimento, e nenhum evento é perdido.
+  ## Drena os eventos, mas cede a vez a um comando pendente (abrir conversa) ou a uma mensagem na fila de
+  ## envio a cada 50 ms: uma rajada de histórico não atrasa envio nem recebimento, e nenhum evento é perdido.
   var ev: NeonizeEvent
   let tIni = epochTime()
-  while (epochTime() - tIni < 0.05 or not haComandoPendente()) and popNeonizeEvent(ev):
+  while (epochTime() - tIni < 0.05 or not (haComandoPendente() or saidaPronta(e))) and popNeonizeEvent(ev):
     case ev.kind
     of nekQr:
       let qrTexto = ev.payload.strip()
@@ -641,18 +675,20 @@ proc processarEventosNeonize(e: var Estado) =
       of 27: # OfflineSyncCompletedEv
         e.offlineSyncConcluido = true
         if e.modo == mConectado:
-          atualizarAgendaContatos(e, forcar = true)
+          # Concluir a sincronização inicial já relê a agenda: aqui ela só é lida nos outros casos.
+          let concluiAgora = e.syncPrimeira and e.histInicialRecebido
+          if not concluiAgora: atualizarAgendaContatos(e, forcar = true)
           atualizarBloqueados(e)
           atualizarGruposNeonize(e, forcar = true)
           if e.syncPrimeira:
-            concluirBootstrapNeonize(e, true)
+            # Sem o histórico principal, a sincronização inicial continua aguardando (vigiarHistoricoInicial).
+            if concluiAgora: concluirBootstrapNeonize(e, true)
           else:
             atualizarChats(e)
       of 30: # BlocklistEv: bloqueou/desbloqueou no celular
         atualizarBloqueados(e)
       of 56, 58, 59: # AppStateSyncCompleteEv, ContactSyncEv, PushNameEv
-        if e.modo == mConectado:
-          atualizarAgendaContatos(e, forcar = true)
+        if e.modo == mConectado: agendarReleituraAgenda(e)
       of 46, 47, 48, 49: # ChatArchiveEv, ChatPinEv, ChatMuteEv, ChatMarkAsReadEv
         let st = decodificarChatEstadoEv(ev.payload)
         var chatCanon = normalizarJid(jidParaString(st.jid))
@@ -669,13 +705,14 @@ proc processarEventosNeonize(e: var Estado) =
               salvarEstadoConv(e)
           of 47:
             c.pinned = (if st.flag: 1'u32 else: 0'u32)
-            # Fixada/desafixada no celular: vale o WhatsApp, não a última escolha feita aqui.
-            if e.convFix.hasKey(chatCanon):
-              e.convFix.del(chatCanon)
+            # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
+            # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
+            garantirEstadoConv(e)
+            if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
+              e.convFix[chatCanon] = st.flag
               salvarEstadoConv(e)
           of 48:
-            c.muteEndTime = if st.flag and st.muteEndTimestamp > 0: uint64(st.muteEndTimestamp)
-                            elif st.flag: 1'u64 else: 0'u64
+            c.muteEndTime = silencioParaPb(silencioDeMuteAction(st.flag, st.muteEndTimestamp))
           of 49:
             if st.flag: c.unreadCount = 0'u32
             elif c.unreadCount == 0'u32: c.unreadCount = 1'u32

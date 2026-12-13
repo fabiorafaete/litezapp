@@ -1,6 +1,6 @@
 ## Regras puras e validação binária (magic numbers + duração MP4/3GP) para Status do WhatsApp.
 ## Módulo único de validação usado pela interface e pela camada core.
-import std/[os, strutils, math, unicode]
+import std/[os, strutils, math, unicode, json, algorithm]
 
 const
   MAX_TEXTO_STATUS* = 700
@@ -262,3 +262,69 @@ proc validarArquivoStatus*(caminho: string): ValidacaoMidiaStatus =
     if durExata > float(MAX_DURACAO_VIDEO_STATUS_SEG) + 0.05:
       result.ok = false
       result.erro = mensagemVideoLongoStatus(max(MAX_DURACAO_VIDEO_STATUS_SEG + 1, result.duracaoSeg))
+
+# ---- Publicação e visualizações dos MEUS Status (Neonize) ----
+
+const
+  COR_TEXTO_STATUS_ARGB* = 0xFFFFFFFF'u32   ## texto branco, como no app oficial
+  COR_FUNDO_VOZ_STATUS* = "#075E54"         ## fundo do Status de voz (o primeiro da paleta)
+
+proc argbDeHex*(hexStr: string): uint32 =
+  ## "#RRGGBB" → 0xFFRRGGBB (campo backgroundArgb/textArgb do WhatsApp). Inválido → verde-escuro.
+  let h = hexStr.strip().strip(chars = {'#'})
+  try:
+    if h.len == 6: return 0xFF000000'u32 or uint32(parseHexInt(h))
+  except ValueError: discard
+  0xFF075E54'u32
+
+proc fonteWhatsApp*(id: int): int32 =
+  ## Fontes da tela (herdadas do WPPConnect) → ExtendedTextMessage.FontType atual do WhatsApp.
+  ## padrão → SYSTEM, serifada → SYSTEM_TEXT, manuscrita → FB_SCRIPT, caligráfica → MORNINGBREEZE,
+  ## maiúscula → CALISTOGA, negrito pesado → EXO2_EXTRABOLD.
+  case id
+  of 1: 1
+  of 2: 2
+  of 3: 7
+  of 4: 8
+  of 5: 9
+  else: 0
+
+proc destinatariosPrivacidade*(modo: string, contatos, selecionados: openArray[string]): seq[string] =
+  ## Quem recebe o Status: "only" = os escolhidos; "contacts"/"except" = a lista já filtrada pela tela
+  ## (todos os contatos, ou todos menos os excluídos). Vazio = a privacidade do Status no servidor.
+  let fonte = if modo == "only": @selecionados else: @contatos
+  for j in fonte:
+    let t = j.strip()
+    if t.len > 0 and t notin result: result.add t
+
+type
+  VisualizadorInfo* = object
+    jid*, nome*, reacao*: string
+    t*: int64
+
+proc mesclarVisualizadores*(vistosJson, reacoesJson: string): seq[VisualizadorInfo] =
+  ## "Quem viu": cada pessoa uma vez, com a curtida ao lado quando curtiu (curtir implica ter visto),
+  ## do mais recente para o mais antigo.
+  proc achar(lista: seq[VisualizadorInfo], jid: string): int =
+    for i, v in lista:
+      if v.jid.toLowerAscii() == jid.toLowerAscii(): return i
+    -1
+  for (txt, ehReacao) in [(vistosJson, false), (reacoesJson, true)]:
+    if txt.len == 0: continue
+    var arr: JsonNode
+    try: arr = parseJson(txt)
+    except CatchableError: continue
+    if arr.kind != JArray: continue
+    for it in arr:
+      if it.kind != JObject: continue
+      let jid = it{"jid"}.getStr().strip()
+      if jid.len == 0: continue
+      let emoji = if ehReacao: it{"emoji"}.getStr().strip() else: ""
+      if ehReacao and emoji.len == 0: continue
+      let i = achar(result, jid)
+      if i < 0:
+        result.add VisualizadorInfo(jid: jid, nome: it{"name"}.getStr(), reacao: emoji, t: it{"t"}.getBiggestInt(0))
+      else:
+        if emoji.len > 0: result[i].reacao = emoji
+        if result[i].nome.len == 0: result[i].nome = it{"name"}.getStr()
+  result.sort(proc (a, b: VisualizadorInfo): int = cmp(b.t, a.t))

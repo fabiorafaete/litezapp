@@ -1,0 +1,631 @@
+## Parte de chatview.nim (incluída com `include`: mesmo módulo, mesmas variáveis e mesma ordem).
+## Menus e telas das conversas: opções da lista e da conversa, Dados do contato/grupo, Mais opções,
+## mensagens fixadas e grupos da comunidade.
+
+proc novoGrupo() =
+  ## Mais opções > Novo grupo: escolher membros (agenda) e nome; o servidor cria e a conversa nova abre.
+  if contatosSalvosLista.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
+  let r = fluxoNovoGrupo(hwndPai, contatosSalvosLista)
+  if r.ok: criarGrupo(r.nome, r.membros)
+
+proc pedirEntradaNaComunidade(grupo, nome, comunidade, avisos: string) =
+  ## Enter num grupo para participar (no painel dos avisos ou na tela Comunidade), como no WhatsApp: grupo
+  ## aberto entra na hora; com aprovação, o pedido vai aos admins. O resultado é falado quando o servidor responde.
+  falar("Pedindo para entrar em " & nome & ".")
+  enviarComando(CMD_ENTRAR_SUBGRUPO, grupo & SEP_CAMPO & comunidade & SEP_CAMPO & avisos)
+
+proc gruposParaComunidade(): seq[tuple[id, nome: string]] =
+  ## Grupos que podem entrar numa comunidade: sou admin e ainda não estão em nenhuma.
+  for i in 0 ..< chatIds.len:
+    if not ehGrupoId(chatIds[i]) or i >= chatNomes.len: continue
+    let flags = if i < chatGrupoFlags.len: chatGrupoFlags[i] else: ""
+    let tipo = if i < chatComTipo.len: chatComTipo[i] else: ""
+    if podeEntrarNaComunidade(flags, tipo): result.add (id: chatIds[i], nome: chatNomes[i])
+
+proc novaComunidade() =
+  ## Mais opções > Nova comunidade: nome, descrição e, se houver, grupos de que você é admin para incluir.
+  let r = fluxoNovaComunidade(hwndPai, gruposParaComunidade())
+  if r.ok: criarComunidade(r.nome, r.descricao, r.grupos)
+
+proc abrirTelaComunidade(idx: int) =
+  ## Enter numa comunidade da guia Comunidades: a tela com avisos, grupos (participo / para participar) e
+  ## opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
+  if idx < 0 or idx >= chatIds.len or idx >= chatComPai.len or chatComPai[idx].len == 0: return
+  let avisos = chatIds[idx]
+  let com = chatComPai[idx]
+  var c = if comCache.hasKey(avisos): lerComunidade(comCache[avisos]) else: ComunidadeUI()
+  c.avisos = avisos
+  c.id = com
+  if c.nome.len == 0: c.nome = (if idx < chatComNome.len and chatComNome[idx].len > 0: chatComNome[idx] else: chatNomes[idx])
+  var versaoVista = versaoComunidade.getOrDefault(avisos, 0)
+  enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
+  let pedirDeNovo = proc () = enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
+  var abrir: tuple[id, nome: string]
+  let acoes = AcoesComunidade(
+    abrirConversa: proc (id, nome: string): bool =
+      abrir = (id, nome)
+      true,
+    entrar: proc (g: GrupoCom) = pedirEntradaNaComunidade(g.id, g.nome, com, avisos),
+    salvarNome: proc (nome: string) =
+      salvarNomeGrupo(com, nome)
+      pedirDeNovo(),
+    salvarDescricao: proc (descricao: string) =
+      salvarDescricaoGrupo(com, descricao)
+      pedirDeNovo(),
+    convidar: proc () = compartilharLinkGrupo(com),
+    adicionarGrupos: proc (dlg: HWND) =
+      var itens: seq[ItemMarcavel]
+      for g in gruposParaComunidade(): itens.add itemMarcavel(g.id, g.nome, "")
+      if itens.len == 0:
+        falar("Nenhum grupo para adicionar. Só entram grupos de que você é admin e que não estão em outra comunidade.")
+        return
+      let marcados = escolherVarios(dlg, "Adicionar grupos existentes", "Grupos de que você é admin", "Adicionar",
+                                    itens, proc (n: int): string = (if n == 0: "Selecione pelo menos 1 grupo." else: ""))
+      if marcados.len > 0:
+        falar("Adicionando os grupos.")
+        enviarComando(CMD_VINCULAR_GRUPOS, com & SEP_CAMPO & avisos & SEP_CAMPO & marcados.join(",")),
+    sair: proc (dlg: HWND): bool =
+      if MessageBoxW(dlg, "Sair da comunidade " & c.nome & "? Você também sairá de todos os grupos dela.",
+                     "Sair da comunidade", MB_YESNO or MB_ICONQUESTION) != IDYES:
+        falar("Cancelado.")
+        return false
+      falar("Saindo da comunidade.")
+      enviarComando(CMD_SAIR_COMUNIDADE, com)
+      true)
+  mostrarComunidade(hwndPai, c, acoes,
+    proc (): tuple[mudou: bool, c: ComunidadeUI] =
+      let v = versaoComunidade.getOrDefault(avisos, 0)
+      if v == versaoVista or not comCache.hasKey(avisos): return (false, ComunidadeUI())
+      versaoVista = v
+      var novo = lerComunidade(comCache[avisos])
+      if novo.nome.len == 0: novo.nome = c.nome
+      if novo.id.len == 0: novo.id = com
+      c = novo
+      (true, novo))
+  if abrir.id.len > 0:
+    abrirChat(abrir.id, abrir.nome)
+    falar(abrir.nome & ".")
+  else:
+    discard SetFocus(hwndListConv)
+
+proc aoGrupoCriado*(payload: string) =
+  ## EV_GRUPO_CRIADO: id SEP_CAMPO nome SEP_CAMPO comunidade(1/0). Grupo: abre a conversa nova (como no
+  ## WhatsApp). Comunidade: só avisa; ela aparece na lista com o grupo de avisos.
+  let f = payload.split(SEP_CAMPO)
+  if f.len < 3 or f[0].len == 0: return
+  if f[2] == "1":
+    falar("Comunidade " & f[1] & " criada.")
+    return
+  abrirChat(f[0], f[1])
+  falar("Grupo " & f[1] & " criado.")
+
+proc abrirMenuLista() =
+  ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
+  ## (Arquivadas e Ligações ficam nas abas, junto de Todas, Não lidas e Grupos.)
+  let acao = escolherAcaoLista(hwndPai)
+  case acao
+  of alNovoGrupo: novoGrupo()
+  of alNovaComunidade: novaComunidade()
+  of alNenhuma: discard
+  else: executarAcaoLista(hwndPai, acao)
+  discard SetFocus(hwndBtnOpcoesLista)
+
+proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
+  ## Atualiza a tela na hora; a lista que o WPP manda logo depois confirma o mesmo estado.
+  let i = chatIds.find(info.id)
+  if i < 0 or i >= chatArq.len or i >= chatSilAte.len or i >= chatFix.len or i >= chatLinhas.len: return
+  let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if ef.mudouSil: chatSilAte[i] = ef.silAte
+  if ef.mudouFix: chatFix[i] = ef.fix
+  if ef.mudouArq: chatArq[i] = ef.arq
+  if ef.mudouSil or ef.mudouFix:
+    let ultima = if i < chatUltimaMsg.len: chatUltimaMsg[i] else: ""
+    let deMim = i < chatUltimaDeMim.len and chatUltimaDeMim[i]
+    let ack = if i < chatUltimoAck.len: chatUltimoAck[i] else: ACK_DESCONHECIDO
+    let autor = if i < chatUltimoAutor.len: chatUltimoAutor[i] else: ""
+    chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i], sufixoDaConversa(i),
+                                     ultima, deMim, ack, autor, ehGrupoId(info.id))
+  aplicarFiltroConversas(info.id)
+  if ef.mudouArq and chatVisiveis.len > 0:       # a conversa saiu desta aba: o foco fica na vizinha
+    let nova = min(max(linhaAntes, 0), chatVisiveis.len - 1)
+    discard SendMessageW(hwndListConv, LB_SETCURSEL, nova.WPARAM, 0)
+    discard SendMessageW(hwndListConv, LB_SETCARETINDEX, nova.WPARAM, 0)
+
+proc salvoNaAgenda(id: string): int8 =
+  ## 1 = salvo, 0 = não salvo, -1 = agenda ainda não sincronizada (convregras usa a heurística do nome).
+  if mapaNomesSalvos.len == 0: -1'i8
+  elif buscarEmMapaPorId(mapaNomesSalvos, id).len > 0: 1'i8
+  else: 0'i8
+
+proc infoDaConversa(idx: int): ConversaInfo =
+  ## Estado da conversa na posição `idx` de chatIds, lido só da memória da tela (sem rede).
+  var totalFix = 0
+  for fx in chatFix:
+    if fx: inc totalFix
+  ConversaInfo(id: chatIds[idx], nome: chatNomes[idx], grupo: ehGrupoId(chatIds[idx]),
+               arquivada: idx < chatArq.len and chatArq[idx],
+               silenciadaAte: (if idx < chatSilAte.len: chatSilAte[idx] else: 0'i64),
+               fixada: idx < chatFix.len and chatFix[idx], totalFixadas: totalFix,
+               grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""),
+               salvoAgenda: salvoNaAgenda(chatIds[idx]))
+
+type ConversaAberta = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
+
+proc conversaAberta(): ConversaAberta =
+  ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chatIds, ou -1 (contato sem conversa na
+  ## lista). ok = false (e aviso falado) quando não há conversa aberta.
+  if chatAbertoId.len == 0:
+    falar("Abra uma conversa primeiro.")
+    return
+  result.ok = true
+  result.idx = chatIds.find(chatAbertoId)
+  result.info = if result.idx >= 0 and result.idx < chatNomes.len: infoDaConversa(result.idx)
+                else: ConversaInfo(id: chatAbertoId, nome: chatAbertoNome, grupo: ehGrupoId(chatAbertoId),
+                                   salvoAgenda: salvoNaAgenda(chatAbertoId))
+  if result.idx >= chatNomes.len: result.idx = -1
+  result.propria = chatAbertoProprio or ehConversaPropria(chatAbertoId)
+
+proc digitosDaConversa(id, nome: string, idx: int): string =
+  ## Telefone (só dígitos, com DDI) de uma conversa 1:1: do id, do cache da lista, do mapa @lid ou do nome.
+  result = digitosTelefone(id)
+  if result.len < 8 and idx >= 0 and idx < chatTelefones.len and chatTelefones[idx].len >= 8:
+    result = chatTelefones[idx]
+  if result.len < 8:
+    result = mapaLidFoneUi.getOrDefault(normalizarJidContato(id))
+  if result.len < 8 and pareceTelefone(nome):
+    let nv = normalizarNumeroContato(nome)
+    if nv.ok and nv.digitos.len >= 8: result = nv.digitos
+  if result.len < 8: result = ""
+
+proc nomePerfilDaConversa(info: ConversaInfo): string =
+  ## Nome público (do perfil) de quem não está salvo, sem "~"; vazio se só houver o número.
+  let ix = chatIds.find(info.id)
+  if ix >= 0 and ix < chatPerfis.len and chatPerfis[ix].len > 0: return chatPerfis[ix]
+  if info.id == chatAbertoId and chatAbertoPerfil.len > 0: return chatAbertoPerfil
+  # Os mapas guardam "Ana", "~Ana" ou já "+55 11 99999-0000 ~Ana" (membro de grupo): perfilDoNome lê todos.
+  for nome in [buscarEmMapaPorId(mapaNomesContatosGlobal, info.id), buscarEmMapaPorId(mapaNomesChatAberto, info.id),
+               info.nome]:
+    result = perfilDoNome(nome)
+    if result.len > 0: return
+
+proc abrirAdicionarContato(info: ConversaInfo, idx: int) =
+  ## "Adicionar aos contatos": mesmo diálogo de Nova conversa, direto em "Novo contato", já com número e nome.
+  let numDig = digitosDaConversa(info.id, info.nome, idx)
+  let numIni = if numDig.len >= 8: "+" & numDig else: ""
+  abrirNovaConversaDialogo(
+    hwndPai, hFonteChat, contatosSalvosLista, nil,
+    proc (idAnt, jid, nomeCompleto: string) =
+      salvarContatoLocalUi(idAnt, jid, nomeCompleto)
+      let chAlvo = chaveCanonicaContato(jid)
+      for ci in 0 ..< chatIds.len:
+        if chatIds[ci] == jid or chatIds[ci] == info.id or
+           (chAlvo.len > 0 and chaveCanonicaContato(chatIds[ci]) == chAlvo):
+          if ci < chatNomes.len: chatNomes[ci] = nomeCompleto
+          if ci < chatNomesNorm.len: chatNomesNorm[ci] = normalizarBusca(nomeCompleto)
+      atualizarConversasComMeusContatos(),
+    nil,
+    ddiPadrao = ddiPadraoDeIds(meusContatos),
+    diretoNovoContato = true,
+    numeroInicialDireto = numIni,
+    nomePerfilDireto = nomePerfilDaConversa(info)
+  )
+
+proc adicionarMembrosAoGrupo(info: ConversaInfo) =
+  ## Escolhe contatos (pesquisa e marcação, o mesmo seletor do Novo grupo) e pede ao servidor para adicioná-los.
+  var itens: seq[ItemMarcavel]
+  for j in 0 ..< chatIds.len:
+    if chatIds[j].endsWith("@c.us") and j < chatNomes.len:
+      let numero = chatIds[j].split('@')[0]
+      itens.add itemMarcavel(numero, chatNomes[j], numero)
+  if itens.len == 0:
+    falar("Nenhum contato disponível.")
+    return
+  adicionarMembros(info, escolherVarios(hwndPai, "Adicionar membros a " & info.nome, "Contatos", "Adicionar",
+                                        itens, erroMembrosNovoGrupo))
+
+proc abrirDadosDaLista(info: ConversaInfo, idx: int)   # mais abaixo, depois das telas de dados
+
+proc abrirMenuConversa() =
+  ## Tecla Aplicação numa conversa da lista: dados, bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
+  let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if linha < 0 or linha >= chatVisiveis.len: return
+  let idx = chatVisiveis[linha]
+  if idx >= chatIds.len or idx >= chatNomes.len: return
+  let info = infoDaConversa(idx)
+  var duracao = dsNenhuma
+  let acao = escolherAcaoConversa(hwndPai, info, duracao)
+  var apagarMidias = false
+  if acao in {acLimparConversa, acApagarConversa} and
+     not perguntarLimpar(hwndPai, nomeDaConversa(info), apagarMidias, apagar = acao == acApagarConversa,
+                         saiDoGrupo = acao == acApagarConversa and podeSairDoGrupo(info)):
+    discard SetFocus(hwndListConv)
+    return
+  if acao == acAdicionarContato:
+    abrirAdicionarContato(info, idx)
+    discard SetFocus(hwndListConv)
+    return
+  if acao == acAdicionarMembros:
+    adicionarMembrosAoGrupo(info)
+    discard SetFocus(hwndListConv)
+    return
+  if acao == acDados:
+    abrirDadosDaLista(info, idx)
+    return
+  if acao != acNenhuma:
+    aplicarEfeitoConv(info, executarAcaoConversa(hwndPai, acao, info, duracao, apagarMidias))
+  discard SetFocus(hwndListConv)
+
+# ---------------------------------------------------------------------------------------------
+# Cabeçalho da conversa aberta: nome do contato (abre "Dados do contato") e botão "Mais opções" (⋮)
+# ---------------------------------------------------------------------------------------------
+
+proc ehCabecalhoConversa(h: HWND): bool = h != 0 and (h == hwndLblMsg or h == hwndBtnMaisOpcoes)
+
+proc focoDeVolta(foco, padrao: HWND): HWND =
+  ## Para onde o foco volta ao fechar uma janela/menu do cabeçalho: de onde o atalho foi usado, ou `padrao`.
+  if foco != 0 and IsWindowVisible(foco) != 0 and IsWindowEnabled(foco) != 0: foco else: padrao
+
+proc mostrarDadosDoContato(pai: HWND, info: ConversaInfo, idx: int, propria: bool) =
+  ## "Dados do contato" de qualquer contato (o da conversa aberta ou um membro de grupo). Tudo vem da
+  ## memória/cache local: abre na hora. O recado e os grupos em comum, se ainda não vieram, são pedidos agora
+  ## e a linha mostra "carregando" (Enter nela relê). Quem chama devolve o foco.
+  let numFmt = formatarFoneLimpo(digitosDaConversa(info.id, info.nome, idx))
+  let nome = if propria: nomeDaConversa(info)
+             else: nomeParaDados(buscarEmMapaPorId(mapaNomesSalvos, info.id), nomePerfilDaConversa(info),
+                                 (if numFmt.len > 0: numFmt else: formatarSeFone(info.nome)))
+  let robo = ehRoboWhatsApp(info.id)
+  if not propria and not robo: pedirInfoContato(info.id)      # atualiza em segundo plano (barato)
+  proc textoDe(it: ItemDadosContato): string =
+    let extra = infoContato(info.id)
+    case it
+    of idcFoto: "Foto do perfil"
+    of idcNome: nome
+    of idcNumero: (if numFmt.len > 0: numFmt else: "Número de telefone indisponível")
+    of idcRecado:
+      let recado = recadoLocal(info.id)
+      if recado.texto.len > 0: "Recado: " & recado.texto & (if recado.data.len > 0: ", " & recado.data else: "")
+      elif propria or robo: "Recado: não disponível"
+      elif not extra.recadoCarregado: "Recado: carregando"
+      else: "Recado: não disponível ou oculto pela privacidade"
+    of idcMidia: "Mídia, links e docs"
+    of idcTemporarias:
+      "Mensagens temporárias" & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
+    of idcTrancar: "Trancar conversa"
+    of idcGruposComum:
+      if not extra.carregada: "Grupos em comum: carregando"
+      elif extra.grupos.len == 0: "Nenhum grupo em comum"
+      else: $extra.grupos.len & (if extra.grupos.len == 1: " grupo em comum" else: " grupos em comum")
+    of idcFavoritos: (if contatoFavorito(info.id): "Remover dos Favoritos" else: "Adicionar aos Favoritos")
+    of idcDenunciar: "Denunciar " & nome
+  var linhas: seq[LinhaDadosContato]
+  for it in itensDadosContato(info, propria):
+    linhas.add LinhaDadosContato(item: it, texto: textoDe(it))
+  var depois: proc () = nil          # abrir um grupo em comum: só depois que a tela fechar
+  mostrarDadosContato(pai, "Dados do contato", linhas, textoAtual = textoDe,
+    aoAcionar = proc (dlg: HWND, it: ItemDadosContato): tuple[fechar: bool, novoTexto: string] =
+      case it
+      of idcNome, idcNumero, idcRecado:            # só leitura: Enter repete o texto (o recado pode ter chegado)
+        let t = textoDe(it)
+        falar(t)
+        return (false, t)
+      of idcFoto:
+        pedirFotoPerfil(info.id, nome)
+      of idcTemporarias:
+        let d = escolherDuracaoTemporaria(dlg, GetFocus(), infoContato(info.id).temporaria)
+        if d != dtNenhuma: definirMensagensTemporarias(info.id, d)
+      of idcGruposComum:
+        let extra = infoContato(info.id)
+        let t = textoDe(it)
+        if extra.grupos.len == 0:
+          falar(t)
+          return (false, t)
+        var nomes: seq[string]
+        for g in extra.grupos: nomes.add g.nome
+        var escolhido = -1
+        mostrarListaAcionavel(dlg, t, nomes, proc (d2: HWND, i: int): tuple[fechar: bool, novoTexto: string] =
+          escolhido = i
+          (true, ""))
+        if escolhido >= 0:
+          let g = extra.grupos[escolhido]
+          depois = proc () = abrirChat(g.id, g.nome)
+          return (true, "")
+        return (false, t)
+      else: executarDadosContatoPendente(it, info)
+      (false, ""))
+  if depois != nil: depois()
+
+proc grupoPerfilDe(info: ConversaInfo): GrupoPerfilUI =
+  ## ViewModel do grupo, só com o que a tela já tem em memória (participantes, admin e o que o servidor
+  ## informou do grupo: descrição, "só admins editam/enviam" e temporárias). Sem rede: abre na hora.
+  ## Grupo aberto: o estado da conversa aberta; outro grupo (tecla Aplicação na lista): o cache por grupo.
+  let aberto = info.id == chatAbertoId
+  let parts = if aberto: grupoParticipantesAberto else: grupoParticipantesCache.getOrDefault(info.id, @[])
+  let admin = if aberto: grupoSouAdminAberto else: grupoAdminCache.getOrDefault(info.id, false)
+  let meta = if aberto: grupoMetaAberto else: grupoMetaCache.getOrDefault(info.id)
+  var ps: seq[ParticipanteGrupoUI]
+  for p in parts: ps.add participanteUI(p)
+  # Flags vazias (grupo fora da lista ou ainda não carregado) não dão permissão: só "1" ou ser admin.
+  grupoPerfilDaMeta(info.id, nomeDaConversa(info), ps, meta,
+                    souAdmin = admin,
+                    podeAdicionar = admin,   # a DLL não informa se membros comuns adicionam
+                    podeEnviar = (if aberto: not somenteLeituraCom() else: admin or not meta.soAdminsEnviam),
+                    participa = info.grupoFlags != "0",
+                    soAdminsEnviamConhecido = aberto and chatSoAdmin)
+
+proc conversaDoMembro(p: ParticipanteGrupoUI): tuple[id, nome: string] =
+  ## Conversa 1:1 com um membro: a que já existe na lista (pelo id, pelo número ou pela chave canônica, mesmo
+  ## quando o membro chega como @lid); senão uma nova pelo número. Evita abrir conversa vazia em duplicidade.
+  result.nome = nomeDoMembro(p)
+  let jid = normalizarJidContato(p.jid)
+  var dig = digitosTelefone(jid)
+  if dig.len < 8: dig = mapaLidFoneUi.getOrDefault(jid)
+  let chave = if dig.len >= 8: chaveCanonicaContato(dig & "@c.us") else: ""
+  for i in 0 ..< chatIds.len:
+    let c = chatIds[i]
+    if c == p.jid or c == jid or (dig.len >= 8 and digitosTelefone(c) == dig) or
+       (chave.len > 0 and chaveCanonicaContato(c) == chave):
+      result.id = c
+      if i < chatNomes.len and chatNomes[i].len > 0: result.nome = chatNomes[i]
+      return
+  result.id = if dig.len >= 8: dig & "@c.us" else: jid
+
+proc infoDoMembro(p: ParticipanteGrupoUI): ConversaInfo =
+  ## Membro de grupo como conversa 1:1 (para Dados e Adicionar aos contatos).
+  let nome = if p.nomeSalvo.len > 0: p.nomeSalvo
+             elif p.nomePush.len > 0: p.nomePush
+             else: p.numeroFormatado
+  ConversaInfo(id: p.jid, nome: nome, salvoAgenda: (if p.nomeSalvo.len > 0: 1'i8 else: 0'i8))
+
+proc abrirDadosGrupo(info: ConversaInfo, foco: HWND) =
+  ## Tela "Dados do grupo". O que precisa fechar a tela antes (abrir outra conversa, outro diálogo do
+  ## programa) fica em `depois` e roda quando ela fecha; o resto acontece com a tela aberta.
+  let g = grupoPerfilDe(info)
+  var versaoVista = versaoGrupoUi.getOrDefault(info.id, 0)
+  let abertaAntes = chatAbertoId
+  var depois: proc () = nil
+  var devolverFoco = true            # falso quando a ação abre outra janela que deve ficar com o foco
+  mostrarDadosGrupo(hwndPai, g, AcoesDadosGrupo(
+    adicionarMembros: proc (dlg: HWND): bool =
+      depois = proc () = adicionarMembrosAoGrupo(info)
+      true,
+    sairDoGrupo: proc (dlg: HWND): bool =
+      depois = proc () = discard executarAcaoConversa(hwndPai, acSairGrupo, info, dsNenhuma, false)
+      true,
+    membro: proc (dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): bool =
+      case acao
+      of ambConversar:
+        let c = conversaDoMembro(p)
+        depois = proc () = abrirChat(c.id, c.nome)
+        true
+      of ambLigar, ambVideo:
+        let c = conversaDoMembro(p)
+        depois = proc () = solicitarLigacao(c.id, c.nome, acao == ambVideo)
+        devolverFoco = false         # a janela da chamada fica na frente
+        true
+      of ambDados:
+        mostrarDadosDoContato(dlg, infoDoMembro(p), -1, false)
+        false
+      of ambAdicionarContato:
+        depois = proc () = abrirAdicionarContato(infoDoMembro(p), -1)
+        true
+      of ambTornarAdmin, ambRemoverAdmin, ambRemoverDoGrupo:
+        membroDoGrupo(dlg, info.id, acao, p.jid, nomeDoMembro(p))
+        false                        # a lista nova chega pelo servidor; a tela segue aberta e se refaz
+      of ambNenhuma: false),
+    proc (): tuple[mudou: bool, ui: GrupoPerfilUI] =
+      let v = versaoGrupoUi.getOrDefault(info.id, 0)
+      if v == versaoVista: return (false, GrupoPerfilUI())
+      versaoVista = v
+      (true, grupoPerfilDe(info)))
+  if depois != nil: depois()
+  # Volta para onde estava (cabeçalho ou lista), a não ser que "Conversar" tenha aberto outra conversa.
+  if devolverFoco and chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndLblMsg))
+
+proc abrirDados(info: ConversaInfo, idx: int, propria: bool, foco: HWND) =
+  ## "Dados do contato" ou "Dados do grupo", com as regras de cada um, venha do cabeçalho ou da lista. Ao
+  ## fechar, o foco volta a `foco` (ou ao nome no cabeçalho), a não ser que a tela tenha aberto outra conversa.
+  if info.grupo:
+    abrirDadosGrupo(info, foco)
+    return
+  let abertaAntes = chatAbertoId
+  mostrarDadosDoContato(hwndPai, info, idx, propria)
+  if chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndLblMsg))
+
+proc abrirDadosContato(foco: HWND = 0) =
+  ## Enter ou clique no nome do contato/grupo, ou Ctrl+I de qualquer ponto da conversa: "Dados do contato" ou
+  ## "Dados do grupo". Esc fecha e devolve o foco a `foco` (ou ao nome no cabeçalho).
+  let (ok, info, idx, propria) = conversaAberta()
+  if not ok: return
+  voltarAoNomeDoContato()
+  abrirDados(info, idx, propria, foco)
+
+var dadosGrupoPendente: tuple[id: string, desde: float]   ## grupo pedido pela lista, esperando os membros
+
+proc abrirDadosDaLista(info: ConversaInfo, idx: int) =
+  ## "Dados do contato" / "Dados do grupo" pela tecla Aplicação na lista, com as mesmas regras do cabeçalho.
+  ## Grupo cujos membros ainda não vieram: pede ao servidor e abre quando chegarem (aoParticipantesGrupo).
+  if info.grupo and grupoParticipantesCache.getOrDefault(info.id, @[]).len == 0 and info.id != chatAbertoId:
+    dadosGrupoPendente = (id: info.id, desde: epochTime())
+    falar("Carregando os dados do grupo.")
+    enviarComando(CMD_PARTICIPANTES_GRUPO, info.id)
+    return
+  abrirDados(info, idx, ehConversaPropria(info.id), hwndListConv)
+
+proc abrirDadosGrupoPendente(gid: string) =
+  ## Chegaram os membros do grupo pedido pela lista: abre a tela (se o pedido não ficou velho).
+  if dadosGrupoPendente.id.len == 0 or dadosGrupoPendente.id != gid: return
+  let velho = epochTime() - dadosGrupoPendente.desde > 15.0
+  dadosGrupoPendente = (id: "", desde: 0.0)
+  if velho: return
+  let i = chatIds.find(gid)
+  if i < 0 or i >= chatNomes.len: return
+  abrirDadosGrupo(infoDaConversa(i), hwndListConv)
+
+aoGrupoCarregado = abrirDadosGrupoPendente
+
+proc pesquisarNaConversa() =
+  ## "Pesquisar" do Mais opções: procura o texto nas mensagens guardadas desta conversa, da mais nova para a
+  ## mais antiga (no thread do WPP: a tela não trava). Repetir com o mesmo texto procura a anterior.
+  if chatAbertoId.len == 0: return
+  var termo = ""
+  if not pedirTextoCurto(hwndPai, "Pesquisar na conversa",
+                         "Texto a procurar (repita com o mesmo texto para achar a anterior)", buscaConvTermo, 200, termo):
+    return
+  if termo.len == 0:
+    falar("Digite o texto a procurar.")
+    return
+  if termo != buscaConvTermo: buscaConvUltimoId = ""
+  buscaConvTermo = termo
+  falar("Pesquisando.")
+  enviarComando(CMD_BUSCAR_NA_CONVERSA, chatAbertoId & SEP_CAMPO & termo & SEP_CAMPO & buscaConvUltimoId)
+
+proc abrirMaisOpcoesConversa(foco: HWND = 0) =
+  ## Botão "Mais opções" (⋮) no canto direito do cabeçalho: Enter, Espaço, clique ou Alt+M de qualquer ponto
+  ## da conversa. Esc fecha o menu e devolve o foco a `foco` (ou ao botão).
+  let (ok, info, idx, propria) = conversaAberta()
+  if not ok: return
+  # Conversa individual: só a temporária em vigor (marcada no submenu, como no grupo)
+  let g = if info.grupo: grupoPerfilDe(info) else: GrupoPerfilUI(temporaria: infoContato(info.id).temporaria)
+  var duracao = dsNenhuma
+  var temporaria = dtNenhuma
+  let acao = escolherAcaoMaisOpcoes(hwndPai, hwndBtnMaisOpcoes, info, propria, g, duracao, temporaria)
+  let volta = focoDeVolta(foco, hwndBtnMaisOpcoes)
+  var texto = ""
+  case acao
+  of amoAdicionarMembros: adicionarMembrosAoGrupo(info)
+  of amoEditarNome:
+    if pedirTextoCurto(hwndPai, "Editar nome", "Nome do grupo", g.nome, LIMITE_NOME_GRUPO, texto):
+      salvarNomeGrupo(info.id, texto)
+  of amoEditarDescricao:
+    if podeEditarDescricaoAgora(g) and pedirTextoCurto(hwndPai, "Editar descrição", "Descrição do grupo", g.descricao,
+                                                       LIMITE_DESCRICAO_GRUPO, texto, multilinha = true):
+      salvarDescricaoGrupo(info.id, texto)
+  of amoTemporarias: definirMensagensTemporarias(info.id, temporaria)
+  of amoPermissoes:
+    var perm = g.permissoes
+    let antes = perm
+    if editarPermissoesGrupo(hwndPai, perm): salvarPermissoesGrupo(info.id, antes, perm)
+  of amoSairGrupo: discard executarAcaoConversa(hwndPai, acSairGrupo, info, dsNenhuma, false)
+  of amoAdicionarContato: abrirAdicionarContato(info, idx)
+  of amoSilenciar:
+    aplicarEfeitoConv(info, executarAcaoConversa(hwndPai, acSilenciar, info, duracao, false))
+  of amoLimparConversa:
+    var apagarMidias = false
+    if perguntarLimpar(hwndPai, nomeDaConversa(info), apagarMidias):
+      discard executarAcaoConversa(hwndPai, acLimparConversa, info, dsNenhuma, apagarMidias)
+  of amoBloquear: discard executarAcaoConversa(hwndPai, acBloquear, info, dsNenhuma, false)
+  of amoDenunciar: denunciarGrupo(info.id)
+  of amoPesquisar: pesquisarNaConversa()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem
+  of amoExportar:
+    falar("Exportando a conversa para a pasta Downloads.")
+    enviarComando(CMD_EXPORTAR_CONVERSA, info.id & SEP_CAMPO & nomeDaConversa(info))
+  of amoMidia, amoAdicionarComunidade: executarMaisOpcoesPendente(acao)
+  of amoNenhuma: discard
+  discard SetFocus(volta)
+
+proc focarListaFixadas() =
+  ## Tab / Shift+Tab chegando na área: começa sempre pela mais recente.
+  if SendMessageW(hwndListFix, LB_GETCOUNT, 0, 0).int > 0:
+    discard SendMessageW(hwndListFix, LB_SETCURSEL, 0, 0)
+  discard SetFocus(hwndListFix)
+
+proc fixadaSelecionada(): int =
+  let r = SendMessageW(hwndListFix, LB_GETCURSEL, 0, 0).int
+  if r >= 0 and r < fixLinhaIds.len: r else: -1
+
+proc carregarAteMsg(id: string): bool =
+  ## A fixada é mais antiga que o histórico em memória: lê do SQLite local, numa só consulta, tudo o que
+  ## vem antes da primeira mensagem carregada e acrescenta apenas o trecho até a procurada.
+  if chatAbertoId.len == 0 or todasMsgs.len == 0 or todasMsgs[0].id.len == 0: return false
+  try:
+    let corpo = payloadMsgsLocal(chatAbertoId, LIMITE_BUSCA_FIXADA, todasMsgs[0].id)
+    let p = corpo.split(SEP_GRUPO, 1)
+    if p.len < 2: return false
+    let velhas = msgsDoCorpo(p[1])
+    var pos = -1
+    for k in countdown(velhas.len - 1, 0):
+      if velhas[k].id == id:
+        pos = k
+        break
+    if pos < 0: return false
+    var novas: seq[MsgUi]
+    let comparar = min(todasMsgs.len, 100)   # repetidas só existem na borda
+    for k in pos ..< velhas.len:
+      var repetida = false
+      for i in 0 ..< comparar:
+        if mesmaMsg(todasMsgs[i], velhas[k]):
+          repetida = true
+          break
+      if not repetida: novas.add velhas[k]
+    if novas.len == 0: return false
+    todasMsgs = novas & todasMsgs
+    return true
+  except Exception:
+    return false
+
+proc irParaMsgFixada(id: string) =
+  ## Enter numa fixada: leva o foco para essa mensagem na lista de mensagens da conversa.
+  if id.len == 0 or chatAbertoId.len == 0: return
+  var i = indiceTodas(id)
+  if i < 0 and carregarAteMsg(id): i = indiceTodas(id)
+  if i < 0:
+    falar("Esta mensagem fixada não está no histórico carregado. Role a conversa para cima para carregar mais mensagens.")
+    return
+  let ini = indiceTodas(idPrimeiraVisivel)
+  var linha = -1
+  if ini >= 0 and i >= ini: linha = linhaDaMsg(i - ini)
+  if linha < 0:
+    reconstruirLista(max(0, i - 20), id, false, false)
+  else:
+    discard SendMessageW(hwndListMsg, LB_SETCURSEL, linha.WPARAM, 0)
+    atualizarBotaoReproduzir()
+  discard SetFocus(hwndListMsg)
+
+proc irParaFixadaSelecionada() =
+  let r = fixadaSelecionada()
+  if r < 0:
+    falar("Nenhuma mensagem fixada selecionada.")
+    return
+  irParaMsgFixada(fixLinhaIds[r])
+
+proc desafixarFixadaSelecionada() =
+  let r = fixadaSelecionada()
+  if r < 0: return
+  let id = fixLinhaIds[r]
+  desafixarMsg(chatAbertoId, id)
+  atualizarFixadasUI()           # se era a última, a área some e o foco vai para as mensagens
+  redesenharMsgsPorId(@[id])
+
+proc abrirGrupoDaComunidade() =
+  ## Enter na lista de grupos: avisos = volta para as mensagens; grupo onde já participo = abre; senão pede entrada.
+  let r = SendMessageW(hwndListCom, LB_GETCURSEL, 0, 0).int
+  if r < 0 or r >= comMapa.len: return
+  let m = comMapa[r]
+  if m == -1:
+    discard SetFocus(hwndListMsg)
+    falar("Avisos da comunidade.")
+    return
+  if m == -2:
+    falar(listaTexto(hwndListCom, r))
+    return
+  let i = m
+  if i >= comIds.len: return
+  if comPart[i]:
+    abrirChat(comIds[i], comNomes[i])
+    falar("Grupo " & comNomes[i] & ".")
+  elif i < comPedido.len and comPedido[i]:
+    falar("Pedido enviado. Aguardando um admin aprovar.")
+  else:
+    pedirEntradaNaComunidade(comIds[i], comNomes[i], comPaiAberta, chatAbertoId)
+
+proc aoBuscaConversa*(payload: string) =
+  ## EV_BUSCA_CONVERSA: chatId SEP_CAMPO termo SEP_CAMPO msgId (vazio = nenhuma mais antiga com o texto).
+  let f = payload.split(SEP_CAMPO)
+  if f.len < 3 or f[0] != chatAbertoId or f[1] != buscaConvTermo: return
+  if f[2].len == 0:
+    falar(if buscaConvUltimoId.len > 0: "Não há mensagens mais antigas com " & f[1] & "."
+          else: "Nenhuma mensagem com " & f[1] & " nesta conversa.")
+    buscaConvUltimoId = ""
+    return
+  buscaConvUltimoId = f[2]
+  irParaMsgFixada(f[2])              # mesma rotina das fixadas: carrega o trecho do banco e põe o foco nela

@@ -11,6 +11,7 @@ type
     ultimaDeMim*: bool     ## a última mensagem foi enviada por mim
     ultimoAck*: int        ## estado de entrega (só quando ultimaDeMim); ACK_* de msgstatus.nim
     ultimoAutor*: string   ## em grupo, quem enviou (vazio se for eu ou não for grupo)
+    nomePerfil*: string    ## conversa particular com quem não está salvo: nome de perfil (PushName), sem "~"
 
   MsgInfo* = object
     id*, remetente*, texto*, hora*: string
@@ -26,6 +27,7 @@ type
     citEu*: bool
     transcricao*: string
     reacoes*: string               ## pares `emoji:contagem:porMim(0|1)` separados por `|`
+    remJid*, citJid*: string       ## jid de quem enviou / de quem foi citado: o nome é escolhido ao mostrar
 
   StatusMetaInfo* = object
     statusId*: string

@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao
+import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -118,7 +118,7 @@ proc visibilidade() =
 proc controlePadraoDaTela(): HWND =
   case telaAtual
   of tCarregando: hwndLblStatus
-  of tSync: hwndLblStatus
+  of tSync: hwndProg
   of tLogin: hwndBtnNum
   of tQr: hwndBtnVoltar
   of tNumero: hwndEditNum
@@ -386,6 +386,11 @@ proc tratarEvento(k: int, s: string) =
   of EV_CONTATOS_SALVOS: definirContatosSalvos(s)
   of EV_CONTATO_RESULTADO: aoResultadoContato(s)
   of EV_PARTICIPANTES_GRUPO: aoParticipantesGrupo(s)
+  of EV_INFO_CONTATO: aoInfoContato(s)
+  of EV_GRUPO_LINK: aoLinkGrupo(hwndMain, s)
+  of EV_FOTO_PERFIL: aoFotoPerfil(hwndMain, s)
+  of EV_BUSCA_CONVERSA: aoBuscaConversa(s)
+  of EV_GRUPO_CRIADO: aoGrupoCriado(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)
@@ -412,11 +417,14 @@ proc tratarEvento(k: int, s: string) =
       # Só a tela de espera troca para a de progresso. Se a lista de conversas já está aberta, ela
       # continua utilizável e o progresso apenas é falado; em outras telas (login, QR) nem isso.
       if telaAtual notin {tCarregando, tSync, tChat}: return
+      if telaAtual in {tCarregando, tSync}:
+        # O foco fica na barra de progresso (controle de verdade, com nome e porcentagem), não no rótulo de
+        # texto: num rótulo focado o leitor de tela dizia "desconhecido" logo depois de "Sincronizando".
+        setWinText(hwndLblStatus, f[1])
+        setWinText(hwndProg, f[1])
+        discard SendMessageW(hwndProg, 0x0402, pct, 0)   # PBM_SETPOS antes de mostrar: nunca aparece vazia
       if telaAtual == tCarregando:
-        setWinText(hwndLblStatus, "Aguarde...")
-        mostrarTela(tSync, hwndLblStatus, (if janelaAtiva(): "Aguarde." else: ""))
-      if telaAtual == tSync:
-        discard SendMessageW(hwndProg, 0x0402, pct, 0)
+        mostrarTela(tSync, hwndProg, (if janelaAtiva(): "Aguarde." else: ""))
       if janelaAtiva() and passouMarco(pct, bootUltimaFala, bootUltimoPct):
         falar(f[1], false)
   of EV_BANDEJA:
@@ -779,6 +787,7 @@ proc main() =
     var msg: MSG
     while GetMessage(msg.addr, 0, 0, 0) > 0:
       try:
+        traduzirShiftF10(msg)          # Shift+F10 = tecla Aplicação em todo o programa
         let foco = GetFocus()
         if foco != 0 and foco != hwndMain and
            not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:

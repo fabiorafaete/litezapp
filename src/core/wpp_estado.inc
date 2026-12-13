@@ -64,13 +64,16 @@ type
     srvSilencio: Table[string, int64]
     convFix: Table[string, bool]       ## escolhas feitas aqui: conversa -> fixada
     srvFixadas: HashSet[string]        ## fixadas segundo o servidor
-    srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" pode adicionar membros, "2" não pode
+    tempCarregado: bool
+    convTemp: Table[string, tuple[seg, ts: int64]] ## conversa individual -> mensagens temporárias (segundos; 0 = desativadas) e quando mudou
+    srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" admin (pode adicionar membros), "2" membro comum
     srvCom: Table[string, string]      ## grupo -> "C|idComunidade" (avisos) ou "S|idComunidade" (subgrupo)
     comOculta: HashSet[string]         ## o próprio grupo-pai da comunidade: não aparece na lista (a comunidade é o grupo de avisos)
     comNomePai: Table[string, string]  ## idComunidade -> nome da comunidade
     comAnuncio: HashSet[string]        ## grupos da comunidade em que só administradores enviam (announce)
     comDiagLog: HashSet[string]        ## comunidades cujo "nenhum grupo disponível" já foi registrado no log
     comAdmin: Table[string, string]    ## idAvisos -> "1" sou admin, "0" não sou (última resposta do servidor)
+    comPedidos: HashSet[string]        ## grupos da comunidade em que pedi para entrar (aguardam um admin)
     chatsSync: seq[ChatInfo]
     idsBusca: seq[string]
     listaSalva: string
@@ -115,6 +118,10 @@ type
     chatsDirty: bool
     chatsFlushEm: float
     offlineSyncConcluido: bool
+    agendaRecarregarEm: float         ## releitura da agenda marcada (eventos em rajada viram uma só); 0 = nenhuma
+    histInicialRecebido: bool         ## o celular já mandou o histórico principal (INITIAL_BOOTSTRAP, RECENT ou FULL)
+    histEsperaDesde: float            ## início da espera por esse histórico na sincronização inicial (0 = não espera)
+    histReconexoes: int               ## reconexões já feitas para receber o histórico que ficou no servidor
     histAnunciar: bool                ## fala o progresso do histórico (só na primeira sincronização)
     trayEstado: int                   ## 0 desconectado, 1 sincronizando, 2 conectado (último enviado)
     offlineDesde: float              ## início da conexão atual: mensagens que chegam até o OfflineSyncCompleted são as acumuladas

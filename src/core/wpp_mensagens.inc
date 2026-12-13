@@ -60,6 +60,20 @@ var
   meuNomeWpp {.threadvar.}: string
   lidFoneGlobal {.threadvar.}: Table[string, string]
   lidFalhou {.threadvar.}: Table[string, float]
+  ocultoDoLid {.threadvar.}: Table[string, string]
+    ## @lid -> número mascarado que o WhatsApp mostra dele (whatsmeow_contacts.redacted_phone).
+  lidsDoOculto {.threadvar.}: Table[string, seq[string]]
+    ## número mascarado -> @lids que têm esse mascarado (o inverso, para mensagens antigas sem o jid).
+  lidsNoGrupo {.threadvar.}: Table[string, HashSet[string]]
+    ## grupo -> @lid e telefone (@c.us) de cada participante (para escolher, entre os do mesmo mascarado, quem
+    ## está no grupo).
+  ocultoNoGrupo {.threadvar.}: Table[string, Table[string, string]]
+    ## grupo -> número mascarado do participante ("+55∙∙∙∙∙∙∙∙92") -> nome a mostrar ("" = mais de um igual).
+    ## Mensagens antigas só guardaram o mascarado: no grupo dá para saber de quem é.
+
+var nomesCelularGlobal {.threadvar.}: Table[string, string]
+  ## conversa particular -> nome que o celular dá a ela (HistorySync `name`): o nome salvo na agenda do
+  ## celular. Vale enquanto a agenda do whatsmeow (GetAllContacts) ainda não carregou; a agenda tem prioridade.
 
 proc normalizarBusca*(s: string): string =
   normalizarTextoBusca(s)
@@ -81,6 +95,8 @@ proc reconciliarAck(velha, nova: MsgInfo, preservarReacoes: bool = false): MsgIn
   if result.duracao == 0: result.duracao = velha.duracao
   if result.transcricao.len == 0: result.transcricao = velha.transcricao
   if preservarReacoes and result.reacoes.len == 0: result.reacoes = velha.reacoes
+  if result.remJid.len == 0: result.remJid = velha.remJid
+  if result.citJid.len == 0: result.citJid = velha.citJid
   if velha.citTipo == "status_reacao" and result.citTipo == "status":
     result.citTipo = "status_reacao"
     result.tipo = "status_reacao"
@@ -321,12 +337,11 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
 
 const NOME_LID_DESCONHECIDO = "Contato"   ## @lid cujo telefone o WhatsApp ainda não informou (raro)
 
-proc foneDoLid(e: Estado, lid: string): string =
-  ## Telefone (jid @c.us) de um @lid: o que já se sabe; senão a base local do whatsmeow (GetPNFromLID, sem rede).
-  ## Sem resposta, só tenta de novo depois de 10 min.
-  if e.lidFone.hasKey(lid): return normalizarJid(e.lidFone[lid])
+proc foneDoLidSalvo(lid: string): string =
+  ## Telefone de um @lid pelo mapa global ou pela base local do whatsmeow (GetPNFromLID, sem rede). Sem resposta,
+  ## tenta de novo após 1 min: o par lid->telefone costuma chegar logo depois (sincronização, participantes).
   if lidFoneGlobal.hasKey(lid): return normalizarJid(lidFoneGlobal[lid])
-  if epochTime() - lidFalhou.getOrDefault(lid, 0.0) < 600.0: return ""
+  if epochTime() - lidFalhou.getOrDefault(lid, 0.0) < 60.0: return ""
   let pn = normalizarJid(neonizeGetPnFromLid(lid))
   if pn.len > 0 and not pn.endsWith("@lid"):
     lidFoneGlobal[lid] = pn
@@ -334,29 +349,196 @@ proc foneDoLid(e: Estado, lid: string): string =
   lidFalhou[lid] = epochTime()
   ""
 
-proc resolverNomeContatoMsg(e: Estado, jidRaw, pushname: string): string =
-  ## Contato salvo > nome comercial > perfil > nome conhecido > telefone formatado (como na lista de conversas).
-  ## @lid é sempre traduzido para o telefone antes, para achar o contato salvo e mostrar o número real.
-  let j = normalizarJid(jidRaw)
-  if j.len == 0: return pushname.strip()
-  let jRes = if j.endsWith("@lid"): (let f = foneDoLid(e, j); if f.len > 0: f else: j) else: j
-  for cand in (if jRes != j: @[j, jRes] else: @[j]):
-    let reg = buscarRegistroAgenda(e.contatosAgenda, cand, parteUsuario(cand), e.lidFone)
+proc foneDoLid(e: Estado, lid: string): string =
+  ## Telefone (jid @c.us) de um @lid: o que já se sabe; senão a base local do whatsmeow.
+  if e.lidFone.hasKey(lid): return normalizarJid(e.lidFone[lid])
+  foneDoLidSalvo(lid)
+
+var
+  lidDoFoneGlobal {.threadvar.}: Table[string, string]
+    ## telefone (@c.us) -> @lid: o inverso de lidFoneGlobal, mais o que a base do whatsmeow respondeu.
+  lidFoneIndexados {.threadvar.}: int
+    ## tamanho de lidFoneGlobal na última vez que o inverso foi montado (cresceu: monta de novo).
+
+proc lidDoFoneSalvo(fone: string): string =
+  ## @lid de um telefone: mapa global (lid -> telefone) ou base local do whatsmeow (GetLIDFromPN, sem rede).
+  ## Sem resposta, tenta de novo após 1 min, como foneDoLidSalvo.
+  let f = normalizarJid(fone)
+  if f.len == 0 or f.endsWith("@lid") or ehGrupo(f): return ""
+  if lidFoneGlobal.len != lidFoneIndexados:
+    for lid, pn in lidFoneGlobal:
+      if lid.endsWith("@lid"): lidDoFoneGlobal[normalizarJid(pn)] = lid
+    lidFoneIndexados = lidFoneGlobal.len
+  if lidDoFoneGlobal.hasKey(f): return lidDoFoneGlobal[f]
+  if epochTime() - lidFalhou.getOrDefault(f, 0.0) < 60.0: return ""
+  let lid = normalizarJid(neonizeGetLidFromPn(parteUsuario(f) & "@s.whatsapp.net"))
+  if lid.endsWith("@lid"):
+    lidDoFoneGlobal[f] = lid
+    return lid
+  lidFalhou[f] = epochTime()
+  ""
+
+proc jidsDaPessoa(j: string): seq[string] =
+  ## O jid e o outro jid da mesma pessoa (o telefone de um @lid, o @lid de um telefone). O PushName, a agenda
+  ## e o nome comercial podem estar guardados em qualquer um dos dois: buscar só num deles deixava contatos
+  ## sem o "~perfil" ao lado do número.
+  let jn = normalizarJid(j)
+  if jn.len == 0: return
+  result.add jn
+  let outro = if jn.endsWith("@lid"): foneDoLidSalvo(jn) else: lidDoFoneSalvo(jn)
+  if outro.len > 0 and outro != jn: result.add outro
+
+proc foneDosJids(cands: openArray[string]): string =
+  ## Telefone real (só dígitos) entre os jids da pessoa; "" se só há @lid (nunca os dígitos do @lid).
+  for c in cands:
+    if c.endsWith("@lid"): continue
+    let u = parteUsuario(c)
+    if u.len >= 8 and u.allCharsInSet(Digits): return u
+  ""
+
+proc nomeSalvoDoCelular(cands: openArray[string]): string =
+  ## Nome salvo que o celular mandou com a conversa particular desta pessoa ("" se não houver).
+  for cand in cands:
+    let n = nomesCelularGlobal.getOrDefault(cand, "")
+    if n.len > 0: return n
+  ""
+
+proc nomeSalvoDosJids(cands: openArray[string]): string =
+  ## Nome da agenda (whatsmeow) ou o que o celular dá à conversa, em qualquer jid da pessoa.
+  for cand in cands:
+    let reg = buscarRegistroAgenda(contatosAgendaGlobal, cand, parteUsuario(cand), lidFoneGlobal)
     if reg.nomeSalvo.len > 0: return reg.nomeSalvo
-  for cand in (if jRes != j: @[j, jRes] else: @[j]):
+  nomeSalvoDoCelular(cands)
+
+var
+  perfisGravados {.threadvar.}: Table[string, string]
+    ## jid -> último nome de perfil gravado com uma mensagem recebida (ver perfisGravadosBanco).
+  perfisGravadosLidos {.threadvar.}: bool
+
+proc perfilGravadoDe(jid: string): string =
+  ## Nome de perfil que chegou com uma mensagem desta pessoa em outra sessão e ficou só no banco do app (a base
+  ## do whatsmeow não o guarda quando veio pelo histórico). Lido do banco uma vez por sessão.
+  if not perfisGravadosLidos:
+    try:
+      for (j, nome) in perfisGravadosBanco():
+        let jn = normalizarJid(j)
+        let p = lerNome(nome).perfil   # só a parte "~perfil": um nome salvo com til não conta
+        if jn.len > 0 and not ehGrupo(jn) and ehNomePerfil(p): perfisGravados[jn] = p
+      perfisGravadosLidos = true
+    except Exception: return ""   # banco ainda fechado: tenta de novo na próxima
+  perfisGravados.getOrDefault(normalizarJid(jid), "")
+
+proc perfilDosJids(cands: openArray[string], hist: Table[string, string], pushname = ""): string =
+  ## Nome do perfil de quem não está salvo, em qualquer jid da pessoa: comercial > agenda (PushName do
+  ## whatsmeow) > histórico > nomes conhecidos > gravado com mensagens antigas > o que veio com a mensagem.
+  for cand in cands:
     let comercial = nomeComercialDe(cand)
     if comercial.len > 0: return comercial
+    let reg = buscarRegistroAgenda(contatosAgendaGlobal, cand, parteUsuario(cand), lidFoneGlobal)
+    for nome in [reg.nomePerfil, hist.getOrDefault(cand, ""), nomesJidsGlobal.getOrDefault(cand, ""),
+                 perfilGravadoDe(cand)]:
+      let p = perfilDoNome(nome)
+      if p.len > 0: return p
+  perfilDoNome(pushname)
+
+proc perfilDe(e: Estado, cands: openArray[string], pushname = ""): string {.inline.} =
+  perfilDosJids(cands, e.histPushnames, pushname)
+
+proc aprenderPerfil(e: var Estado, jid, nome: string): bool =
+  ## Guarda o nome de perfil (PushName) que veio com uma mensagem ou um Status de `jid`. true quando é um nome
+  ## que o app ainda não conhecia para esse jid: quem chama atualiza a tela (atualizarPerfisNaTela).
+  let n = nome.strip()
+  if jid.len == 0 or n.len == 0 or ehGrupo(jid): return false
+  let valido = ehNomePerfil(n)
+  result = valido and e.histPushnames.getOrDefault(jid, "") != n
+  e.histPushnames[jid] = n
+  if valido: adicionarMapaNomes(nomesJidsGlobal, jid, n)
+
+proc nomeAtualDoJid(jidRaw: string): string =
+  ## Nome para mostrar AGORA, pelo jid: contato salvo; senão "telefone ~perfil"; "" se ainda não se sabe
+  ## nada (fica o nome gravado). Usado ao mandar mensagens para a tela, porque o telefone de um @lid
+  ## muitas vezes só chega depois da mensagem (sincronização, lista de participantes).
+  let j = normalizarJid(jidRaw)
+  if j.len == 0 or ehGrupo(j): return ""
+  let cands = jidsDaPessoa(j)
+  let salvo = nomeSalvoDosJids(cands)
+  if salvo.len > 0: return salvo
+  # Sem telefone conhecido (oculto pela pessoa), sobra só o perfil.
+  let vazio = initTable[string, string]()
+  let perfil = perfilDosJids(cands, vazio)
+  nomeComposto(identidade("", perfil, foneDosJids(cands)))
+
+proc digitosDoChat(e: Estado, id: string, reg: RegistroContato): string =
+  ## Telefone real (só dígitos) de uma conversa particular; @lid é traduzido pelo mapa ou pela base do whatsmeow.
+  ## "" quando não se sabe (nunca os dígitos do @lid).
+  if not id.endsWith("@lid"): return extrairNumeroJid(id)
+  let pn = foneDoLid(e, id)
+  if pn.len > 0 and not pn.endsWith("@lid"): return extrairNumeroJid(pn)
+  if reg.numero.len >= 8 and reg.numero.allCharsInSet(Digits): reg.numero else: ""
+
+proc comPerfil(fone, perfil: string): string =
+  ## Nome guardado de quem não está salvo: "+55 11 99999-0000 ~Nome do perfil" (forma única: nomecontato.nim).
+  ## Cada lugar da tela o mostra do seu jeito (remetenteGrupo, autorPreviaGrupo, tituloPrivado).
+  nomeComposto(IdentidadeContato(fone: fone, perfil: limparPerfil(perfil)))
+
+proc nomeDoCelularValido(t, id: string): bool =
+  ## Nome que o celular mandou com a conversa e que é um nome de verdade: não é número (nem mascarado), nem
+  ## "~perfil", nem os dígitos de um @lid.
+  let n = t.strip()
+  n.len > 0 and n[0] != '~' and not pareceNumero(n) and n != parteUsuario(id)
+
+proc nomeChatPrivado(e: Estado, ci: var ChatInfo, nomeCelular = "", exibicaoCelular = ""): bool =
+  ## Título da conversa particular na lista, no padrão do WhatsApp (nomecontato.nim): nome salvo (agenda do
+  ## whatsmeow, comercial ou o nome que o celular dá à conversa); senão só o número real; o nome de perfil vai à
+  ## parte (ci.nomePerfil), para o cabeçalho. Sem número nem perfil: o número mascarado legível ou "Contato"
+  ## (nunca um @lid cru). true quando o título é um nome de verdade, que pode ir ao mapa de nomes.
+  let reg = buscarRegistroAgenda(e.contatosAgenda, ci.id, parteUsuario(ci.id), e.lidFone)
+  let cands = jidsDaPessoa(ci.id)
+  let perfil = perfilDe(e, cands)
+  # `name` (HistorySync, campo 13) é o nome que o celular dá à conversa: o da agenda dele, mesmo que seja igual
+  # ao nome de perfil (muita gente salva o contato com o nome que a pessoa usa). `displayName` (38) pode ser
+  # o PushName: só vale como nome salvo quando é diferente do perfil conhecido.
+  if nomeDoCelularValido(nomeCelular, ci.id):
+    nomesCelularGlobal[ci.id] = nomeCelular.strip()
+  elif nomeDoCelularValido(exibicaoCelular, ci.id):
+    let exib = exibicaoCelular.strip()
+    var ehPerfil = cmpIgnoreCase(exib, perfil) == 0
+    for cand in cands:
+      if cmpIgnoreCase(exib, perfilDoNome(e.histPushnames.getOrDefault(cand, ""))) == 0: ehPerfil = true
+    if not ehPerfil: nomesCelularGlobal[ci.id] = exib
+  let ident = identidade(primeiroNaoVazio(reg.nomeSalvo, nomeComercialDe(ci.id), nomeSalvoDoCelular(cands)),
+                         perfil, digitosDoChat(e, ci.id, reg))
+  ci.nome = tituloPrivado(ident)
+  ci.nomePerfil = if ident.salvo.len == 0: ident.perfil else: ""
+  if ci.nome.len > 0: return ident.salvo.len > 0
+  let oculto = ocultoDoLid.getOrDefault(ci.id, "")
+  ci.nome = if oculto.len > 0: numeroOcultoLegivel(oculto)
+            elif ci.id.endsWith("@lid"): NOME_LID_DESCONHECIDO
+            else: foneExibicao(ci.id)
+
+proc resolverNomeContatoMsg(e: Estado, jidRaw, pushname: string): string =
+  ## Ordem do WhatsApp: contato salvo > telefone real + "~perfil" > "~perfil" (telefone oculto pela pessoa) >
+  ## número mascarado legível > "Contato". @lid é traduzido para o telefone (mapas e base do whatsmeow) antes.
+  let j = normalizarJid(jidRaw)
+  if j.len == 0: return pushname.strip()
+  var cands = @[j]
+  let outro = if j.endsWith("@lid"): foneDoLid(e, j) else: lidDoFoneSalvo(j)
+  if outro.len > 0 and outro != j: cands.add outro
+  for cand in cands:
     let reg = buscarRegistroAgenda(e.contatosAgenda, cand, parteUsuario(cand), e.lidFone)
-    if reg.nomePerfil.len > 0 and not pareceNumero(reg.nomePerfil): return reg.nomePerfil
-    let push = e.histPushnames.getOrDefault(cand, "")
-    if push.len > 0 and not pareceNumero(push): return push
-    let conhecido = nomesJidsGlobal.getOrDefault(cand, "")
-    if conhecido.len > 0 and not pareceNumero(conhecido): return conhecido
-  if pushname.strip().len > 0 and not pareceNumero(pushname): return pushname.strip()
-  if not jRes.endsWith("@lid"):
-    let u = parteUsuario(jRes)
-    if u.len >= 8 and u.allCharsInSet(Digits): return formatarFone(u)
-    return u
+    if reg.nomeSalvo.len > 0: return reg.nomeSalvo
+  let doCelular = nomeSalvoDoCelular(cands)
+  if doCelular.len > 0: return doCelular
+  let perfil = perfilDe(e, cands, pushname)
+  let fone = foneDosJids(cands)
+  if fone.len > 0:
+    return comPerfil(formatarFone(fone), perfil)
+  if not j.endsWith("@lid"):   # jid sem telefone de verdade (robô, serviço): o perfil ou o próprio id
+    return if perfil.len > 0: perfil else: parteUsuario(j)
+  if perfil.len > 0: return comPerfil("", perfil)
+  let oculto = ocultoDoLid.getOrDefault(j, "")
+  if oculto.len > 0: return numeroOcultoLegivel(oculto)
+  if ehNumeroOculto(pushname): return numeroOcultoLegivel(pushname)
   NOME_LID_DESCONHECIDO
 
 proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo: bool,
@@ -419,7 +601,9 @@ proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo:
     citAutor: citAutor,
     citTexto: citTexto,
     citTipo: citTipo,
-    citEu: citEu
+    citEu: citEu,
+    remJid: (if euMesmo: "" else: normalizarJid(if senderJid.len > 0: senderJid else: chatIdCanon)),
+    citJid: (if citTipo.len > 0 and not citEu: normalizarJid(em.ctx.participant) else: "")
   )
 
 proc mapearStatusWebMsg(st: int32, hasStatus: bool): int =
@@ -502,7 +686,12 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
           ci.ultimaMsg = limpar(limparMencoesNoTexto(m.texto, nomesJidsGlobal, e.meusIds))
           ci.ultimaDeMim = m.euMesmo
           ci.ultimoAck = m.ack
-          ci.ultimoAutor = if (not m.euMesmo) and grp: m.remetente else: ""
+          ci.ultimoAutor = ""
+          if (not m.euMesmo) and grp:
+            # Nome de agora pelo jid (o gravado pode ter vindo do histórico antes do perfil chegar).
+            let agora = if m.remJid.len > 0: resolverNomeContatoMsg(e, m.remJid, lerNome(m.remetente).perfil)
+                        else: ""
+            ci.ultimoAutor = if agora.len > 0 and agora != NOME_LID_DESCONHECIDO: agora else: m.remetente
           if m.t > ci.t: ci.t = m.t
       except Exception: discard
 
@@ -530,7 +719,9 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
         acheiEu = true
         if p.isAdmin or p.isSuperAdmin: souAdm = true
         break
-    e.srvGrupo[gId] = if souAdm: "1" elif not acheiEu and g.participants.len > 0: "0" elif g.isLocked: "2" else: "1"
+    # "1" só para admin: a DLL não informa se membros comuns podem adicionar (MemberAddMode), então quem não é
+    # admin fica com "2" (participa, sem Adicionar membros), o caso seguro.
+    e.srvGrupo[gId] = if souAdm: "1" elif not acheiEu and g.participants.len > 0: "0" else: "2"
 
   for rawId, c in e.chatsHist:
     let idCanon = normalizarJid(rawId)
@@ -545,7 +736,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       if pai.len > 0:
         e.srvCom[idCanon] = (if c.isDefaultSubgroup: "C" else: "S") & "|" & pai
     if not e.srvGrupo.hasKey(idCanon):
-      e.srvGrupo[idCanon] = if c.locked: "2" else: "1"
+      e.srvGrupo[idCanon] = "2"   # ainda sem os dados do grupo: participa, sem Adicionar membros
 
   # 0.5) Consolida @lid -> @c.us conhecidos em e.lidFone para não duplicar nem perder prévia/nome
   var chatsCons = initTable[string, PbConversation]()
@@ -612,26 +803,17 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
     ci.t = normalizarTempoSeg(int64(ts))
     if c.archived: e.srvArquivadas.incl ci.id
     if c.pinned > 0'u32: e.srvFixadas.incl ci.id
-    if c.muteEndTime > 0'u64: e.srvSilencio[ci.id] = int64(c.muteEndTime)
+    if c.muteEndTime > 0'u64: e.srvSilencio[ci.id] = silencioDePb(c.muteEndTime)
 
     if grp:
       let gName = if e.gruposMeta.hasKey(ci.id): e.gruposMeta[ci.id].name else: ""
       ci.nome = primeiroNaoVazio(gName, c.displayName, c.name, parteUsuario(ci.id))
     else:
-      let regAgenda = buscarRegistroAgenda(e.contatosAgenda, ci.id, parteUsuario(ci.id), e.lidFone)
-      let pushHist = e.histPushnames.getOrDefault(ci.id, "")
-      ci.nome = primeiroNaoVazio(
-        regAgenda.nomeSalvo,
-        nomeComercialDe(ci.id),
-        c.displayName,
-        c.name,
-        pushHist,
-        regAgenda.nomePerfil,
-        foneExibicao(ci.id)
-      )
-      if not ci.id.endsWith("@lid"): ci.nome = formatarSeFone(ci.nome)
-      if euProprio: ci.nome = nomeConversaPropria(e, ci.id)
-      elif ci.nome.len > 0 and not pareceNumero(ci.nome):
+      let nomeReal = nomeChatPrivado(e, ci, c.name, c.displayName)
+      if euProprio:
+        ci.nome = nomeConversaPropria(e, ci.id)
+        ci.nomePerfil = ""
+      elif nomeReal:
         adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
     preencherUltimaChat(e, ci, aliasesPorChat.getOrDefault(ci.id, @[]))
     result.add(ci)
@@ -657,15 +839,13 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       if grp:
         let gName = if e.gruposMeta.hasKey(ci.id): e.gruposMeta[ci.id].name else: ""
         ci.nome = primeiroNaoVazio(gName, parteUsuario(ci.id))
-        if not e.srvGrupo.hasKey(ci.id): e.srvGrupo[ci.id] = "1"
+        if not e.srvGrupo.hasKey(ci.id): e.srvGrupo[ci.id] = "2"
       else:
-        let regAgenda = buscarRegistroAgenda(e.contatosAgenda, ci.id, parteUsuario(ci.id), e.lidFone)
-        let pushHist = e.histPushnames.getOrDefault(ci.id, "")
-        ci.nome = primeiroNaoVazio(regAgenda.nomeSalvo, nomeComercialDe(ci.id), pushHist,
-                                   regAgenda.nomePerfil, foneExibicao(ci.id))
-        if not ci.id.endsWith("@lid"): ci.nome = formatarSeFone(ci.nome)
-        if euProprio: ci.nome = nomeConversaPropria(e, ci.id)
-        elif ci.nome.len > 0 and not pareceNumero(ci.nome):
+        let nomeReal = nomeChatPrivado(e, ci)
+        if euProprio:
+          ci.nome = nomeConversaPropria(e, ci.id)
+          ci.nomePerfil = ""
+        elif nomeReal:
           adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
       preencherUltimaChat(e, ci, (if idCanon != normalizarJid(rawLocal): @[normalizarJid(rawLocal)] else: @[]))
       result.add(ci)
@@ -680,7 +860,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
     var ci: ChatInfo
     ci.id = idCanon
     ci.nome = primeiroNaoVazio(g.name, parteUsuario(idCanon))
-    if not e.srvGrupo.hasKey(idCanon): e.srvGrupo[idCanon] = "1"
+    if not e.srvGrupo.hasKey(idCanon): e.srvGrupo[idCanon] = "2"
     preencherUltimaChat(e, ci)
     result.add(ci)
 
@@ -784,7 +964,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
           displayName: f[1],
           archived: arq,
           pinned: (if fix: 1'u32 else: 0'u32),
-          muteEndTime: (if sil > 0: uint64(sil) else: 0'u64),
+          muteEndTime: silencioParaPb(sil),
           isDefaultSubgroup: (tipoCom == "C"),
           parentGroupId: paiCom,
           locked: (srvGrp == "2")
@@ -843,7 +1023,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
         # não serve para ordenar (jogava conversas antigas para o topo).
         if cm.arquivada: cur.archived = true
         if cm.fixada: cur.pinned = 1'u32
-        if cm.silenciadaAte != 0: cur.muteEndTime = uint64(max(0'i64, cm.silenciadaAte))
+        if cm.silenciadaAte != 0: cur.muteEndTime = silencioParaPb(cm.silenciadaAte)   # -1 = para sempre
         e.chatsHist[jn] = cur
     except Exception: discard
 
@@ -861,13 +1041,77 @@ proc restaurarChatsSalvos*(e: var Estado) =
 
 proc resolverFoneDeLid(e: var Estado, lid: string): string {.gcsafe.}
 
+proc nomeDoOculto(chatId, nome: string): string =
+  ## Nome gravado como número mascarado (mensagem antiga, sem o jid): acha o @lid pelo mascarado na base do
+  ## whatsmeow (entre os participantes do grupo, quando conhecidos) e mostra o nome de hoje. Só com um candidato.
+  if not ehNumeroOculto(nome): return nome
+  let chave = nome.strip(chars = Whitespace + {'~'})
+  var cands = lidsDoOculto.getOrDefault(chave)
+  if lidsNoGrupo.hasKey(chatId):
+    var noGrupo: seq[string]
+    for l in cands:
+      if l in lidsNoGrupo[chatId]: noGrupo.add l
+      else:
+        let fone = foneDoLidSalvo(l)
+        if fone.len > 0 and fone in lidsNoGrupo[chatId]: noGrupo.add l
+    if noGrupo.len > 0: cands = noGrupo
+  if cands.len == 1:
+    let n = nomeAtualDoJid(cands[0])
+    if n.len > 0: return n
+  let n = ocultoNoGrupo.getOrDefault(chatId).getOrDefault(chave)
+  if n.len > 0: n else: nome
+
+proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string]): string =
+  ## Nome escolhido agora pelo jid (salvo > telefone real); sem isso, o gravado (mascarado trocado no grupo).
+  ## Quem não está salvo mantém o "~perfil" gravado com a mensagem quando o de agora ainda não o conhece
+  ## (mensagem com PushName, base de contatos ainda carregando): o WhatsApp mostra o perfil e o número.
+  if jid.len > 0:
+    if not memo.hasKey(jid): memo[jid] = nomeAtualDoJid(jid)
+    if memo[jid].len > 0:
+      let atual = lerNome(memo[jid])
+      if atual.salvo.len == 0 and atual.perfil.len == 0:
+        let grav = lerNome(gravado)
+        if grav.salvo.len == 0 and grav.perfil.len > 0 and (atual.fone.len == 0 or atual.fone == grav.fone):
+          return nomeComposto(IdentidadeContato(fone: (if atual.fone.len > 0: atual.fone else: grav.fone),
+                                                perfil: grav.perfil))
+      return memo[jid]
+  result = nomeDoOculto(chatId, gravado)
+
+proc nomeNaConversa(chatId, nome: string): string =
+  ## Nome de um contato dentro da conversa, no padrão do WhatsApp (nomecontato.nim): em grupo
+  ## "~perfil número" para quem não está salvo; na conversa particular, o título dela (o número).
+  if ehGrupo(chatId): remetenteGrupo(nome) else: tituloPrivado(nome)
+
+proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =
+  ## Pares "jid=Nome" da mensagem com o nome de hoje de cada mencionado (salvo > telefone real).
+  if m.mencionados.len == 0: return m.mencoesNomes
+  var pares: seq[(string, string)]
+  for item in m.mencoesNomes.split('\x1c'):
+    let eq = item.find('=')
+    if eq > 0: pares.add (item[0 ..< eq], item[eq + 1 .. ^1])
+  for mn in m.mencionados:
+    if not memo.hasKey(mn): memo[mn] = nomeAtualDoJid(mn)
+    let nome = memo[mn]
+    if nome.len == 0: continue
+    var achou = false
+    for p in pares.mitems:
+      if normalizarJid(p[0]) == normalizarJid(mn):
+        p[1] = nome
+        achou = true
+    if not achou: pares.add (mn, nome)
+  var partes: seq[string]
+  for p in pares: partes.add p[0] & "=" & nomeNaConversa(chatId, p[1]).multiReplace(("\x1c", " "), ("=", " "))
+  partes.join("\x1c")
+
 proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
   var regs: seq[string]
+  var memo = initTable[string, string]()
   for m in msgs:
     regs.add(
       m.id & SEP_CAMPO &
       (if m.euMesmo: "1" else: "0") & SEP_CAMPO &
-      limpar(m.remetente) & SEP_CAMPO &
+      limpar(if m.euMesmo: m.remetente
+             else: nomeNaConversa(chatId, nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
       limpar(m.texto) & SEP_CAMPO &
       m.hora & SEP_CAMPO &
       (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
@@ -875,8 +1119,8 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       $m.duracao & SEP_CAMPO &
       (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "") & SEP_CAMPO &
       limpar(m.mencionados.join(",")) & SEP_CAMPO &
-      limpar(m.mencoesNomes) & SEP_CAMPO &
-      limpar(m.citAutor) & SEP_CAMPO &
+      limpar(mencoesNomesAtuais(chatId, m, memo)) & SEP_CAMPO &
+      limpar(if m.citEu: m.citAutor else: nomeNaConversa(chatId, nomeParaTela(chatId, m.citJid, m.citAutor, memo))) & SEP_CAMPO &
       limpar(m.citTexto) & SEP_CAMPO &
       limpar(m.citTipo) & SEP_CAMPO &
       (if m.citEu: "1" else: "0") & SEP_CAMPO &
@@ -900,13 +1144,17 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
     return
   enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
 
-proc formatarNotificacaoMsg*(m: MsgInfo, meusIds: HashSet[string]): string =
+proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
+  ## Quem enviou, como na prévia da lista (nomecontato.nim): em grupo "~perfil" de quem não está salvo; na
+  ## conversa particular, o número.
   var mapa = nomesJidsGlobal
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
+  let quem = if ehGrupo(chatId): autorPreviaGrupo(m.remetente) else: tituloPrivado(m.remetente)
   formatarTextoMsgComContexto(
-    "", m.remetente, m.texto, m.euMesmo, m.mencionados,
-    m.citAutor, m.citTexto, m.citTipo, m.citEu, false, "", mapa, meusIds
+    "", quem, m.texto, m.euMesmo, m.mencionados,
+    (if m.citEu: m.citAutor else: nomeNaConversa(chatId, m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
+    mapa, meusIds
   )
 
 proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): string =
@@ -979,7 +1227,7 @@ proc msgIgual(a, b: MsgInfo): bool =
   a.mencionados == b.mencionados and a.mencoesNomes == b.mencoesNomes and
   a.citAutor == b.citAutor and a.citTexto == b.citTexto and
   a.citTipo == b.citTipo and a.citEu == b.citEu and
-  a.transcricao == b.transcricao and a.reacoes == b.reacoes
+  a.transcricao == b.transcricao and a.reacoes == b.reacoes and a.remJid == b.remJid and a.citJid == b.citJid
 
 proc gravarMesclado(chatId: string, antigas, novas: seq[MsgInfo]): bool =
   ## Persiste `novas` (= mesclarMensagens sobre `antigas`) e mantém a memória da conversa aberta.

@@ -177,12 +177,12 @@ Legenda: **[Integrado]** já funciona no cliente com retorno e NVDA · **[Pronto
 - **[Pronto na DLL] Usuários, LID e presença:**
   - `GetLIDFromPN(id, JID) → BytesReturn`
   - `StoreLIDPNMapping(id, lid, pn) → str`
-  - `GetUserInfo(id, JIDs bytes) → BytesReturn` — recado, foto, aparelhos, conta comercial.
+  - **[Integrado]** `GetUserInfo(id, JIDs bytes) → BytesReturn` — recado (`UserInfo.Status`), foto, aparelhos, conta comercial.
   - `GetUserDevices(id, JIDs) → BytesReturn`
   - `GetBusinessProfile(id, JID) → BytesReturn`
   - `SubscribePresence(id, JID) → str` — obrigatório para receber o evento 20 de um contato.
 - **[Pronto na DLL] Perfil:**
-  - `GetProfilePicture(id, JID, params) → BytesReturn`
+  - **[Integrado]** `GetProfilePicture(id, JID, params) → BytesReturn` — "Foto do perfil" em Dados do contato (abre no navegador).
   - `SetProfilePhoto(id, jpeg bytes) → BytesReturn`
   - `SetPushName(id, name) → str`
   - `SetStatusMessage(id, msg, emoji, seconds) → str` — **recado/"sobre" do perfil**, não é Status/Story.
@@ -197,7 +197,7 @@ Legenda: **[Integrado]** já funciona no cliente com retorno e NVDA · **[Pronto
   - `ResolveContactQRLink(id, code) → BytesReturn`
   - `ResolveBusinessMessageLink(id, code) → BytesReturn`
   - `SetDefaultDisappearingTimer(id, seconds) → str` — vale para conversas novas.
-  - `SetDisappearingTimer(id, chat JID, seconds, settingTS) → str` — `0`, `86400`, `604800` ou `7776000`.
+  - **[Integrado]** `SetDisappearingTimer(id, chat JID, timer, settingTS) → str` — `timer` é `time.Duration` (**nanossegundos**): segundos × 1e9 para `0`, `86400`, `604800` ou `7776000`.
 - **[Pronto na DLL] AppState:**
   - `SendAppState(id, patch bytes) → str`
   - `FetchAppState(id, name, fullSync) → str`
@@ -206,23 +206,25 @@ Legenda: **[Integrado]** já funciona no cliente com retorno e NVDA · **[Pronto
 
 ### E. Grupos e comunidades
 - **[Integrado]** `GetJoinedGroups(id) → BytesReturn` — grupos e nomes.
-- **[Integrado]** `GetGroupInfo(id, group JID) → BytesReturn` — nome, descrição (`GroupTopic`), participantes e admins.
-- **[Pronto na DLL] Criar e configurar:**
-  - `CreateGroup(id, ReqCreateGroup bytes) → BytesReturn` — também cria comunidade (`IsParent`).
+- **[Integrado]** `GetGroupInfo(id, group JID) → BytesReturn` — nome, descrição (`GroupTopic`), participantes, admins, `isLocked`, `isAnnounce` e temporárias (`GroupEphemeral`). Usado para reler só um grupo depois de uma mudança.
+- **[Integrado]** (`wpp_grupos.inc` + `grupoacoes.nim`, telas "Dados do grupo" e Alt+M):
   - `SetGroupName(id, JID, name) → str`
-  - `SetGroupTopic(id, JID, previousID, newID, topic) → str` — `previousID` e `newID` podem ir vazios.
-  - `SetGroupPhoto(id, JID, jpeg) → BytesReturn`
+  - `SetGroupTopic(id, JID, previousID, newID, topic) → str` — `previousID` = `TopicID` atual (vem no `GroupInfo`).
   - `SetGroupAnnounce(id, JID, bool) → str` — só admins enviam mensagens.
   - `SetGroupLocked(id, JID, bool) → str` — só admins editam os dados do grupo.
   - `SetGroupJoinApprovalMode(id, JID, bool) → str`
   - `SetGroupMemberAddMode(id, JID, "admin_add" | "all_member_add") → str`
-- **[Pronto na DLL] Participantes:**
   - `UpdateGroupParticipants(id, JID, participants, "add" | "remove" | "promote" | "demote") → BytesReturn`
+  - `LeaveGroup(id, JID) → str`
+  - `GetGroupInviteLink(id, JID, revoke) → BytesReturn`
+  - Observação: o `GroupInfo` do Neonize **não traz** `MemberAddMode` nem `JoinApprovalMode` (só dá para mudar, não para ler).
+- **[Pronto na DLL] Criar e configurar:**
+  - `CreateGroup(id, ReqCreateGroup bytes) → BytesReturn` — também cria comunidade (`IsParent`).
+  - `SetGroupPhoto(id, JID, jpeg) → BytesReturn`
+- **[Pronto na DLL] Participantes:**
   - `GetGroupRequestParticipants(id, JID) → BytesReturn`
   - `UpdateGroupRequestParticipants(id, JID, participants, "approve" | "reject") → BytesReturn`
-  - `LeaveGroup(id, JID) → str`
 - **[Pronto na DLL] Convites:**
-  - `GetGroupInviteLink(id, JID, revoke) → BytesReturn`
   - `JoinGroupWithLink(id, code) → BytesReturn`
   - `GetGroupInfoFromLink(id, code) → BytesReturn`
   - `JoinGroupWithInvite(id, JID, inviter, code, expiration) → str`

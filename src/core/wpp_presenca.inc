@@ -153,6 +153,14 @@ proc textoDoCache(ids: openArray[string], agora: float): string =
 # a resposta chega pelo evento 20 (tratarPresencaNeonize) e vai para o cache presSet/presGet.
 # Individual: "online" / "último visto ...". Grupo: quantos participantes estão online ("3 online").
 # ---------------------------------------------------------------------------------------------
+proc idsDaPessoaPres(e: var Estado, jid: string): seq[string] =
+  ## Telefone e @lid da pessoa: a presença pode chegar por qualquer um dos dois (hoje o servidor costuma
+  ## mandar pelo @lid mesmo quando a conversa é pelo telefone).
+  result = jidsDaPessoa(jid)
+  if result.len == 0: result.add jid
+  let jn = normalizarJid(jid)
+  if e.lidFone.hasKey(jn) and normalizarJid(e.lidFone[jn]) notin result: result.add normalizarJid(e.lidFone[jn])
+
 proc idsDePresenca(e: var Estado, chatId: string): seq[string] =
   ## Quem assinar: o contato (telefone e LID) ou os participantes do grupo, sem o próprio usuário.
   if ehGrupo(chatId):
@@ -162,17 +170,13 @@ proc idsDePresenca(e: var Estado, chatId: string): seq[string] =
       result.add p.jid
       if result.len >= PRES_MAX_GRUPO: break
   else:
-    if chatId.endsWith("@lid"):
-      let fone = resolverFoneDeLid(e, chatId)
-      if fone.len > 0: result.add fone
-    result.add chatId
+    if chatId.endsWith("@lid"): discard resolverFoneDeLid(e, chatId)
+    result = idsDaPessoaPres(e, chatId)   # assina o telefone e o @lid
 
 proc textoPresenca(e: var Estado, chatId: string): string =
   let agora = epochTime()
   if not ehGrupo(chatId):
-    var ids = @[chatId]
-    if e.lidFone.hasKey(chatId): ids.add e.lidFone[chatId]
-    return textoDoCache(ids, agora)
+    return textoDoCache(idsDaPessoaPres(e, chatId), agora)
   var n = 0
   for p in e.grupoParticipantes.getOrDefault(chatId, @[]):
     if p.jid.len == 0 or jidEhMeu(p.jid, e.meusIds): continue
@@ -226,9 +230,10 @@ proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.} =
 
 proc tickPresenca(e: var Estado) =
   ## Conversa aberta: refaz a assinatura antes de expirar e tira o "online" que ficou velho.
-  if e.modo != mConectado or e.chatId.len == 0 or e.chatId != e.presencaChat: return
+  if e.modo != mConectado or e.chatId.len == 0: return
   let agora = epochTime()
-  if agora - e.ultimaAssinatura > PRES_REASSINAR:
+  # Depois de reconectar a assinatura é zerada (presencaChat = ""): refaz para a conversa que continua aberta.
+  if e.chatId != e.presencaChat or agora - e.ultimaAssinatura > PRES_REASSINAR:
     cmdPresenca(e, e.chatId)
   elif agora >= e.presencaProx:
     e.presencaProx = agora + PRES_RECALCULO

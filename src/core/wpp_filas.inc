@@ -44,7 +44,8 @@ const
   CMD_FIXAR_CONVERSA* = 39   ## chatId, grupo(1/0), fixar(1/0)
   CMD_SAIR_GRUPO*     = 40   ## chatId do grupo
   CMD_ADD_MEMBROS*    = 41   ## chatId do grupo, números separados por vírgula
-  CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM")
+  CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM";
+                             ## formato em enviarComunidade, wpp_grupos.inc)
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
   CMD_PARTICIPANTES_GRUPO* = 44 ## chatId do grupo: consulta participantes e papel Admin
   CMD_LISTAR_STATUS*  = 45  ## lista os Status ativos sem abrir/visualizar mídia
@@ -60,6 +61,20 @@ const
   CMD_MARCAR_REPRODUZIDO* = 56 ## chatId SEP_CAMPO msgId: envia recibo played / played-self ao reproduzir voz
   CMD_BLOQUEAR*        = 57 ## jid SEP_CAMPO bloquear(1/0)
   CMD_APAGAR_CONVERSA* = 58 ## chatId, grupo(1/0), apagar mídias(1/0)
+  CMD_GRUPO_NOME*      = 59 ## grupo SEP_CAMPO novo nome
+  CMD_GRUPO_DESCRICAO* = 60 ## grupo SEP_CAMPO nova descrição (vazia = apagar)
+  CMD_GRUPO_MEMBRO*    = 61 ## grupo SEP_CAMPO acao(remove/promote/demote) SEP_CAMPO jid
+  CMD_GRUPO_CONFIG*    = 62 ## grupo SEP_CAMPO ConfigGrupo(ord) SEP_CAMPO ligar(1/0) [SEP_REG mais pares]
+  CMD_TEMPORARIAS*     = 63 ## chatId SEP_CAMPO segundos (0 = desativar)
+  CMD_GRUPO_LINK*      = 64 ## grupo SEP_CAMPO revogar(1/0): link de convite (volta em EV_GRUPO_LINK)
+  CMD_INFO_CONTATO*    = 65 ## jid: recado e grupos em comum (volta em EV_INFO_CONTATO)
+  CMD_FOTO_PERFIL*     = 66 ## jid (contato ou grupo): endereço da foto (volta em EV_FOTO_PERFIL)
+  CMD_BUSCAR_NA_CONVERSA* = 67 ## chatId SEP_CAMPO termo SEP_CAMPO antesDeId (vazio = das mais novas)
+  CMD_EXPORTAR_CONVERSA* = 68  ## chatId SEP_CAMPO nome da conversa: grava um .txt na pasta Downloads
+  CMD_CRIAR_GRUPO*     = 69 ## nome SEP_CAMPO números dos membros separados por vírgula
+  CMD_CRIAR_COMUNIDADE* = 70 ## nome SEP_CAMPO descrição SEP_CAMPO ids dos grupos a incluir, separados por vírgula
+  CMD_VINCULAR_GRUPOS* = 71  ## idComunidade SEP_CAMPO idAvisos SEP_CAMPO ids dos grupos (sou admin) separados por vírgula
+  CMD_SAIR_COMUNIDADE* = 72  ## idComunidade: sai da comunidade e de todos os grupos dela
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -105,6 +120,11 @@ const
   EV_BANDEJA*          = 47 ## estado para a bandeja: 0 desconectado, 1 sincronizando, 2 conectado
   EV_BLOQUEADOS*       = 48 ## jids bloqueados separados por SEP_REG (lista completa)
   EV_LID_FONES*        = 49 ## pares lid SEP_CAMPO jidTelefone separados por SEP_REG (menções de @lid)
+  EV_GRUPO_LINK*       = 50 ## grupo SEP_CAMPO link (vazio = falhou) SEP_CAMPO revogado(1/0)
+  EV_INFO_CONTATO*     = 51 ## jid SEP_GRUPO recado SEP_GRUPO grupos em comum (id SEP_CAMPO nome, SEP_REG)
+  EV_FOTO_PERFIL*      = 52 ## jid SEP_CAMPO url (vazio = sem foto visível) SEP_CAMPO erro
+  EV_BUSCA_CONVERSA*   = 53 ## chatId SEP_CAMPO termo SEP_CAMPO msgId achada (vazio = nenhuma mais antiga)
+  EV_GRUPO_CRIADO*     = 54 ## id SEP_CAMPO nome SEP_CAMPO comunidade(1/0): a tela abre a conversa nova
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

@@ -1,0 +1,759 @@
+## Parte de chatview.nim (incluída com `include`: mesmo módulo, mesmas variáveis e mesma ordem).
+## Base da tela de conversas: contatos e permissões da conversa, controles, layout, visibilidade da
+## barra de baixo e seletor de menções (`@`).
+
+proc normalizarIdContato(id: string): string = normalizarJidContato(id)
+
+proc ehConversaPropria*(id: string): bool =
+  let norm = normalizarIdContato(id)
+  if norm.len == 0 or ehGrupoId(norm): return false
+  if norm in meusContatos: return true
+  if not norm.endsWith("@lid"):
+    let i = norm.find('@')
+    let u = if i > 0: norm[0 ..< i] else: norm
+    if u.len > 0 and u in meusContatos: return true
+  let ix = chatIds.find(id)
+  if ix >= 0 and ix < chatProprio.len and chatProprio[ix]: return true
+  if norm != id:
+    let ixNorm = chatIds.find(norm)
+    if ixNorm >= 0 and ixNorm < chatProprio.len and chatProprio[ixNorm]: return true
+  false
+
+proc conversaArquivada*(id: string): bool =
+  ## true quando a conversa (individual ou grupo) está marcada como arquivada na lista atual.
+  if id.len == 0: return false
+  let ix = chatIds.find(id)
+  if ix >= 0 and ix < chatArq.len: return chatArq[ix]
+  let norm = normalizarIdContato(id)
+  if norm.len > 0 and norm != id:
+    let ixNorm = chatIds.find(norm)
+    if ixNorm >= 0 and ixNorm < chatArq.len: return chatArq[ixNorm]
+  false
+
+proc semOpcaoLigacao(): bool =
+  ## Sem "Chamada de voz/vídeo" no cabeçalho: avisos de comunidade, conversa consigo mesmo e robôs (Meta IA).
+  comAvisos or chatAbertoProprio or ehRoboWhatsApp(chatAbertoId)
+
+proc somenteLeituraCom(): bool =
+  ## Só administrador escreve: avisos de comunidade e qualquer grupo com "só admins enviam". Enquanto não sei
+  ## (""), o campo fica oculto; "?" libera.
+  chatSoAdmin and comAdmin != "1" and comAdmin != "?"
+
+proc avisarSomenteLeitura() =
+  ## Uma vez por conversa aberta: por que não há campo de escrever.
+  if comAvisouLeitura or comAdmin != "0": return
+  comAvisouLeitura = true
+  falar(if comAvisos: "Apenas administradores podem enviar mensagens neste grupo de avisos."
+        else: "Apenas administradores podem enviar mensagens neste grupo.")
+
+proc bloqueadoSomenteLeitura(): bool =
+  if not somenteLeituraCom(): return false
+  falar(if comAdmin == "0": (if comAvisos: "Apenas administradores podem enviar mensagens neste grupo de avisos."
+                             else: "Apenas administradores podem enviar mensagens neste grupo.")
+        else: "Carregando. Tente de novo em instantes.")
+  true
+
+proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string =
+  let jNorm = normalizarJidContato(id)
+  for c in [id, jNorm, parteUsuarioJid(jNorm)]:
+    if c.len > 0 and mapa.hasKey(c):
+      let t = mapa[c].strip()
+      if t.len > 0: return t
+  if not ehGrupoId(id):
+    let dig = if jNorm.endsWith("@lid"): mapaLidFoneUi.getOrDefault(jNorm) else: extrairNumeroJid(jNorm)
+    if dig.len >= 8:
+      let alt = chaveBrAlternativa(dig)
+      for c in [dig & "@c.us", dig, alt & "@c.us", alt]:
+        if c.len > 0 and mapa.hasKey(c):
+          let t = mapa[c].strip()
+          if t.len > 0: return t
+  ""
+
+proc adicionarContatoNosMapas(jid, nome: string, salvo: bool = true) =
+  if salvo:
+    adicionarMapaNomes(mapaNomesSalvos, jid, nome)
+  adicionarMapaNomes(mapaNomesContatosGlobal, jid, nome)
+  if not ehGrupoId(jid) and not jid.endsWith("@lid"):
+    let dig = extrairNumeroJid(jid)
+    if dig.len >= 8:
+      let alt = chaveBrAlternativa(dig)
+      if alt.len > 0:
+        if salvo:
+          adicionarMapaNomes(mapaNomesSalvos, alt & "@c.us", nome)
+        adicionarMapaNomes(mapaNomesContatosGlobal, alt & "@c.us", nome)
+
+proc removerContatoDosMapas(jid: string) =
+  let jNorm = normalizarJidContato(jid)
+  for c in [jid, jNorm, parteUsuarioJid(jNorm)]:
+    if c.len > 0:
+      mapaNomesSalvos.del(c)
+      mapaNomesContatosGlobal.del(c)   # senão o nome salvo antigo continuava nas mensagens e menções
+  if not ehGrupoId(jid) and not jNorm.endsWith("@lid"):
+    let dig = extrairNumeroJid(jNorm)
+    if dig.len >= 8:
+      let alt = chaveBrAlternativa(dig)
+      for c in [dig & "@c.us", dig, alt & "@c.us", alt]:
+        if c.len > 0: mapaNomesSalvos.del(c)
+
+proc criarItemContato(jid, nomeCompleto: string): ItemContatoUi =
+  let (nm, sb) = dividirNomeSobrenome(nomeCompleto)
+  ItemContatoUi(jid: jid, digitos: digitosTelefone(jid), nomeCompleto: nomeCompleto,
+                nome: nm, sobrenome: sb, salvo: true)
+
+proc definirContatosSalvos*(payload: string) =
+  ## Popula mapa e lista única de contatos salvos sincronizados com `/all-contacts`.
+  if payload.len == 0:
+    mapaNomesSalvos.clear()
+    contatosSalvosLista.setLen(0)
+    return
+  var vistos, vistosNomes = initHashSet[string]()
+  var novaLista: seq[ItemContatoUi]
+  for reg in payload.split(SEP_REG):
+    let f = reg.split(SEP_CAMPO, 2)
+    if f.len < 2: continue
+    let jid = f[0].strip()
+    let nome = f[1].strip()
+    let salvo = if f.len >= 3: f[2].strip() == "s" else: true
+    if jid.len == 0 or nome.len == 0 or pareceTelefone(nome): continue
+    adicionarContatoNosMapas(jid, nome, salvo)
+    if not salvo: continue
+    let jidLista = if '@' in jid: jid
+                   elif extrairNumeroJid(jid).len >= 8: extrairNumeroJid(jid) & "@c.us"
+                   else: ""
+    if jidLista.len == 0 or ehGrupoId(jidLista) or jidLista == "status@broadcast" or
+       jidLista.endsWith("@broadcast") or jidLista.endsWith("@newsletter"): continue
+    let chave = chaveCanonicaContato(jidLista)
+    let nmNorm = normalizarBusca(nome)
+    if chave.len > 0 and chave notin vistos and nmNorm notin vistosNomes:
+      vistos.incl chave
+      vistosNomes.incl nmNorm
+      novaLista.add criarItemContato(jidLista, nome)
+  contatosSalvosLista = move(novaLista)
+  atualizarContatosNovaConversa(contatosSalvosLista)
+  atualizarContatosNovoStatus(contatosSalvosLista)
+  atualizarNomeChamada()
+
+proc salvarContatoLocalUi(idAnterior, jid, nomeCompleto: string) =
+  if idAnterior.len > 0 and chaveCanonicaContato(idAnterior) != chaveCanonicaContato(jid):
+    removerContatoDosMapas(idAnterior)
+    let ixAnt = acharIndiceContato(contatosSalvosLista, idAnterior)
+    if ixAnt >= 0: contatosSalvosLista.delete(ixAnt)
+  adicionarContatoNosMapas(jid, nomeCompleto)
+  let item = criarItemContato(jid, nomeCompleto)
+  let ix = acharIndiceContato(contatosSalvosLista, jid)
+  if ix >= 0: contatosSalvosLista[ix] = item
+  else: contatosSalvosLista.add item
+  atualizarNomeChamada()
+
+proc removerContatoLocalUi(jid: string) =
+  removerContatoDosMapas(jid)
+  let ix = acharIndiceContato(contatosSalvosLista, jid)
+  if ix >= 0: contatosSalvosLista.delete(ix)
+
+proc aoResultadoContato*(payload: string) =
+  let f = payload.split(SEP_CAMPO, 4)
+  if f.len < 5: return
+  let ok = f[0] == "1"
+  let acao = f[1]
+  let jid = f[2]
+  let nome = f[3]
+  let msgErro = f[4]
+  if ok:
+    if acao in ["a", "e"] and jid.len > 0 and nome.len > 0:
+      salvarContatoLocalUi("", jid, nome)
+    elif acao == "r" and jid.len > 0:
+      removerContatoLocalUi(jid)
+  notificarResultadoContato(ok, acao, jid, nome, msgErro)
+
+proc nomeDaConversaPorId(id: string): string =
+  ## Nome mostrado na ligação (janelachamada.nim): prioriza contato salvo; vazio = desconhecido/não salvo.
+  if id.len == 0: return ""
+  let salvo = buscarEmMapaPorId(mapaNomesSalvos, id)
+  if salvo.len > 0: return salvo
+  var fallback = ""
+  if id == chatAbertoId and chatAbertoNome.len > 0:
+    if not pareceTelefone(chatAbertoNome): return chatAbertoNome
+    fallback = chatAbertoNome
+  for i in 0 ..< chatIds.len:
+    if chatIds[i] == id and i < chatNomes.len and chatNomes[i].len > 0:
+      if not pareceTelefone(chatNomes[i]): return chatNomes[i]
+      if fallback.len == 0: fallback = chatNomes[i]
+  if not ehGrupoId(id) and not id.endsWith("@lid"):
+    let num = extrairNumeroJid(id)
+    let alt = chaveBrAlternativa(num)
+    for i in 0 ..< chatIds.len:
+      if not ehGrupoId(chatIds[i]) and not chatIds[i].endsWith("@lid") and i < chatNomes.len:
+        let u = extrairNumeroJid(chatIds[i])
+        if u.len > 0 and (u == num or (alt.len > 0 and u == alt)) and chatNomes[i].len > 0:
+          if not pareceTelefone(chatNomes[i]): return chatNomes[i]
+          if fallback.len == 0: fallback = chatNomes[i]
+  let noMapa = buscarEmMapaPorId(mapaNomesContatosGlobal, id)
+  if noMapa.len > 0 and not pareceTelefone(noMapa): return noMapa
+  fallback
+
+const
+  JANELA_MSGS = 150
+  MSGS_POR_PAGINA = 30   ## carga inicial e cada página lida do SQLite ao rolar para cima
+  LIMITE_BUSCA_FIXADA = 20000   ## teto de mensagens lidas do SQLite ao procurar uma fixada antiga
+
+type
+  SaidaMeta = object
+    rotuloMatch: string
+    mencionados: seq[string]
+    citAutor, citTexto, citTipo: string
+    citEu: bool
+
+  Saida = object
+    chave, chat, rotulo: string
+    ack: int
+    pronta: bool   ## enviada: some quando a mensagem real chegar no servidor
+    meta: SaidaMeta
+
+var
+  todasMsgs: seq[MsgUi]
+  idPrimeiraVisivel = ""
+  fimHistorico = false
+  aguardandoMais = false
+  aguardandoDesde = 0'i64
+  modoCarga = 0
+  aguardaPrimeiroPayload = false   ## o 1º EV_MSGS depois de abrir pode ser menor que o que já está em tela
+  linhasTela: seq[string]          ## texto de cada linha de hwndListMsg (atualização incremental)
+  saidas: seq[Saida]               ## envios ainda sem mensagem real no servidor
+  proxSaidasMeta: seq[SaidaMeta]
+  alvoCitMeta: tuple[autor, texto, tipo: string, eu: bool]
+  progMidia = initTable[string, string]()   ## alvo (chave local ou id da mensagem) -> texto do envio/download em andamento
+
+# Forward declarations corrigidas e sincronizadas
+proc atualizarBarraVoz()
+proc atualizarBotaoReproduzir*()
+proc preencherMsgs*(payload: string)
+proc redesenharMarcas(i: int = -1)
+proc atualizarConversasComMeusContatos()
+proc fecharSeletorMencoes*(anunciar: bool = false)
+
+proc listaAviso(texto: string) =
+  ## Lista com um único item de texto (sem mensagem real por trás: linhaMsg fica vazio).
+  discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
+  linhasTela.setLen(0)
+  listaAdicionar(hwndListMsg, texto)
+  discard SendMessageW(hwndListMsg, LB_SETCURSEL, 0, 0)
+
+proc resetarHistorico() =
+  limparSel()
+  todasMsgs.setLen(0)
+  idPrimeiraVisivel = ""
+  fimHistorico = false
+  aguardandoMais = false
+  modoCarga = 0
+
+proc mover(h: HWND, x, y, w, hh: int) =
+  discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
+
+proc controlesChat*(): seq[HWND] =
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
+             hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnMaisOpcoes, hwndBtnDescartar]
+  result.add ctlItens
+  result.add ctlRemover
+
+proc botoesBarra(): seq[HWND] =
+  ## Botões da barra inferior, na ordem de tela e de Tab, conforme o estado da mensagem de voz.
+  case estadoVoz
+  of 1: @[hwndBtnGravar, hwndBtnDescartar]                  # gravando: parar ou descartar
+  of 2: @[hwndBtnReprod, hwndBtnDescartar, hwndBtnEnviar]   # pronta: ouvir, descartar ou enviar
+  else: @[hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]
+
+proc fixadasVisiveis(): bool =
+  ## A área só existe (e só entra no Tab/Shift+Tab) quando a conversa tem mensagens fixadas.
+  podarFixadas()
+  fixadasChat.len > 0
+
+proc controlesPainelMsg(): seq[HWND] =
+  result = @[hwndBtnMaisOpcoes, hwndLblMsg]   # ordem do Tab: Mais opções (canto direito) e nome do contato
+  if fixadasVisiveis():
+    result.add hwndLblFix
+    result.add hwndListFix
+  if comAvisos:
+    result.add hwndLblCom
+    result.add hwndListCom
+  result.add hwndListMsg
+  if somenteLeituraCom():
+    result.add hwndAvisoSoAdmin
+  else:
+    result.add hwndLblEdit
+    result.add hwndEditMsg
+    result.add botoesBarra()
+  result.add ctlItens
+  result.add ctlRemover
+
+proc controlesChatAtivos*(): seq[HWND] =
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
+  if abaStatusAtiva() and hwndBtnNovoStatus != 0:
+    result.add hwndBtnNovoStatus
+  result.add hwndLblConv
+  result.add hwndListConv
+  if painelMsgAberto: result.add controlesPainelMsg()
+
+proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
+  # Pré-aquece o motor de áudio (a gravação agora é por atalhos: Ctrl+R, Espaço e Esc)
+  preaquecerMotorAudio()
+
+  hwndPai = pai
+  hFonteChat = hFont
+  resolverNome = nomeDaConversaPorId
+  ehProprio = ehConversaPropria
+  iniciarChamadas(pai, hInst)   # janela da ligação (oculta até haver ligação)
+  template btn(texto: string, id: int): HWND =
+    CreateWindowW("BUTTON", texto, WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
+      0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
+  template rotulo(texto: string): HWND =
+    CreateWindowW("STATIC", texto, WS_CHILD or SS_LEFT, 0, 0, 0, 0, pai, 0, hInst, nil)
+  template campo(id: int, estilo: DWORD): HWND =
+    CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD or WS_TABSTOP or estilo,
+      0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
+  template lista(id: int): HWND =
+    CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD or WS_VSCROLL or LBS_NOTIFY or
+      LBS_NOINTEGRALHEIGHT or WS_TABSTOP, 0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
+
+  # ordem de criação = ordem do Tab: Mais opções das conversas -> Pesquisar -> abas -> lista de conversas
+  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
+  hwndLblBusca  = rotulo("Pesquisar conversas")
+  hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
+  initCommonControls()
+  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Filtrar conversas", WS_CHILD or WS_TABSTOP,
+    0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
+  for i, nomeAba in ABAS:
+    var w = utf8ToWchar(nomeAba)
+    var item: ItemAba
+    item.mask = 0x0001   # TCIF_TEXT
+    item.pszText = cast[pointer](w[0].addr)
+    discard SendMessageW(hwndTabs, TABM_INSERIR, i.WPARAM, cast[LPARAM](item.addr))
+  hwndBtnNovoStatus = btn("Novo status", ID_BTN_NOVO_STATUS)
+  hwndLblConv   = rotulo("Conversas")
+  hwndListConv  = lista(ID_LIST_CONV)
+  hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
+  hwndLblFix    = rotulo("Mensagens fixadas")
+  hwndListFix   = lista(ID_LIST_FIX)
+  hwndLblCom    = rotulo("Grupos da comunidade")
+  hwndListCom   = lista(ID_LIST_COM)
+  hwndBtnMaisOpcoes = btn("Mais opções", ID_BTN_MAIS_OPCOES)
+  hwndListMsg   = lista(ID_LIST_MSG)
+  # Listas nascem com uma linha "Carregando..." (vazias, o leitor de tela anunciaria "desconhecido").
+  for h in [hwndListConv, hwndListMsg]:
+    listaAdicionar(h, "Carregando...")
+    discard SendMessageW(h, LB_SETCURSEL, 0, 0)
+  hwndListMencoes = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
+    WS_CHILD or WS_BORDER or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
+    0, 0, 0, 0, pai, cast[HMENU](ID_LIST_MENCOES), GetModuleHandleW(nil), nil)
+  hwndAvisoSoAdmin = CreateWindowExW(0, "EDIT", TEXTO_SO_ADMINS_ENVIAM,
+    WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
+  hwndLblEdit   = rotulo("Escrever mensagem")
+  hwndEditMsg   = campo(ID_EDIT_MSG, (ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN).DWORD)
+  
+  hwndBtnReprod = btn("Reproduzir", ID_BTN_REPROD)
+  hwndBtnEmojis = btn("Emojis", ID_BTN_EMOJIS)
+  hwndBtnAnexar = btn("Anexar", ID_BTN_ANEXAR)
+  hwndBtnEnviar = btn("Enviar", ID_BTN_ENVIAR)
+  hwndBtnGravar = btn("Mensagem de voz", ID_BTN_GRAVAR)
+  hwndBtnDescartar = btn("Descartar", ID_BTN_DESCARTAR)
+
+  for h in controlesChat():
+    if h != 0: setFont(h, hFont)
+
+proc layoutChat*(w, h: int) =
+  ultimoLayoutW = w
+  ultimoLayoutH = h
+  let lw = if painelMsgAberto: 340 else: w
+  let rw = w - lw
+  let larBtnOp = min(190, lw div 2)
+  mover(hwndLblBusca, 0, 0, lw - larBtnOp, 24)
+  mover(hwndBtnOpcoesLista, lw - larBtnOp, 0, larBtnOp, 24)
+  mover(hwndEditBusca, 0, 24, lw, 32)
+  mover(hwndTabs, 0, 58, lw, 34)
+  let naAbaStatus = abaStatusAtiva()
+  if hwndBtnNovoStatus != 0:
+    discard ShowWindow(hwndBtnNovoStatus, if naAbaStatus: SW_SHOW else: SW_HIDE)
+    discard EnableWindow(hwndBtnNovoStatus, if naAbaStatus: TRUE else: FALSE)
+  if naAbaStatus:
+    mover(hwndBtnNovoStatus, 0, 94, lw, 30)
+    mover(hwndLblConv, 0, 126, lw, 22)
+    mover(hwndListConv, 0, 148, lw, h - 148)
+  else:
+    mover(hwndLblConv, 0, 94, lw, 24)
+    mover(hwndListConv, 0, 118, lw, h - 118)
+
+  mover(hwndLblMsg, lw, 0, rw - 120, 24)
+  mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
+  
+  let hFila = alturaFila()
+  let base = h - hFila
+  var topo = 24
+  if painelMsgAberto and fixadasVisiveis():
+    let nFix = min(fixadasChat.len, LIMITE_FIXADAS)
+    var altItem = SendMessageW(hwndListFix, LB_GETITEMHEIGHT, 0, 0).int
+    if altItem <= 0 or altItem > 100: altItem = 20
+    let altFix = nFix * altItem + 8
+    mover(hwndLblFix, lw, topo, rw, 22)
+    topo += 22
+    mover(hwndListFix, lw, topo, rw, altFix)
+    topo += altFix
+  if painelMsgAberto and comAvisos:
+    var altItem = SendMessageW(hwndListCom, LB_GETITEMHEIGHT, 0, 0).int
+    if altItem <= 0 or altItem > 100: altItem = 20
+    let altCom = min(max(comMapa.len, 2), 8) * altItem + 8
+    mover(hwndLblCom, lw, topo, rw, 22)
+    topo += 22
+    mover(hwndListCom, lw, topo, rw, altCom)
+    topo += altCom
+  let altAviso = 36
+  mover(hwndListMsg, lw, topo, rw, max(base - topo - (if somenteLeituraCom(): altAviso else: 140), 50))
+  mover(hwndAvisoSoAdmin, lw, base - altAviso, rw, altAviso)
+  if mencoesAberto and candidatosMencao.len > 0 and painelMsgAberto and not somenteLeituraCom():
+    var altItem = SendMessageW(hwndListMencoes, LB_GETITEMHEIGHT, 0, 0).int
+    if altItem <= 0 or altItem > 100: altItem = 20
+    let altMenc = min(candidatosMencao.len, 6) * altItem + 8
+    mover(hwndListMencoes, lw, max(topo, base - 140 - altMenc), min(rw, 420), altMenc)
+    discard EnableWindow(hwndListMencoes, TRUE)
+    discard ShowWindow(hwndListMencoes, SW_SHOWNA)
+    discard BringWindowToTop(hwndListMencoes)
+  elif hwndListMencoes != 0:
+    discard ShowWindow(hwndListMencoes, SW_HIDE)
+    discard EnableWindow(hwndListMencoes, FALSE)
+  mover(hwndLblEdit, lw, base - 140, rw, 24)
+  mover(hwndEditMsg, lw, base - 116, rw, 56)
+
+  let bs = botoesBarra()
+  let bw = rw div bs.len
+  for i, hb in bs:
+    let larg = if i == bs.len - 1: rw - bw * i else: bw
+    mover(hb, lw + bw * i, base - 60, larg, 60)
+  posicionarFila(lw, base, rw)
+
+proc alternarCtrl(h: HWND, visivel: bool) =
+  if h == 0: return
+  discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
+  discard EnableWindow(h, if visivel: TRUE else: FALSE)
+
+proc atualizarBarraVoz() =
+  let rotulo = if estadoVoz == 1: "Parar gravação" else: "Mensagem de voz"
+  if getWinText(hwndBtnGravar) != rotulo: setWinText(hwndBtnGravar, rotulo)
+  if painelMsgAberto:
+    let ativos = if somenteLeituraCom(): newSeq[HWND]() else: botoesBarra()
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]:
+      alternarCtrl(hb, hb in ativos)
+  if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+
+proc mostrarPainelMsg*(visivel: bool) =
+  painelMsgAberto = visivel
+  for h in controlesPainelMsg():
+    alternarCtrl(h, visivel)
+  if not visivel:
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar,
+               hwndLblEdit, hwndEditMsg, hwndAvisoSoAdmin, hwndLblCom, hwndListCom]:
+      alternarCtrl(hb, false)
+  atualizarBarraVoz()
+
+proc atualizarFixadasUI*() =
+  ## Reflete fixadasChat na área "Mensagens fixadas": o rótulo traz a contagem ("2 mensagens fixadas") e
+  ## cada linha é "remetente: prévia", da mais recente para a mais antiga. Sem fixadas, some por completo.
+  if hwndListFix == 0 or hwndLblFix == 0: return
+  podarFixadas()
+  let n = fixadasChat.len
+  let mostrar = painelMsgAberto and n > 0
+  let linhaAntes = SendMessageW(hwndListFix, LB_GETCURSEL, 0, 0).int
+  let idAntes = if linhaAntes >= 0 and linhaAntes < fixLinhaIds.len: fixLinhaIds[linhaAntes] else: ""
+  fixLinhaIds.setLen(0)
+  discard SendMessageW(hwndListFix, WM_SETREDRAW, 0, 0)
+  try:
+    discard SendMessageW(hwndListFix, LB_RESETCONTENT, 0, 0)
+    var sel = -1
+    for i, f in fixadasChat:
+      listaAdicionar(hwndListFix, linhaFixada(f))
+      fixLinhaIds.add f.id
+      if f.id == idAntes: sel = i
+    if n > 0:
+      if sel < 0: sel = min(max(linhaAntes, 0), n - 1)
+      discard SendMessageW(hwndListFix, LB_SETCURSEL, sel.WPARAM, 0)
+  finally:
+    discard SendMessageW(hwndListFix, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndListFix, nil, TRUE)
+  if n > 0:
+    let t = textoQtdFixadas(n)
+    if getWinText(hwndLblFix) != t: setWinText(hwndLblFix, t)
+  if not mostrar and GetFocus() == hwndListFix:   # o foco não pode ficar num controle que some
+    discard SetFocus(if painelMsgAberto: hwndListMsg else: hwndListConv)
+  alternarCtrl(hwndLblFix, mostrar)
+  alternarCtrl(hwndListFix, mostrar)
+  if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+
+proc descricaoFixadas*(): string =
+  ## Fala do foco quando não há leitor de tela: contagem + linha atual.
+  result = textoQtdFixadas(fixadasChat.len)
+  let idx = SendMessageW(hwndListFix, LB_GETCURSEL, 0, 0).int
+  if idx >= 0 and idx < fixLinhaIds.len: result &= ". " & listaTexto(hwndListFix, idx)
+
+proc irParaUltimaMensagem() =
+  ## Foco na última mensagem da conversa (onde se lê quando não dá para escrever).
+  discard SetFocus(hwndListMsg)
+  let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
+  if total > 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, (total - 1).WPARAM, 0)
+
+proc atualizarVisibilidadeComposicao() =
+  ## Contrato único da barra de baixo: quem pode enviar vê o campo e os botões; quando só admins enviam,
+  ## no mesmo lugar fica o aviso "Somente admins podem enviar mensagens neste grupo." (focável, só leitura).
+  ## O que some também sai do Tab (alternarCtrl desabilita), e o foco nunca fica num controle escondido.
+  let soAdmins = painelMsgAberto and somenteLeituraCom()
+  let compor = painelMsgAberto and not soAdmins
+  let aviso = if comAdmin.len == 0: TEXTO_CARREGANDO_PERMISSAO else: TEXTO_SO_ADMINS_ENVIAM
+  if getWinText(hwndAvisoSoAdmin) != aviso: setWinText(hwndAvisoSoAdmin, aviso)
+  let f = GetFocus()
+  alternarCtrl(hwndLblEdit, compor)
+  alternarCtrl(hwndEditMsg, compor)
+  alternarCtrl(hwndAvisoSoAdmin, soAdmins)
+  if soAdmins:
+    fecharSeletorMencoes(false)
+    # Estava no campo de escrever quando se soube que só admins enviam: vai para a última mensagem.
+    if f == hwndEditMsg or f == hwndBtnEmojis or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar:
+      irParaUltimaMensagem()
+  elif compor and f == hwndAvisoSoAdmin:
+    discard SetFocus(hwndEditMsg)
+  atualizarBarraVoz()
+
+proc focarComposicao() =
+  ## Área de baixo da conversa: o campo de escrever ou, quando só admins enviam, o aviso.
+  discard SetFocus(if somenteLeituraCom(): hwndAvisoSoAdmin else: hwndEditMsg)
+
+proc focarUltimaMensagem() =
+  ## Volta da área de baixo para a lista de mensagens, na mensagem selecionada (ou na última).
+  discard SetFocus(hwndListMsg)
+  let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
+  if total > 0:
+    var sel = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+    if sel < 0 or sel >= total: sel = total - 1
+    discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+
+proc atualizarComunidadeUI*() =
+  ## Lista "Grupos da comunidade" (1ª linha = avisos, onde você está) e campo de escrever só para administrador.
+  if hwndListCom == 0 or hwndLblCom == 0: return
+  let mostrar = painelMsgAberto and comAvisos
+  if mostrar:
+    let linhaAntes = SendMessageW(hwndListCom, LB_GETCURSEL, 0, 0).int
+    discard SendMessageW(hwndListCom, WM_SETREDRAW, 0, 0)
+    try:
+      discard SendMessageW(hwndListCom, LB_RESETCONTENT, 0, 0)
+      comMapa.setLen(0)
+      listaAdicionar(hwndListCom, "Avisos da comunidade — você está aqui")
+      comMapa.add(-1)
+      var nPart = 0
+      for i in 0 ..< comIds.len:
+        if comPart[i]: inc nPart
+      let nDisp = comIds.len - nPart
+      if nPart > 0:
+        listaAdicionar(hwndListCom, "Grupos que você participa (" & $nPart & ")")
+        comMapa.add(-2)
+        for i in 0 ..< comIds.len:
+          if comPart[i]:
+            listaAdicionar(hwndListCom, comNomes[i])
+            comMapa.add i
+      if nDisp > 0:
+        listaAdicionar(hwndListCom, "Outros grupos para participar (" & $nDisp & ")")
+        comMapa.add(-2)
+        for i in 0 ..< comIds.len:
+          if not comPart[i]:
+            listaAdicionar(hwndListCom, comNomes[i] & (if i < comPedido.len and comPedido[i]: " — pedido enviado"
+                                                       else: " — disponível para entrar"))
+            comMapa.add i
+      discard SendMessageW(hwndListCom, LB_SETCURSEL, min(max(linhaAntes, 0), comMapa.len - 1).WPARAM, 0)
+    finally:
+      discard SendMessageW(hwndListCom, WM_SETREDRAW, 1, 0)
+      discard InvalidateRect(hwndListCom, nil, TRUE)
+    let t = if comIds.len == 0: "Grupos da comunidade: nenhum além dos avisos"
+            elif comIds.len == 1: "Grupos da comunidade: 1 grupo"
+            else: "Grupos da comunidade: " & $comIds.len & " grupos"
+    if getWinText(hwndLblCom) != t: setWinText(hwndLblCom, t)
+  alternarCtrl(hwndLblCom, mostrar)
+  alternarCtrl(hwndListCom, mostrar)
+  if not mostrar and GetFocus() == hwndListCom:
+    discard SetFocus(hwndListMsg)
+  atualizarVisibilidadeComposicao()
+
+proc definirTextoEditSilencioso(texto: string, cursorByte: int = -1) =
+  ## Atualiza o texto e o cursor de `hwndEditMsg` sem disparar reabertura acidental do seletor de `@`.
+  ignorarMudancaEdit = true
+  try:
+    setWinText(hwndEditMsg, texto)
+    let posU16 = if cursorByte >= 0: byteUtf8ParaUtf16(texto, cursorByte) else: byteUtf8ParaUtf16(texto, texto.len)
+    discard SendMessageW(hwndEditMsg, EM_SETSEL, posU16.WPARAM, posU16.LPARAM)
+  finally:
+    ignorarMudancaEdit = false
+
+proc fecharSeletorMencoes*(anunciar: bool = false) =
+  let estavaAberto = mencoesAberto
+  mencoesAberto = false
+  mencaoEncadeada = false
+  mencaoInicioByte = -1
+  mencaoCursorByte = -1
+  indiceMencao = 0
+  ultimoAnunciadoMencao = ""
+  candidatosMencao.setLen(0)
+  if hwndListMencoes != 0:
+    discard SendMessageW(hwndListMencoes, LB_RESETCONTENT, 0, 0)
+    discard ShowWindow(hwndListMencoes, SW_HIDE)
+    discard EnableWindow(hwndListMencoes, FALSE)
+  if anunciar and estavaAberto:
+    falar("Menção cancelada.")
+
+proc atualizarListaMencoesUI(abrirVisivel: bool) =
+  if hwndListMencoes == 0: return
+  discard SendMessageW(hwndListMencoes, WM_SETREDRAW, 0, 0)
+  try:
+    discard SendMessageW(hwndListMencoes, LB_RESETCONTENT, 0, 0)
+    for c in candidatosMencao:
+      let rot = if c.jid == JID_MENTION_ALL: "@" & c.nomeExibicao & " (todos do grupo)"
+                else: c.nomeExibicao
+      listaAdicionar(hwndListMencoes, rot)
+    if candidatosMencao.len > 0:
+      if indiceMencao < 0 or indiceMencao >= candidatosMencao.len: indiceMencao = 0
+      discard SendMessageW(hwndListMencoes, LB_SETCURSEL, indiceMencao.WPARAM, 0)
+  finally:
+    discard SendMessageW(hwndListMencoes, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndListMencoes, nil, TRUE)
+  mencoesAberto = abrirVisivel and candidatosMencao.len > 0
+  if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+
+proc digitosDoParticipante(p: ParticipanteGrupo): string =
+  ## Telefone real (só dígitos) do participante: do jid, do número que veio do servidor ou do mapa @lid -> fone.
+  ## "" quando não se sabe: os dígitos de um @lid nunca são tratados como telefone.
+  let ehLid = p.jid.endsWith("@lid")
+  result = if ehLid: "" else: extrairNumeroJid(p.jid)
+  if result.len < 8 and not ehLid and p.numero.allCharsInSet(Digits): result = p.numero
+  if result.len < 8: result = mapaLidFoneUi.getOrDefault(normalizarJidContato(p.jid))
+  if result.len < 8: result = ""
+
+proc reconstruirMapaNomesChatAberto() =
+  mapaNomesChatAberto = mapaNomesContatosGlobal
+  for p in grupoParticipantesAberto:
+    # Menção de quem não está salvo, como o remetente no grupo: "~Perfil número" (nomecontato.nim).
+    var pp = p
+    let push = if ehNumeroOculto(p.pushname): "" else: p.pushname
+    let nm = remetenteGrupo(identidade(p.nome, push, digitosDoParticipante(p)))
+    pp.nomeExibicao = if nm.len > 0: nm else: remetenteGrupo(p.nomeExibicao)
+    registrarParticipanteNoMapa(mapaNomesChatAberto, pp)
+  for m in todasMsgs:
+    preencherMapaNomesSerializado(mapaNomesChatAberto, m.mencoesNomes, atual = true)
+  # @lid com telefone conhecido: menção "@<lid>" (também em mensagens antigas) mostra o nome salvo ou, como no
+  # WhatsApp, o telefone real formatado; nunca os dígitos do @lid, o nome público ou o número mascarado gravados.
+  for lid, fone in mapaLidFoneUi:
+    if fone.len < 8: continue
+    var nome = buscarEmMapaPorId(mapaNomesSalvos, fone & "@c.us")
+    if nome.len == 0: nome = buscarEmMapaPorId(mapaNomesSalvos, lid)
+    let foneFmt = formatarFoneLimpo(fone)
+    # "~perfil telefone" já conhecido vale (o WhatsApp mostra os dois), pelo @lid ou pelo telefone: o
+    # participante fica no mapa pelo telefone, e gravar só o número no @lid apagava o perfil da menção.
+    if nome.len == 0:
+      for chave in [lid, fone & "@c.us"]:
+        let atual = buscarEmMapaPorId(mapaNomesChatAberto, chave)
+        let id = lerNome(atual)
+        if id.salvo.len == 0 and id.perfil.len > 0 and id.fone == foneFmt:
+          nome = atual
+          break
+    if nome.len == 0 and lerNome(buscarEmMapaPorId(mapaNomesChatAberto, lid)).fone == foneFmt: continue
+    adicionarMapaNomes(mapaNomesChatAberto, lid, if nome.len > 0: nome else: foneFmt)
+
+proc confirmarMencaoSelecionada(encadear: bool) =
+  if not mencoesAberto or indiceMencao < 0 or indiceMencao >= candidatosMencao.len: return
+  let escolhido = candidatosMencao[indiceMencao]
+  let textoAtual = getWinText(hwndEditMsg)
+  var iniByte = mencaoInicioByte
+  var fimByte = mencaoCursorByte
+  if iniByte < 0 or fimByte < iniByte or fimByte > textoAtual.len:
+    var selIni, selFim: DWORD
+    discard SendMessageW(hwndEditMsg, EM_GETSEL, cast[WPARAM](selIni.addr), cast[LPARAM](selFim.addr))
+    let cur = utf16ParaByteUtf8(textoAtual, selFim.int)
+    iniByte = cur
+    fimByte = cur
+  let rotComEspaco = registrarMencao(mencoesAtivas, escolhido)
+  let resSub = substituirTrechoMencao(textoAtual, iniByte, fimByte, rotComEspaco)
+  definirTextoEditSilencioso(resSub.novoTexto, resSub.novoCursor)
+
+  if encadear and escolhido.jid != JID_MENTION_ALL:
+    let restantes = filtrarCandidatos(
+      grupoParticipantesAberto, "", mencoesAtivas, meusContatos, grupoSouAdminAberto
+    )
+    if restantes.len > 0:
+      candidatosMencao = restantes
+      indiceMencao = 0
+      mencaoEncadeada = true
+      mencaoInicioByte = resSub.novoCursor
+      mencaoCursorByte = resSub.novoCursor
+      atualizarListaMencoesUI(true)
+      ultimoAnunciadoMencao = candidatosMencao[0].nomeExibicao
+      falar(ultimoAnunciadoMencao)
+      return
+  fecharSeletorMencoes(false)
+  if encadear and escolhido.jid != JID_MENTION_ALL:
+    falar("Todos mencionados.")
+  else:
+    falar(escolhido.nomeExibicao)
+
+proc navegarSeletorMencoes(delta: int) =
+  if not mencoesAberto or candidatosMencao.len == 0: return
+  let n = candidatosMencao.len
+  indiceMencao = (indiceMencao + delta + n) mod n
+  discard SendMessageW(hwndListMencoes, LB_SETCURSEL, indiceMencao.WPARAM, 0)
+  falar(candidatosMencao[indiceMencao].nomeExibicao & ", " & $(indiceMencao + 1) & " de " & $n)
+
+proc aoDigitarMsg() =
+  if ignorarMudancaEdit: return
+  if modoEnvio == meEditar or chatAbertoId.len == 0 or not ehGrupoId(chatAbertoId):
+    if modoEnvio != meEditar:
+      sincronizarMencoesNoTexto(mencoesAtivas, getWinText(hwndEditMsg))
+    if mencoesAberto: fecharSeletorMencoes(false)
+    return
+  let texto = getWinText(hwndEditMsg)
+  sincronizarMencoesNoTexto(mencoesAtivas, texto)
+  var selIni, selFim: DWORD
+  discard SendMessageW(hwndEditMsg, EM_GETSEL, cast[WPARAM](selIni.addr), cast[LPARAM](selFim.addr))
+  let curByte = utf16ParaByteUtf8(texto, selFim.int)
+  var iniArroba = -1
+  var termo = ""
+  if capturarTermoMencao(texto, curByte, iniArroba, termo):
+    let jaAberto = mencoesAberto
+    mencaoEncadeada = false
+    mencaoInicioByte = iniArroba
+    mencaoCursorByte = curByte
+    let cands = filtrarCandidatos(
+      grupoParticipantesAberto, termo, mencoesAtivas, meusContatos, grupoSouAdminAberto
+    )
+    if cands.len > 0:
+      candidatosMencao = cands
+      if not jaAberto or indiceMencao >= candidatosMencao.len: indiceMencao = 0
+      atualizarListaMencoesUI(true)
+      let topoNome = candidatosMencao[0].nomeExibicao
+      if not jaAberto or topoNome != ultimoAnunciadoMencao:
+        ultimoAnunciadoMencao = topoNome
+        falar(topoNome)
+    elif jaAberto:
+      fecharSeletorMencoes(false)
+  elif mencoesAberto:
+    if not (mencaoEncadeada and curByte == mencaoInicioByte):
+      fecharSeletorMencoes(false)
+
+proc focarListaCom() =
+  if SendMessageW(hwndListCom, LB_GETCURSEL, 0, 0).int < 0:
+    discard SendMessageW(hwndListCom, LB_SETCURSEL, 0, 0)
+  discard SetFocus(hwndListCom)
+
+proc sairModoEnvio(avisar: bool = true) =
+  ## Cancela "responder" ou "editar": devolve o rótulo e o texto que estava no campo.
+  if modoEnvio == meNormal: return
+  let eraEdicao = modoEnvio == meEditar
+  cancelarModoEnvio()
+  if not eraEdicao:
+    alvoCitMeta = ("", "", "", false)
+  setWinText(hwndLblEdit, "Escrever mensagem")
+  if eraEdicao:
+    mencoesAtivas = rascunhoMencoesPreEdicao
+    rascunhoMencoesPreEdicao.setLen(0)
+    definirTextoEditSilencioso(rascunhoPreEdicao)
+    sincronizarMencoesNoTexto(mencoesAtivas, rascunhoPreEdicao)
+  if avisar: falar(if eraEdicao: "Edição cancelada." else: "Resposta cancelada.")

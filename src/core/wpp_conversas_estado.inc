@@ -33,7 +33,8 @@ proc salvarEstadoConv(e: var Estado) =
     if not v and id notin e.srvArquivadas: continue          # desarquivada e o servidor concorda: nada a lembrar
     linhas.add "a\t" & id & "\t" & (if v: "1" else: "0")
   for id, v in e.convFix:
-    if not v and id notin e.srvFixadas: continue
+    # Desafixar também fica gravado: ao abrir, o banco da sessão ou a lista salva ainda podem trazer a
+    # conversa como fixada. Sai daqui quando o WhatsApp confirmar (ChatPinEv) ou a conversa for apagada.
     linhas.add "f\t" & id & "\t" & (if v: "1" else: "0")
   for id, v in e.convSil:
     if v > 0 and v <= agora: continue                        # silêncio já venceu
@@ -77,7 +78,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
   ## fixada (1/0) e, só em grupo, a situação no grupo (0 = não participa, 1 = pode adicionar membros,
   ## 2 = participa sem poder adicionar), tipo de comunidade (C = avisos, S = subgrupo, vazio = comum), id e nome da
   ## comunidade. O grupo-pai da comunidade não vai (ver comOculta). As fixadas vão para o topo da lista.
-  ## Por último: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp.
+  ## Depois: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp. Por último, na
+  ## conversa particular com quem não está salvo, o nome de perfil (para o cabeçalho; a lista mostra o número).
   var fixas, demais: seq[string]
   for c in chats:
     if c.id in e.comOculta: continue
@@ -102,7 +104,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if c.id in e.comAnuncio: "1" else: "") & SEP_CAMPO &
               (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
               limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
-              $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO & limpar(foneChat)
+              $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO & limpar(foneChat) & SEP_CAMPO &
+              limpar(c.nomePerfil)
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 
@@ -114,3 +117,65 @@ proc reenviarListaChats(e: var Estado) =
     e.listaSalva = p
     salvarListaChats(p)
   enviarEvento(EV_CHATS, p)
+
+# ---------------------------------------------------------------------------------------------
+# Mensagens temporárias de conversa individual (grupo usa gruposMeta.ephemeralTimer)
+# Fontes: histórico do celular (Conversation.ephemeralExpiration), aviso ao vivo (ProtocolMessage
+# EPHEMERAL_SETTING), o prazo que vem nas mensagens (ContextInfo.expiration) e a mudança feita aqui.
+# Vale sempre a mais recente (ts). Sem registro, a tela mostra o padrão do WhatsApp: desativadas.
+# ---------------------------------------------------------------------------------------------
+
+const META_TEMPORARIAS = "conv_temporarias"
+
+proc garantirTemporarias(e: var Estado) =
+  if e.tempCarregado: return
+  e.tempCarregado = true
+  try:
+    for linha in metaLer(META_TEMPORARIAS).splitLines():
+      let p = linha.split('\t')
+      if p.len < 3 or p[0].len == 0: continue
+      try: e.convTemp[p[0]] = (seg: parseBiggestInt(p[1]), ts: parseBiggestInt(p[2]))
+      except ValueError: discard
+  except Exception:
+    registrarExcecao("Erro ao ler as mensagens temporárias")
+
+proc salvarTemporarias(e: var Estado) =
+  var linhas: seq[string]
+  for id, v in e.convTemp: linhas.add id & "\t" & $v.seg & "\t" & $v.ts
+  try: metaGravar(META_TEMPORARIAS, linhas.join("\n"))
+  except Exception: registrarExcecao("Erro ao gravar as mensagens temporárias")
+
+proc temporariasDaConversa(e: var Estado, jid: string): int64 =
+  ## Segundos (0 = desativadas); -1 = nunca informado. Procura pelo telefone e pelo @lid da pessoa.
+  garantirTemporarias(e)
+  result = -1
+  var melhorTs = int64.low
+  for j in jidsDaPessoa(jid):
+    if e.convTemp.hasKey(j) and e.convTemp[j].ts > melhorTs:
+      melhorTs = e.convTemp[j].ts
+      result = e.convTemp[j].seg
+
+proc avisarTemporariasNaTela(e: var Estado, jid: string) =
+  ## EV_INFO_CONTATO só com as temporárias ("t"): a tela de dados do contato aberta se atualiza sozinha.
+  let seg = temporariasDaConversa(e, jid)
+  if seg < 0: return
+  enviarEvento(EV_INFO_CONTATO, limpar(jid) & SEP_GRUPO & "" & SEP_GRUPO & "" & SEP_GRUPO & "t" & SEP_GRUPO & $seg)
+
+proc registrarTemporarias(e: var Estado, jid: string, seg, ts: int64, avisar = true) =
+  ## Guarda o prazo se for mais novo que o já conhecido (ts em segundos Unix; 0 = sem data, só vale se não
+  ## houver nada guardado). Grupos ficam de fora (já vêm em gruposMeta).
+  let id = normalizarJid(jid)
+  if id.len == 0 or ehGrupo(id) or seg < 0: return
+  garantirTemporarias(e)
+  var tsAtual = int64.low
+  var segAtual = -1'i64
+  for j in jidsDaPessoa(id):
+    if e.convTemp.hasKey(j) and e.convTemp[j].ts > tsAtual:
+      tsAtual = e.convTemp[j].ts
+      segAtual = e.convTemp[j].seg
+  if segAtual >= 0 and ts < tsAtual: return
+  if segAtual == seg and ts == tsAtual: return
+  for j in jidsDaPessoa(id): e.convTemp.del j
+  e.convTemp[id] = (seg: seg, ts: ts)
+  salvarTemporarias(e)
+  if avisar and segAtual != seg: avisarTemporariasNaTela(e, id)

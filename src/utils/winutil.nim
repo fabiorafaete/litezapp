@@ -2,6 +2,18 @@
 import winim/lean
 
 
+proc traduzirShiftF10*(msg: var MSG) =
+  ## Shift+F10 é a tecla Aplicação do Windows. O F10 chega como tecla de sistema (WM_SYSKEYDOWN, a que ativa a
+  ## barra de menus), e quem trata a tecla Aplicação olha WM_KEYDOWN com VK_APPS: com Shift (sem Ctrl e sem
+  ## Alt) a mensagem vira exatamente a da tecla Aplicação. Chamar logo depois do GetMessage.
+  if msg.wParam != VK_F10.WPARAM: return
+  let desce = msg.message == WM_SYSKEYDOWN.UINT or msg.message == WM_KEYDOWN.UINT
+  let sobe = msg.message == WM_SYSKEYUP.UINT or msg.message == WM_KEYUP.UINT
+  if not (desce or sobe): return
+  if GetKeyState(VK_SHIFT) >= 0 or GetKeyState(VK_CONTROL) < 0 or GetKeyState(VK_MENU) < 0: return
+  msg.message = (if desce: WM_KEYDOWN else: WM_KEYUP).UINT
+  msg.wParam = VK_APPS.WPARAM
+
 proc utf8ToWchar*(s: string): seq[WCHAR] =
   if s.len == 0: return @[WCHAR(0)]
   let n = MultiByteToWideChar(CP_UTF8, 0, s[0].unsafeAddr, s.len.cint, nil, 0)

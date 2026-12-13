@@ -1,7 +1,8 @@
 # LiteZapp — Status (status@broadcast) pela Neonize: recebe em tempo real, guarda só os metadados (24 h)
 # e a mensagem original (para baixar a mídia e citar na resposta), lista, marca visto, responde e reage.
+# Meus Status: publica (texto, foto, vídeo, voz) para a lista de privacidade escolhida, apaga para as mesmas
+# pessoas e registra quem viu e quem curtiu.
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
-# Publicar e "quem viu" ficam para uma próxima etapa.
 
 const
   JID_STATUS = "status@broadcast"
@@ -15,7 +16,6 @@ var
   proxRevisaoNomesStatus = 0.0
   syncInicialStatusFeito {.threadvar.}: bool
   ultimoPayloadStatus {.threadvar.}: string
-  statusReacaoDmId {.threadvar.}: Table[string, string]   ## status -> id da curtida enviada no particular
 
 proc resetarSyncStatus() {.gcsafe.} =
   ## Zera a marca de sincronização de Status ao conectar, reconectar ou sair.
@@ -29,6 +29,10 @@ proc arquivoProtoStatus(statusId: string): string {.gcsafe.} =
 proc lerProtoStatus(statusId: string): string {.gcsafe.} =
   try: readFile(arquivoProtoStatus(statusId))
   except CatchableError: ""
+
+proc tipoMidiaStatus(msg: PbE2EMessage): string =
+  ## Vídeo com gifPlayback (GIF / figurinha animada) vira "gif": a tela repete e não avança sozinha.
+  if msg.kind == "video" and msg.gif: "gif" else: msg.kind
 
 proc limparCaptionStatus(s: string): string =
   let t = s.strip()
@@ -58,6 +62,10 @@ proc payloadStatusLocal(e: Estado): string =
     for it0 in listarStatusLocal():
       var it = it0
       if not it.fromMe: it.contato = resolverNomeContatoMsg(e, it.authorJid, it.contato)
+      if it.mediaType == "video":
+        # Gravados antes de existir o tipo "gif": refaz o tipo pela mensagem original.
+        let raw = lerProtoStatus(it.statusId)
+        if raw.len > 0: it.mediaType = tipoMidiaStatus(decodificarE2EMessage(raw))
       arr.add jsonStatus(it)
   except Exception: discard
   $(%* {"status": "success", "response": arr})
@@ -85,7 +93,8 @@ proc registrarStatus(e: var Estado, id, autor: string, fromMe: bool, tsBruto: in
   let it = StatusMetaInfo(
     statusId: id, authorJid: autor,
     contato: (if fromMe: "Meu status" else: resolverNomeContatoMsg(e, autor, pushname)),
-    timestamp: ts, expiration: ts + DURACAO_STATUS_SEG, mediaType: msg.kind,
+    timestamp: ts, expiration: ts + DURACAO_STATUS_SEG,
+    mediaType: tipoMidiaStatus(msg),
     caption: limparCaptionStatus(if media: msg.caption else: msg.text),
     horario: horaLocalCurta(ts), media: media, isViewed: fromMe or visto, fromMe: fromMe)
   try: salvarStatusMetasBanco(@[it])
@@ -108,16 +117,51 @@ proc registrarStatus(e: var Estado, id, autor: string, fromMe: bool, tsBruto: in
     enviarEvento(EV_STATUS_AO_VIVO, $(%* {"status": "success", "response": [jsonStatus(itEv)]}))
   true
 
+proc tratarCurtidaStatusRecebida(e: var Estado, nm: PbNeonizeMessage, autor: string) =
+  ## Reação vinda por status@broadcast = curtida de Status (as reações rápidas vão pelo particular).
+  ## Minha (feita/tirada no celular ou em outro aparelho): atualiza a minha curtida, como se fosse daqui.
+  ## De outra pessoa no MEU Status: entra (ou sai, se vazia) na lista de curtidas do Status.
+  let sid = nm.msg.targetId.strip()
+  if sid.len == 0: return
+  let emoji = nm.msg.text.strip()
+  let ts = normalizarTempoSeg(if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix())
+  if nm.info.source.isFromMe:
+    try: atualizarReacaoStatusBanco(sid, emoji)
+    except Exception: discard
+    ultimoPayloadStatus = ""
+    enviarEvento(EV_STATUS_REACAO, $(%* {"status": "success", "statusId": sid, "emoji": emoji,
+      "kind": "like", "fromMe": true, "t": ts}))
+    return
+  let meu = try: lerStatusMetaPorIdBanco(sid) except Exception: StatusMetaInfo()
+  if meu.statusId.len == 0 or not meu.fromMe: return   # só interessam curtidas nos meus Status
+  let nome = resolverNomeContatoMsg(e, autor, nm.info.pushname)
+  var total = -1
+  try:
+    registrarReacaoMeuStatusBanco(sid, autor, nome, emoji, ts)
+    if emoji.len > 0: discard registrarVistoMeuStatusBanco(sid, autor, nome, ts)   # curtiu = viu
+    let j = parseJson(lerStatusMetaPorIdBanco(sid).reacoesJson)
+    if j.kind == JArray: total = j.len
+  except Exception: discard
+  ultimoPayloadStatus = ""
+  enviarEvento(EV_STATUS_REACAO, $(%* {"status": "success", "statusId": sid, "emoji": emoji, "kind": "like",
+    "fromMe": false, "senderJid": autor, "senderName": nome, "t": ts, "curtidasCount": total}))
+
 proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.gcsafe.} =
-  ## Mensagem de status@broadcast em tempo real: Status novo, ou Status apagado pelo autor.
+  ## Mensagem de status@broadcast em tempo real: Status novo, Status apagado pelo autor, ou curtida.
+  if nm.msg.kind == "reaction":
+    tratarCurtidaStatusRecebida(e, nm, autor)
+    return
+  if not nm.info.source.isFromMe and aprenderPerfil(e, autor, nm.info.pushname): atualizarPerfisNaTela(e)
   discard registrarStatus(e, nm.info.id.strip(), autor, nm.info.source.isFromMe, nm.info.timestamp,
                           nm.info.pushname, nm.msg, nm.rawE2E, false, true)
 
-proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage) {.gcsafe.} =
+proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage): bool {.gcsafe.} =
   ## Status vindo do histórico do celular: lote INITIAL_STATUS_V3 do pareamento (única fonte dos Status antigos;
   ## o pedido sob demanda de status@broadcast volta sempre vazio). O visto vem no campo 16 (ver protobuf_mini).
+  ## true quando trouxe um nome de perfil que o app não conhecia (quem chama atualiza a tela no fim do lote).
   var autor = normalizarJid(wm.participant)
   if autor.endsWith("@lid") and e.lidFone.hasKey(autor): autor = normalizarJid(e.lidFone[autor])
+  result = not wm.fromMe and aprenderPerfil(e, autor, wm.pushname)
   if registrarStatus(e, wm.id.strip(), autor, wm.fromMe, wm.timestamp, wm.pushname, wm.msg, wm.rawE2E,
                      wm.statusVisto, false):
     statusSinalizar()
@@ -146,6 +190,28 @@ proc tratarReciboStatus(rc: PbReceipt, meu: bool): bool {.gcsafe.} =
     except Exception: discard
     enviarEvento(EV_STATUS_VISTO_EXT, sid)
 
+proc tratarVistoMeuStatus(e: var Estado, rc: PbReceipt) {.gcsafe.} =
+  ## Recibo de leitura de outra pessoa em status@broadcast: ela viu um Status MEU. Entra em "Quem viu" e no
+  ## contador; a lista da tela é reenviada (o contador vem nela).
+  if rc.receiptType notin [4'i32, 6'i32]: return   # lido / reproduzido
+  var quem = normalizarJid(jidParaString(rc.source.sender))
+  if quem.endsWith("@lid"):
+    if e.lidFone.hasKey(quem): quem = normalizarJid(e.lidFone[quem])
+    else:
+      let alt = normalizarJid(jidParaString(rc.source.senderAlt))
+      if alt.len > 0 and not alt.endsWith("@lid"): quem = alt
+  if quem.len == 0: return
+  let ts = normalizarTempoSeg(if rc.timestamp > 0: rc.timestamp else: getTime().toUnix())
+  let nome = resolverNomeContatoMsg(e, quem, "")
+  var mudou = false
+  for sid in rc.messageIds:
+    try:
+      if registrarVistoMeuStatusBanco(sid, quem, nome, ts) >= 0: mudou = true
+    except Exception: discard
+  if mudou:
+    ultimoPayloadStatus = ""
+    statusSinalizar()
+
 proc enviarReciboStatusServidor(e: var Estado, chatId, statusId: string, erroOut: var string): bool =
   erroOut = ""
   if chatId.len == 0 or statusId.len == 0:
@@ -162,7 +228,19 @@ proc enviarReciboStatusServidor(e: var Estado, chatId, statusId: string, erroOut
   true
 
 proc revogarMeuStatus(e: var Estado, statusId: string): bool =
-  e.modo == mConectado and neonizeRevokeMessage(JID_STATUS, "", statusId).erro.len == 0
+  ## Apaga o Status para as mesmas pessoas que o receberam (a lista guardada ao publicar; vazia = a
+  ## privacidade do servidor, como nos Status publicados no celular).
+  if e.modo != mConectado: return false
+  let rev = neonizeMontarRevoke(JID_STATUS, "", statusId)
+  if rev.erro.len > 0:
+    escreverLog("STATUS: apagar falhou (" & statusId & "): " & rev.erro)
+    return false
+  let dest = try: destinatariosStatusBanco(statusId) except Exception: @[]
+  let ret = neonizeEnviarStatus(rev.msgBytes, dest)
+  if ret.erro.len > 0:
+    escreverLog("STATUS: apagar falhou (" & statusId & "): " & ret.erro)
+    return false
+  true
 
 proc tickStatus(e: var Estado) =
   let agora = epochTime()
@@ -305,16 +383,83 @@ proc baixarMidiaStatusWpp*(chatId, messageId, pastaCache: string, erroOut: var s
     return ""
   destino
 
-proc emitirVistosIndisponivel(statusId, msg: string) =
-  enviarEvento(EV_STATUS_VISTOS_LISTA, $(%* {"status": "success", "statusId": statusId,
-    "response": {"supported": false, "total": 0, "viewers": [], "message": msg}}))
+proc strsJson(n: JsonNode): seq[string] =
+  if not n.isNil and n.kind == JArray:
+    for it in n:
+      if it.kind == JString: result.add it.getStr()
+
+proc montarStatusMidia(caminho: string, legenda: string, erro: var string): string =
+  ## Foto ou vídeo: valida de novo pelo conteúdo (a tela já validou) e envia o arquivo ao servidor.
+  let val = validarArquivoStatus(caminho)
+  if not val.ok:
+    erro = val.erro
+    return ""
+  let tipo = if val.tipo == tmsVideo: 1 else: 0
+  let up = neonizeUploadArquivo(caminho, tipo, "")
+  if up.erro.len > 0:
+    escreverLog("STATUS: upload falhou: " & up.erro)
+    erro = "Não foi possível enviar o arquivo do Status."
+    return ""
+  codificarMensagemMidia(up, tipo, val.mime, "", legenda, getTime().toUnix())
+
+proc montarStatusVoz(caminho: string, erro: var string): string =
+  ## Voz: o mesmo áudio .ogg Opus da mensagem de voz (duração e forma de onda), com a cor de fundo do Status.
+  var dados = ""
+  try: dados = readFile(caminho)
+  except CatchableError:
+    erro = "Erro ao ler o áudio gravado."
+    return ""
+  if not ehOggOpus(dados):
+    erro = "O áudio gravado não está no formato ogg Opus."
+    return ""
+  var segundos = 0
+  var onda = ""
+  metadadosVoz(dados, segundos, onda)
+  let up = neonizeUpload(dados, NEONIZE_MIDIA_AUDIO)
+  if up.erro.len > 0:
+    escreverLog("STATUS: upload da voz falhou: " & up.erro)
+    erro = "Não foi possível enviar o áudio do Status."
+    return ""
+  codificarMensagemVoz(up, segundos, onda, getTime().toUnix(), argbDeHex(COR_FUNDO_VOZ_STATUS))
 
 proc cmdPublicarStatus(e: var Estado, payload: string) =
-  var tipo = ""
-  try: tipo = parseJson(payload){"tipo"}.getStr()
-  except CatchableError: discard
-  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": tipo,
-    "message": "Publicar status ainda não está disponível nesta versão. Seu conteúdo continua aqui."}))
+  ## Publica o Status para a lista de privacidade escolhida na tela e o guarda como "Meu status".
+  var j: JsonNode
+  try: j = parseJson(payload)
+  except CatchableError: j = newJObject()
+  let tipo = j{"tipo"}.getStr()
+  template falha(msg: string) =
+    enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": tipo,
+      "message": msg & " Seu conteúdo continua aqui."}))
+    return
+  if e.modo != mConectado or not neonizeConectado(): falha("Sem conexão com o WhatsApp.")
+  var erro = ""
+  let msgBytes =
+    case tipo
+    of "text":
+      codificarStatusTexto(j{"text"}.getStr(), argbDeHex(j{"backgroundColor"}.getStr()), COR_TEXTO_STATUS_ARGB,
+                           fonteWhatsApp(j{"font"}.getInt(0)))
+    of "image", "video": montarStatusMidia(j{"path"}.getStr(), j{"caption"}.getStr(), erro)
+    of "voice": montarStatusVoz(j{"path"}.getStr(), erro)
+    else: ""
+  if msgBytes.len == 0:
+    falha(if erro.len > 0: erro else: "Conteúdo do Status inválido.")
+  let dest = destinatariosPrivacidade(j{"privacyMode"}.getStr(), strsJson(j{"contacts"}),
+                                      strsJson(j{"selectedContacts"}))
+  let ret = neonizeEnviarStatus(msgBytes, dest)
+  if ret.erro.len > 0:
+    escreverLog("STATUS: publicar falhou: " & ret.erro)
+    falha("Não foi possível publicar o Status.")
+  # Entra na lista como "Meu status" na hora (com a mensagem original, para tocar a mídia depois).
+  let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
+  let meu = if e.meuUser.len > 0: e.meuUser & "@c.us" else: "eu"
+  let em = decodificarE2EMessage(msgBytes)
+  discard registrarStatus(e, ret.id, meu, true, ts, "", em, (if tipo == "text": "" else: msgBytes), true, true)
+  try: gravarDestinatariosStatusBanco(ret.id, dest)
+  except Exception: discard
+  statusSinalizar()
+  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": tipo, "statusId": ret.id,
+    "message": "Status publicado."}))
 
 proc cmdRemoverStatus(e: var Estado, statusId: string) =
   let sid = statusId.strip()
@@ -336,7 +481,15 @@ proc cmdRemoverStatus(e: var Estado, statusId: string) =
     "message": "Status removido da lista. Será excluído do WhatsApp assim que conectar."}))
 
 proc cmdVerVistosStatus(e: var Estado, statusId: string) =
-  emitirVistosIndisponivel(statusId.strip(), "A lista de quem viu ainda não está disponível nesta versão.")
+  ## "Quem viu" de um Status meu: cada pessoa uma vez, com ❤️ quando também curtiu (mais recente primeiro).
+  let sid = statusId.strip()
+  let dados = try: vistosMeuStatusBanco(sid) except Exception: ("", "")
+  var arr = newJArray()
+  for v in mesclarVisualizadores(dados.vistos, dados.reacoes):
+    arr.add(%* {"jid": v.jid, "name": v.nome, "reaction": v.reacao, "t": v.t,
+                "time": (if v.t > 0: horaLocalCurta(v.t) else: "")})
+  enviarEvento(EV_STATUS_VISTOS_LISTA, $(%* {"status": "success", "statusId": sid,
+    "response": {"supported": true, "total": arr.len, "viewers": arr, "message": ""}}))
 
 proc responderAoStatus(e: var Estado, autor, statusId, texto: string): string =
   ## Manda `texto` no particular do autor, citando o Status (como o app oficial). Devolve o id ("" = falhou).
@@ -384,8 +537,9 @@ proc cmdResponderStatus(e: var Estado, payload: string) =
     "message": "Resposta enviada."}))
 
 proc cmdReagirStatus(e: var Estado, payload: string) =
-  ## Reação a Status = emoji no particular do autor citando o Status (curtida e reações rápidas, como no
-  ## app oficial). Tirar a curtida apaga essa mensagem.
+  ## Como no app oficial: a curtida (❤️) é uma reação ao próprio Status, que só o autor vê (na lista de quem
+  ## viu), sem nada na conversa particular; tirar a curtida manda a reação vazia. As reações rápidas (barra
+  ## de emojis) continuam indo no particular do autor citando o Status, como no app oficial.
   let f = payload.split(SEP_CAMPO, 5)
   if f.len < 3 or f[1].len == 0:
     enviarEvento(EV_STATUS_REACAO, $(%* {"status": "error", "message": "Status inválido para reagir."}))
@@ -400,18 +554,15 @@ proc cmdReagirStatus(e: var Estado, payload: string) =
   if e.modo != mConectado:
     falha("Sem conexão ativa com o WhatsApp.")
     return
-  let anterior = statusReacaoDmId.getOrDefault(statusId, "")
-  if emoji.len == 0:
-    if anterior.len > 0 and neonizeRevokeMessage(normalizarJid(chatId), "", anterior).erro.len > 0:
-      falha("Não foi possível tirar a curtida deste status.")
+  if kind == "like":
+    let erro = neonizeReagirStatus(normalizarJid(chatId), statusId, emoji)
+    if erro.len > 0:
+      escreverLog("STATUS: curtida falhou (" & statusId & "): " & erro)
+      falha(if emoji.len == 0: "Não foi possível tirar a curtida deste status." else: "Não foi possível curtir este status.")
       return
-    statusReacaoDmId.del(statusId)
-  else:
-    let idDm = responderAoStatus(e, chatId, statusId, emoji)
-    if idDm.len == 0:
-      falha("Não foi possível reagir a este status.")
-      return
-    if kind == "like": statusReacaoDmId[statusId] = idDm
+  elif emoji.len > 0 and responderAoStatus(e, chatId, statusId, emoji).len == 0:
+    falha("Não foi possível reagir a este status.")
+    return
   if kind == "like":
     try: atualizarReacaoStatusBanco(statusId, emoji)
     except Exception: discard
