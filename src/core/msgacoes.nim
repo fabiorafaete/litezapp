@@ -683,3 +683,8 @@ proc denunciarMsg*(pai: HWND, chatId: string, m: MsgUi): bool =
   enviarComando(CMD_DENUNCIAR, chatId & SEP_CAMPO & m.id)
   falar(t("Denunciando.", "Reporting.", "Denunciando."))
   true
+
+proc msgEhEnquete*(m: MsgUi): bool =
+  ## Mensagem de enquete: o núcleo grava "Enquete" ou "Enquete: pergunta. Opções: ...".
+  ## Envio local ainda sem id real (chave) não abre: o núcleo ainda não guardou a enquete.
+  m.chave.len == 0 and (m.texto == "Enquete" or m.texto.startsWith("Enquete: "))

@@ -18,6 +18,7 @@ CONVERSAS E MENSAGENS
 Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades, Ligações e Canais). Nas configurações, troca a categoria.
 Ctrl+1 a Ctrl+6 — Vai direto a uma guia, na mesma ordem.
 Guia Canais — Enter abre o canal: dados, notificações, deixar de seguir e as atualizações (Enter numa atualização reage). A última linha segue um canal pelo link. F5 atualiza.
+Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
@@ -105,6 +106,7 @@ CHATS AND MESSAGES
 Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, Calls, and Channels). In settings, it changes the category.
 Ctrl+1 to Ctrl+6 — Goes straight to a tab, in the same order.
 Channels tab — Enter opens the channel: details, notifications, unfollow, and the updates (Enter on an update reacts). The last line follows a channel by link. F5 refreshes.
+Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
 Ctrl+F — Searches chats (outside the message field).
 Enter — Opens the selected chat; on a message, sends the text.
@@ -192,6 +194,7 @@ CHATS Y MENSAJES
 Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades, Llamadas y Canales). En ajustes, cambia la categoría.
 Ctrl+1 a Ctrl+6 — Va directo a una pestaña, en el mismo orden.
 Pestaña Canales — Enter abre el canal: datos, notificaciones, dejar de seguir y las actualizaciones (Enter en una actualización reacciona). La última línea sigue un canal por enlace. F5 actualiza.
+Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
 Ctrl+F — Busca chats (fuera del campo de mensaje).
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.

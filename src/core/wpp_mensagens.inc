@@ -326,7 +326,12 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
   of "sticker": "Figurinha"
   of "location": "Localização"
   of "contact": "Contato compartilhado"
-  of "poll": "Enquete"
+  of "poll":
+    if em.text.strip().len == 0: "Enquete"
+    else:
+      var s = "Enquete: " & em.text.strip()
+      if em.pollOpcoes.len > 0: s.add ". Opções: " & em.pollOpcoes.join(", ")
+      s
   of "call": "Chamada"
   of "protocol_revoke": TXT_APAGADA
   of "protocol_edit": em.text

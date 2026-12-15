@@ -874,6 +874,7 @@ proc abrirMenuMensagem() =
       redesenharMsgsPorId(@[alvos[0].id])
   of amEditar: iniciarEdicao(alvos[0])
   of amVisualizar: visualizarMidia(alvos[0])
+  of amAbrirEnquete: abrirEnquete(alvos[0].id)
   of amTranscrever: transcreverMensagemSelecionada()
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
@@ -881,3 +882,13 @@ proc abrirMenuMensagem() =
   of amNenhuma: discard
   if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
+
+# --- Enquetes: a janela fica em ui/enquete.nim; aqui só se liga aos eventos do núcleo ---------------
+
+proc aoEnquete*(json: string) =
+  ## EV_ENQUETE: abre a janela pedida ou atualiza a que está aberta (falando o que mudou).
+  receberEnquete(hwndPai, json)
+
+proc aoVotoEnquete*(msgId: string) =
+  ## EV_ENQUETE_VOTO: chegou um voto; só a enquete aberta na janela pede os dados de novo.
+  votoNaEnquete(msgId)

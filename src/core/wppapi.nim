@@ -2,7 +2,7 @@ import std/[json, os, strutils, locks, times, tables, algorithm, sets]
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
 from config import baixarMidiasAuto
-import neonize_ffi, protobuf_mini, ../utils/qrcodegen
+import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 import std/math, ../utils/opusdec
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
@@ -26,6 +26,7 @@ include "wpp_presenca.inc"
 include "wpp_webhook.inc"
 include "wpp_ticks.inc"
 include "wpp_envio.inc"
+include "wpp_enquetes.inc"
 include "wpp_historico.inc"
 include "wpp_acoes_msg.inc"
 include "wpp_saidas.inc"
@@ -175,6 +176,9 @@ proc threadWpp*() {.thread.} =
         of CMD_CANAL_ATUALIZACOES: cmdCanalAtualizacoes(e, s)
         of CMD_CANAL_ACAO: cmdCanalAcao(e, s)
         of CMD_SEGUIR_CANAL_LINK: cmdSeguirCanalLink(e, s)
+        of CMD_ENQUETE_INFO: cmdEnqueteInfo(e, s)
+        of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
+        of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
         of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
         of CMD_LISTAR_STATUS: cmdListarStatus(e)

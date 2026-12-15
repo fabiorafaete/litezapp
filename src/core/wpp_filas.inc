@@ -79,6 +79,9 @@ const
   CMD_CANAL_ATUALIZACOES* = 74 ## idCanal: as atualizações mais recentes; volta em EV_CANAL_ATUALIZACOES
   CMD_CANAL_ACAO*     = 75   ## idCanal SEP_CAMPO acao(seguir/deixar/silenciar/ativar/reagir) SEP_CAMPO serverId SEP_CAMPO emoji
   CMD_SEGUIR_CANAL_LINK* = 76 ## link ou código do canal: segue; volta em EV_CANAL_ACAO (acao "link")
+  CMD_ENQUETE_INFO*   = 77 ## msgId da enquete: volta em EV_ENQUETE (JSON) ou EV_ERRO
+  CMD_ENQUETE_VOTAR*  = 78 ## msgId SEP_CAMPO posições das opções, com vírgula (vazio = tirar o voto)
+  CMD_ENQUETE_CRIAR*  = 79 ## chatId, grupo, várias respostas, pergunta, opções (SEP_REG), com SEP_CAMPO
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -132,6 +135,8 @@ const
   EV_CANAIS* = 55          ## erro SEP_GRUPO regs (SEP_REG); reg = id, nome, descrição, seguidores, verificado, silenciado, papel, convite, tipo, texto e arquivo da última atualização
   EV_CANAL_ATUALIZACOES* = 56 ## idCanal SEP_GRUPO erro SEP_GRUPO regs; reg = serverId, tipo, texto, arquivo, visualizações, reações (emoji:n,...)
   EV_CANAL_ACAO* = 57      ## idCanal SEP_CAMPO acao SEP_CAMPO ok(1/0) SEP_CAMPO detalhe (nome do canal, emoji ou erro)
+  EV_ENQUETE* = 58         ## JSON da enquete: msgId, pergunta, maximo, opcoes [{id, nome}], votos [{de, nome, opcoes, eu}]
+  EV_ENQUETE_VOTO* = 59    ## msgId da enquete que recebeu um voto (a tela pede os dados de novo, se estiver aberta)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

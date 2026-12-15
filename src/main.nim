@@ -441,6 +441,8 @@ proc tratarEvento(k: int, s: string) =
   of EV_CANAIS: aoCanais(s)
   of EV_CANAL_ATUALIZACOES: aoCanalAtualizacoes(s)
   of EV_CANAL_ACAO: aoCanalAcao(s)
+  of EV_ENQUETE: aoEnquete(s)
+  of EV_ENQUETE_VOTO: aoVotoEnquete(s)
   of EV_SAIDA: aoSaida(s)
   of EV_MIDIA_PROG: aoProgressoMidia(s)
   of EV_FAVORITAS: aoFavoritas(s)

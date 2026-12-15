@@ -616,10 +616,11 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2002, t("&Documento", "&Document", "&Documento"))
   AppendMenuW(hMenu, MF_STRING, 2003, t("&Áudio", "&Audio", "&Audio"))
   AppendMenuW(hMenu, MF_STRING, 2004, t("&Qualquer arquivo", "&Any file", "&Cualquier archivo"))
+  AppendMenuW(hMenu, MF_STRING, 2005, t("&Enquete", "P&oll", "&Encuesta"))
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar(t("Anexar. Foto ou vídeo, documento, áudio ou qualquer arquivo.", "Attach. Photo or video, document, audio, or any file.", "Adjuntar. Foto o video, documento, audio o cualquier archivo."))
+  falar(t("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo ou enquete.", "Attach. Photo or video, document, audio, any file, or poll.", "Adjuntar. Foto o video, documento, audio, cualquier archivo o encuesta."))
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -629,6 +630,10 @@ proc escolherAnexoComMenu*() =
   of 2002: tipo = "Documento"
   of 2003: tipo = "Áudio"
   of 2004: tipo = "Todos"
+  of 2005:
+    criarEnquete(hwndPai, chatAbertoId, chatAbertoId.endsWith("@g.us"), chatAbertoNome)
+    discard SetFocus(hwndEditMsg)
+    return
   else:
     discard SetFocus(hwndBtnAnexar)
     return

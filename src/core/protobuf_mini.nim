@@ -95,6 +95,8 @@ type
     ehTemporarias*: bool   ## ProtocolMessage EPHEMERAL_SETTING: mudaram as mensagens temporárias da conversa
     temporariasSeg*: int64 ## novo prazo (segundos; 0 = desativadas)
     temporariasTs*: int64  ## quando a mudança foi feita (ephemeralSettingTimestamp); 0 = não informado
+    pollOpcoes*: seq[string] ## kind "poll": nomes das opções (a pergunta fica em `text`)
+    pollMax*: int          ## kind "poll": selectableOptionsCount (1 = uma resposta; 0 = várias)
 
   PbNeonizeMessage* = object
     info*: PbMessageInfo
@@ -828,6 +830,31 @@ proc textoRespostaIA*(buf: string): string =
     if t.len > 0: limpas.add t
   limpas.join("\n")
 
+proc decodificarCriacaoEnquete(buf: string, res: var PbE2EMessage) =
+  ## PollCreationMessage: name (2), options (3, com optionName 1) e selectableOptionsCount (4; 0 = várias).
+  var pos = 0
+  var campo, wt: int
+  res.pollOpcoes = @[]
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 2:
+      if wt == 2: res.text = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2:
+        let sub = lerSlice(buf, pos)
+        var p2 = 0
+        var c2, w2: int
+        var nome = ""
+        while lerTag(sub, p2, c2, w2):
+          if c2 == 1 and w2 == 2: nome = lerSlice(sub, p2)
+          else: pularCampo(sub, p2, w2)
+        res.pollOpcoes.add nome
+      else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: res.pollMax = int(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
 proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
   var pos = 0
   var campo, wt: int
@@ -910,10 +937,31 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
     of 35:
       if wt == 2: result.pinSegundos = duracaoAddOn(lerSlice(buf, pos))
       else: pularCampo(buf, pos, wt)
-    of 49, 60, 64, 93, 111, 119:
+    of 49, 60, 64, 111, 119:
+      # PollCreationMessage (as versões 1, 2, 3, 5 e 6 têm o mesmo formato).
+      if wt == 2:
+        result.kind = "poll"
+        decodificarCriacaoEnquete(lerSlice(buf, pos), result)
+      else: pularCampo(buf, pos, wt)
+    of 93:
       if wt == 2:
         result.kind = "poll"
         pularCampo(buf, pos, wt)
+      else: pularCampo(buf, pos, wt)
+    of 50:
+      # PollUpdateMessage: um voto (cifrado). targetId = a enquete votada (pollCreationMessageKey).
+      if wt == 2:
+        result.kind = "poll_vote"
+        let sub = lerSlice(buf, pos)
+        var p2 = 0
+        var c2, w2: int
+        while lerTag(sub, p2, c2, w2):
+          if c2 == 1 and w2 == 2:
+            let k = decodificarMessageKey(lerSlice(sub, p2))
+            result.targetId = k.id
+            result.targetChat = k.remoteJid
+            result.targetFromMe = k.fromMe
+          else: pularCampo(sub, p2, w2)
       else: pularCampo(buf, pos, wt)
     of 14, 25, 36, 42, 45:
       # Mensagens de contas comerciais: HSM (14), template (25), lista (36), botões (42), interativa (45).
@@ -2248,3 +2296,76 @@ proc decodificarAtualizacoesCanalRet*(buf: string): tuple[itens: seq[PbAtualizac
     of 1: (if wt == 2: result.itens.add decodificarAtualizacaoCanal(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt))
     of 2: (if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt))
     else: pularCampo(buf, pos, wt)
+
+# --- Enquetes ------------------------------------------------------------------------------------
+
+proc campoBytes*(buf: string, alvo: int): string =
+  ## Os bytes do primeiro campo `alvo` (tipo 2) de uma mensagem protobuf; "" se não houver.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == alvo and wt == 2: return lerSlice(buf, pos)
+    pularCampo(buf, pos, wt)
+
+proc codificarArrayString*(xs: seq[string]): string =
+  ## Neonize ArrayString: data (1, repetido).
+  result = ""
+  for x in xs: addStr(result, 1, x)
+
+proc codificarMessageInfoMinima*(chat, sender: string, fromMe, grupo: bool, id: string): string =
+  ## MessageInfo com todos os campos obrigatórios (proto2) preenchidos: só chat, autor e id importam
+  ## para montar o voto de uma enquete (BuildPollVote). Usada quando não se tem o MessageInfo original.
+  let vazio = codificarJid(PbJid())
+  var src = ""
+  addMsgField(src, 1, codificarJid(parsearJidString(chat)))
+  addMsgField(src, 2, (if sender.len > 0: codificarJid(parsearJidString(sender)) else: vazio))
+  addBool(src, 3, fromMe)
+  addBool(src, 4, grupo)
+  addMsgField(src, 6, vazio)
+  addMsgField(src, 7, vazio)
+  addMsgField(src, 8, vazio)
+  result = ""
+  addMsgField(result, 1, src)
+  addStr(result, 2, id)
+  addI64(result, 3, 0)
+  addStr(result, 4, "")
+  addStr(result, 5, "")
+  addI64(result, 6, 0)
+  addStr(result, 7, "")
+  addBool(result, 8, false)
+  addStr(result, 9, "")
+  addStr(result, 10, "")
+
+proc decodificarVotoAbertoRet*(buf: string): tuple[erro: string, opcoes: seq[string]] =
+  ## ReturnFunctionWithError de DecryptPollVote: Error (1) e PollVoteMessage (3) com selectedOptions (1):
+  ## o SHA-256 do nome de cada opção escolhida. Nenhuma = a pessoa tirou o voto.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 2:
+        let sub = lerSlice(buf, pos)
+        var p2 = 0
+        var c2, w2: int
+        while lerTag(sub, p2, c2, w2):
+          if c2 == 1 and w2 == 2: result.opcoes.add lerSlice(sub, p2)
+          else: pularCampo(sub, p2, w2)
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc decodificarVotoMontadoRet*(buf: string): PbBuildMessageRet =
+  ## BuildPollVoteReturnFunction: PollVote (1, a mensagem pronta para enviar) e Error (2).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2: result.msgBytes = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)

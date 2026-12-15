@@ -81,6 +81,9 @@ type
   FnCanalMsgs = proc(id: cstring, buf: pointer, size: cint, count, before: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnCanalReagir = proc(id: cstring, buf: pointer, size: cint, serverId: cint, reacao, msgId: cstring): pointer {.cdecl, gcsafe.}
   FnBytesDeTexto = proc(id, texto: cstring): ptr BytesReturn {.cdecl, gcsafe.}
+  FnCriarEnquete = proc(id, nome: cstring, opcoes: pointer, tam: cint, selecionaveis: cint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnVotarEnquete = proc(id: cstring, info: pointer, infoTam: cint, opcoes: pointer, opTam: cint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnAbrirVoto = proc(id: cstring, msg: pointer, tam: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnJidBytes = proc(id: cstring, buf: pointer, size: cint, params: pointer, paramsLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnUploadFile = proc(id, path: cstring, mediaType: cint, tag: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnDownloadToPath = proc(id: cstring, buf: pointer, size: cint, path, tag: cstring): pointer {.cdecl, gcsafe.}
@@ -211,6 +214,9 @@ var
   fnSilenciarCanal: FnJidBool                        ## NewsletterToggleMute
   fnReagirCanal: FnCanalReagir                       ## NewsletterSendReaction
   fnCanalPeloConvite: FnBytesDeTexto                 ## GetNewsletterInfoWithInvite
+  fnCriarEnquete: FnCriarEnquete                     ## BuildPollVoteCreation
+  fnVotarEnquete: FnVotarEnquete                     ## BuildPollVote
+  fnAbrirVoto: FnAbrirVoto                           ## DecryptPollVote
   fnLeaveGroup: FnSendAppState
   fnSetGroupName, fnSetGroupMemberAddMode: FnJidStr
   fnSetGroupAnnounce, fnSetGroupLocked, fnSetGroupJoinApproval: FnJidBool
@@ -444,6 +450,9 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSilenciarCanal = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("NewsletterToggleMute")))
   fnReagirCanal = cast[FnCanalReagir](winGetProcAddress(dllHandle, cstring("NewsletterSendReaction")))
   fnCanalPeloConvite = cast[FnBytesDeTexto](winGetProcAddress(dllHandle, cstring("GetNewsletterInfoWithInvite")))
+  fnCriarEnquete = cast[FnCriarEnquete](winGetProcAddress(dllHandle, cstring("BuildPollVoteCreation")))
+  fnVotarEnquete = cast[FnVotarEnquete](winGetProcAddress(dllHandle, cstring("BuildPollVote")))
+  fnAbrirVoto = cast[FnAbrirVoto](winGetProcAddress(dllHandle, cstring("DecryptPollVote")))
   fnSetGroupName = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupName")))
   fnSetGroupMemberAddMode = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupMemberAddMode")))
   fnSetGroupAnnounce = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupAnnounce")))
@@ -1109,6 +1118,38 @@ proc neonizeCanalPeloConvite*(codigo: string): tuple[canal: PbCanal, erro: strin
   let raw = lerBytesRet(fnCanalPeloConvite(cstring(GO_UUID), cstring(codigo)))
   if raw.len == 0: return (PbCanal(), "Resposta vazia.")
   decodificarCanalRet(raw)
+
+proc neonizeMontarEnquete*(pergunta: string, opcoes: seq[string], umaResposta: bool): PbBuildMessageRet =
+  ## Monta a mensagem de enquete (com o segredo que cifra os votos); quem chama envia.
+  if dllHandle == nil or fnCriarEnquete == nil:
+    return PbBuildMessageRet(erro: "BuildPollVoteCreation" & SEM_FUNCAO)
+  let ops = codificarArrayString(opcoes)
+  let p = if ops.len > 0: unsafeAddr ops[0] else: nil
+  let raw = lerBytesRet(fnCriarEnquete(cstring(GO_UUID), cstring(pergunta), p, cint(ops.len),
+                                       cint(if umaResposta: 1 else: 0)))
+  if raw.len == 0: return PbBuildMessageRet(erro: "Resposta vazia em BuildPollVoteCreation.")
+  decodificarBuildMessageRet(raw)
+
+proc neonizeMontarVoto*(infoEnquete: string, opcoes: seq[string]): PbBuildMessageRet =
+  ## Monta o voto (cifrado) nas opções dadas pelo nome; lista vazia tira o voto. Quem chama envia.
+  if dllHandle == nil or fnVotarEnquete == nil:
+    return PbBuildMessageRet(erro: "BuildPollVote" & SEM_FUNCAO)
+  let info = infoEnquete
+  let ops = codificarArrayString(opcoes)
+  let pInfo = if info.len > 0: unsafeAddr info[0] else: nil
+  let pOps = if ops.len > 0: unsafeAddr ops[0] else: nil
+  let raw = lerBytesRet(fnVotarEnquete(cstring(GO_UUID), pInfo, cint(info.len), pOps, cint(ops.len)))
+  if raw.len == 0: return PbBuildMessageRet(erro: "Resposta vazia em BuildPollVote.")
+  decodificarVotoMontadoRet(raw)
+
+proc neonizeAbrirVoto*(mensagemNeonize: string): tuple[erro: string, opcoes: seq[string]] =
+  ## Decifra um voto recebido (a mensagem do evento, como veio). Devolve o SHA-256 de cada opção escolhida.
+  if dllHandle == nil or fnAbrirVoto == nil: return ("DecryptPollVote" & SEM_FUNCAO, @[])
+  let m = mensagemNeonize
+  if m.len == 0: return ("Mensagem vazia.", @[])
+  let raw = lerBytesRet(fnAbrirVoto(cstring(GO_UUID), unsafeAddr m[0], cint(m.len)))
+  if raw.len == 0: return ("Resposta vazia em DecryptPollVote.", @[])
+  decodificarVotoAbertoRet(raw)
 
 proc neonizeSairDoGrupo*(grupo: string): string =
   if dllHandle == nil or fnLeaveGroup == nil: return "LeaveGroup" & SEM_FUNCAO

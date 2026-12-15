@@ -3,6 +3,9 @@ proc atualizarBloqueados(e: var Estado) {.gcsafe.}   # em wpp_conversas_cmd.inc
 proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.gcsafe.}   # em wpp_status.inc
 proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage): bool {.gcsafe.}   # em wpp_status.inc
 proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
+proc meuJidParaEnquete(): string {.gcsafe.}   # em wpp_enquetes.inc
+proc registrarEnqueteRecebida(chatCanon, msgId: string, m: PbE2EMessage, info: string, substituir: bool) {.gcsafe.}   # em wpp_enquetes.inc
+proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, chatCanon, senderCanon: string) {.gcsafe.}   # em wpp_enquetes.inc
 
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false) {.gcsafe.}   # em wpp_conversas_cmd.inc
 # LiteZapp — Sessão Neonize FFI: iniciar, reconectar, QR Code e pareamento por número.
@@ -207,6 +210,14 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
           e.msgRemetentes[mi.id] = remJid
         if wm.rawE2E.len > 0:
           protosBatch.add RegMidiaProto(msgId: mi.id, chatId: idCanon, mime: wm.msg.mimetype, proto: wm.rawE2E)
+        if wm.msg.kind == "poll":
+          # Do histórico não vem o MessageInfo: monta um com chat, autor e id (o que o voto precisa).
+          let chatRaw = if wm.remoteJid.len > 0: wm.remoteJid else: idCanon
+          let autorRaw = if wm.fromMe: meuJidParaEnquete()
+                         elif wm.participant.len > 0: wm.participant
+                         else: chatRaw
+          registrarEnqueteRecebida(idCanon, mi.id, wm.msg,
+            codificarMessageInfoMinima(chatRaw, autorRaw, wm.fromMe, ehGrupo(idCanon), mi.id), false)
     if msgsHist.len > 0:
       msgsHist.sort(proc (a, b: MsgInfo): int = cmp(a.t, b.t))
       paresHist.sort(proc (a, b: tuple[m: MsgInfo, remJid: string]): int = cmp(a.m.t, b.m.t))
@@ -415,12 +426,18 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
         enviarEvento(EV_REACAO_MSG, chatCanon & SEP_CAMPO & nm.msg.targetId & SEP_CAMPO & novaReac)
     return
 
+  if nm.msg.kind == "poll_vote":
+    tratarVotoNeonize(e, payload, nm, chatCanon, senderCanon)
+    return
+
   let msgId = nm.info.id.strip()
   if msgId.len == 0: return
   let rawTs = if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix()
   let ackIni = if src.isFromMe: ACK_ENVIADA else: -1
   let mi = pbMsgParaMsgInfo(e, chatCanon, msgId, senderCanon, src.isFromMe, rawTs, ackIni, nm.info.pushname, nm.msg)
   if mi.texto.len == 0: return
+  if nm.msg.kind == "poll":
+    registrarEnqueteRecebida(chatCanon, mi.id, nm.msg, campoBytes(payload, 1), true)
   # Meta IA responde aos pedaços (streaming), cada um com o texto acumulado: o pedaço novo substitui a
   # resposta anterior em vez de virar outra mensagem.
   if doRobo:

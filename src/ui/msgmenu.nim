@@ -8,7 +8,7 @@ import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n
 type
   AcaoMsg* = enum
     amNenhuma
-    amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
+    amAbrirEnquete, amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
@@ -88,6 +88,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   let deTerceiro = unica and not m.euMesmo
   let autor = if unica: autorDoId(m.id) else: ""
 
+  if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
   if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
   if unica and not ehApagada(m): result.add amResponder                                    # 2
   if grupo and deTerceiro and autor.len > 0: result.add amResponderPrivado                 # 3
@@ -113,6 +114,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
+  of amAbrirEnquete: t("Abrir enquete", "Open poll", "Abrir encuesta")
   of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
   of amResponder: t("Responder", "Reply", "Responder")
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
