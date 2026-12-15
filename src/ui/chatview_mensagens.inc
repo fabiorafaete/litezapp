@@ -833,6 +833,17 @@ proc reagirMsgSelecionadaCom(emoji: string) =
   reagirMsg(chatAbertoId, m.id, alt.emojiFinal, anunciarPadrao = false)
   falar(if alt.removida: t("Reação removida.", "Reaction removed.", "Reacción quitada.") else: alt.emojiFinal)
 
+proc lerTextoCompleto(m: MsgUi) =
+  ## Enter numa mensagem de texto (ou "Ler texto completo" no menu): abre o texto só de leitura para ler
+  ## com calma, selecionar e copiar. Na mensagem de voz transcrita, abre a transcrição.
+  let texto = textoCopiavel(m)
+  if texto.len == 0: return
+  let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: chatAbertoNome
+  let tipo = if msgEhVoz(m): t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
+             else: t("Mensagem de ", "Message from ", "Mensaje de ")
+  mostrarTextoMensagem(hwndPai, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
+  discard SetFocus(hwndListMsg)
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -850,6 +861,7 @@ proc abrirMenuMensagem() =
   of amConfirmarLinks:
     discard definirConfirmarAbertura(true)
     falar(t("Vou voltar a perguntar antes de abrir links.", "I'll ask again before opening links.", "Volveré a preguntar antes de abrir enlaces."))
+  of amLerTexto: lerTextoCompleto(alvos[0])
   of amCopiar:
     if copiarMsgs(hwndPai, alvos) and selIds.len > 0:
       limparSel()
@@ -881,7 +893,7 @@ proc abrirMenuMensagem() =
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 # --- Enquetes: a janela fica em ui/enquete.nim; aqui só se liga aos eventos do núcleo ---------------

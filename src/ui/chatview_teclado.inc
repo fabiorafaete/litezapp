@@ -555,6 +555,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
           reproduzirMensagemSelecionada()
         elif msg.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
           abrirLinkDaMensagem(msgsAtuais[idx], shiftOn)   # Shift+Enter mostra o aviso mesmo com "não perguntar mais"
+        elif msg.wParam == VK_RETURN and podeCopiar(msgsAtuais[idx]):
+          lerTextoCompleto(msgsAtuais[idx])
         else:
           falar(listaTexto(hwndListMsg, SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int))
     return true
