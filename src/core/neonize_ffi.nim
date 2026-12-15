@@ -600,7 +600,7 @@ proc definirReceptorVideo*(cb: FnVideoCb) =
 
 proc workerNeonize(dbCstr: cstring) {.thread.} =
   {.gcsafe.}:
-    let devProps = codificarDeviceProps("liteZapp", 0'i32)
+    let devProps = codificarDeviceProps("LiteZapp", 7'i32)   # 7 = DESKTOP: o celular mostra o nome (0 = "Outro dispositivo")
     var sub = SUB_EVENTOS
     let pDev = if devProps.len > 0: unsafeAddr devProps[0] else: nil
     let errPtr = fnNeonize(
