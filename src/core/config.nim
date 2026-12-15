@@ -21,22 +21,30 @@ const
   IDIOMA_CHAVES: array[Idioma, string] = ["pt", "en", "es"]
   TEMA_CHAVES: array[Tema, string] = ["claro", "escuro", "sistema"]
 
-proc idiomaDoSistema(): Idioma =
-  ## Inglês, espanhol ou português, conforme o idioma da interface do Windows.
-  ## Qualquer outro idioma fica em português, que é o padrão do LiteZapp.
-  result = idPt
+proc localeDoSistema*(): string =
+  ## Idioma e país do Windows em minúsculas, como "pt-br" ou "en-us". Vazio se não der para ler.
   when defined(windows):
     var buf: array[85, uint16]
     let n = getUserDefaultLocaleName(addr buf[0], buf.len.int32)
     if n <= 1: return
-    var s = ""
     for i in 0 ..< (n - 1):
       if buf[i] == 0 or buf[i] > 127: break
-      s.add chr(buf[i])
-    let cod = s.toLowerAscii()
-    if cod.startsWith("en"): result = idEn
-    elif cod.startsWith("es"): result = idEs
-    elif cod.startsWith("pt"): result = idPt
+      result.add chr(buf[i])
+    result = result.toLowerAscii()
+
+proc windowsDoBrasil*(): bool =
+  ## Verdadeiro se o Windows está configurado no Brasil (ou se não deu para saber o país).
+  let cod = localeDoSistema()
+  cod.len == 0 or cod.endsWith("-br") or not cod.contains('-')
+
+proc idiomaDoSistema(): Idioma =
+  ## Inglês, espanhol ou português, conforme o idioma da interface do Windows.
+  ## Qualquer outro idioma fica em português, que é o padrão do LiteZapp.
+  result = idPt
+  let cod = localeDoSistema()
+  if cod.startsWith("en"): result = idEn
+  elif cod.startsWith("es"): result = idEs
+  elif cod.startsWith("pt"): result = idPt
 
 type
   Config = object

@@ -191,17 +191,20 @@ proc iniciarQr(forcar: bool) =
 proc irParaNumero() =
   aguardandoFone = false
   setWinText(hwndLblStatus, t("Conectar por número", "Connect with a number", "Conectar con número"))
-  mostrarTela(tNumero, hwndEditNum, t("Digite seu telefone com código do país e DDD.",
-    "Enter your phone number with country code and area code.",
-    "Escribe tu teléfono con código de país y área."))
+  mostrarTela(tNumero, hwndEditNum, t("Digite seu telefone com código do país e DDD. Fora do Brasil, comece com +.",
+    "Enter your phone number with country code and area code, starting with +.",
+    "Escribe tu teléfono con código de país y área, empezando con +."))
 
 proc gerarCodigo() =
-  var fone = apenasDigitos(getWinText(hwndEditNum))
+  let digitado = getWinText(hwndEditNum).strip()
+  var fone = apenasDigitos(digitado)
   if fone.len < 10:
     falar(t("Número incompleto.", "Incomplete number.", "Número incompleto."))
     discard SetFocus(hwndEditNum)
     return
-  if fone.len <= 11: fone = "55" & fone
+  # Sem "+" e com Windows do Brasil, número curto é brasileiro sem o 55. Com "+" ou fora do Brasil,
+  # o número já vem com o código do país (ex.: EUA 1 + 10 dígitos, que antes virava 55 + 1...).
+  if not digitado.startsWith("+") and windowsDoBrasil() and fone.len <= 11: fone = "55" & fone
   aguardandoFone = true
   codigoAtual = ""
   setWinText(hwndEditCod, "")
