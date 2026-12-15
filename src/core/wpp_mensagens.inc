@@ -1093,7 +1093,7 @@ proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string])
 
 proc nomeNaConversa(chatId, nome: string): string =
   ## Nome de um contato dentro da conversa, no padrão do WhatsApp (nomecontato.nim): em grupo
-  ## "~perfil número" para quem não está salvo; na conversa particular, o título dela (o número).
+  ## "~perfil" para quem não está salvo (o número só quando não há perfil); na conversa particular, o título dela.
   if ehGrupo(chatId): remetenteGrupo(nome) else: tituloPrivado(nome)
 
 proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =

@@ -68,6 +68,28 @@ proc leitorDeTelaAtivo*(): bool =
   discard SystemParametersInfoW(SPI_GETSCREENREADER, 0, ativo.addr, 0)
   ativo != 0
 
+proc CoCreateInstance(clsid, outer: pointer, ctx: DWORD, iid, outObj: pointer): int32 {.importc, dynlib: "ole32", stdcall.}
+proc CoInitializeEx(reserved: pointer, coinit: DWORD): int32 {.importc, dynlib: "ole32", stdcall.}
+
+proc definirNomeAcessivel*(hwnd: HWND, nome: string) =
+  ## Nome lido pelo NVDA e pelo JAWS no próprio controle (não só no rótulo ao lado).
+  if hwnd == 0 or nome.len == 0: return
+  discard CoInitializeEx(nil, 2)   # COINIT_APARTMENTTHREADED; S_FALSE se já iniciado
+  var clsid = GUID(Data1: 0xB5F8350B'i32, Data2: 0x0548'u16, Data3: 0x48B1'u16,
+                   Data4: [0xA6'u8, 0xEE, 0x88, 0xBD, 0x00, 0xB4, 0xA5, 0xE7])
+  var iid = GUID(Data1: 0x6E26E776'i32, Data2: 0x04F0'u16, Data3: 0x495D'u16,
+                 Data4: [0x80'u8, 0xE4, 0x33, 0x30, 0x35, 0x2E, 0x31, 0x69])
+  var obj: pointer = nil
+  if CoCreateInstance(clsid.addr, nil, 1, iid.addr, obj.addr) != 0 or obj == nil: return
+  type FnStr = proc(this: pointer, hwnd: HWND, idObject, idChild: DWORD, idProp: ptr GUID, str: ptr WCHAR): int32 {.stdcall.}
+  type FnRel = proc(this: pointer): uint32 {.stdcall.}
+  let vtbl = cast[ptr UncheckedArray[pointer]](cast[ptr pointer](obj)[])
+  var prop = GUID(Data1: 0x608D3DF8'i32, Data2: 0x8128'u16, Data3: 0x4AA7'u16,
+                  Data4: [0xA4'u8, 0x28, 0xF5, 0x5E, 0x49, 0x26, 0x72, 0x91])
+  var w = utf8ToWchar(nome)
+  discard cast[FnStr](vtbl[7])(obj, hwnd, DWORD(-4), DWORD(0), prop.addr, w[0].addr)
+  discard cast[FnRel](vtbl[2])(obj)
+
 proc fontePadraoDialogo*(hFont: HFONT = 0): WPARAM =
   ## Fonte padrão do sistema usada em diálogos modais nativos (ou fallback fornecido).
   let sys = GetStockObject(DEFAULT_GUI_FONT)

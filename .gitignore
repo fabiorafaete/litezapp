@@ -2,6 +2,7 @@
 main.exe
 *.exe
 nimcache/
+src/utils/manifesto_app.res
 
 # Gerados ao rodar o app
 log/

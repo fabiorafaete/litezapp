@@ -839,9 +839,13 @@ proc neonizeReagirStatus*(autor, statusId, emoji: string): string =
 proc neonizeEnviarStatus*(msgBytes: string, destinatarios: seq[string]): PbSendMessageRet =
   ## Publica (ou apaga, com a mensagem de revogação) um Status por status@broadcast, cifrado só para
   ## `destinatarios` (e os meus aparelhos). Lista vazia = a privacidade do Status guardada no servidor.
-  if dllHandle == nil or fnEnviarStatus == nil:
+  ## A DLL atual não exporta LzEnviarStatus: o envio cai em SendMessage para status@broadcast,
+  ## a rota documentada. A privacidade usada é a que já está salva na conta.
+  if dllHandle == nil or fnSendMessage == nil:
     return PbSendMessageRet(erro: "Publicar Status indisponível nesta DLL do Neonize. Atualize a pasta bin.")
   if msgBytes.len == 0: return PbSendMessageRet(erro: "Status vazio.")
+  if fnEnviarStatus == nil:
+    return neonizeSendRawMessage("status@broadcast", msgBytes)
   let bruto = lerCStrEFree(fnEnviarStatus(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len),
                                           cstring(destinatarios.join(","))))
   try:

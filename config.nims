@@ -22,6 +22,15 @@ switch("passL", "-L\"" & utils & "\"")
 switch("app", "gui")
 switch("outdir", thisDir())
 
+# Um manifesto só. O Winim traz Common Controls 6 e o GCC acrescenta o default-manifest.o
+# (caminhos longos). Os dois juntos fazem o ld avisar "multiple non-default manifests".
+# -d:noRes tira o .res do Winim; o specs tira o objeto padrão do GCC; o nosso .res fica com os dois.
+switch("define", "noRes")
+let manifestoRc = utils / "manifesto_app.rc"
+let manifestoRes = utils / "manifesto_app.res"
+exec("windres -O coff -o \"" & manifestoRes & "\" \"" & manifestoRc & "\"")
+switch("passL", "-specs=\"" & (utils / "sem_manifesto_padrao.specs") & "\" \"" & manifestoRes & "\"")
+
 # 5) Release: executável pequeno e estável. `nim c -d:release src/main.nim` já aplica tudo isto.
 when defined(release):
   switch("mm", "orc")                  # memória determinística, sem pausas de coletor (áudio e ligação fluem)

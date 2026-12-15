@@ -66,11 +66,17 @@ static HRESULT audMFStartup(ULONG versao, DWORD flags) {
 #define MFCreateSourceReaderFromURL aud_MFCreateSourceReaderFromURL
 
 static ma_device g_capDevice;
+static ma_device g_micDevice;
+static int g_micAtivo = 0;
+static char* g_micBuffer = NULL;
+static size_t g_micSize = 0;
+static size_t g_micCap = 0;
 static bool g_isCapturing = false;
 static char* g_capBuffer = NULL;
 static size_t g_capSize = 0;
 static size_t g_capCap = 0;
 static volatile int g_capPaused = 0;
+static int g_capDeviceLigado = 0;
 static volatile float g_capNivelAtual = 0.0f;     /* pico 0..1 do bloco mais recente, para o medidor */
 static char g_dispositivoEntradaPreferido[256] = ""; /* "" = padrão do sistema */
 
@@ -109,6 +115,59 @@ void ma_capture_data_callback(ma_device* pDevice, void* pOutput, const void* pIn
     }
     memcpy(g_capBuffer + g_capSize, pInput, bytes);
     g_capSize += bytes;
+}
+
+/* Segundo dispositivo (microfone) enquanto o loopback enche g_capBuffer. */
+void ma_mic_mix_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    (void)pOutput;
+    if (!pInput || frameCount == 0 || g_capPaused) return;
+    size_t bytes = (size_t)frameCount * pDevice->capture.channels * ma_get_bytes_per_sample(pDevice->capture.format);
+    if (!g_micBuffer) {
+        g_micCap = 1024 * 128;
+        g_micBuffer = (char*)malloc(g_micCap);
+        if (!g_micBuffer) return;
+    }
+    if (g_micSize + bytes > g_micCap) {
+        size_t ncap = g_micCap ? g_micCap * 2 : 1024 * 64;
+        while (g_micSize + bytes > ncap) ncap *= 2;
+        char* nb = (char*)realloc(g_micBuffer, ncap);
+        if (!nb) return;
+        g_micBuffer = nb;
+        g_micCap = ncap;
+    }
+    memcpy(g_micBuffer + g_micSize, pInput, bytes);
+    g_micSize += bytes;
+}
+
+static void lz_misturar_microfone(void) {
+    if (g_micSize < 2 || !g_micBuffer) {
+        free(g_micBuffer);
+        g_micBuffer = NULL;
+        g_micSize = 0;
+        g_micCap = 0;
+        return;
+    }
+    size_t nL = g_capSize / 2;
+    size_t nM = g_micSize / 2;
+    size_t n = nL > nM ? nL : nM;
+    int16_t* out = (int16_t*)malloc(n * 2);
+    if (!out) return;
+    int16_t* loop = (int16_t*)g_capBuffer;
+    int16_t* mic = (int16_t*)g_micBuffer;
+    for (size_t i = 0; i < n; i++) {
+        int32_t s = (i < nL ? (int32_t)loop[i] : 0) + (i < nM ? (int32_t)mic[i] : 0);
+        if (s > 32767) s = 32767;
+        if (s < -32768) s = -32768;
+        out[i] = (int16_t)s;
+    }
+    free(g_capBuffer);
+    g_capBuffer = (char*)out;
+    g_capSize = n * 2;
+    g_capCap = n * 2;
+    free(g_micBuffer);
+    g_micBuffer = NULL;
+    g_micSize = 0;
+    g_micCap = 0;
 }
 
 /* Preenche *pId com o id do dispositivo de áudio (playback=0 / capture=1) cujo nome é `nome`.
@@ -239,15 +298,429 @@ int start_miniaudio_capture(void) {
     }
 
     g_isCapturing = true;
+    g_capDeviceLigado = 1;
+    return 0;
+}
+
+/* Loopback do dispositivo de saída padrão. comMic != 0 abre também o microfone e mistura na hora de parar.
+   Retorna 0 com os dois, 1 se o microfone falhou e ficou só o computador, negativo se o loopback falhou. */
+int start_miniaudio_loopback(int comMic) {
+    if (g_isCapturing) return -1;
+    g_capSize = 0;
+    g_capPaused = 0;
+    g_capNivelAtual = 0.0f;
+    g_micAtivo = 0;
+    g_micSize = 0;
+    if (!g_capBuffer) {
+        g_capCap = 1024 * 128;
+        g_capBuffer = (char*)malloc(g_capCap);
+    }
+    if (!g_capBuffer) return -2;
+    if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+
+    ma_device_config config = ma_device_config_init(ma_device_type_loopback);
+    config.capture.format    = ma_format_s16;
+    config.capture.channels  = 1;
+    config.playback.format   = ma_format_s16;
+    config.playback.channels = 1;
+    config.sampleRate        = 48000;
+    config.dataCallback      = ma_capture_data_callback;
+
+    if (ma_device_init(NULL, &config, &g_capDevice) != MA_SUCCESS) return -3;
+    if (ma_device_start(&g_capDevice) != MA_SUCCESS) {
+        ma_device_uninit(&g_capDevice);
+        return -4;
+    }
+    g_isCapturing = true;
+    g_capDeviceLigado = 1;
+
+    if (!comMic) return 0;
+
+    ma_device_config mic = ma_device_config_init(ma_device_type_capture);
+    mic.capture.format   = ma_format_s16;
+    mic.capture.channels = 1;
+    mic.sampleRate       = 48000;
+    mic.dataCallback     = ma_mic_mix_callback;
+
+    static ma_device_id idEntrada;
+    ma_context* pCtx = NULL;
+    if (ma_context_init(NULL, 0, NULL, &g_capCtx) == MA_SUCCESS) {
+        g_capCtxValido = 1;
+        pCtx = &g_capCtx;
+        if (lz_audio_achar_id(&g_capCtx, 1, g_dispositivoEntradaPreferido, &idEntrada))
+            mic.capture.pDeviceID = &idEntrada;
+    }
+    if (ma_device_init(pCtx, &mic, &g_micDevice) != MA_SUCCESS) {
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+        return 1;
+    }
+    if (ma_device_start(&g_micDevice) != MA_SUCCESS) {
+        ma_device_uninit(&g_micDevice);
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+        return 1;
+    }
+    g_micAtivo = 1;
+    return 0;
+}
+
+/* Captura só a árvore de processos pedida (loopback por PID, Windows 10 2004+). */
+#define LZ_NPROC 8
+static char* g_pbBuf[LZ_NPROC];
+static size_t g_pbSize[LZ_NPROC];
+static size_t g_pbLim[LZ_NPROC];
+static int g_pbRate[LZ_NPROC];
+static int g_pbCh[LZ_NPROC];
+static int g_pbFloat[LZ_NPROC];
+static void* g_pbClient[LZ_NPROC];
+static void* g_pbCapCli[LZ_NPROC];
+static double g_pbFase[LZ_NPROC];
+static int g_pbN = 0;
+static volatile int g_pbRun = 0;
+static HANDLE g_pbThread = NULL;
+static HANDLE g_pbPronto = NULL;
+static DWORD g_pbPids[LZ_NPROC];
+static int g_pbPedidos = 0;
+static int g_pbResultado = -1;
+
+static const GUID LZ_IID_IUnknown = {0x00000000,0x0000,0x0000,{0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}};
+static const GUID LZ_IID_AudioClient = {0x1CB9AD4C,0xDBFA,0x4c32,{0xB1,0x78,0xC2,0xF5,0x68,0xA7,0x03,0xB2}};
+static const GUID LZ_IID_Capture = {0xC8ADBD64,0xE71E,0x48a0,{0xA4,0xDE,0x18,0x5C,0x39,0x5C,0xD3,0x17}};
+static const GUID LZ_IID_Handler = {0x41D949AB,0x9862,0x444A,{0x80,0xF6,0xC2,0x61,0x33,0x4D,0xA5,0xEB}};
+static const GUID LZ_IID_Agile = {0x94EA2B94,0xE9CC,0x49E0,{0xC0,0xFF,0xEE,0x64,0xCA,0x8F,0x5B,0x90}};
+
+typedef struct LzHandler {
+    void** lpVtbl;
+    LONG ref;
+    HANDLE done;
+    HRESULT hr;
+    void* client;
+} LzHandler;
+
+static HRESULT STDMETHODCALLTYPE lz_h_qi(void* This, const GUID* riid, void** ppv) {
+    LzHandler* h = (LzHandler*)This;
+    if (!ppv) return (HRESULT)0x80004003;
+    *ppv = NULL;
+    if (memcmp(riid, &LZ_IID_IUnknown, sizeof(GUID)) == 0 || memcmp(riid, &LZ_IID_Handler, sizeof(GUID)) == 0 ||
+        memcmp(riid, &LZ_IID_Agile, sizeof(GUID)) == 0) {
+        *ppv = This;
+        InterlockedIncrement(&h->ref);
+        return 0;
+    }
+    return (HRESULT)0x80004002;
+}
+static ULONG STDMETHODCALLTYPE lz_h_add(void* This) { return (ULONG)InterlockedIncrement(&((LzHandler*)This)->ref); }
+static ULONG STDMETHODCALLTYPE lz_h_rel(void* This) {
+    ULONG r = (ULONG)InterlockedDecrement(&((LzHandler*)This)->ref);
+    if (r == 0) free(This);
+    return r;
+}
+static HRESULT STDMETHODCALLTYPE lz_h_done(void* This, void* op) {
+    LzHandler* h = (LzHandler*)This;
+    void** ov = *(void***)op;
+    typedef HRESULT (STDMETHODCALLTYPE *FnGAR)(void*, HRESULT*, void**);
+    HRESULT hrAct = 0;
+    void* unk = NULL;
+    HRESULT hr = ((FnGAR)ov[3])(op, &hrAct, &unk);
+    h->hr = hr < 0 ? hr : hrAct;
+    if (h->hr >= 0 && unk) {
+        void** uv = *(void***)unk;
+        typedef HRESULT (STDMETHODCALLTYPE *FnQI)(void*, const GUID*, void**);
+        typedef ULONG (STDMETHODCALLTYPE *FnRel)(void*);
+        ((FnQI)uv[0])(unk, &LZ_IID_AudioClient, &h->client);
+        ((FnRel)uv[2])(unk);
+    }
+    SetEvent(h->done);
+    return 0;
+}
+
+static void lz_pb_emit(int idx, float mono) {
+    if (g_pbRate[idx] < 1000) g_pbRate[idx] = 48000;
+    g_pbFase[idx] += 48000.0 / (double)g_pbRate[idx];
+    while (g_pbFase[idx] >= 1.0) {
+        g_pbFase[idx] -= 1.0;
+        int32_t s = (int32_t)(mono * 32767.0f);
+        if (s > 32767) s = 32767;
+        if (s < -32768) s = -32768;
+        int16_t v = (int16_t)s;
+        if (g_pbSize[idx] + 2 > g_pbLim[idx]) {
+            size_t ncap = g_pbLim[idx] ? g_pbLim[idx] * 2 : 1024 * 128;
+            char* nb = (char*)realloc(g_pbBuf[idx], ncap);
+            if (!nb) return;
+            g_pbBuf[idx] = nb;
+            g_pbLim[idx] = ncap;
+        }
+        memcpy(g_pbBuf[idx] + g_pbSize[idx], &v, 2);
+        g_pbSize[idx] += 2;
+    }
+}
+
+static void lz_pb_quadro(int idx, const BYTE* data, UINT32 frames, DWORD flags) {
+    int ch = g_pbCh[idx] > 0 ? g_pbCh[idx] : 1;
+    for (UINT32 i = 0; i < frames; i++) {
+        float acc = 0.0f;
+        if (!(flags & 2)) {
+            for (int c = 0; c < ch; c++) {
+                if (g_pbFloat[idx]) acc += ((const float*)data)[i * ch + c];
+                else acc += ((const int16_t*)data)[i * ch + c] / 32768.0f;
+            }
+            acc /= (float)ch;
+        }
+        lz_pb_emit(idx, acc);
+    }
+}
+
+static int lz_abrir_pid(DWORD pid) {
+    if (g_pbN >= LZ_NPROC || pid == 0) return -1;
+    static void* vtbl[4];
+    static int vtblOk = 0;
+    if (!vtblOk) { vtbl[0] = (void*)lz_h_qi; vtbl[1] = (void*)lz_h_add; vtbl[2] = (void*)lz_h_rel; vtbl[3] = (void*)lz_h_done; vtblOk = 1; }
+    LzHandler* h = (LzHandler*)calloc(1, sizeof(LzHandler));
+    if (!h) return -1;
+    h->lpVtbl = vtbl;
+    h->ref = 1;
+    h->done = CreateEventW(NULL, TRUE, FALSE, NULL);
+    h->hr = (HRESULT)0x80004005;
+
+    struct { int tipo; DWORD alvo; int modo; } act;
+    memset(&act, 0, sizeof act);
+    act.tipo = 1;
+    act.alvo = pid;
+    struct { WORD vt, a, b, c; DWORD cb; void* dados; } prop;
+    memset(&prop, 0, sizeof prop);
+    prop.vt = 65;
+    prop.cb = (DWORD)sizeof(act);
+    prop.dados = &act;
+
+    HMODULE dll = LoadLibraryW(L"mmdevapi.dll");
+    typedef HRESULT (STDMETHODCALLTYPE *FnAct)(const wchar_t*, const GUID*, void*, void*, void**);
+    FnAct fn = dll ? (FnAct)GetProcAddress(dll, "ActivateAudioInterfaceAsync") : NULL;
+    void* op = NULL;
+    HRESULT hr = fn ? fn(L"VAD\\Process_Loopback", &LZ_IID_AudioClient, &prop, h, &op) : (HRESULT)0x80004001;
+    if (hr >= 0 && op) WaitForSingleObject(h->done, 5000);
+    if (op) {
+        void** ov = *(void***)op;
+        typedef ULONG (STDMETHODCALLTYPE *FnRel)(void*);
+        ((FnRel)ov[2])(op);
+    }
+    void* client = h->client;
+    HRESULT hrCli = h->hr;
+    CloseHandle(h->done);
+    typedef ULONG (STDMETHODCALLTYPE *FnRelH)(void*);
+    ((FnRelH)vtbl[2])(h);
+    if (hr < 0 || hrCli < 0 || !client) return -1;
+
+    void** cv = *(void***)client;
+    typedef HRESULT (STDMETHODCALLTYPE *FnMix)(void*, WAVEFORMATEX**);
+    typedef HRESULT (STDMETHODCALLTYPE *FnInit)(void*, int, DWORD, long long, long long, const WAVEFORMATEX*, const GUID*);
+    typedef HRESULT (STDMETHODCALLTYPE *FnSvc)(void*, const GUID*, void**);
+    typedef HRESULT (STDMETHODCALLTYPE *FnStart)(void*);
+    typedef ULONG (STDMETHODCALLTYPE *FnRel)(void*);
+    /* Mesmo formato do exemplo da Microsoft: PCM 16 bits, estéreo, 44100.
+       LOOPBACK | AUTOCONVERTPCM isola o processo e converte para este formato. */
+    WAVEFORMATEX pcm;
+    memset(&pcm, 0, sizeof pcm);
+    pcm.wFormatTag = 1;
+    pcm.nChannels = 2;
+    pcm.nSamplesPerSec = 44100;
+    pcm.wBitsPerSample = 16;
+    pcm.nBlockAlign = 4;
+    pcm.nAvgBytesPerSec = 44100 * 4;
+    int idx = g_pbN;
+    g_pbCh[idx] = 2;
+    g_pbRate[idx] = 44100;
+    g_pbFloat[idx] = 0;
+    HRESULT hrI = ((FnInit)cv[3])(client, 0, 0x00020000u | 0x80000000u, 0, 0, &pcm, NULL);
+    if (hrI < 0) { ((FnRel)cv[2])(client); return -1; }
+    void* cap = NULL;
+    if (((FnSvc)cv[14])(client, &LZ_IID_Capture, &cap) < 0 || !cap) { ((FnRel)cv[2])(client); return -1; }
+    if (((FnStart)cv[10])(client) < 0) {
+        void** capv = *(void***)cap;
+        ((FnRel)capv[2])(cap);
+        ((FnRel)cv[2])(client);
+        return -1;
+    }
+    g_pbClient[idx] = client;
+    g_pbCapCli[idx] = cap;
+    g_pbFase[idx] = 0;
+    g_pbN++;
+    return 0;
+}
+
+static void lz_ler_processos(void) {
+    for (int i = 0; i < g_pbN; i++) {
+        if (g_capPaused || !g_pbCapCli[i]) continue;
+        void** v = *(void***)g_pbCapCli[i];
+        typedef HRESULT (STDMETHODCALLTYPE *FnNext)(void*, UINT32*);
+        typedef HRESULT (STDMETHODCALLTYPE *FnBuf)(void*, BYTE**, UINT32*, DWORD*, UINT64*, UINT64*);
+        typedef HRESULT (STDMETHODCALLTYPE *FnRelB)(void*, UINT32);
+        UINT32 pacote = 0;
+        while (((FnNext)v[5])(g_pbCapCli[i], &pacote) >= 0 && pacote > 0) {
+            BYTE* data = NULL;
+            UINT32 frames = 0;
+            DWORD flags = 0;
+            if (((FnBuf)v[3])(g_pbCapCli[i], &data, &frames, &flags, NULL, NULL) < 0) break;
+            lz_pb_quadro(i, data, frames, flags);
+            ((FnRelB)v[4])(g_pbCapCli[i], frames);
+        }
+    }
+}
+
+static void lz_fechar_processos(void) {
+    for (int i = 0; i < g_pbN; i++) {
+        if (g_pbClient[i]) {
+            void** cv = *(void***)g_pbClient[i];
+            typedef HRESULT (STDMETHODCALLTYPE *FnStop)(void*);
+            typedef ULONG (STDMETHODCALLTYPE *FnRel)(void*);
+            ((FnStop)cv[11])(g_pbClient[i]);
+            if (g_pbCapCli[i]) {
+                void** capv = *(void***)g_pbCapCli[i];
+                ((FnRel)capv[2])(g_pbCapCli[i]);
+            }
+            ((FnRel)cv[2])(g_pbClient[i]);
+        }
+        g_pbClient[i] = NULL;
+        g_pbCapCli[i] = NULL;
+    }
+}
+
+static void lz_misturar_processos(void) {
+    size_t n = 0;
+    for (int i = 0; i < g_pbN; i++) {
+        size_t ns = g_pbSize[i] / 2;
+        if (ns > n) n = ns;
+    }
+    if (n > 0) {
+        int32_t* acc = (int32_t*)calloc(n, sizeof(int32_t));
+        int16_t* out = acc ? (int16_t*)malloc(n * 2) : NULL;
+        if (acc && out) {
+            for (int i = 0; i < g_pbN; i++) {
+                int16_t* s = (int16_t*)g_pbBuf[i];
+                size_t ns = g_pbSize[i] / 2;
+                for (size_t j = 0; j < ns; j++) acc[j] += s[j];
+            }
+            for (size_t j = 0; j < n; j++) {
+                int32_t s = acc[j];
+                if (s > 32767) s = 32767;
+                if (s < -32768) s = -32768;
+                out[j] = (int16_t)s;
+            }
+            free(g_capBuffer);
+            g_capBuffer = (char*)out;
+            g_capSize = n * 2;
+            g_capCap = n * 2;
+        } else {
+            free(out);
+        }
+        free(acc);
+    }
+    for (int i = 0; i < LZ_NPROC; i++) {
+        free(g_pbBuf[i]);
+        g_pbBuf[i] = NULL;
+        g_pbSize[i] = 0;
+        g_pbLim[i] = 0;
+    }
+    g_pbN = 0;
+}
+
+static DWORD WINAPI lz_thread_processos(void* unused) {
+    (void)unused;
+    CoInitializeEx(NULL, 0);
+    g_pbN = 0;
+    g_pbResultado = -5;
+    for (int i = 0; i < g_pbPedidos; i++) {
+        if (lz_abrir_pid(g_pbPids[i]) == 0) g_pbResultado = 0;
+    }
+    SetEvent(g_pbPronto);
+    if (g_pbResultado < 0) { CoUninitialize(); return 0; }
+    while (g_pbRun) {
+        lz_ler_processos();
+        Sleep(10);
+    }
+    lz_fechar_processos();
+    CoUninitialize();
+    return 0;
+}
+
+/* 0 = abriu ao menos um processo. Negativo = nenhum. O microfone, se pedido, é o mesmo de sempre. */
+int start_captura_processos(const uint32_t* pids, int n, int comMic) {
+    if (g_isCapturing || !pids || n < 1) return -1;
+    if (n > LZ_NPROC) n = LZ_NPROC;
+    g_capSize = 0;
+    g_capPaused = 0;
+    g_micAtivo = 0;
+    g_micSize = 0;
+    g_pbPedidos = n;
+    for (int i = 0; i < n; i++) g_pbPids[i] = pids[i];
+    if (!g_capBuffer) {
+        g_capCap = 1024 * 128;
+        g_capBuffer = (char*)malloc(g_capCap);
+    }
+    if (!g_capBuffer) return -2;
+    if (!g_pbPronto) g_pbPronto = CreateEventW(NULL, TRUE, FALSE, NULL);
+    ResetEvent(g_pbPronto);
+    g_pbRun = 1;
+    g_pbThread = CreateThread(NULL, 0, lz_thread_processos, NULL, 0, NULL);
+    if (!g_pbThread) return -3;
+    WaitForSingleObject(g_pbPronto, 8000);
+    if (g_pbResultado < 0) {
+        g_pbRun = 0;
+        WaitForSingleObject(g_pbThread, 3000);
+        CloseHandle(g_pbThread);
+        g_pbThread = NULL;
+        return g_pbResultado;
+    }
+    g_isCapturing = true;
+    if (!comMic) return 0;
+
+    ma_device_config mic = ma_device_config_init(ma_device_type_capture);
+    mic.capture.format   = ma_format_s16;
+    mic.capture.channels = 1;
+    mic.sampleRate       = 48000;
+    mic.dataCallback     = ma_mic_mix_callback;
+    static ma_device_id idEntrada;
+    ma_context* pCtx = NULL;
+    if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+    if (ma_context_init(NULL, 0, NULL, &g_capCtx) == MA_SUCCESS) {
+        g_capCtxValido = 1;
+        pCtx = &g_capCtx;
+        if (lz_audio_achar_id(&g_capCtx, 1, g_dispositivoEntradaPreferido, &idEntrada))
+            mic.capture.pDeviceID = &idEntrada;
+    }
+    if (ma_device_init(pCtx, &mic, &g_micDevice) != MA_SUCCESS) {
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+        return 1;
+    }
+    if (ma_device_start(&g_micDevice) != MA_SUCCESS) {
+        ma_device_uninit(&g_micDevice);
+        if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+        return 1;
+    }
+    g_micAtivo = 1;
     return 0;
 }
 
 size_t stop_miniaudio_capture(void** outData) {
     if (!g_isCapturing) return 0;
     g_capPaused = 0;
-    ma_device_stop(&g_capDevice);
-    ma_device_uninit(&g_capDevice);
+    if (g_pbThread) {
+        g_pbRun = 0;
+        WaitForSingleObject(g_pbThread, 5000);
+        CloseHandle(g_pbThread);
+        g_pbThread = NULL;
+        lz_misturar_processos();
+    }
+    if (g_capDeviceLigado) {
+        ma_device_stop(&g_capDevice);
+        ma_device_uninit(&g_capDevice);
+        g_capDeviceLigado = 0;
+    }
+    if (g_micAtivo) {
+        ma_device_stop(&g_micDevice);
+        ma_device_uninit(&g_micDevice);
+        g_micAtivo = 0;
+    }
     if (g_capCtxValido) { ma_context_uninit(&g_capCtx); g_capCtxValido = 0; }
+    lz_misturar_microfone();
     g_isCapturing = false;
     g_capNivelAtual = 0.0f;
     *outData = g_capBuffer;
@@ -623,6 +1096,8 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
 """.}
 
 proc start_miniaudio_capture(): cint {.importc, nodecl.}
+proc start_miniaudio_loopback(comMic: cint): cint {.importc, nodecl.}
+proc start_captura_processos(pids: ptr uint32, n: cint, comMic: cint): cint {.importc, nodecl.}
 proc stop_miniaudio_capture(outData: ptr pointer): csize_t {.importc, nodecl.}
 proc pause_miniaudio_capture(p: cint) {.importc, nodecl.}
 proc lz_audio_listar_dispositivos(tipoCaptura: cint, outNomes: pointer, maxN: cint): cint {.importc, nodecl.}
@@ -1469,6 +1944,48 @@ proc iniciarGravacao*(): bool =
   gravando = true
   gravacaoPausada = false
   falar("Gravando.")
+  true
+
+proc iniciarGravacaoComputador*(comVoz: bool): bool =
+  ## Loopback do computador. Com `comVoz`, mistura o microfone na mesma gravação.
+  pararReproducao()
+  if gravando: return false
+  tocarSom(sGravacaoInicio)
+  let res = start_miniaudio_loopback(if comVoz: 1 else: 0)
+  if res < 0:
+    falar("Não foi possível gravar o áudio do computador.")
+    escreverLog("Áudio: falha ao iniciar o loopback (código " & $res & ").")
+    return false
+  gravando = true
+  gravacaoPausada = false
+  if not comVoz:
+    falar("Gravando só o áudio do computador.")
+  elif res == 1:
+    falar("Microfone indisponível. Gravando só o áudio do computador.")
+  else:
+    falar("Gravando o áudio do computador e a sua voz.")
+  true
+
+proc iniciarGravacaoAplicativos*(pids: openArray[uint32], comVoz: bool): bool =
+  ## Só os processos marcados. Não cai no áudio do computador inteiro.
+  if pids.len == 0: return false
+  pararReproducao()
+  if gravando: return false
+  tocarSom(sGravacaoInicio)
+  var lista = @pids
+  let res = start_captura_processos(addr lista[0], lista.len.cint, if comVoz: 1 else: 0)
+  if res < 0:
+    falar("Não foi possível gravar só esses aplicativos.")
+    escreverLog("Áudio: falha na captura por aplicativo (código " & $res & ").")
+    return false
+  gravando = true
+  gravacaoPausada = false
+  if not comVoz:
+    falar("Gravando o áudio dos aplicativos escolhidos.")
+  elif res == 1:
+    falar("Microfone indisponível. Gravando só o áudio dos aplicativos escolhidos.")
+  else:
+    falar("Gravando o áudio dos aplicativos escolhidos e a sua voz.")
   true
 
 proc pararGravacao*(enviar: bool): string =

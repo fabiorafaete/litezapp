@@ -128,6 +128,8 @@ proc atualizarTextoReproduzir()
 proc atualizarBotoesPlayerStatus*()
 proc voltarDaAbaStatus()
 proc abaStatusAtiva*(): bool
+proc naGuiaConversas*(): bool
+proc indiceFiltro*(): int
 proc aplicarSelecaoAba(anunciarSempre: bool)
 proc ehConversaPropria*(id: string): bool
 proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string
@@ -198,6 +200,7 @@ proc alternarGravacaoStatus()
 proc reproduzirPreviaStatus()
 proc descartarVozStatus(atualizarUi: bool = true)
 proc atualizarBotaoReprodStatus()
+proc atualizarControlesVozStatus()
 proc cancelarOuDescartarRespostaStatus()
 proc abrirSeletorEmojisStatus()
 proc reagirStatusAtualCom(emoji: string)
@@ -214,6 +217,9 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
     of WM_COMMAND:
       let id = (wParam and 0xFFFF).int
       let code = ((wParam shr 16) and 0xFFFF).int
+      if id == ID_STATUS_RESP_EDIT and code == 0x0300:   # EN_CHANGE: Enviar só com texto
+        atualizarControlesVozStatus()
+        return 0
       if id == ID_STATUS_LISTA and code == LBN_SELCHANGE_STATUS:
         atualizarDetalheStatus()
         atualizarBotoesPlayerStatus()
@@ -420,7 +426,10 @@ proc atualizarControlesVozStatus() =
   let showText = statusVozEstado == 0
   let showVoz = statusVozEstado in {0, 1}
   let showReprod = statusVozEstado == 2
-  let showEnviar = statusVozEstado in {0, 2}
+  let temResposta =
+    statusVozEstado == 2 or
+    (hwndEditRespStatus != 0 and getWinText(hwndEditRespStatus).strip().len > 0)
+  let showEnviar = temResposta and statusVozEstado in {0, 2}
   for par in [(hwndLblRespStatus, true), (hwndEditRespStatus, showText),
               (hwndBtnRespEmojisStatus, showText),
               (hwndBtnRespVozStatus, showVoz), (hwndBtnRespReprodStatus, showReprod),
@@ -428,6 +437,8 @@ proc atualizarControlesVozStatus() =
     if par[0] != 0:
       discard EnableWindow(par[0], if par[1]: TRUE else: FALSE)
       discard ShowWindow(par[0], if par[1]: SW_SHOW.int32 else: SW_HIDE.int32)
+  if GetFocus() == hwndBtnRespEnviarStatus and not showEnviar and hwndEditRespStatus != 0:
+    discard SetFocus(hwndEditRespStatus)
   atualizarBotaoReprodStatus()
   if hwndJanelaStatus != 0: posicionarControlesStatus(hwndJanelaStatus)
 

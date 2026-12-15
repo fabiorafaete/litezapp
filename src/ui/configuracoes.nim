@@ -33,6 +33,7 @@ const
   # aqui para não criar uma dependência entre os dois módulos.
   TABM_INSERIR = 0x133E   # TCM_INSERTITEMW
   TABM_LER_SEL = 0x130B   # TCM_GETCURSEL
+  TABM_DEF_SEL = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU   = -551'i32 # TCN_SELCHANGE
   # Mensagens e estilos do controle de trackbar (msctls_trackbar32) — winim/lean não expõe commctrl.nim,
   # mesma razão de ui/chatview.nim redeclarar as constantes da aba em vez de importá-las.
@@ -164,6 +165,18 @@ proc mostrarAba(indice: int) =
       discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
   if indice != ABA_SONS and hwndCbArquivoSel != 0:
     discard ShowWindow(hwndCbArquivoSel, SW_HIDE)   # fora de `paginas`: "Alterar som" é quem o mostra
+
+proc avancarAba(passo: int) =
+  ## Ctrl+Tab (passo 1) e Ctrl+Shift+Tab (passo -1) trocam a categoria sem depender das setas.
+  if hwndTabs == 0 or ABAS.len == 0: return
+  let atual = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  let prox = (atual + passo + ABAS.len) mod ABAS.len
+  let jaNaFaixa = GetFocus() == hwndTabs
+  discard SendMessageW(hwndTabs, TABM_DEF_SEL, prox.WPARAM, 0)
+  mostrarAba(prox)
+  # Com leitor, o foco na faixa faz o NVDA ou o JAWS dizerem o nome. A voz do app só entra se o foco já estava lá.
+  if not jaNaFaixa: discard SetFocus(hwndTabs)
+  if not leitorDeTelaAtivo() or jaNaFaixa: falar(ABAS[prox] & ".")
 
 const
   ALTURA_FAIXA_ABAS = 28   ## a faixa de abas é só uma tira fina no topo (mesma ideia de ui/chatview.nim);
@@ -750,6 +763,12 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
 
   var msg: MSG
   while GetMessageW(msg.addr, 0, 0, 0) != 0:
+    if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and
+       (GetKeyState(VK_CONTROL) and 0x8000) != 0 and (GetKeyState(VK_MENU) and 0x8000) == 0 and
+       (msg.lParam and (1 shl 30)) == 0:
+      let passo = if (GetKeyState(VK_SHIFT) and 0x8000) != 0: -1 else: 1
+      avancarAba(passo)
+      continue
     if hwndCfg == 0 or IsDialogMessage(hwndCfg, msg.addr) == 0:
       discard TranslateMessage(msg.addr)
       discard DispatchMessageW(msg.addr)

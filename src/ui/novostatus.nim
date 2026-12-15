@@ -2,7 +2,7 @@
 import winim/lean
 import winim/inc/shellapi
 import std/[os, strutils, json, sets]
-import acessibilidade, winutil, anexos, emojiview, audio, contatos, statusregras, tema
+import acessibilidade, winutil, anexos, emojiview, audio, contatos, statusregras, tema, msgmenu
 from wppapi import enviarComando, CMD_PUBLICAR_STATUS
 
 const
@@ -35,6 +35,7 @@ const
   ID_NS_BTN_CANC_M1  = 9738
 
   ID_NS_BTN_VOZ_REC  = 9740
+  ID_NS_BTN_VOZ_PC   = 9749
   ID_NS_BTN_VOZ_PAU  = 9741
   ID_NS_BTN_VOZ_PAR  = 9742
   ID_NS_BTN_VOZ_OUV  = 9743
@@ -53,6 +54,13 @@ const
   ID_NS_PRIV_CONTAG  = 9756
   ID_NS_PRIV_LISTA   = 9757
   ID_NS_PRIV_OK      = 9758
+
+  ID_NS_MENU_AUDIO_SISTEMA = 9761
+  ID_NS_MENU_AUDIO_APPS    = 9762
+  ID_NS_MENU_AUDIO_VOZ     = 9763
+  ID_NS_DLG_AUDIO_LISTA    = 9764
+  ID_NS_DLG_AUDIO_GRAVAR   = 9765
+  ID_NS_DLG_AUDIO_CANCELAR = 9766
 
   ID_VW_LBL          = 9780
   ID_VW_LISTA        = 9781
@@ -94,6 +102,50 @@ var
   pubKind, pubErro, arquivoDropPendente = ""
   contatosNsAtualizados: seq[ItemContatoUi]
   precisaRecarregarContatosNs = false
+
+var
+  nsIncluirMinhaVozAudio = true
+  nsAppsJanelaAudio: seq[tuple[pid: DWORD, titulo: string]]
+  nsDlgAudioProcAntigo: WNDPROC
+  nsDlgAudioPediuOk = false
+  nsDlgAudioPediuCancela = false
+
+proc visitarJanelaAudioStatus(h: HWND, lp: LPARAM): WINBOOL {.stdcall.} =
+  result = true
+  if IsWindowVisible(h) == 0: return
+  if GetWindow(h, 4) != 0: return
+  let n = GetWindowTextLengthW(h)
+  if n <= 0: return
+  var w = newSeq[uint16](n.int + 1)
+  if GetWindowTextW(h, cast[ptr uint16](w[0].addr), n.int32 + 1) <= 0: return
+  let titulo = $cast[WideCString](w[0].addr)
+  if titulo.len == 0: return
+  var pid: DWORD = 0
+  discard GetWindowThreadProcessId(h, pid.addr)
+  if pid == 0 or pid == GetCurrentProcessId(): return
+  for a in nsAppsJanelaAudio:
+    if a.pid == pid: return
+  nsAppsJanelaAudio.add((pid: pid, titulo: titulo))
+
+proc listarAplicativosAudioStatus(): seq[tuple[pid: DWORD, titulo: string]] =
+  nsAppsJanelaAudio.setLen(0)
+  discard EnumWindows(visitarJanelaAudioStatus, 0)
+  nsAppsJanelaAudio
+
+proc procDlgAudioStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
+  if msg == WM_COMMAND:
+    let id = (wParam and 0xFFFF).int
+    if id == ID_NS_DLG_AUDIO_GRAVAR:
+      nsDlgAudioPediuOk = true
+      discard PostMessageW(hwnd, WM_NULL, 0, 0)
+      return 0
+    if id == ID_NS_DLG_AUDIO_CANCELAR:
+      nsDlgAudioPediuCancela = true
+      discard PostMessageW(hwnd, WM_NULL, 0, 0)
+      return 0
+  if nsDlgAudioProcAntigo != nil:
+    return CallWindowProcW(nsDlgAudioProcAntigo, hwnd, msg, wParam, lParam)
+  DefWindowProcW(hwnd, msg, wParam, lParam)
 
 proc atualizarContatosNovoStatus*(novos: seq[ItemContatoUi]) =
   ## Mantém a lista de privacidade sincronizada caso `/all-contacts` termine com o diálogo aberto.
@@ -413,15 +465,17 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   let btnMidiaPub    = criarBotaoNs(dlg, "Publicar", 18, 316, 160, 36, ID_NS_BTN_PUB_M, font)
   let btnMidiaCanc1  = criarBotaoNs(dlg, "Cancelar", 190, 316, 160, 36, ID_NS_BTN_CANC_M1, font)
 
-  let btnVozGravar   = criarBotaoNs(dlg, "Gravar", 18, 24, cw - 36, 40, ID_NS_BTN_VOZ_REC, font)
+  let btnVozGravar   = criarBotaoNs(dlg, "Mensagem de voz", 18, 16, cw - 36, 40, ID_NS_BTN_VOZ_REC, font)
+  let btnVozAudioPc  = criarBotaoNs(dlg, "Gravar áudio do sistema", 18, 62, cw - 36, 40, ID_NS_BTN_VOZ_PC, font)
+  definirNomeAcessivel(btnVozAudioPc, "Gravar áudio do sistema, recolhido")
   let btnVozPausar   = criarBotaoNs(dlg, "Pausar", 18, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAU, font)
   let btnVozParar    = criarBotaoNs(dlg, "Parar", 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAR, font)
   let btnVozOuvir    = criarBotaoNs(dlg, "Ouvir", 18, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_OUV, font)
   let btnVozRegravar = criarBotaoNs(dlg, "Regravar", 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_REG, font)
   let btnVozDesc     = criarBotaoNs(dlg, "Descartar", 18, 74, cw - 36, 34, ID_NS_BTN_VOZ_DESC, font)
-  let btnVozPriv     = criarBotaoNs(dlg, "Quem pode ver, meus contatos", 18, 120, cw - 36, 34, ID_NS_BTN_PRIV_V, font)
-  let btnVozPub      = criarBotaoNs(dlg, "Publicar", 18, 166, 160, 36, ID_NS_BTN_PUB_V, font)
-  let btnVozCanc     = criarBotaoNs(dlg, "Cancelar", 190, 166, 160, 36, ID_NS_BTN_CANC_V, font)
+  let btnVozPriv     = criarBotaoNs(dlg, "Quem pode ver, meus contatos", 18, 114, cw - 36, 34, ID_NS_BTN_PRIV_V, font)
+  let btnVozPub      = criarBotaoNs(dlg, "Publicar", 18, 160, 160, 36, ID_NS_BTN_PUB_V, font)
+  let btnVozCanc     = criarBotaoNs(dlg, "Cancelar", 190, 160, 160, 36, ID_NS_BTN_CANC_V, font)
 
   let lblPrivTit     = criarControleDlg(dlg, "STATIC", "Quem pode ver", SS_LEFT, 18, 12, cw - 36, 20, ID_NS_PRIV_TIT, font)
   let chkPrivCont    = mkCheck(dlg, "Meus contatos", 18, 36, cw - 36, 26, ID_NS_PRIV_CONT, true, font)
@@ -440,7 +494,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     lblTexto, edTexto, btnTxtEmojis, btnTxtCor, btnTxtFonte, btnTxtPriv, btnTxtPub, btnTxtCanc,
     lblMidiaDica, btnMidiaEscolher, btnMidiaCanc0,
     btnMidiaDet, lblLegenda, edLegenda, btnLegEmojis, btnMidiaTrocar, btnMidiaRem, btnMidiaPriv, btnMidiaPub, btnMidiaCanc1,
-    btnVozGravar, btnVozPausar, btnVozParar, btnVozOuvir, btnVozRegravar, btnVozDesc, btnVozPriv, btnVozPub, btnVozCanc,
+    btnVozGravar, btnVozAudioPc, btnVozPausar, btnVozParar, btnVozOuvir, btnVozRegravar, btnVozDesc, btnVozPriv, btnVozPub, btnVozCanc,
     lblPrivTit, chkPrivCont, chkPrivExc, chkPrivApenas, lblPrivBusca, edPrivBusca, lblPrivContag, lstPrivCont, btnPrivOk
   ]
 
@@ -500,6 +554,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     elif h == lstPrivCont:
       let s = SendMessageW(lstPrivCont, LB_GETCURSEL, 0, 0).int
       if s >= 0: listaTexto(lstPrivCont, s) else: "Contatos"
+    elif h == btnVozAudioPc: "Gravar áudio do sistema, recolhido"
     elif h in checksPriv: getWinText(h) & (if isChecked(h): ", marcado" else: ", desmarcado")
     else: getWinText(h)
 
@@ -543,7 +598,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     of stMidiaPronta: result = @[btnMidiaDet, lblLegenda, edLegenda, btnLegEmojis, btnMidiaTrocar, btnMidiaRem, btnMidiaPriv, btnMidiaPub, btnMidiaCanc1]
     of stVoz:
       case vozEstado
-      of evsOcioso: result = @[btnVozGravar, btnVozPriv, btnVozCanc]
+      of evsOcioso: result = @[btnVozGravar, btnVozAudioPc, btnVozPriv, btnVozCanc]
       of evsGravando: result = @[btnVozPausar, btnVozParar, btnVozDesc]
       of evsPronto: result = @[btnVozOuvir, btnVozRegravar, btnVozDesc, btnVozPriv, btnVozPub, btnVozCanc]
     of stPrivacidade:
@@ -839,16 +894,145 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         discard SetFocus(if telaAtual == stTexto: btnTxtPub elif telaAtual == stMidiaPronta: btnMidiaPub else: btnVozPub)
         return
 
+  proc nomeBotaoAudioStatus(expandido: bool) =
+    definirNomeAcessivel(btnVozAudioPc, "Gravar áudio do sistema, " &
+      (if expandido: "expandido" else: "recolhido"))
+
+  proc entrarGravandoStatus() =
+    vozEstado = evsGravando
+    vozPausada = false
+    vozSegundos = 0
+    setWinText(btnVozPausar, "Pausar")
+    discard SetTimer(dlg, TIMER_VOZ_NS, 1000, nil)
+    atualizarControlesTela(btnVozPausar)
+
   proc iniciarGravacaoVozStatus(): bool =
+    if vozEstado != evsOcioso or gravando:
+      falar("Já existe uma gravação em andamento.")
+      return false
     if iniciarGravacao():
-      vozEstado = evsGravando
-      vozPausada = false
-      vozSegundos = 0
-      setWinText(btnVozPausar, "Pausar")
-      discard SetTimer(dlg, TIMER_VOZ_NS, 1000, nil)
-      atualizarControlesTela(btnVozPausar)
+      entrarGravandoStatus()
       return true
     false
+
+  proc gravacaoStatusLivre(): bool =
+    if vozEstado != evsOcioso or gravando:
+      falar("Já existe uma gravação em andamento.")
+      discard SetFocus(btnVozAudioPc)
+      return false
+    true
+
+  proc comecarGravacaoComputadorStatus() =
+    if not gravacaoStatusLivre(): return
+    if iniciarGravacaoComputador(nsIncluirMinhaVozAudio):
+      entrarGravandoStatus()
+    else:
+      discard SetFocus(btnVozAudioPc)
+
+  proc escolherAplicativosAudioStatus() =
+    let apps = listarAplicativosAudioStatus()
+    if apps.len == 0:
+      falar("Nenhum aplicativo aberto para gravar.")
+      discard SetFocus(btnVozAudioPc)
+      return
+    let dlgApps = criarDialogoModal(dlg, "Selecionar aplicativos para gravar", 480, 420)
+    if dlgApps == 0: return
+    let fonteApps = fontePadraoDialogo(hFont)
+    let lst = criarControleDlg(dlgApps, "LISTBOX", "",
+      WS_TABSTOP or WS_VSCROLL or LBS_MULTIPLESEL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
+      12, 12, 440, 300, ID_NS_DLG_AUDIO_LISTA, fonteApps, WS_EX_CLIENTEDGE)
+    discard criarControleDlg(dlgApps, "BUTTON", "Gravar selecionados",
+      WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 328, 200, 36, ID_NS_DLG_AUDIO_GRAVAR, fonteApps)
+    discard criarControleDlg(dlgApps, "BUTTON", "Cancelar",
+      WS_TABSTOP or BS_PUSHBUTTON, 224, 328, 140, 36, ID_NS_DLG_AUDIO_CANCELAR, fonteApps)
+    definirNomeAcessivel(lst, "Aplicativos abertos. Espaço marca ou desmarca.")
+    for a in apps: listaAdicionar(lst, a.titulo)
+    discard SendMessageW(lst, 0x019E, 0, 0)
+    nsDlgAudioPediuOk = false
+    nsDlgAudioPediuCancela = false
+    nsDlgAudioProcAntigo = cast[WNDPROC](SetWindowLongPtrW(dlgApps, GWLP_WNDPROC, cast[LONG_PTR](procDlgAudioStatus)))
+    discard EnableWindow(dlg, FALSE)
+    discard SetForegroundWindow(dlgApps)
+    discard SetFocus(lst)
+    falar("Selecionar aplicativos para gravar. " & apps[0].titulo)
+
+    var pids: seq[uint32]
+    var confirmou = false
+    var msgApps: MSG
+    while IsWindow(dlgApps) != 0 and GetMessage(msgApps.addr, 0, 0, 0) > 0:
+      if nsDlgAudioPediuCancela: break
+      if nsDlgAudioPediuOk:
+        confirmou = true
+        break
+      if msgApps.message == WM_KEYDOWN or msgApps.message == WM_SYSKEYDOWN:
+        if msgApps.wParam == VK_ESCAPE or (msgApps.message == WM_SYSKEYDOWN and msgApps.wParam == VK_F4): break
+        let idf = GetDlgCtrlID(GetFocus())
+        if msgApps.wParam == VK_RETURN and (msgApps.lParam and (1 shl 30)) == 0 and idf != ID_NS_DLG_AUDIO_CANCELAR:
+          confirmou = true
+          break
+      if IsDialogMessageW(dlgApps, msgApps.addr) != 0:
+        if msgApps.message == WM_KEYDOWN and msgApps.wParam == VK_SPACE and not leitorDeTelaAtivo():
+          let i = SendMessageW(lst, 0x019F, 0, 0).int
+          if i >= 0 and i < apps.len:
+            let marcado = SendMessageW(lst, 0x0187, i.WPARAM, 0) > 0
+            falar(apps[i].titulo & (if marcado: ", marcado" else: ", desmarcado"))
+        continue
+      discard TranslateMessage(msgApps.addr)
+      discard DispatchMessage(msgApps.addr)
+
+    if confirmou:
+      for i in 0 ..< apps.len:
+        if SendMessageW(lst, 0x0187, i.WPARAM, 0) > 0:
+          pids.add(uint32(apps[i].pid))
+      if pids.len == 0:
+        let i = SendMessageW(lst, 0x019F, 0, 0).int
+        if i >= 0 and i < apps.len: pids.add(uint32(apps[i].pid))
+    if nsDlgAudioProcAntigo != nil and IsWindow(dlgApps) != 0:
+      discard SetWindowLongPtrW(dlgApps, GWLP_WNDPROC, cast[LONG_PTR](nsDlgAudioProcAntigo))
+      nsDlgAudioProcAntigo = nil
+    discard EnableWindow(dlg, TRUE)
+    if IsWindow(dlgApps) != 0: discard DestroyWindow(dlgApps)
+    discard SetForegroundWindow(dlg)
+    nomeBotaoAudioStatus(false)
+    if not confirmou:
+      discard SetFocus(btnVozAudioPc)
+      falar("Recolhido.")
+      return
+    if pids.len == 0:
+      discard SetFocus(btnVozAudioPc)
+      falar("Nenhum aplicativo marcado. Recolhido.")
+      return
+    if not gravacaoStatusLivre(): return
+    if iniciarGravacaoAplicativos(pids, nsIncluirMinhaVozAudio):
+      entrarGravandoStatus()
+    else:
+      discard SetFocus(btnVozAudioPc)
+
+  proc abrirMenuAudioStatus() =
+    ## Enter, Espaço ou Ctrl+Shift+R: abre o menu. Não inicia a gravação.
+    if not gravacaoStatusLivre(): return
+    nomeBotaoAudioStatus(true)
+    falar("Expandido.")
+    let hMenu = CreatePopupMenu()
+    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_SISTEMA.UINT_PTR, "Gravar todo o áudio do sistema")
+    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_APPS.UINT_PTR, "Selecionar aplicativos para gravar")
+    discard AppendMenuW(hMenu, MF_SEPARATOR, 0, "")
+    let marcaVoz = UINT(MF_STRING) or UINT(if nsIncluirMinhaVozAudio: MF_CHECKED else: MF_UNCHECKED)
+    discard AppendMenuW(hMenu, marcaVoz, ID_NS_MENU_AUDIO_VOZ.UINT_PTR, "Incluir minha voz")
+    let cmd = mostrarPopup(dlg, hMenu, btnVozAudioPc, semVolta = true)
+    nomeBotaoAudioStatus(false)
+    case cmd
+    of ID_NS_MENU_AUDIO_VOZ:
+      nsIncluirMinhaVozAudio = not nsIncluirMinhaVozAudio
+      falar(if nsIncluirMinhaVozAudio: "Minha voz incluída." else: "Só o áudio do computador, sem a sua voz.")
+      discard SetFocus(btnVozAudioPc)
+    of ID_NS_MENU_AUDIO_SISTEMA:
+      comecarGravacaoComputadorStatus()
+    of ID_NS_MENU_AUDIO_APPS:
+      escolherAplicativosAudioStatus()
+    else:
+      falar("Recolhido.")
+      discard SetFocus(btnVozAudioPc)
 
   proc finalizarGravacaoParaPronto(): bool =
     discard KillTimer(dlg, TIMER_VOZ_NS)
@@ -985,7 +1169,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       atualizarControlesTela(alvo, falaEnt)
     of ID_NS_MENU_VOZ:
       telaAtual = stVoz
-      atualizarControlesTela(btnVozGravar, "Status de voz. Gravar.")
+      atualizarControlesTela(btnVozGravar, "Status de voz. Mensagem de voz.")
     of ID_NS_MENU_FECHAR, ID_NS_BTN_CANC_T, ID_NS_BTN_CANC_M0, ID_NS_BTN_CANC_M1, ID_NS_BTN_CANC_V:
       if confirmarDescarte(): encerrarDlg = true
     of ID_NS_BTN_EMOJIS_T: abrirEmojisPara(edTexto)
@@ -1022,6 +1206,8 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       falar(detalhesMidiaTexto())
     of ID_NS_BTN_VOZ_REC, ID_NS_BTN_VOZ_PAR:
       alternarGravarVoz()
+    of ID_NS_BTN_VOZ_PC:
+      abrirMenuAudioStatus()
     of ID_NS_BTN_VOZ_PAU:
       alternarPausaVozStatus()
     of ID_NS_BTN_VOZ_OUV:
@@ -1112,6 +1298,11 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
           falar(if estavaGravando: "Cancelado." else: "Gravação descartada.")
           continue
         if confirmarDescarte(): break
+        continue
+
+      if ctrlOn and shiftOn and not altOn and msg.wParam == ord('R').WPARAM:
+        if not rep and foco == btnVozAudioPc and telaAtual == stVoz and vozEstado == evsOcioso:
+          abrirMenuAudioStatus()
         continue
 
       if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('R').WPARAM:

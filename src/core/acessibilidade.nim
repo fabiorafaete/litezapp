@@ -1,28 +1,35 @@
-## Voz. Usa o NVDA Controller Client quando o NVDA está aberto; senão, usa o SAPI.
-## Deve ser usada SOMENTE pela thread principal (objeto COM).
+## Voz. Só os leitores de tela falam: NVDA (controller client) ou JAWS (jfwapi).
+## Sem leitor, o app fica mudo — não usa a voz do Windows (SAPI).
+## Deve ser usada SOMENTE pela thread principal.
 ## Coloque nvdaControllerClient64.dll (ou ...32.dll, conforme o .exe) ao lado do programa.
 import winim/com
+import winutil
 import std/[strutils, os, dynlib, times]
 
 type
   FnNvdaTexto = proc(texto: pointer): uint32 {.stdcall.}
   FnNvdaSimples = proc(): uint32 {.stdcall.}
+  FnJawsFalar = proc(texto: pointer, interromper: WINBOOL): WINBOOL {.stdcall.}
+  FnJawsParar = proc() {.stdcall.}
 
 const dllNvda = when defined(cpu64): "nvdaControllerClient64.dll"
                 else: "nvdaControllerClient32.dll"
 
 var
-  vozSapi: com
-  vozInicializada = false
-  nvdaLib: LibHandle
+  nvdaLib, jawsLib: LibHandle
   nvdaTentouCarregar = false
+  jawsTentouCarregar = false
   nvdaFalar: FnNvdaTexto
   nvdaCancelar, nvdaTeste: FnNvdaSimples
+  jawsFalar: FnJawsFalar
+  jawsParar: FnJawsParar
   nvdaUltimoTeste = 0.0
   nvdaUltimoOk = false
+  jawsApi: com
+  jawsApiPronto = false
 
 proc carregarNvda() =
-  ## Carrega a DLL uma única vez. Sem a DLL o app continua falando pelo SAPI.
+  ## Carrega a DLL uma única vez. Sem ela, e sem o JAWS, o app não fala.
   if nvdaTentouCarregar: return
   nvdaTentouCarregar = true
   let appDir = getAppDir()
@@ -47,14 +54,36 @@ proc nvdaAtivo*(): bool =
     nvdaUltimoOk = nvdaTeste() == 0
   nvdaUltimoOk
 
+proc carregarJaws() =
+  ## jfwapi.dll fica na pasta do JAWS. Sem ela, tenta o objeto COM FreedomSci.JawsApi.
+  if jawsTentouCarregar: return
+  jawsTentouCarregar = true
+  var caminhos: seq[string]
+  for raiz in [getEnv("ProgramFiles"), getEnv("ProgramFiles(x86)")]:
+    if raiz.len == 0: continue
+    let base = raiz / "Freedom Scientific" / "JAWS"
+    if not dirExists(base): continue
+    for item in walkDir(base):
+      if item.kind == pcDir: caminhos.add item.path / "jfwapi.dll"
+  caminhos.add "jfwapi.dll"
+  for caminho in caminhos:
+    jawsLib = loadLib(caminho)
+    if jawsLib != nil: break
+  if jawsLib != nil:
+    jawsFalar = cast[FnJawsFalar](symAddr(jawsLib, "JFWSayStringW"))
+    if jawsFalar == nil: jawsFalar = cast[FnJawsFalar](symAddr(jawsLib, "JFWSayString"))
+    jawsParar = cast[FnJawsParar](symAddr(jawsLib, "JFWStopSpeech"))
+  if jawsFalar != nil: return
+  try:
+    jawsApi = CreateObject("FreedomSci.JawsApi")
+    jawsApiPronto = true
+  except CatchableError:
+    jawsApiPronto = false
+
 proc inicializarVoz*() =
+  ## Prepara NVDA e JAWS. Não cria voz do Windows.
   carregarNvda()
-  if not vozInicializada:
-    try:
-      vozSapi = CreateObject("SAPI.SpVoice")
-      vozInicializada = true
-    except CatchableError:
-      discard # PC sem voz: o app continua funcionando, só fica mudo
+  carregarJaws()
 
 proc limparParaFala(s: string): string =
   for c in s:
@@ -69,7 +98,7 @@ proc paraWide(s: string): seq[WCHAR] =
                                 cast[LPWSTR](result[0].addr), s.len.int32)
 
 proc falarNvda(texto: string, interromper: bool): bool =
-  ## true se o NVDA recebeu o texto (então o SAPI não é usado).
+  ## true se o NVDA recebeu o texto.
   if not nvdaAtivo(): return false
   let limpo = limparParaFala(texto)
   if limpo.strip().len == 0: return true
@@ -77,22 +106,32 @@ proc falarNvda(texto: string, interromper: bool): bool =
   var w = paraWide(limpo)
   nvdaFalar(cast[pointer](w[0].addr)) == 0
 
+proc falarJaws(texto: string, interromper: bool): bool =
+  ## true se o JAWS recebeu o texto. Não usa a voz do Windows.
+  if nvdaAtivo() or not leitorDeTelaAtivo(): return false
+  carregarJaws()
+  let limpo = limparParaFala(texto)
+  if limpo.strip().len == 0: return true
+  if jawsFalar != nil:
+    var w = paraWide(limpo)
+    return jawsFalar(w[0].addr, WINBOOL(interromper)) != 0
+  if not jawsApiPronto: return false
+  try:
+    discard jawsApi.invoke("SayString", limpo, interromper)
+    return true
+  except CatchableError:
+    return false
+
 proc falar*(texto: string, interromper: bool = true) =
-  ## SVSFlagsAsync=1, SVSFPurgeBeforeSpeak=2, SVSFIsNotXML=16
-  ## (IsNotXML evita que "<" ou "&" em mensagens quebrem a fala)
+  ## NVDA ou JAWS. Sem leitor, não fala.
   if falarNvda(texto, interromper): return
-  if not vozInicializada: inicializarVoz()
-  if vozInicializada:
-    try:
-      let flags = if interromper: 1 or 2 or 16 else: 1 or 16
-      discard vozSapi.invoke("Speak", limparParaFala(texto), flags)
-    except CatchableError:
-      discard
+  discard falarJaws(texto, interromper)
 
 proc pararFala*() =
   if nvdaAtivo() and nvdaCancelar != nil: discard nvdaCancelar()
-  if vozInicializada:
-    try: discard vozSapi.invoke("Speak", "", 1 or 2 or 16)
+  elif jawsParar != nil: jawsParar()
+  elif jawsApiPronto:
+    try: discard jawsApi.invoke("StopSpeech")
     except CatchableError: discard
 
 proc soletrar*(s: string): string =

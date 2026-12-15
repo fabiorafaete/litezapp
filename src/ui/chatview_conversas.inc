@@ -296,8 +296,24 @@ proc abrirChat(id, nome: string) =
   else:
     focarComposicao()
 
+proc indiceGuia*(): int =
+  if hwndTabs == 0: return ABA_CONVERSAS
+  let i = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  if i >= 0 and i < GUIAS.len: i else: ABA_CONVERSAS
+
+proc indiceFiltro*(): int =
+  if hwndRadNaoLidas != 0 and SendMessageW(hwndRadNaoLidas, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
+    FILTRO_NAO_LIDAS
+  elif hwndRadGrupos != 0 and SendMessageW(hwndRadGrupos, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
+    FILTRO_GRUPOS
+  else:
+    FILTRO_TODAS
+
+proc naGuiaConversas*(): bool =
+  indiceGuia() == ABA_CONVERSAS
+
 proc abaStatusAtiva*(): bool =
-  hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS
+  indiceGuia() == ABA_STATUS
 
 proc rotuloBuscaAtual*(): string =
   if abaStatusAtiva(): "Pesquisar nos status" else: "Pesquisar conversas"
@@ -314,7 +330,7 @@ proc renderizarStatusNaListaConv(erroVazio: string = "") =
   ## Exibe os Status diretamente na lista principal (no lugar das conversas) quando a aba Status está ativa.
   discard podarStatusExpiradosMemoria()
   if hwndLblConv != 0: setWinText(hwndLblConv, "Status")
-  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar nos status")
+  definirRotuloBusca("Pesquisar nos status")
   if hwndListConv == 0: return
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
   proc chaveGrupo(g: GrupoStatusUi): string =
@@ -475,6 +491,15 @@ proc enviarTexto*() =
   if bloqueadoSomenteLeitura(): return
   fecharSeletorMencoes(false)
   let texto = getWinText(hwndEditMsg).strip()
+  if estadoVoz == 1:
+    let arq = pararGravacao(true)
+    if arq.len == 0:
+      estadoVoz = 0
+      atualizarBarraVoz()
+      falar("Gravação muito curta. Descartada.")
+      return
+    arqVoz = arq
+    estadoVoz = 2
   if texto.len == 0 and fila.len == 0 and estadoVoz != 2:
     return
   if modoEnvio == meEditar:
@@ -560,7 +585,7 @@ proc processarAreaDeTransferenciaNoCampo*(): bool =
     elif res notin motivos: motivos.add res
   if adicionados > 0:
     reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
-    if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+    sincronizarBotaoEnviar()
   var fala = ""
   if adicionados == 1: fala = fila[^1].nome & " adicionado."
   elif adicionados > 1: fala = $adicionados & " arquivos adicionados."
@@ -617,7 +642,7 @@ proc escolherAnexoComMenu*() =
     elif res notin motivos: motivos.add res
   if adicionados > 0:
     reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
-    if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+    sincronizarBotaoEnviar()
   var fala = ""
   if adicionados == 1: fala = fila[^1].nome & " adicionado."
   elif adicionados > 1: fala = $adicionados & " arquivos adicionados."
@@ -626,8 +651,12 @@ proc escolherAnexoComMenu*() =
   discard SetFocus(hwndEditMsg)
 
 proc nomeAbaAtual*(): string =
-  let i = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  if i >= 0 and i < ABAS.len: ABAS[i] else: ABAS[0]
+  let i = indiceGuia()
+  if i >= 0 and i < GUIAS.len: GUIAS[i] else: GUIAS[0]
+
+proc nomeFiltroAtual*(): string =
+  let i = indiceFiltro()
+  if i >= 0 and i < FILTROS.len: FILTROS[i] else: FILTROS[0]
 
 proc listaInserirEm(lista: HWND, i: int, texto: string) =
   var w = utf8ToWchar(texto)
@@ -644,6 +673,7 @@ var
   ligCarregadoEm: float
   ultimaAbaFiltro = -1
   ultimaAbaConversas = 0
+  ultimaChaveLista = -1
 
 proc carregarLigacoes() =
   ligResumo.clear()
@@ -673,14 +703,15 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   ## manterId: conversa que continua selecionada. irParaTopo: seleção na primeira conversa (a mais recente),
   ## sem consultar a seleção atual da caixa (que, depois de trocar as conversas, aponta para outra posição).
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
-  let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  let aba = indiceGuia()
+  let filtro = if aba == ABA_CONVERSAS: indiceFiltro() else: FILTRO_TODAS
   if aba == ABA_STATUS:
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     return
-  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
-  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
-  if aba >= 0 and aba < ABAS.len:
+  if hwndLblConv != 0: setWinText(hwndLblConv, GUIAS[aba])
+  definirRotuloBusca("Pesquisar conversas")
+  if aba >= 0 and aba < GUIAS.len:
     ultimaAbaConversas = aba
   statusGruposVisiveis.setLen(0)
   var idSel = manterId
@@ -689,25 +720,25 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     if sel >= 0 and sel < chatVisiveis.len and chatVisiveis[sel] < chatIds.len:
       idSel = chatIds[chatVisiveis[sel]]
 
-  if aba == 4 and (ultimaAbaFiltro != 4 or epochTime() - ligCarregadoEm > 10.0): carregarLigacoes()
+  if aba == ABA_LIGACOES and (ultimaAbaFiltro != ABA_LIGACOES or epochTime() - ligCarregadoEm > 10.0): carregarLigacoes()
   ultimaAbaFiltro = aba
   chatVisiveis.setLen(0)
   var novosIds, novasLinhas: seq[string]
   for i in 0 ..< chatIds.len:
     let arq = i < chatArq.len and chatArq[i]
-    if aba == 4:
+    if aba == ABA_LIGACOES:
       if chatIds[i] notin ligResumo: continue
-    elif aba == 3:
+    elif aba == ABA_ARQUIVADAS:
       if not arq: continue
-    elif arq and q.len == 0: continue        # arquivadas só aparecem na aba própria (ou na pesquisa)
-    if aba == 1 and chatNaoLidas[i] == 0: continue
-    if aba == 2 and not ehGrupoId(chatIds[i]): continue
+    elif arq and q.len == 0: continue        # arquivadas só aparecem na guia própria (ou na pesquisa)
+    if aba == ABA_CONVERSAS and filtro == FILTRO_NAO_LIDAS and chatNaoLidas[i] == 0: continue
+    if aba == ABA_CONVERSAS and filtro == FILTRO_GRUPOS and not ehGrupoId(chatIds[i]): continue
     # Comunidades: uma linha por comunidade (a conversa de avisos dela); Enter abre a tela da comunidade.
     if aba == ABA_COMUNIDADES and (i >= chatComTipo.len or chatComTipo[i] != "C"): continue
     if q.len > 0 and q notin chatNomesNorm[i] and chatIds[i] notin buscaIds: continue
     chatVisiveis.add i
   buscaContatos.setLen(0)
-  if q.len > 0 and aba == 0:
+  if q.len > 0 and aba == ABA_CONVERSAS and filtro == FILTRO_TODAS:
     # Contatos sem conversa não ficam na lista principal; só aparecem aqui, na pesquisa.
     var numerosComConversa = initHashSet[string]()
     for id in chatIds: numerosComConversa.incl id.split('@')[0]
@@ -722,7 +753,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       if not (casaNome or casaNum): continue
       chatVisiveis.add chatIds.len + buscaContatos.len
       buscaContatos.add c
-  if aba == 4:                               # ligação mais recente primeiro
+  if aba == ABA_LIGACOES:                               # ligação mais recente primeiro
     chatVisiveis.sort(proc (a, b: int): int = cmp(ligResumo[chatIds[b]].t, ligResumo[chatIds[a]].t))
   for i in chatVisiveis:
     if i >= chatIds.len:
@@ -732,7 +763,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       novasLinhas.add nomeC & " — contato, sem conversa"
       continue
     novosIds.add chatIds[i]
-    novasLinhas.add(if aba == 4: linhaLigacao(chatIds[i], chatNomes[i]) else: chatLinhas[i])
+    novasLinhas.add(if aba == ABA_LIGACOES: linhaLigacao(chatIds[i], chatNomes[i]) else: chatLinhas[i])
 
   var pos = 0                      # sem seleção anterior: cai na primeira conversa
   if idSel.len > 0:
@@ -847,7 +878,7 @@ proc atualizarConversasComMeusContatos() =
   aplicarFiltroConversas(idSel)
 
 proc textoContagemConversas(): string =
-  let abaAtual = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  let abaAtual = indiceGuia()
   if abaAtual == ABA_STATUS: return textoContagemStatus()
   let nContatos = buscaContatos.len
   let n = chatVisiveis.len - nContatos
@@ -856,8 +887,8 @@ proc textoContagemConversas(): string =
     let tConv = if n == 1: "1 conversa" else: $n & " conversas"
     let tCont = if nContatos == 1: "1 contato sem conversa" else: $nContatos & " contatos sem conversa"
     return tConv & " e " & tCont & "."
-  if n == 0 and abaAtual == 3 and semBusca: "Nenhuma conversa arquivada."
-  elif n == 0 and abaAtual == 4 and semBusca: "Nenhuma ligação registrada."
+  if n == 0 and abaAtual == ABA_ARQUIVADAS and semBusca: "Nenhuma conversa arquivada."
+  elif n == 0 and abaAtual == ABA_LIGACOES and semBusca: "Nenhuma ligação registrada."
   elif abaAtual == ABA_COMUNIDADES:
     if n == 0: (if semBusca: "Nenhuma comunidade." else: "Nenhuma comunidade encontrada.")
     elif n == 1: "1 comunidade."
@@ -929,10 +960,14 @@ proc listaConvProvisoria*(texto: string) =
   listaAdicionar(hwndListConv, texto)
   discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
 
-proc limparBuscaAoTrocarAba(abaNova: int) =
-  ## A pesquisa vale só para a aba em que foi digitada: ao trocar de aba o campo é apagado. Sem isso,
-  ## "Ligações" ou "Status" herdavam o texto e mostravam "nenhum encontrado".
-  if ultimaAbaFiltro < 0 or abaNova == ultimaAbaFiltro: return
+proc chaveListaAtual(): int =
+  ## Guia e, em Conversas, o filtro. Trocar qualquer um deles limpa a pesquisa.
+  let g = indiceGuia()
+  if g == ABA_CONVERSAS: g * 10 + indiceFiltro() else: g * 10
+
+proc limparBuscaAoTrocarAba(chaveNova: int) =
+  ## A pesquisa vale só para a guia e o filtro em que foi digitada: ao trocar, o campo é apagado.
+  if ultimaChaveLista < 0 or chaveNova == ultimaChaveLista: return
   if hwndEditBusca == 0 or getWinText(hwndEditBusca).len == 0: return
   buscaIds.setLen(0)
   buscaAnunciar = false
@@ -941,35 +976,84 @@ proc limparBuscaAoTrocarAba(abaNova: int) =
   setWinText(hwndEditBusca, "")
   limpandoBusca = false
 
+proc anunciarGuia(nome, contagem: string, anunciarNome: bool) =
+  ## Nome e contagem saem pelo leitor que estiver aberto (NVDA ou JAWS).
+  let prefixo = if anunciarNome or not leitorDeTelaAtivo(): nome & ". " else: ""
+  falar(prefixo & contagem, anunciarNome or not leitorDeTelaAtivo())
+
+var anuncioListaNaFila = false
+var anuncioListaComNome = false
+
+proc pedirAnuncioLista(comNome: bool) =
+  ## Vários cliques de filtro no mesmo instante viram um anúncio só, o do filtro que ficou marcado.
+  if comNome: anuncioListaComNome = true
+  if anuncioListaNaFila or hwndPai == 0: return
+  anuncioListaNaFila = true
+  discard PostMessageW(hwndPai, UINT(WM_ANUNCIO_LISTA), 0, 0)
+
+proc concluirAnuncioLista*() =
+  anuncioListaNaFila = false
+  let comNome = anuncioListaComNome
+  anuncioListaComNome = false
+  if indiceGuia() == ABA_STATUS:
+    anunciarGuia("Status", textoContagemStatus(), comNome)
+  elif indiceGuia() == ABA_CONVERSAS:
+    anunciarGuia(nomeFiltroAtual(), textoContagemConversas(), comNome)
+  else:
+    anunciarGuia(nomeAbaAtual(), textoContagemConversas(), comNome)
+
 proc aplicarSelecaoAba(anunciarSempre: bool) =
   if hwndTabs == 0: return
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
-  limparBuscaAoTrocarAba(SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int)
-  if SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  limparBuscaAoTrocarAba(chaveListaAtual())
+  ultimaChaveLista = chaveListaAtual()
+  if indiceGuia() == ABA_STATUS:
     ultimaAbaFiltro = ABA_STATUS
     ultimoErroStatusLista = ""
     if not statusSincronizadoUmaVez and not carregandoStatus:
       carregandoStatus = true
       enviarComando(CMD_LISTAR_STATUS)
     renderizarStatusNaListaConv()
-    falar((if anunciarSempre or not leitorDeTelaAtivo(): "Status. " else: "") & textoContagemStatus(), anunciarSempre)
+    anunciarGuia("Status", textoContagemStatus(), anunciarSempre)
     return
   aplicarFiltroConversas()
-  falar((if anunciarSempre or not leitorDeTelaAtivo(): nomeAbaAtual() & ". " else: "") & textoContagemConversas(), anunciarSempre)
+  if indiceGuia() == ABA_CONVERSAS:
+    pedirAnuncioLista(anunciarSempre)
+  else:
+    anunciarGuia(nomeAbaAtual(), textoContagemConversas(), anunciarSempre)
+
+proc aplicarSelecaoFiltro(anunciarSempre: bool) =
+  ## Filtros só existem na guia Conversas. Anuncia só a contagem do filtro marcado.
+  if not naGuiaConversas(): return
+  limparBuscaAoTrocarAba(chaveListaAtual())
+  ultimaChaveLista = chaveListaAtual()
+  aplicarFiltroConversas()
+  pedirAnuncioLista(anunciarSempre)
 
 proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
-  ## Seleciona uma guia de filtro (Ctrl+1..Ctrl+9) e anuncia o filtro e a contagem.
-  if hwndTabs == 0 or idx < 0 or idx >= ABAS.len: return
+  ## Seleciona uma guia (Ctrl+1..Ctrl+5) e anuncia a guia e a contagem.
+  ## Com leitor de tela, o foco vai para a guia: o NVDA ou o JAWS dizem o nome, e o app fala só a contagem.
+  ## Se o foco já estava na guia, o leitor não ouve a troca, então o nome entra na fala.
+  if hwndTabs == 0 or idx < 0 or idx >= GUIAS.len: return
+  let jaNaGuia = focoAtual == hwndTabs
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
-  if focoAtual != 0 and focoAtual notin [hwndTabs, hwndListConv, hwndEditBusca] and hwndListConv != 0:
+  if leitorDeTelaAtivo():
+    if not jaNaGuia: discard SetFocus(hwndTabs)
+    aplicarSelecaoAba(anunciarSempre = jaNaGuia)
+    return
+  if ehBotaoFiltro(focoAtual) and idx != ABA_CONVERSAS:
+    discard SetFocus(hwndTabs)
+  elif focoAtual != 0 and focoAtual != hwndTabs and not ehBotaoFiltro(focoAtual) and
+      focoAtual != hwndListConv and focoAtual != hwndEditBusca and hwndListConv != 0:
     discard SetFocus(hwndListConv)
   aplicarSelecaoAba(anunciarSempre = true)
 
 proc tratarNotifyChat*(lParam: LPARAM): bool =
-  ## WM_NOTIFY: troca de aba (Todas / Não lidas / Grupos / Arquivadas / Ligações / Status).
+  ## WM_NOTIFY: troca de guia ou de filtro (Todas / Não lidas / Grupos).
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
-  if nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
+  if cast[int32](nm.code) != TABN_MUDOU: return false
+  if nm.hwndFrom == hwndTabs:
     aplicarSelecaoAba(anunciarSempre = false)
     return true
   false

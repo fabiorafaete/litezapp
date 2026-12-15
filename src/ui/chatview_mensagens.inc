@@ -589,7 +589,7 @@ proc limparEstadoChat*() =
   ultimoErroStatusLista = ""
   statusSincronizadoUmaVez = false
   if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
-  if hwndLblBusca != 0: setWinText(hwndLblBusca, "Pesquisar conversas")
+  definirRotuloBusca("Pesquisar conversas")
   ultimoPayloadMsgs = ""
   chatIds.setLen(0)
   chatNomes.setLen(0)
@@ -610,6 +610,8 @@ proc limparEstadoChat*() =
   listaConvLinhas.setLen(0)
   buscaIds.setLen(0)
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
+  marcarFiltro(FILTRO_TODAS)
+  ultimaChaveLista = -1
   setWinText(hwndEditBusca, "")
   msgsAtuais.setLen(0)
   linhaMsg.setLen(0)

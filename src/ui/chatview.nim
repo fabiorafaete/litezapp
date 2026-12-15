@@ -28,9 +28,13 @@ const
   ID_LIST_COM        = 212   # área "Grupos da comunidade"
   ID_LIST_MENCOES    = 213   # seletor incremental de menções (`@`)
   ID_EDIT_BUSCA      = 231   # pesquisa de conversas
-  ID_TAB_CONV        = 232   # abas: Todas / Não lidas / Grupos
+  ID_TAB_CONV        = 232   # guias: Conversas / Arquivadas / Status / Comunidades / Ligações
   ID_BTN_OPCOES_LISTA = 233  # botão "Mais opções das conversas"
   ID_BTN_NOVO_STATUS  = 234  # botão "Novo status" (exibido apenas na guia Status)
+  ID_RAD_TODAS        = 235   # filtro Todas (botão de opção)
+  ID_RAD_NAO_LIDAS    = 236
+  ID_RAD_GRUPOS       = 237
+  ID_BTN_AUDIO_PC     = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
   EN_MUDOU           = 0x0300
   # mensagens do controle de abas (SysTabControl32), definidas aqui para não depender de outro módulo
@@ -38,9 +42,17 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  ABAS = ["Todas", "Não lidas", "Grupos", "Arquivadas", "Ligações", "Status", "Comunidades"]
-  ABA_STATUS = 5
-  ABA_COMUNIDADES = 6   ## depois de Status, como no WhatsApp: os atalhos Ctrl+1 a Ctrl+6 não mudam
+  GUIAS = ["Conversas", "Arquivadas", "Status", "Comunidades", "Ligações"]
+  ABA_CONVERSAS = 0
+  ABA_ARQUIVADAS = 1
+  ABA_STATUS = 2
+  ABA_COMUNIDADES = 3
+  ABA_LIGACOES = 4
+  FILTROS = ["Todas", "Não lidas", "Grupos"]
+  FILTRO_TODAS = 0
+  FILTRO_NAO_LIDAS = 1
+  FILTRO_GRUPOS = 2
+  WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
 
 type
   ItemAba = object   # TCITEMW
@@ -144,11 +156,14 @@ var
   versaoComunidade = initTable[string, int]()   ## avisos -> sobe a cada resposta: a tela Comunidade aberta se refaz
   fixadasEventos: int               ## EV_FIXADAS desta conversa (os 2 primeiros são a abertura: não anunciam nada)
   hwndBtnReprod*, hwndBtnEmojis*, hwndBtnAnexar*, hwndBtnEnviar*, hwndBtnGravar*: HWND
+  hwndBtnAudioPc*: HWND   ## menu: todo o sistema ou aplicativos escolhidos
   hwndBtnMaisOpcoes*, hwndBtnDescartar*: HWND
   hwndAvisoSoAdmin*: HWND   ## no lugar do campo de escrever, quando só admins enviam (somente leitura, focável)
   hwndLblBusca*, hwndEditBusca*, hwndTabs*: HWND
+  hwndQuadroFiltros*: HWND   ## quadro "Filtros" em volta dos botões de opção
+  hwndRadTodas*, hwndRadNaoLidas*, hwndRadGrupos*: HWND   ## filtros da guia Conversas (um marcado)
   hwndBtnOpcoesLista*: HWND
-  hwndBtnNovoStatus*: HWND   ## menu da lista de conversas; 1º na ordem do Tab (Shift+Tab a partir da pesquisa)
+  hwndBtnNovoStatus*: HWND   ## só na guia Status, entre as guias e a lista
   estadoVoz* = 0          ## 0 = normal, 1 = gravando, 2 = gravação pronta (ouvir, descartar ou enviar)
   arqVoz = ""             ## arquivo da gravação aguardando envio
   rascunhoPreEdicao = ""  ## texto do campo antes de entrar em modo de edição de mensagem

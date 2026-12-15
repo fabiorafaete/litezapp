@@ -126,7 +126,7 @@ proc controlePadraoDaTela(): HWND =
   of tNumero: hwndEditNum
   of tChat:
     if chatAbertoId.len > 0: hwndEditMsg
-    else: hwndListConv
+    else: hwndTabs
   of tAviso: hwndEditAviso
 
 proc mostrarTela(t: Tela, foco: HWND, fala: string = "") =
@@ -223,7 +223,7 @@ proc iniciarServicos(aposAceite: bool) =
     preencherChats(cacheLocal, true)
     if chatIds.len > 0:
       offlineCache = true
-      mostrarTela(tChat, hwndListConv)
+      mostrarTela(tChat, hwndTabs)
   createThread(thrWpp, threadWpp)
   enviarComando(CMD_INICIAR)
   atualizadorapp.definirPerguntaUsuario(dialogoatualizacao.perguntarAtualizacaoDialogo)
@@ -379,13 +379,13 @@ proc tratarEvento(k: int, s: string) =
     # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
     if aguardandoConversas or telaAtual in {tCarregando, tSync}:
       aguardandoConversas = false
-      mostrarTela(tChat, hwndListConv)
+      mostrarTela(tChat, hwndTabs)
   of EV_CHATS_CACHE:
     if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
       preencherChats(s, true)
       if chatIds.len > 0:
         offlineCache = true
-        mostrarTela(tChat, hwndListConv)
+        mostrarTela(tChat, hwndTabs)
   of EV_BUSCA: aoResultadoBusca(s)
   of EV_PROGRESSO:
     # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
@@ -519,6 +519,7 @@ proc descricaoFoco(h: HWND): string =
   elif h == hwndEditMsg: "Escrever mensagem"
   elif h == hwndEditBusca: rotuloBuscaAtual()
   elif h == hwndTabs: nomeAbaAtual()
+  elif ehBotaoFiltro(h): nomeFiltroAtual()
   elif h == hwndEditNum: "Número de telefone"
   elif h == hwndEditAviso: "Termo de aceite. " & getWinText(h)
   elif h == hwndEditCod: "Código: " & soletrar(getWinText(h))
@@ -638,6 +639,9 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     of WM_ABRIR_INSTANCIA:
       reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
+      return 0
+    of WM_ANUNCIO_LISTA:
+      concluirAnuncioLista()
       return 0
     of WM_MODELO_TRANSCRICAO:
       if wParam != 0:
@@ -911,7 +915,7 @@ proc main() =
           if IsDialogMessage(hwndMain, msg.addr) == 0:
             discard TranslateMessage(msg.addr)
             discard DispatchMessage(msg.addr)
-          if not leitorDeTelaAtivo():     # NVDA já lê a setas; só a voz SAPI precisa disto
+          if not leitorDeTelaAtivo():     # com leitor, a seta já é lida por ele
             var ini, fim: DWORD
             discard SendMessageW(hwndEditCod, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
             let t = getWinText(hwndEditCod)

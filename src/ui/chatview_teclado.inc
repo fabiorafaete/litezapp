@@ -62,6 +62,15 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
   let repetidaTecla = (msg.lParam and (1 shl 30)) != 0
 
+  # Ctrl+Tab / Ctrl+Shift+Tab só nas guias, nos filtros ou na lista. No campo de mensagem o atalho não troca a guia.
+  if msg.wParam == VK_TAB and ctrlOn and not altOn and
+     (foco == hwndTabs or foco == hwndListConv or ehBotaoFiltro(foco)):
+    if not repetidaTecla:
+      let n = GUIAS.len
+      let prox = if shiftOn: (indiceGuia() + n - 1) mod n else: (indiceGuia() + 1) mod n
+      selecionarAbaPorIndice(prox, foco)
+    return true
+
   # Atalhos do cabeçalho da conversa aberta: Ctrl+I abre os dados do contato/grupo e, com o foco no painel da
   # conversa, Alt+M abre "Mais opções". Fora do painel (lista de conversas, pesquisa), Alt+M continua abrindo
   # o "Menu" da barra de menus.
@@ -119,6 +128,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
 
   # --- mensagem de voz: Ctrl+R inicia / finaliza e envia, Espaço pausa e retoma, Esc cancela ---
+  if foco == hwndBtnAudioPc and ctrlOn and shiftOn and not altOn and msg.wParam == ord('R').WPARAM:
+    if not repetidaTecla: abrirMenuAudioComputador()
+    return true
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('R').WPARAM:
     if mencoesAberto: fecharSeletorMencoes(false)
     if chatAbertoId.len == 0:
@@ -175,22 +187,27 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT: return true
     else: discard
 
+  # --- guias e filtros: seta para baixo desce ao bloco seguinte; para cima volta ---
+  if foco == hwndTabs and not ctrlOn and not altOn and not shiftOn and msg.wParam == VK_DOWN:
+    if naGuiaConversas() and IsWindowEnabled(hwndRadTodas) != 0:
+      focarFiltroMarcado()
+      if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
+    elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
+      discard SetFocus(hwndBtnNovoStatus)
+      if not leitorDeTelaAtivo(): falar("Novo status, botão.")
+    else:
+      discard SetFocus(hwndListConv)
+    return true
   # --- pesquisa ---
   if foco == hwndEditBusca and not altOn and not ctrlOn:
-    if msg.wParam == VK_DOWN:
-      if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-        discard SetFocus(hwndBtnNovoStatus)
-        if not leitorDeTelaAtivo(): falar("Novo status, botão.")
-        return true
-      if chatVisiveis.len > 0 or statusGruposVisiveis.len > 0:
-        discard SetFocus(hwndListConv)
-        if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0:
-          discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
-      else:
-        falar(textoContagemConversas())
-      return true
     if msg.wParam == VK_UP:
-      return true                      # é o topo: não deixa o Windows pular para outro controle
+      discard SetFocus(hwndListConv)
+      if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0 and
+         SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int > 0:
+        discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+      return true
+    if msg.wParam == VK_DOWN:
+      return true                      # a pesquisa fica abaixo da lista: não pula para outro controle
     if msg.wParam == VK_RETURN:
       dispararBuscaConteudo(true)
       return true
@@ -204,8 +221,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   # --- botão Novo status (guia Status) ---
   if foco == hwndBtnNovoStatus and not ctrlOn and not altOn and not shiftOn:
     if msg.wParam == VK_UP:
-      discard SetFocus(hwndEditBusca)
-      falar(rotuloBuscaAtual() & ".")
+      discard SetFocus(hwndTabs)
+      falar(nomeAbaAtual() & ".")
       return true
     if msg.wParam == VK_DOWN:
       discard SetFocus(hwndListConv)
@@ -227,12 +244,15 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   # seta para cima na primeira conversa -> pesquisar (ou botão Novo status na guia Status)
   if foco == hwndListConv and msg.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn:
     if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
-      if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
+      if naGuiaConversas() and IsWindowEnabled(hwndRadTodas) != 0:
+        focarFiltroMarcado()
+        if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
+      elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
         discard SetFocus(hwndBtnNovoStatus)
         if not leitorDeTelaAtivo(): falar("Novo status, botão.")
       else:
-        discard SetFocus(hwndEditBusca)
-        falar(rotuloBuscaAtual() & ".")
+        discard SetFocus(hwndTabs)
+        falar(nomeAbaAtual() & ".")
       return true
   if ctrlOn and not altOn and msg.wParam == ord('F').WPARAM and foco != hwndEditMsg:
     discard SetFocus(hwndEditBusca)
@@ -245,7 +265,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if k >= ord('1') and k <= ord('9'): k - ord('1')
       elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
       else: -1
-    if abaIdx >= 0 and abaIdx < ABAS.len:
+    if abaIdx >= 0 and abaIdx < GUIAS.len:
       if not repetidaTecla:
         selecionarAbaPorIndice(abaIdx, foco)
       return true
@@ -367,19 +387,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if msg.wParam == VK_TAB and not ctrlOn and not altOn:
     if foco == hwndLblMsg: voltarAoNomeDoContato()   # saiu do controle: volta a mostrar o nome do contato
     let shift = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-    if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-      if not shift and foco == hwndEditBusca:
-        discard SetFocus(hwndBtnNovoStatus)
-        return true
-      if not shift and foco == hwndBtnNovoStatus:
-        discard SetFocus(hwndListConv)
-        return true
-      if shift and foco == hwndListConv:
-        discard SetFocus(hwndBtnNovoStatus)
-        return true
-      if shift and foco == hwndBtnNovoStatus:
-        discard SetFocus(hwndEditBusca)
-        return true
     var cadeia: seq[HWND] = @[hwndEditMsg]
     cadeia.add botoesBarra()
     for i in 0 ..< min(ctlItens.len, ctlRemover.len):
@@ -389,6 +396,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if pos >= 0:
       if shift:
         if pos == 0:
+          # No campo de escrever, Shift+Tab volta direto ao histórico de mensagens.
           discard SetFocus(hwndListMsg)
           let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
           if total > 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int < 0:
@@ -559,7 +567,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         enviarTexto()
         return true
     # Aciona botões da barra e anexos tanto com Enter quanto com Espaço
-    for b in @[hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnDescartar] & ctlRemover:
+    for b in @[hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnDescartar] & ctlRemover:
       if foco == b:
         if (msg.lParam and (1 shl 30)) == 0:
           discard SendMessageW(foco, BM_CLICK, 0, 0)
@@ -602,7 +610,7 @@ proc tratarComandoChat*(id, code: int): bool =
       let nomeRemovido = fila[index].nome
       removerAnexo(index)
       reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
-      if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+      sincronizarBotaoEnviar()
       if fila.len > 0 and ctlRemover.len > 0:
         discard SetFocus(ctlRemover[min(index, min(fila.len, ctlRemover.len) - 1)])
       else: discard SetFocus(hwndEditMsg)
@@ -661,6 +669,9 @@ proc tratarComandoChat*(id, code: int): bool =
   of ID_BTN_NOVO_STATUS:
     abrirNovoStatus()
     return true
+  of ID_RAD_TODAS, ID_RAD_NAO_LIDAS, ID_RAD_GRUPOS:
+    if code == BN_CLICKED: aplicarSelecaoFiltro(anunciarSempre = false)
+    return true
   of ID_BTN_REPROD:
     if estadoVoz == 2: reproduzirPrevia()
     else: reproduzirMensagemSelecionada()
@@ -679,6 +690,9 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   of ID_BTN_GRAVAR:
     alternarGravacao()
+    return true
+  of ID_BTN_AUDIO_PC:
+    abrirMenuAudioComputador()
     return true
   else:
     return false

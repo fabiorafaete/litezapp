@@ -13,11 +13,15 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
-Ctrl+1 a Ctrl+7 — Troca rapidamente entre as guias (Todas, Não lidas, Grupos, Arquivadas, Ligações, Status e Comunidades).
+Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades e Ligações). Nas configurações, troca a categoria.
+Ctrl+1 a Ctrl+5 — Vai direto a uma guia, na mesma ordem.
+Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
-Ctrl+R — Inicia/finaliza e envia uma mensagem de voz.
+Shift+Tab no campo de mensagem — Volta para o histórico de mensagens.
+Ctrl+R — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
+Gravar áudio do sistema — Enter, Espaço ou Ctrl+Shift+R abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
 Espaço — Pausa/retoma a gravação de voz.
 M ou Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+Espaço — Marca/desmarca a mensagem selecionada.
@@ -46,7 +50,7 @@ Enter ou Espaço em Mais opções — Abre o menu da conversa (Esc fecha).
 Alt+M — Abre Mais opções da conversa aberta, de qualquer ponto da conversa.
 Ctrl+I — Abre Dados do contato ou Dados do grupo da conversa aberta.
 
-COMUNIDADES (GUIA COMUNIDADES — CTRL+7)
+COMUNIDADES (GUIA COMUNIDADES — CTRL+4)
 Enter numa comunidade — Abre a tela da comunidade; Tab passa pelas partes: Comunidade, Grupos de que você participa, Grupos para participar e Opções.
 Enter em Avisos ou num grupo de que participa — Abre a conversa.
 Enter num grupo para participar — Pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
@@ -71,9 +75,11 @@ Ctrl+Shift+F11 — Alternativa para o microfone, só se Ctrl+Shift+D estiver ocu
 
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 
-STATUS (GUIA STATUS — CTRL+6)
-Seta para baixo na pesquisa ou Tab — Vai para o botão Novo status.
+STATUS (GUIA STATUS — CTRL+3)
+Tab a partir das guias — Vai para o botão Novo status; outro Tab vai para a lista. A pesquisa fica depois da lista.
+Seta para cima na primeira linha da lista — Volta para Novo status.
 Enter ou Espaço em Novo status — Abre Texto, Foto ou vídeo, ou Voz.
+Na voz do status — Mensagem de voz grava o microfone. Gravar áudio do sistema abre o mesmo menu da conversa (Enter, Espaço ou Ctrl+Shift+R; não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. Incluir minha voz vem marcada.
 Ctrl+V (ou arrastar e soltar) — Cola imagem ou vídeo no diálogo Novo status (MP4/3GP até 90s; JPG/PNG/WebP).
 Ctrl+Shift+E — Abre o seletor de emojis no Texto do status ou na Legenda.
 Enter / Ctrl+Enter — Publica o status (Shift+Enter insere nova linha no texto).

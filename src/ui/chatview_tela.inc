@@ -250,17 +250,27 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
-             hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnMaisOpcoes, hwndBtnDescartar]
+  result = @[hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblBusca, hwndEditBusca, hwndBtnOpcoesLista, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
+             hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
 
+proc temOQueEnviar(): bool =
+  ## Texto (sem espaços), anexo na fila ou gravação pronta para revisar.
+  estadoVoz == 2 or fila.len > 0 or
+    (hwndEditMsg != 0 and getWinText(hwndEditMsg).strip().len > 0)
+
 proc botoesBarra(): seq[HWND] =
   ## Botões da barra inferior, na ordem de tela e de Tab, conforme o estado da mensagem de voz.
+  ## Enviar só entra quando há texto, anexo ou gravação pronta — senão o Tab para num botão sem ação.
   case estadoVoz
-  of 1: @[hwndBtnGravar, hwndBtnDescartar]                  # gravando: parar ou descartar
-  of 2: @[hwndBtnReprod, hwndBtnDescartar, hwndBtnEnviar]   # pronta: ouvir, descartar ou enviar
-  else: @[hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]
+  of 1: result = @[hwndBtnGravar, hwndBtnDescartar, hwndBtnEnviar]   # gravando: parar, descartar ou enviar o áudio
+  of 2: result = @[hwndBtnReprod, hwndBtnDescartar, hwndBtnEnviar]   # pronta: ouvir, descartar ou enviar
+  else:
+    result = @[hwndBtnEmojis, hwndBtnAnexar]
+    if temOQueEnviar(): result.add hwndBtnEnviar
+    result.add hwndBtnGravar
+    result.add hwndBtnAudioPc
 
 proc fixadasVisiveis(): bool =
   ## A área só existe (e só entra no Tab/Shift+Tab) quando a conversa tem mensagens fixadas.
@@ -285,12 +295,36 @@ proc controlesPainelMsg(): seq[HWND] =
   result.add ctlItens
   result.add ctlRemover
 
+proc ehBotaoFiltro*(h: HWND): bool =
+  h != 0 and h in [hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
+
+proc focarFiltroMarcado*() =
+  let alvo =
+    if indiceFiltro() == FILTRO_NAO_LIDAS: hwndRadNaoLidas
+    elif indiceFiltro() == FILTRO_GRUPOS: hwndRadGrupos
+    else: hwndRadTodas
+  if alvo != 0: discard SetFocus(alvo)
+
+proc marcarFiltro*(indice: int) =
+  if hwndRadTodas == 0: return
+  discard SendMessageW(hwndRadTodas, BM_SETCHECK, (if indice == FILTRO_TODAS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadNaoLidas, BM_SETCHECK, (if indice == FILTRO_NAO_LIDAS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadGrupos, BM_SETCHECK, (if indice == FILTRO_GRUPOS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+
+proc definirRotuloBusca*(texto: string) =
+  if hwndLblBusca != 0 and getWinText(hwndLblBusca) != texto: setWinText(hwndLblBusca, texto)
+  definirNomeAcessivel(hwndEditBusca, texto)
+
 proc controlesChatAtivos*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
+  ## Tab: guias -> filtros (só em Conversas) -> lista -> pesquisa -> Mais opções -> painel da conversa.
+  result = @[hwndTabs]
+  if naGuiaConversas():
+    result.add @[hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
   if abaStatusAtiva() and hwndBtnNovoStatus != 0:
     result.add hwndBtnNovoStatus
   result.add hwndLblConv
   result.add hwndListConv
+  result.add @[hwndLblBusca, hwndEditBusca, hwndBtnOpcoesLista]
   if painelMsgAberto: result.add controlesPainelMsg()
 
 proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
@@ -314,22 +348,39 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD or WS_VSCROLL or LBS_NOTIFY or
       LBS_NOINTEGRALHEIGHT or WS_TABSTOP, 0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
 
-  # ordem de criação = ordem do Tab: Mais opções das conversas -> Pesquisar -> abas -> lista de conversas
-  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
-  hwndLblBusca  = rotulo("Pesquisar conversas")
-  hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
+  # ordem de criação = ordem do Tab: guias -> filtros -> lista -> pesquisa -> Mais opções
   initCommonControls()
-  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Filtrar conversas", WS_CHILD or WS_TABSTOP,
+  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Guias", WS_CHILD or WS_TABSTOP,
     0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
-  for i, nomeAba in ABAS:
+  for i, nomeAba in GUIAS:
     var w = utf8ToWchar(nomeAba)
     var item: ItemAba
     item.mask = 0x0001   # TCIF_TEXT
     item.pszText = cast[pointer](w[0].addr)
     discard SendMessageW(hwndTabs, TABM_INSERIR, i.WPARAM, cast[LPARAM](item.addr))
-  hwndBtnNovoStatus = btn("Novo status", ID_BTN_NOVO_STATUS)
+  # Quadro sem Tab: o leitor anuncia "Filtros" ao entrar nos botões de opção.
+  hwndQuadroFiltros = CreateWindowW("BUTTON", "Filtros",
+    WS_CHILD or BS_GROUPBOX, 0, 0, 0, 0, pai, 0, hInst, nil)
+  # WS_GROUP no primeiro fecha o grupo nas setas. Só ele começa com Tab; o Windows move o Tab para o marcado.
+  hwndRadTodas = CreateWindowW("BUTTON", "Todas",
+    WS_CHILD or WS_GROUP or WS_TABSTOP or BS_AUTORADIOBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_RAD_TODAS), hInst, nil)
+  hwndRadNaoLidas = CreateWindowW("BUTTON", "Não lidas",
+    WS_CHILD or BS_AUTORADIOBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_RAD_NAO_LIDAS), hInst, nil)
+  hwndRadGrupos = CreateWindowW("BUTTON", "Grupos",
+    WS_CHILD or BS_AUTORADIOBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_RAD_GRUPOS), hInst, nil)
+  discard SendMessageW(hwndRadTodas, BM_SETCHECK, BST_CHECKED.WPARAM, 0)
+  hwndBtnNovoStatus = CreateWindowW("BUTTON", "Novo status",
+    WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_BTN_NOVO_STATUS), hInst, nil)
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
+  hwndLblBusca  = rotulo("Pesquisar conversas")
+  hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
+  definirNomeAcessivel(hwndEditBusca, "Pesquisar conversas")
+  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
   hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndLblFix    = rotulo("Mensagens fixadas")
   hwndListFix   = lista(ID_LIST_FIX)
@@ -354,6 +405,8 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndBtnAnexar = btn("Anexar", ID_BTN_ANEXAR)
   hwndBtnEnviar = btn("Enviar", ID_BTN_ENVIAR)
   hwndBtnGravar = btn("Mensagem de voz", ID_BTN_GRAVAR)
+  hwndBtnAudioPc = btn("Gravar áudio do sistema", ID_BTN_AUDIO_PC)
+  definirNomeAcessivel(hwndBtnAudioPc, "Gravar áudio do sistema, recolhido")
   hwndBtnDescartar = btn("Descartar", ID_BTN_DESCARTAR)
 
   for h in controlesChat():
@@ -365,21 +418,43 @@ proc layoutChat*(w, h: int) =
   let lw = if painelMsgAberto: 340 else: w
   let rw = w - lw
   let larBtnOp = min(190, lw div 2)
-  mover(hwndLblBusca, 0, 0, lw - larBtnOp, 24)
-  mover(hwndBtnOpcoesLista, lw - larBtnOp, 0, larBtnOp, 24)
-  mover(hwndEditBusca, 0, 24, lw, 32)
-  mover(hwndTabs, 0, 58, lw, 34)
+  let altGuia = 34
+  let altFiltro = 52
+  let altRodape = 56
+  mover(hwndTabs, 0, 0, lw, altGuia)
+  let naGuiaConv = naGuiaConversas()
   let naAbaStatus = abaStatusAtiva()
+  let largFiltro = max(lw div 3, 1)
+  if hwndQuadroFiltros != 0:
+    discard ShowWindow(hwndQuadroFiltros, if naGuiaConv: SW_SHOW else: SW_HIDE)
+    if naGuiaConv: mover(hwndQuadroFiltros, 0, altGuia, lw, altFiltro)
+  for i, hb in [hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]:
+    if hb == 0: continue
+    discard ShowWindow(hb, if naGuiaConv: SW_SHOW else: SW_HIDE)
+    discard EnableWindow(hb, if naGuiaConv: TRUE else: FALSE)
+    if naGuiaConv:
+      let larg = if i == 2: lw - largFiltro * 2 else: largFiltro
+      mover(hb, largFiltro * i, altGuia + 18, larg, altFiltro - 22)
+  # HWND_TOP punha os filtros na frente das guias na ordem do Tab. Ficam logo depois da guia.
+  if naGuiaConv and hwndTabs != 0:
+    for hb in [hwndRadGrupos, hwndRadNaoLidas, hwndRadTodas]:
+      if hb != 0: discard SetWindowPos(hb, hwndTabs, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE)
   if hwndBtnNovoStatus != 0:
     discard ShowWindow(hwndBtnNovoStatus, if naAbaStatus: SW_SHOW else: SW_HIDE)
     discard EnableWindow(hwndBtnNovoStatus, if naAbaStatus: TRUE else: FALSE)
-  if naAbaStatus:
-    mover(hwndBtnNovoStatus, 0, 94, lw, 30)
-    mover(hwndLblConv, 0, 126, lw, 22)
-    mover(hwndListConv, 0, 148, lw, h - 148)
-  else:
-    mover(hwndLblConv, 0, 94, lw, 24)
-    mover(hwndListConv, 0, 118, lw, h - 118)
+  var y = altGuia
+  if naGuiaConv: y += altFiltro
+  elif naAbaStatus:
+    mover(hwndBtnNovoStatus, 0, y, lw, 30)
+    y += 32
+  mover(hwndLblConv, 0, y, lw, 22)
+  y += 22
+  let altLista = max(h - y - altRodape, 40)
+  mover(hwndListConv, 0, y, lw, altLista)
+  let yBusca = y + altLista
+  mover(hwndLblBusca, 0, yBusca, lw - larBtnOp, 24)
+  mover(hwndBtnOpcoesLista, lw - larBtnOp, yBusca, larBtnOp, 24)
+  mover(hwndEditBusca, 0, yBusca + 24, lw, 32)
 
   mover(hwndLblMsg, lw, 0, rw - 120, 24)
   mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
@@ -437,17 +512,31 @@ proc atualizarBarraVoz() =
   let rotulo = if estadoVoz == 1: "Parar gravação" else: "Mensagem de voz"
   if getWinText(hwndBtnGravar) != rotulo: setWinText(hwndBtnGravar, rotulo)
   if painelMsgAberto:
+    let enviava = hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0 and IsWindowEnabled(hwndBtnEnviar) != 0
     let ativos = if somenteLeituraCom(): newSeq[HWND]() else: botoesBarra()
-    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar]:
+    let f = GetFocus()
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc]:
       alternarCtrl(hb, hb in ativos)
+    if f != 0 and f notin ativos and
+       f in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc]:
+      discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
+    if hwndBtnEnviar in ativos and not enviava:
+      falar("Enviar disponível.", false)
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
+
+proc sincronizarBotaoEnviar() =
+  ## Mostra ou esconde Enviar quando o campo, a fila ou a gravação mudam. Não refaz a barra à toa.
+  let quer = temOQueEnviar()
+  let mostra = hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0 and IsWindowEnabled(hwndBtnEnviar) != 0
+  if quer == mostra: return
+  atualizarBarraVoz()
 
 proc mostrarPainelMsg*(visivel: bool) =
   painelMsgAberto = visivel
   for h in controlesPainelMsg():
     alternarCtrl(h, visivel)
   if not visivel:
-    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar,
+    for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc,
                hwndLblEdit, hwndEditMsg, hwndAvisoSoAdmin, hwndLblCom, hwndListCom]:
       alternarCtrl(hb, false)
   atualizarBarraVoz()
@@ -512,7 +601,7 @@ proc atualizarVisibilidadeComposicao() =
   if soAdmins:
     fecharSeletorMencoes(false)
     # Estava no campo de escrever quando se soube que só admins enviam: vai para a última mensagem.
-    if f == hwndEditMsg or f == hwndBtnEmojis or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar:
+    if f == hwndEditMsg or f == hwndBtnEmojis or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar or f == hwndBtnAudioPc:
       irParaUltimaMensagem()
   elif compor and f == hwndAvisoSoAdmin:
     discard SetFocus(hwndEditMsg)
@@ -585,6 +674,7 @@ proc definirTextoEditSilencioso(texto: string, cursorByte: int = -1) =
     discard SendMessageW(hwndEditMsg, EM_SETSEL, posU16.WPARAM, posU16.LPARAM)
   finally:
     ignorarMudancaEdit = false
+  sincronizarBotaoEnviar()
 
 proc fecharSeletorMencoes*(anunciar: bool = false) =
   let estavaAberto = mencoesAberto
@@ -704,6 +794,7 @@ proc navegarSeletorMencoes(delta: int) =
 
 proc aoDigitarMsg() =
   if ignorarMudancaEdit: return
+  sincronizarBotaoEnviar()
   if modoEnvio == meEditar or chatAbertoId.len == 0 or not ehGrupoId(chatAbertoId):
     if modoEnvio != meEditar:
       sincronizarMencoesNoTexto(mencoesAtivas, getWinText(hwndEditMsg))
