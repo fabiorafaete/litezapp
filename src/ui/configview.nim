@@ -3,7 +3,7 @@
 ## garantindo ID único (HMENU), hInstance válido e estilo limpo (sem WS_GROUP/OWNERDRAW em caixas).
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, configregras, modelo_transcricao, transcricao, i18n, transcricao_online, dadoscontato
+import acessibilidade, winutil, configregras, modelo_transcricao, transcricao, i18n, transcricao_online, dadoscontato, novostatus
 
 const
   ID_CFG_LISTA_SECOES = 9502
@@ -20,6 +20,7 @@ const
   ID_TRANS_BTN_QUALID = 9526
   ID_TRANS_BTN_MOTOR  = 9527
   ID_TRANS_BTN_CHAVE  = 9528
+  ID_TRANS_BTN_SALVAR = 9529
   ID_CHAVE_EDIT       = 9541
   ID_CHAVE_SALVAR     = 9542
   ID_CHAVE_APAGAR     = 9543
@@ -330,6 +331,7 @@ proc abrirMotorDialogo(pai: HWND, font: WPARAM): bool =
 proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   discard adotarModeloJaBaixado()
   cfgAtual = carregarConfigApp()
+  let original = cfgAtual               # para o Cancelar desfazer as escolhas
   let dlg = criarDialogoModal(pai, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), 560, 396)
   if dlg == 0: return
   instalarFechamentoX(dlg)
@@ -357,8 +359,10 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
     WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 156, cw - 32, 44, ID_TRANS_BTN_CHAVE, font)
   let btnIdioma = criarControleDlg(dlg, "BUTTON", textoBtnIdioma(),
     WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 208, cw - 32, 54, ID_TRANS_BTN_IDIOMA, font)
-  let btnVoltar = criarControleDlg(dlg, "BUTTON", t("Voltar para Conversas", "Back to Chats", "Volver a Chats"),
-    WS_TABSTOP or BS_PUSHBUTTON, 16, 280, 220, 34, ID_TRANS_BTN_VOLTAR, font)
+  let btnSalvar = criarControleDlg(dlg, "BUTTON", t("Salvar", "Save", "Guardar"),
+    WS_TABSTOP or BS_PUSHBUTTON, 16, 280, 160, 34, ID_TRANS_BTN_SALVAR, font)
+  let btnVoltar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
+    WS_TABSTOP or BS_PUSHBUTTON, 192, 280, 160, 34, ID_TRANS_BTN_VOLTAR, font)
 
   proc mostrarConformeMotor() =
     let online = motorOnline(cfgAtual.transcricaoMotor)
@@ -417,6 +421,27 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
     discard SetFocus(h)
     if not leitorDeTelaAtivo(): falar(getWinText(h))
 
+  proc mudou(): bool =
+    cfgAtual.transcricaoModo != original.transcricaoModo or
+      cfgAtual.transcricaoMotor != original.transcricaoMotor or
+      cfgAtual.transcricaoQualidade != original.transcricaoQualidade or
+      cfgAtual.transcricaoIdioma != original.transcricaoIdioma
+
+  proc desfazer() =
+    ## Volta modo, onde transcrever, qualidade e idioma ao que eram ao abrir. As chaves têm o próprio Salvar.
+    let qualidadeMudou = cfgAtual.transcricaoQualidade != original.transcricaoQualidade
+    let motorMudou = cfgAtual.transcricaoMotor != original.transcricaoMotor
+    cfgAtual.transcricaoModo = original.transcricaoModo
+    cfgAtual.transcricaoMotor = original.transcricaoMotor
+    cfgAtual.transcricaoQualidade = original.transcricaoQualidade
+    cfgAtual.transcricaoIdioma = original.transcricaoIdioma
+    discard salvarConfigApp(cfgAtual)
+    if qualidadeMudou:
+      cancelarDownloadEmAndamento()     # o que já baixou fica guardado
+      sincronizarQualidadeComConfig()
+    if qualidadeMudou or motorMudou: liberarContextoTranscricao()
+
+  var acao = 0                          # 0 = Esc ou X, 1 = Salvar, 2 = Cancelar
   caixaClicada = 0
   var msg: MSG
   while IsWindow(dlg) != 0 and not fechadoPeloX(dlg) and GetMessage(msg.addr, 0, 0, 0) > 0:
@@ -430,15 +455,25 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
         discard SetFocus(outro)
         escolherModo(outro)           # como todo grupo de opções: a seta já escolhe
         continue
-      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco in [btnVoltar, btnMotor, btnQualidade, btnChave, btnIdioma]):
+      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco in [btnSalvar, btnVoltar, btnMotor, btnQualidade, btnChave, btnIdioma]):
         if (msg.lParam and (1 shl 30)) != 0: continue
-        if foco == btnVoltar: break
+        if foco == btnSalvar:
+          acao = 1
+          break
+        if foco == btnVoltar:
+          acao = 2
+          break
         if foco in [btnMotor, btnQualidade, btnChave, btnIdioma]:
           acionar(foco)
           continue
         if msg.wParam == VK_RETURN: continue
     if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnVoltar: break
+      if msg.hwnd == btnSalvar:
+        acao = 1
+        break
+      if msg.hwnd == btnVoltar:
+        acao = 2
+        break
       if msg.hwnd in [btnMotor, btnQualidade, btnChave, btnIdioma]:
         acionar(msg.hwnd)
         continue
@@ -446,13 +481,30 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
       if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and not leitorDeTelaAtivo():
         let nf = GetFocus()
         if nf == chkManual or nf == chkNunca: anunciarEstadoBotao(nf)
-        elif nf in [btnMotor, btnQualidade, btnChave, btnIdioma, btnVoltar]: falar(getWinText(nf))
+        elif nf in [btnMotor, btnQualidade, btnChave, btnIdioma, btnSalvar, btnVoltar]: falar(getWinText(nf))
       tratarCaixaClicada()
       continue
     discard TranslateMessage(msg.addr)
     discard DispatchMessage(msg.addr)
     if fechadoPeloX(dlg): break
     tratarCaixaClicada()
+
+  if acao == 1:
+    discard salvarConfigApp(cfgAtual)
+    falar(t("Configurações salvas.", "Settings saved.", "Ajustes guardados."))
+  elif mudou():
+    var descartar = acao == 2
+    if acao == 0:
+      # Esc ou X com alterações: pergunta, para não perder nada sem querer.
+      descartar = confirmarSimNaoAcessivel(dlg, HFONT(font), t("Transcrições", "Transcripts", "Transcripciones"),
+        t("Salvar as alterações da transcrição?", "Save the transcript changes?", "¿Guardar los cambios de la transcripción?"),
+        t("Salvar", "Save", "Guardar"), t("Descartar", "Discard", "Descartar"))   # foco começa em Salvar
+    if descartar:
+      desfazer()
+      falar(t("Alterações descartadas.", "Changes discarded.", "Cambios descartados."))
+    else:
+      discard salvarConfigApp(cfgAtual)
+      falar(t("Configurações salvas.", "Settings saved.", "Ajustes guardados."))
 
   janelaTopoCfg = anterior
   discard EnableWindow(pai, TRUE)
