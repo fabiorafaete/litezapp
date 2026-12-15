@@ -202,9 +202,13 @@ proc gerarCodigo() =
     falar(t("Número incompleto.", "Incomplete number.", "Número incompleto."))
     discard SetFocus(hwndEditNum)
     return
-  # Sem "+" e com Windows do Brasil, número curto é brasileiro sem o 55. Com "+" ou fora do Brasil,
-  # o número já vem com o código do país (ex.: EUA 1 + 10 dígitos, que antes virava 55 + 1...).
-  if not digitado.startsWith("+") and windowsDoBrasil() and fone.len <= 11: fone = "55" & fone
+  # Com "+" o número já vem com o código do país. Sem "+":
+  # - 11 dígitos: celular brasileiro sem o 55 tem o 3º dígito 9 (DDD + 9); EUA/Canadá (1 + 10 dígitos)
+  #   nunca têm 9 ali, porque nenhum código de área de lá tem 9 no meio.
+  # - 10 dígitos: fixo brasileiro ou EUA sem o 1; decide pelo país do Windows.
+  if not digitado.startsWith("+"):
+    if fone.len == 11 and fone[2] == '9': fone = "55" & fone
+    elif fone.len == 10 and windowsDoBrasil(): fone = "55" & fone
   aguardandoFone = true
   codigoAtual = ""
   setWinText(hwndEditCod, "")
