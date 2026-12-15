@@ -140,10 +140,24 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
     return
   let info = if en.info.len > 0: en.info
              else: codificarMessageInfoMinima(en.chatId, "", false, ehGrupo(en.chatId), en.msgId)
-  var voto = neonizeMontarVoto(info, nomes)
+  let (ok, dev) = neonizeGetMe()
+  var voto = PbBuildMessageRet(erro: "sem tentativa")
+  # Minha enquete: o celular abre o voto pelas identificações LID (a minha e a da conversa). Tenta primeiro
+  # assim; se o segredo da enquete não for achado desse jeito, cai no número, como antes.
+  let autorGuardado = campoBytes(campoBytes(info, 1), 2)
+  let minha = ok and dev.jid.user.len > 0 and autorGuardado.contains(dev.jid.user)
+  if minha and dev.lid.user.len > 0:
+    let meuLid = jidParaString(PbJid(user: dev.lid.user, server: dev.lid.server))
+    var chatLid = en.chatId
+    if not ehGrupo(en.chatId) and not en.chatId.endsWith("@lid"):
+      let l = lidDoFoneSalvo(en.chatId)
+      if l.len > 0: chatLid = l
+    voto = neonizeMontarVoto(codificarMessageInfoMinima(chatLid, meuLid, true, ehGrupo(en.chatId), en.msgId), nomes)
+    escreverLog("ENQUETE: voto pelo LID " & (if voto.erro.len == 0: "montado" else: "falhou: " & voto.erro))
+  if voto.erro.len > 0 or voto.msgBytes.len == 0:
+    voto = neonizeMontarVoto(info, nomes)
   if voto.erro.len > 0 or voto.msgBytes.len == 0:
     # Minha enquete num grupo que usa LID: o segredo fica guardado com o meu LID, não com o número.
-    let (ok, dev) = neonizeGetMe()
     if ok and dev.lid.user.len > 0:
       let meuLid = jidParaString(PbJid(user: dev.lid.user, server: dev.lid.server))
       let outra = neonizeMontarVoto(codificarMessageInfoMinima(en.chatId, meuLid, true, ehGrupo(en.chatId), en.msgId), nomes)
