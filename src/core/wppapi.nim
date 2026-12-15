@@ -3,6 +3,7 @@ import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
 from config import baixarMidiasAuto
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
+from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
 import std/math, ../utils/opusdec
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
@@ -30,6 +31,7 @@ include "wpp_enquetes.inc"
 include "wpp_historico.inc"
 include "wpp_acoes_msg.inc"
 include "wpp_saidas.inc"
+include "wpp_agendadas.inc"
 include "wpp_fixadas.inc"
 include "wpp_acoes_conversa.inc"
 include "wpp_conversas_cmd.inc"
@@ -179,6 +181,8 @@ proc threadWpp*() {.thread.} =
         of CMD_ENQUETE_INFO: cmdEnqueteInfo(e, s)
         of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
         of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
+        of CMD_AGENDAR: cmdAgendar(e, s)
+        of CMD_DESAGENDAR: cmdDesagendar(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
         of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
         of CMD_LISTAR_STATUS: cmdListarStatus(e)

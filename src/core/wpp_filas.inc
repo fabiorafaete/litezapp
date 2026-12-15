@@ -82,6 +82,8 @@ const
   CMD_ENQUETE_INFO*   = 77 ## msgId da enquete: volta em EV_ENQUETE (JSON) ou EV_ERRO
   CMD_ENQUETE_VOTAR*  = 78 ## msgId SEP_CAMPO posições das opções, com vírgula (vazio = tirar o voto)
   CMD_ENQUETE_CRIAR*  = 79 ## chatId, grupo, várias respostas, pergunta, opções (SEP_REG), com SEP_CAMPO
+  CMD_AGENDAR*        = 80 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO quando (Unix) SEP_CAMPO nome da conversa SEP_CAMPO texto
+  CMD_DESAGENDAR*     = 81 ## id da mensagem agendada: cancela
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1

@@ -17,6 +17,7 @@ proc tickLogin(e: var Estado) =
 
 proc tickHistorico(e: var Estado) {.gcsafe.}
 proc tickSaidas(e: var Estado) {.gcsafe.}
+proc tickAgendadas(e: var Estado) {.gcsafe.}
 proc tickStatus(e: var Estado) {.gcsafe.}
 proc tickMidias(e: var Estado) {.gcsafe.}
 proc avisarEtapaDownload(e: var Estado) {.gcsafe.}
@@ -74,6 +75,7 @@ proc tickConectado(e: var Estado) =
       return
 
   tickSaidas(e)
+  tickAgendadas(e)
 
   if e.agendaRecarregarEm > 0.0 and agora >= e.agendaRecarregarEm:
     atualizarAgendaContatos(e, forcar = true)   # zera agendaRecarregarEm
