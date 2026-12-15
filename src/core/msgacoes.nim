@@ -4,7 +4,7 @@
 ## comandos ao thread do Neonize (a escolha do menu fica em msgmenu.nim).
 import winim/lean
 import std/[strutils, times, os, tables, sets]
-import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes
+import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes, i18n
 
 type
   MsgUi* = object
@@ -123,9 +123,9 @@ proc resumoItens(ms: seq[MsgUi]): string =
     if m.ehAudio: inc aud
   let txt = ms.len - aud
   var partes: seq[string]
-  if aud > 0: partes.add $aud & (if aud == 1: " áudio" else: " áudios")
-  if txt > 0: partes.add $txt & (if txt == 1: " texto" else: " textos")
-  $ms.len & (if ms.len == 1: " item" else: " itens") & " (" & partes.join(", ") & ")"
+  if aud > 0: partes.add $aud & (if aud == 1: t(" áudio", " audio", " audio") else: t(" áudios", " audios", " audios"))
+  if txt > 0: partes.add $txt & (if txt == 1: t(" texto", " text", " texto") else: t(" textos", " texts", " textos"))
+  $ms.len & (if ms.len == 1: t(" item", " item", " elemento") else: t(" itens", " items", " elementos")) & " (" & partes.join(", ") & ")"
 
 proc chaveMsg*(id: string): string =
   ## Chave estável da mensagem. O mesmo id chega como "true_<chat>_<HASH>_out" (tela), sem o sufixo (servidor) e com
@@ -162,7 +162,8 @@ proc apagarMsgs*(pai: HWND, chatId: string, ms: seq[MsgUi], paraTodos: bool): bo
     SEP_CAMPO & itens.join(","))
   # Como no WhatsApp: apagar a mensagem tira a fixação dela (para mim ou para todos). Na hora, sem esperar o servidor.
   for m in ms: removerFixada(m.id)
-  falar(if paraTodos: "Apagando para todos." else: "Apagando para você.")
+  falar(if paraTodos: t("Apagando para todos.", "Deleting for everyone.", "Borrando para todos.")
+        else: t("Apagando para você.", "Deleting for you.", "Borrando para ti."))
   true
 
 # ---------------------------------------------------------------------------------------------
@@ -197,7 +198,7 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
 
   let dest = escolherDestinos(pai, hFont, chatIds, chatNomes, resumoItens(ms))
   if dest.len == 0:
-    falar("Cancelado.")
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return false
 
   enviarComando(CMD_ENCAMINHAR, chatId & SEP_CAMPO & itens.join($SEP_REG) & SEP_CAMPO & dest.join(","))
@@ -205,8 +206,9 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
   for d in dest:
     let i = chatIds.find(d)
     if i >= 0 and i < chatNomes.len: nomesDest.add chatNomes[i]
-  falar("Enviando " & $total & (if total == 1: " mensagem" else: " mensagens") &
-        " para " & nomesDest.join(", ") & ".")
+  falar(t("Enviando ", "Sending ", "Enviando ") & $total &
+        (if total == 1: t(" mensagem", " message", " mensaje") else: t(" mensagens", " messages", " mensajes")) &
+        t(" para ", " to ", " a ") & nomesDest.join(", ") & ".")
   true
 
 # ---------------------------------------------------------------------------------------------
@@ -222,28 +224,28 @@ proc linhasDados*(m: MsgUi, grupo: bool,
   if m.euMesmo:
     let atual = normalizarAck(m.ack)
     if atual == ACK_FALHA:
-      result.add "Falha no envio"
+      result.add t("Falha no envio", "Send failed", "Error al enviar")
     elif atual == ACK_RELOGIO:
-      result.add "Enviando"
+      result.add t("Enviando", "Sending", "Enviando")
     else:
       var a = if atual == ACK_DESCONHECIDO: ACK_ENVIADA else: atual
       if grupo and a > ACK_ENTREGUE: a = ACK_ENTREGUE
       let hAtual = if m.horaAck.len > 0: m.horaAck else: m.hora
       proc linha(rot: string, etapa: int, horaEnvio: bool = false): string =
         let h = if horaEnvio: m.hora elif etapa == a: hAtual else: ""
-        if h.len > 0: rot & " às " & h else: rot
-      result.add linha("Enviada", ACK_ENVIADA, true)
-      if a >= ACK_ENTREGUE: result.add linha("Entregue", ACK_ENTREGUE)
-      if a == ACK_LIDA or (a >= ACK_LIDA and not m.ehAudio): result.add linha("Lida", ACK_LIDA)
-      if a >= ACK_REPRODUZIDA and m.ehAudio: result.add linha("Reproduzida", ACK_REPRODUZIDA)
-      if m.duracao > 0: result.add "Duração: " & textoDuracao(m.duracao)
+        if h.len > 0: rot & t(" às ", " at ", " a las ") & h else: rot
+      result.add linha(t("Enviada", "Sent", "Enviada"), ACK_ENVIADA, true)
+      if a >= ACK_ENTREGUE: result.add linha(t("Entregue", "Delivered", "Entregada"), ACK_ENTREGUE)
+      if a == ACK_LIDA or (a >= ACK_LIDA and not m.ehAudio): result.add linha(t("Lida", "Read", "Leída"), ACK_LIDA)
+      if a >= ACK_REPRODUZIDA and m.ehAudio: result.add linha(t("Reproduzida", "Played", "Reproducida"), ACK_REPRODUZIDA)
+      if m.duracao > 0: result.add t("Duração: ", "Duration: ", "Duración: ") & textoDuracao(m.duracao)
 
   if m.mencionados.len > 0:
     var mapa = mapaExtra
     preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
     let res = resumoMencionados(m.mencionados, mapa, meusIds, completo = true)
     if res.nomes.len > 0:
-      result.add "Mencionados (" & $res.nomes.len & "): " & res.nomes.join(", ")
+      result.add t("Mencionados (", "Mentioned (", "Mencionados (") & $res.nomes.len & "): " & res.nomes.join(", ")
       if res.nomes.len > 1:
         for nome in res.nomes:
           result.add "  " & nome
@@ -254,7 +256,7 @@ proc textoParaCopiar*(ms: seq[MsgUi]): string =
     let txt = textoCopiavel(m)
     if txt.len == 0: continue
     if ms.len == 1: linhas.add txt
-    else: linhas.add "[" & m.hora & "] " & (if m.euMesmo: "Você" else: m.remetente) & ": " & txt
+    else: linhas.add "[" & m.hora & "] " & (if m.euMesmo: t("Você", "You", "Tú") else: m.remetente) & ": " & txt
   linhas.join("\n")
 
 proc paraAreaDeTransferencia*(pai: HWND, texto: string): bool =
@@ -282,12 +284,12 @@ proc paraAreaDeTransferencia*(pai: HWND, texto: string): bool =
 proc copiarMsgs*(pai: HWND, ms: seq[MsgUi]): bool =
   let t = textoParaCopiar(ms)
   if t.len == 0:
-    falar("Não há texto para copiar.")
+    falar(t("Não há texto para copiar.", "There is no text to copy.", "No hay texto para copiar."))
     return false
   if paraAreaDeTransferencia(pai, t):
-    falar("Copiado.")
+    falar(t("Copiado.", "Copied.", "Copiado."))
     return true
-  falar("Não foi possível copiar.")
+  falar(t("Não foi possível copiar.", "Couldn't copy.", "No se pudo copiar."))
   false
 
 # ---------------------------------------------------------------------------------------------
@@ -312,7 +314,8 @@ proc reagirMsg*(chatId, msgId, emoji: string, anunciarPadrao = true) =
   ## emoji vazio = remover a reação.
   enviarComando(CMD_REAGIR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & emoji)
   if anunciarPadrao:
-    falar(if emoji.len > 0: "Reagiu " & emoji else: "Reação removida.")
+    falar(if emoji.len > 0: t("Reagiu ", "Reacted ", "Reaccionaste ") & emoji
+          else: t("Reação removida.", "Reaction removed.", "Reacción quitada."))
 
 proc responderStatus*(chatId, statusId, texto: string) =
   enviarComando(CMD_RESPONDER_STATUS, chatId & SEP_CAMPO & statusId & SEP_CAMPO & texto)
@@ -340,10 +343,11 @@ proc estaFixada*(id: string): bool =
 proc estaFavoritada*(id: string): bool = id in favoritas
 
 proc textoQtdFixadas*(n: int): string =
-  if n == 1: "1 mensagem fixada" else: $n & " mensagens fixadas"
+  if n == 1: t("1 mensagem fixada", "1 pinned message", "1 mensaje fijado")
+  else: $n & t(" mensagens fixadas", " pinned messages", " mensajes fijados")
 
 proc linhaFixada*(f: MsgFixada): string =
-  (if f.remetente.len > 0: f.remetente else: "Contato") & ": " & f.previa
+  (if f.remetente.len > 0: f.remetente else: t("Contato", "Contact", "Contacto")) & ": " & f.previa
 
 proc previaCurta(t: string): string =
   result = t.replace("\n", " ").strip()
@@ -351,7 +355,7 @@ proc previaCurta(t: string): string =
     var n = 80
     while n > 0 and (ord(result[n]) and 0xC0) == 0x80: dec n   # não corta no meio de um caractere UTF-8
     result = result[0 ..< n] & "..."
-  if result.len == 0: result = "Mensagem"
+  if result.len == 0: result = t("Mensagem", "Message", "Mensaje")
 
 proc lerFixadas*(payload: string, chatId: var string): seq[MsgFixada] =
   ## EV_FIXADAS: "chatId" SEP_GRUPO regs; reg = id, remetente, prévia, fixadoEm, expiraEm.
@@ -382,17 +386,21 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   ## Diálogo acessível: texto, três caixas exclusivas (mkCheck com ID único), "Fixar" e "Cancelar".
   ## Abre com "7 dias" marcado, como no WhatsApp. Tab e setas percorrem; Espaço marca/desmarca.
   const
-    rotulos = ["24 horas", "7 dias", "Sempre"]
-    pergunta = "Escolha por quanto tempo a mensagem vai ficar fixada"
     ID_FIXAR_LBL    = 8101
     ID_FIXAR_24H    = 8102
     ID_FIXAR_7D     = 8103
     ID_FIXAR_SEMPRE = 8104
     ID_FIXAR_OK     = 8105
     ID_FIXAR_CANCEL = 8106
-  let dlg = criarDialogoModal(pai, "Fixar mensagem", 440, 280)
+  let rotulos = [t("24 horas", "24 hours", "24 horas"), t("7 dias", "7 days", "7 días"), t("Sempre", "Always", "Siempre")]
+  let pergunta = t("Escolha por quanto tempo a mensagem vai ficar fixada",
+    "Choose how long the message stays pinned",
+    "Elige cuánto tiempo queda fijado el mensaje")
+  let dlg = criarDialogoModal(pai, t("Fixar mensagem", "Pin message", "Fijar mensaje"), 440, 280)
   if dlg == 0:
-    falar("Não foi possível abrir a escolha de duração.")
+    falar(t("Não foi possível abrir a escolha de duração.",
+      "Couldn't open the duration choice.",
+      "No se pudo abrir la elección de duración."))
     return dfNenhuma
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
@@ -405,9 +413,9 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   let c7  = mkCheck(dlg, rotulos[1], 28, 96, cw - 56, 26, ID_FIXAR_7D, true, font)
   let cSe = mkCheck(dlg, rotulos[2], 28, 126, cw - 56, 26, ID_FIXAR_SEMPRE, false, font)
   let bw = 120
-  let btnOk = criarControleDlg(dlg, "BUTTON", "Fixar",
+  let btnOk = criarControleDlg(dlg, "BUTTON", t("Fixar", "Pin", "Fijar"),
     WS_TABSTOP or BS_DEFPUSHBUTTON, cw - 16 - bw * 2 - 10, ch - 52, bw, 34, ID_FIXAR_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar",
+  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_TABSTOP or BS_PUSHBUTTON, cw - 16 - bw, ch - 52, bw, 34, ID_FIXAR_CANCEL, font)
   discard lbl
   let checks = [c24, c7, cSe]
@@ -422,10 +430,11 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
     if leitorDeTelaAtivo(): return
     for i, c in checks:
       if h == c:
-        falar(rotulos[i] & (if isChecked(c): ", marcado" else: ", desmarcado"))
+        falar(rotulos[i] & (if isChecked(c): t(", marcado", ", checked", ", marcado")
+                            else: t(", desmarcado", ", unchecked", ", desmarcado")))
         return
-    if h == btnOk: falar("Fixar")
-    elif h == btnCancel: falar("Cancelar")
+    if h == btnOk: falar(t("Fixar", "Pin", "Fijar"))
+    elif h == btnCancel: falar(t("Cancelar", "Cancel", "Cancelar"))
 
   proc aplicarExclusividade(alvo: HWND, falarAlteracao: bool) =
     if alvo notin checks: return
@@ -438,7 +447,7 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   discard SetForegroundWindow(dlg)
   discard SetFocus(c7)
   if not leitorDeTelaAtivo():
-    falar(pergunta & ". 7 dias, marcado.")
+    falar(pergunta & t(". 7 dias, marcado.", ". 7 days, checked.", ". 7 días, marcado."))
 
   var res = dfNenhuma
   var msg: MSG
@@ -466,7 +475,9 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
         if sel != dfNenhuma:
           res = sel
           break
-        falar("Marque uma duração com a barra de espaço.")
+        falar(t("Marque uma duração com a barra de espaço.",
+          "Check a duration with the space bar.",
+          "Marca una duración con la barra espaciadora."))
         continue
     if msg.message == WM_LBUTTONUP:
       if msg.hwnd == btnCancel: break
@@ -475,7 +486,9 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
         if sel != dfNenhuma:
           res = sel
           break
-        falar("Marque uma duração com a barra de espaço.")
+        falar(t("Marque uma duração com a barra de espaço.",
+          "Check a duration with the space bar.",
+          "Marca una duración con la barra espaciadora."))
         continue
     if IsDialogMessage(dlg, msg.addr) != 0:
       if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB:
@@ -496,38 +509,44 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
 
 proc desafixarMsg*(chatId, id: string) =
   if chatId.len == 0 or id.len == 0:
-    falar("Não foi possível desafixar esta mensagem.")
+    falar(t("Não foi possível desafixar esta mensagem.",
+      "Couldn't unpin this message.", "No se pudo desfijar este mensaje."))
     return
   enviarComando(CMD_FIXAR, chatId & SEP_CAMPO & id & SEP_CAMPO & "0" & SEP_CAMPO & "" & SEP_CAMPO & "")
   removerFixada(id)   # estado local na hora; se o servidor recusar, EV_FIXADAS devolve o real
-  falar("Desafixando.")
+  falar(t("Desafixando.", "Unpinning.", "Desfijando."))
 
 proc fixarMsg*(pai: HWND, chatId: string, m: MsgUi) =
   ## Opção "Fixar"/"Desafixar" do menu. Já fixada: desafixa. Senão: no limite de 4 pergunta se
   ## substitui a mais antiga; depois pergunta a duração (24 horas, 7 dias ou Sempre) e envia.
   if chatId.len == 0 or m.id.len == 0:
-    falar("Não foi possível fixar esta mensagem.")
+    falar(t("Não foi possível fixar esta mensagem.",
+      "Couldn't pin this message.", "No se pudo fijar este mensaje."))
     return
   if estaFixada(m.id):
     desafixarMsg(chatId, m.id)
     return
   if ehApagada(m):
-    falar("Não é possível fixar uma mensagem apagada.")
+    falar(t("Não é possível fixar uma mensagem apagada.",
+      "You can't pin a deleted message.", "No puedes fijar un mensaje borrado."))
     return
   var substituir = ""
   if fixadasChat.len >= LIMITE_FIXADAS:
     let velha = fixadasChat[^1]
-    let quem = if velha.remetente.len > 0: velha.remetente else: "contato"
-    let pergunta = "Você já tem " & $LIMITE_FIXADAS & " mensagens fixadas. Substituir a mais antiga, de " &
-                   quem & ", pela nova?"
+    let quem = if velha.remetente.len > 0: velha.remetente else: t("contato", "contact", "contacto")
+    let pergunta = t("Você já tem ", "You already have ", "Ya tienes ") & $LIMITE_FIXADAS &
+                   t(" mensagens fixadas. Substituir a mais antiga, de ",
+                     " pinned messages. Replace the oldest one, from ",
+                     " mensajes fijados. ¿Reemplazar el más antiguo, de ") &
+                   quem & t(", pela nova?", ", with the new one?", ", por el nuevo?")
     falar(pergunta)
-    if MessageBoxW(pai, pergunta, "Fixar mensagem", MB_YESNO or MB_ICONQUESTION) != IDYES:
-      falar("Cancelado.")
+    if MessageBoxW(pai, pergunta, t("Fixar mensagem", "Pin message", "Fijar mensaje"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+      falar(t("Cancelado.", "Cancelled.", "Cancelado."))
       return
     substituir = velha.id
   let dur = escolherDuracaoFixar(pai)
   if dur == dfNenhuma:
-    falar("Cancelado.")
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return
   let (cod, seg) = case dur
     of df24h: ("24h", 86400'i64)
@@ -537,9 +556,9 @@ proc fixarMsg*(pai: HWND, chatId: string, m: MsgUi) =
   # Estado local imediato (o rótulo do menu já vira "Desafixar"); EV_FIXADAS confirma ou corrige.
   if substituir.len > 0: removerFixada(substituir)
   let agora = agoraSeg()
-  fixadasChat.insert(MsgFixada(id: m.id, remetente: (if m.euMesmo: "Você" elif m.remetente.len > 0: m.remetente else: "Contato"),
+  fixadasChat.insert(MsgFixada(id: m.id, remetente: (if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: t("Contato", "Contact", "Contacto")),
                                previa: previaCurta(m.texto), fixadoEm: agora, expiraEm: (if seg > 0: agora + seg else: 0'i64)), 0)
-  falar("Fixando.")
+  falar(t("Fixando.", "Pinning.", "Fijando."))
 
 proc favoritarMsgs*(chatId: string, ms: seq[MsgUi]) =
   ## Favoritar/Desfavoritar (POST star-message). O estado local muda na hora; se o servidor falhar,
@@ -555,7 +574,8 @@ proc favoritarMsgs*(chatId: string, ms: seq[MsgUi]) =
     elif not favoritar and i >= 0: favoritas.delete(i)
   if ids.len == 0: return
   enviarComando(CMD_FAVORITAR, chatId & SEP_CAMPO & (if favoritar: "1" else: "0") & SEP_CAMPO & ids.join(","))
-  falar(if favoritar: "Favoritando." else: "Removendo dos favoritos.")
+  falar(if favoritar: t("Favoritando.", "Adding to favorites.", "Añadiendo a favoritos.")
+        else: t("Removendo dos favoritos.", "Removing from favorites.", "Quitando de favoritos."))
 
 proc aplicarResultadoFavoritar*(payload: string) =
   ## EV_FAVORITAS: "marcar(1/0)" SEP_CAMPO "ids que falharam": devolve o estado anterior.
@@ -623,9 +643,9 @@ proc escolherArquivoSalvar(pai: HWND, sugerido: string): string =
   var filtro: array[64, uint16]
   paraWide(sugerido, addr arquivo[0], arquivo.len)
   paraWide(getHomeDir() / "Downloads", addr inicial[0], inicial.len)
-  paraWide("Salvar como", addr titulo[0], titulo.len)
+  paraWide(t("Salvar como", "Save as", "Guardar como"), addr titulo[0], titulo.len)
   paraWide(splitFile(sugerido).ext.strip(chars = {'.'}, trailing = false), addr extPadrao[0], extPadrao.len)
-  paraWide("Todos os arquivos|*.*|", addr filtro[0], filtro.len)
+  paraWide(t("Todos os arquivos|*.*|", "All files|*.*|", "Todos los archivos|*.*|"), addr filtro[0], filtro.len)
   for i in 0 ..< filtro.len:
     if filtro[i] == uint16('|'): filtro[i] = 0
   var ofn: NomeArqSalvar
@@ -647,18 +667,19 @@ proc salvarMidia*(m: MsgUi, pai: HWND = 0) =
   let dono = if pai != 0: pai else: GetForegroundWindow()
   let caminho = escolherArquivoSalvar(dono, nomeSugeridoMidia(m.id))
   if caminho.len == 0:
-    falar("Cancelado.")
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & caminho)
-  falar("Salvando " & extractFilename(caminho) & ".")
+  falar(t("Salvando ", "Saving ", "Guardando ") & extractFilename(caminho) & ".")
 
 proc denunciarMsg*(pai: HWND, chatId: string, m: MsgUi): bool =
-  let quem = if m.remetente.len > 0: m.remetente else: "este contato"
-  let pergunta = "Denunciar esta mensagem de " & quem & " ao WhatsApp?"
+  let quem = if m.remetente.len > 0: m.remetente else: t("este contato", "this contact", "este contacto")
+  let pergunta = t("Denunciar esta mensagem de ", "Report this message from ", "¿Denunciar este mensaje de ") &
+                 quem & t(" ao WhatsApp?", " to WhatsApp?", " a WhatsApp?")
   falar(pergunta)
-  if MessageBoxW(pai, pergunta, "Denunciar", MB_YESNO or MB_ICONQUESTION) != IDYES:
-    falar("Cancelado.")
+  if MessageBoxW(pai, pergunta, t("Denunciar", "Report", "Denunciar"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return false
   enviarComando(CMD_DENUNCIAR, chatId & SEP_CAMPO & m.id)
-  falar("Denunciando.")
+  falar(t("Denunciando.", "Reporting.", "Denunciando."))
   true

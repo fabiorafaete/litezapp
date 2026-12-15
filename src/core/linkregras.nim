@@ -18,6 +18,7 @@
 ## execução com dynlib: o módulo não depende de quais partes do winim estão importadas.
 
 import std/[strutils, sets, os, dynlib, osproc, algorithm]
+import i18n
 import winim/lean   # usado apenas pelo tipo HWND
 
 const
@@ -347,8 +348,8 @@ proc temLink*(texto: string): bool =
 proc rotuloLinks*(n: int): string =
   ## Sufixo da linha da mensagem para o leitor de tela avisar que Enter abre o link.
   if n <= 0: ""
-  elif n == 1: ROTULO_ITEM_LINK
-  else: "[Abrir link: " & $n & " links]"
+  elif n == 1: t("[Abrir link]", "[Open link]", "[Abrir enlace]")
+  else: t("[Abrir link: ", "[Open link: ", "[Abrir enlace: ") & $n & t(" links]", " links]", " enlaces]")
 
 # ---------------------------------------------------------------------------------------------
 # Windows: texto UTF-16 e APIs carregadas em tempo de execução

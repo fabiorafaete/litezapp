@@ -33,23 +33,23 @@ proc atualizarBotaoReproduzir*() =
   if estadoVoz == 2:
     discard EnableWindow(hwndBtnReprod, TRUE)
     if tocando and msgIdTocandoAtual == "previa":
-      rotuloBotaoReprod(if pausado: "Continuar" else: "Pausar")
+      rotuloBotaoReprod(if pausado: t("Continuar", "Resume", "Continuar") else: t("Pausar", "Pause", "Pausar"))
     else:
-      rotuloBotaoReprod("Reproduzir")
+      rotuloBotaoReprod(t("Reproduzir", "Play", "Reproducir"))
     return
   let idx = indiceMsgSelecionada()
   if idx >= 0 and idx < msgsAtuais.len and msgEhReproduzivel(msgsAtuais[idx]):
     discard EnableWindow(hwndBtnReprod, TRUE)
     let id = msgsAtuais[idx].id
     if tocando and id == msgIdTocandoAtual:
-      rotuloBotaoReprod(if pausado: "Continuar" else: "Pausar")
+      rotuloBotaoReprod(if pausado: t("Continuar", "Resume", "Continuar") else: t("Pausar", "Pause", "Pausar"))
     elif msgIdAguardandoDownload == id:
-      rotuloBotaoReprod("Cancelar")
+      rotuloBotaoReprod(t("Cancelar", "Cancel", "Cancelar"))
     else:
-      rotuloBotaoReprod("Reproduzir")
+      rotuloBotaoReprod(t("Reproduzir", "Play", "Reproducir"))
   else:
     discard EnableWindow(hwndBtnReprod, FALSE)
-    rotuloBotaoReprod("Reproduzir")
+    rotuloBotaoReprod(t("Reproduzir", "Play", "Reproducir"))
 
 proc verificarEsperaDownload*() =
   if msgIdAguardandoDownload.len == 0:
@@ -58,7 +58,7 @@ proc verificarEsperaDownload*() =
   if not esperaAnunciada and esperaDesde > 0 and
      int64(GetTickCount64()) - esperaDesde > 1500:
     esperaAnunciada = true
-    falar("Baixando.")
+    falar(t("Baixando.", "Downloading.", "Descargando."))
 
 proc agendarPrefetchProximoFila*() =
   let proxIdx = indiceFilaAtual + 1
@@ -93,7 +93,7 @@ proc iniciarReproducaoPorId*(msgId: string, falarInicio: bool = true) =
       agendarPrefetchProximoFila()
     else:
       atualizarBotaoReproduzir()
-      falar("Erro ao reproduzir: " & erro)
+      falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
       pararReproducao()
   else:
     msgIdAguardandoDownload = msgId
@@ -175,7 +175,7 @@ proc reproduzirPrevia() =
   msgIdAguardandoDownload = ""
   var erro = ""
   if not tocarArquivoLocal(arqVoz, "previa", erro):
-    falar("Erro ao reproduzir: " & erro)
+    falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
   atualizarBotaoReproduzir()
 
 proc descartarVoz*(avisar: bool = true, moverFoco: bool = true) =
@@ -204,7 +204,7 @@ proc enviarVozRevisada() =
 
 proc alternarGravacao*() =
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if estadoVoz == 0:
     if iniciarGravacao():
@@ -246,7 +246,7 @@ proc atalhoGravacao(foco: HWND) =
     else:
       estadoVoz = 0
       atualizarBarraVoz()
-      falar("Gravação muito curta. Descartada.")
+      falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
   else:
     enviarVozRevisada()   # gravação pronta (veio do botão): Ctrl+R envia
   ajustarFocoVoz(foco)
@@ -260,19 +260,18 @@ const
   ID_DLG_AUDIO_CANCELAR = 9112
 
 proc nomeBotaoAudioPc(expandido: bool) =
-  definirNomeAcessivel(hwndBtnAudioPc, "Gravar áudio do sistema, " &
-    (if expandido: "expandido" else: "recolhido"))
+  definirNomeAcessivel(hwndBtnAudioPc, rotuloAudioSistema(expandido))
 
 var incluirMinhaVozAudioPc = true
   ## Marcada por padrão: a voz entra junto. Desmarcada: só o som do computador.
 
 proc comecarGravacaoComputador() =
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if bloqueadoSomenteLeitura(): return
   if estadoVoz != 0:
-    falar("Já existe uma gravação em andamento.")
+    falar(t("Já existe uma gravação em andamento.", "A recording is already in progress.", "Ya hay una grabación en curso."))
     return
   if iniciarGravacaoComputador(incluirMinhaVozAudioPc):
     estadoVoz = 1
@@ -327,20 +326,20 @@ proc escolherAplicativosAudio() =
   ## Lista de aplicativos com janela visível. Espaço marca. Enter grava. Esc cancela.
   let apps = listarAplicativosAbertos()
   if apps.len == 0:
-    falar("Nenhum aplicativo aberto para gravar.")
+    falar(t("Nenhum aplicativo aberto para gravar.", "No open app to record.", "Ninguna aplicación abierta para grabar."))
     discard SetFocus(hwndBtnAudioPc)
     return
-  let dlg = criarDialogoModal(hwndPai, "Selecionar aplicativos para gravar", 480, 420)
+  let dlg = criarDialogoModal(hwndPai, t("Selecionar aplicativos para gravar", "Select apps to record", "Seleccionar aplicaciones para grabar"), 480, 420)
   if dlg == 0: return
   let fonte = fontePadraoDialogo(hFonteChat)
   let lst = criarControleDlg(dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_MULTIPLESEL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     12, 12, 440, 300, ID_DLG_AUDIO_LISTA, fonte, WS_EX_CLIENTEDGE)
-  discard criarControleDlg(dlg, "BUTTON", "Gravar selecionados",
+  discard criarControleDlg(dlg, "BUTTON", t("Gravar selecionados", "Record selected", "Grabar seleccionadas"),
     WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 328, 200, 36, ID_DLG_AUDIO_GRAVAR, fonte)
-  discard criarControleDlg(dlg, "BUTTON", "Cancelar",
+  discard criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_TABSTOP or BS_PUSHBUTTON, 224, 328, 140, 36, ID_DLG_AUDIO_CANCELAR, fonte)
-  definirNomeAcessivel(lst, "Aplicativos abertos. Espaço marca ou desmarca.")
+  definirNomeAcessivel(lst, t("Aplicativos abertos. Espaço marca ou desmarca.", "Open apps. Space checks or unchecks.", "Aplicaciones abiertas. Espacio marca o desmarca."))
   for a in apps: listaAdicionar(lst, a.titulo)
   discard SendMessageW(lst, 0x019E, 0, 0)   # LB_SETCARETINDEX
   dlgAudioPediuOk = false
@@ -349,7 +348,7 @@ proc escolherAplicativosAudio() =
   discard EnableWindow(hwndPai, FALSE)
   discard SetForegroundWindow(dlg)
   discard SetFocus(lst)
-  falar("Selecionar aplicativos para gravar. " & apps[0].titulo)
+  falar(t("Selecionar aplicativos para gravar. ", "Select apps to record. ", "Seleccionar aplicaciones para grabar. ") & apps[0].titulo)
 
   var pids: seq[uint32]
   var confirmou = false
@@ -370,7 +369,7 @@ proc escolherAplicativosAudio() =
         let i = SendMessageW(lst, 0x019F, 0, 0).int   # LB_GETCARETINDEX
         if i >= 0 and i < apps.len:
           let marcado = SendMessageW(lst, 0x0187, i.WPARAM, 0) > 0   # LB_GETSEL
-          falar(apps[i].titulo & (if marcado: ", marcado" else: ", desmarcado"))
+          falar(apps[i].titulo & (if marcado: t(", marcado", ", checked", ", marcado") else: t(", desmarcado", ", unchecked", ", desmarcado")))
       continue
     discard TranslateMessage(msg.addr)
     discard DispatchMessage(msg.addr)
@@ -392,22 +391,22 @@ proc escolherAplicativosAudio() =
   nomeBotaoAudioPc(false)
   if not confirmou:
     discard SetFocus(hwndBtnAudioPc)
-    falar("Recolhido.")
+    falar(t("Recolhido.", "Collapsed.", "Contraído."))
     return
   if pids.len == 0:
     discard SetFocus(hwndBtnAudioPc)
-    falar("Nenhum aplicativo marcado. Recolhido.")
+    falar(t("Nenhum aplicativo marcado. Recolhido.", "No app checked. Collapsed.", "Ninguna aplicación marcada. Contraído."))
     return
   if chatAbertoId.len == 0 or bloqueadoSomenteLeitura() or estadoVoz != 0:
     discard SetFocus(hwndBtnAudioPc)
-    falar("Já existe uma gravação em andamento.")
+    falar(t("Já existe uma gravação em andamento.", "A recording is already in progress.", "Ya hay una grabación en curso."))
     return
   let gravou = iniciarGravacaoAplicativos(pids, incluirMinhaVozAudioPc)
   if gravou:
     estadoVoz = 1
     atualizarBarraVoz()
     discard SetFocus(hwndBtnEnviar)
-    falar("Enviar disponível.")
+    falar(t("Enviar disponível.", "Send is available.", "Enviar disponible."))
   else:
     discard SetFocus(hwndBtnAudioPc)
 
@@ -415,28 +414,28 @@ proc abrirMenuAudioComputador*() =
   ## Enter, Espaço ou Ctrl+Shift+R neste botão: abre o menu. Não inicia a gravação.
   if hwndBtnAudioPc == 0: return
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if bloqueadoSomenteLeitura(): return
   nomeBotaoAudioPc(true)
-  falar("Expandido.")
+  falar(t("Expandido.", "Expanded.", "Expandido."))
   let hMenu = CreatePopupMenu()
-  discard AppendMenuW(hMenu, MF_STRING, ID_MENU_AUDIO_SISTEMA.UINT_PTR, "Gravar todo o áudio do sistema")
-  discard AppendMenuW(hMenu, MF_STRING, ID_MENU_AUDIO_APPS.UINT_PTR, "Selecionar aplicativos para gravar")
+  discard AppendMenuW(hMenu, MF_STRING, ID_MENU_AUDIO_SISTEMA.UINT_PTR, t("Gravar todo o áudio do sistema", "Record all system audio", "Grabar todo el audio del sistema"))
+  discard AppendMenuW(hMenu, MF_STRING, ID_MENU_AUDIO_APPS.UINT_PTR, t("Selecionar aplicativos para gravar", "Select apps to record", "Seleccionar aplicaciones para grabar"))
   discard AppendMenuW(hMenu, MF_SEPARATOR, 0, "")
   let marcaVoz = UINT(MF_STRING) or UINT(if incluirMinhaVozAudioPc: MF_CHECKED else: MF_UNCHECKED)
-  discard AppendMenuW(hMenu, marcaVoz, ID_MENU_AUDIO_VOZ.UINT_PTR, "Incluir minha voz")
+  discard AppendMenuW(hMenu, marcaVoz, ID_MENU_AUDIO_VOZ.UINT_PTR, t("Incluir minha voz", "Include my voice", "Incluir mi voz"))
   let cmd = mostrarPopup(hwndPai, hMenu, hwndBtnAudioPc, semVolta = true)
   nomeBotaoAudioPc(false)
   case cmd
   of ID_MENU_AUDIO_VOZ:
     incluirMinhaVozAudioPc = not incluirMinhaVozAudioPc
-    falar(if incluirMinhaVozAudioPc: "Minha voz incluída." else: "Só o áudio do computador, sem a sua voz.")
+    falar(if incluirMinhaVozAudioPc: t("Minha voz incluída.", "My voice is included.", "Mi voz incluida.") else: t("Só o áudio do computador, sem a sua voz.", "Only the computer audio, without your voice.", "Solo el audio del ordenador, sin tu voz."))
     discard SetFocus(hwndBtnAudioPc)
   of ID_MENU_AUDIO_SISTEMA:
     comecarGravacaoComputador()
   of ID_MENU_AUDIO_APPS:
     escolherAplicativosAudio()
   else:
-    falar("Recolhido.")
+    falar(t("Recolhido.", "Collapsed.", "Contraído."))
     discard SetFocus(hwndBtnAudioPc)

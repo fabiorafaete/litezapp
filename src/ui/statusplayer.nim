@@ -2,7 +2,7 @@
 ## Áudio/voz delega integralmente ao módulo `audio.nim` e acessos de rede passam pelos callbacks do Neonize.
 import winim/lean
 import std/[os, strutils, locks, dynlib]
-import acessibilidade, winutil, audio, qrview, registro
+import acessibilidade, winutil, audio, qrview, registro, i18n
 
 const
   WM_STATUS_PRONTO* = (WM_APP + 41).UINT
@@ -175,14 +175,14 @@ proc ehStatusDeImagemTipo*(tipo: string): bool =
 
 proc rotuloTipoStatus*(tipo: string): string =
   case tipo.toLowerAscii()
-  of "image": "Imagem"
-  of "sticker": "Figurinha"
-  of "video": "Vídeo"
+  of "image": t("Imagem", "Image", "Imagen")
+  of "sticker": t("Figurinha", "Sticker", "Sticker")
+  of "video": t("Vídeo", "Video", "Video")
   of "gif": "GIF"
-  of "ptt": "Mensagem de voz"
-  of "audio": "Áudio"
-  of "chat", "text": "Texto"
-  else: (if tipo.len > 0: tipo else: "Status")
+  of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz")
+  of "audio": t("Áudio", "Audio", "Audio")
+  of "chat", "text": t("Texto", "Text", "Texto")
+  else: (if tipo.len > 0: tipo else: t("Status", "Status", "Estado"))
 
 proc argbParaColorRef(argb: uint32, padrao: COLORREF): COLORREF =
   if argb == 0: return padrao
@@ -246,7 +246,9 @@ proc carregarLibMpv(erroOut: var string): bool =
       mpvApi.lib = h
       break
   if mpvApi.lib == nil:
-    erroOut = "Não foi possível carregar o componente de vídeo (libmpv). Verifique se mpv-2.dll ou libmpv-2.dll está na pasta do programa."
+    erroOut = t("Não foi possível carregar o componente de vídeo (libmpv). Verifique se mpv-2.dll ou libmpv-2.dll está na pasta do programa.",
+      "Could not load the video component (libmpv). Check that mpv-2.dll or libmpv-2.dll is in the program folder.",
+      "No se pudo cargar el componente de video (libmpv). Comprueba que mpv-2.dll o libmpv-2.dll esté en la carpeta del programa.")
     return false
 
   template pegaSimbolo(campo: untyped, nome: string): bool =
@@ -265,7 +267,9 @@ proc carregarLibMpv(erroOut: var string): bool =
   if not ok:
     unloadLib(mpvApi.lib)
     mpvApi = ApiMpv()
-    erroOut = "Componente de vídeo (libmpv) incompatível ou incompleto: símbolos obrigatórios ausentes."
+    erroOut = t("Componente de vídeo (libmpv) incompatível ou incompleto: símbolos obrigatórios ausentes.",
+      "Video component (libmpv) is incompatible or incomplete: required symbols are missing.",
+      "El componente de video (libmpv) es incompatible o está incompleto: faltan símbolos obligatorios.")
     return false
   mpvCarregou = true
   true
@@ -300,11 +304,11 @@ proc garantirInstanciaMpv(erroOut: var string): bool =
   if not carregarLibMpv(erroOut): return false
   if mpvCtx != nil: return true
   if hwndVideoHost == 0:
-    erroOut = "Área de vídeo indisponível."
+    erroOut = t("Área de vídeo indisponível.", "Video area unavailable.", "Área de video no disponible.")
     return false
   let ctx = mpvApi.create()
   if ctx == nil:
-    erroOut = "Não consegui criar a instância do reprodutor de vídeo."
+    erroOut = t("Não consegui criar a instância do reprodutor de vídeo.", "Could not create the video player instance.", "No pude crear la instancia del reproductor de video.")
     return false
   let widStr = $cast[int64](hwndVideoHost)
   discard mpvApi.setOptStr(ctx, "wid", widStr.cstring)
@@ -321,7 +325,7 @@ proc garantirInstanciaMpv(erroOut: var string): bool =
   discard mpvApi.setOptStr(ctx, "volume", ($max(0, min(100, volumeReproducao))).cstring)
   if mpvApi.init(ctx) < 0:
     mpvApi.terminate(ctx)
-    erroOut = "Não consegui inicializar a saída de vídeo do libmpv."
+    erroOut = t("Não consegui inicializar a saída de vídeo do libmpv.", "Could not start the libmpv video output.", "No pude iniciar la salida de video de libmpv.")
     return false
   mpvCtx = ctx
   true
@@ -342,7 +346,7 @@ proc iniciarVideoMpv(caminho: string, erroOut: var string): bool =
   # GIF / figurinha animada: repete como no WhatsApp e não avança sozinho (igual à imagem).
   discard cmdMpv(["set", "loop-file", (if ehStatusGifTipo(itemAtual.tipo): "inf" else: "no")])
   if not cmdMpv(["loadfile", caminho, "replace"]):
-    erroOut = "O componente de vídeo não conseguiu abrir este arquivo."
+    erroOut = t("O componente de vídeo não conseguiu abrir este arquivo.", "The video component could not open this file.", "El componente de video no pudo abrir este archivo.")
     pararVideoMpv(true)
     return false
   if hwndCanvas != 0:
@@ -371,7 +375,7 @@ proc processarEventosMpv() =
         elif ef.reason == MPV_END_FILE_REASON_ERROR:
           pararVideoMpv(true)
           arquivoEmUso = ""
-          definirErroCanvas("Erro ao reproduzir o vídeo deste Status.")
+          definirErroCanvas(t("Erro ao reproduzir o vídeo deste Status.", "Error playing this Status video.", "Error al reproducir el video de este estado."))
           return
     else: discard
 
@@ -424,9 +428,9 @@ proc workerDownloadProc() {.thread.} =
         try:
           caminho = req.baixarCb(req.chatId, req.messageId, req.pastaCache, erro)
         except CatchableError as ex:
-          erro = "Falha ao baixar a mídia: " & ex.msg
+          erro = t("Falha ao baixar a mídia: ", "Failed to download the media: ", "Error al descargar el archivo: ") & ex.msg
       else:
-        erro = "Callback de download não configurado."
+        erro = t("Callback de download não configurado.", "Download callback is not set.", "La función de descarga no está configurada.")
     finally:
       acquire(lockDl)
       baixandoMsgIdDl.n = 0
@@ -539,21 +543,21 @@ proc carregarImagemGdiplus(caminho: string, erroOut: var string): bool =
   ## Decodifica a imagem com GDI+, converte para HBITMAP opaco e libera o objeto GDI+ imediatamente.
   erroOut = ""
   if not gdiplusPronto():
-    erroOut = "GDI+ não inicializado para exibir imagens."
+    erroOut = t("GDI+ não inicializado para exibir imagens.", "GDI+ is not ready to show images.", "GDI+ no está listo para mostrar imágenes.")
     return false
   if not fileExists(caminho):
-    erroOut = "Arquivo de imagem não encontrado."
+    erroOut = t("Arquivo de imagem não encontrado.", "Image file not found.", "Archivo de imagen no encontrado.")
     return false
   var wp = utf8ToWchar(caminho)
   var bmp: pointer = nil
   if gdipBitmapDeArquivo(cast[pointer](wp[0].addr), bmp.addr) != 0 or bmp == nil:
-    erroOut = "Não consegui decodificar esta imagem."
+    erroOut = t("Não consegui decodificar esta imagem.", "Could not decode this image.", "No pude decodificar esta imagen.")
     return false
   var h: HBITMAP = 0
   let st = gdipHbitmapDeBitmap(bmp, h.addr, 0xFF121212'u32)
   discard gdipLiberarImagem(bmp)
   if st != 0 or h == 0:
-    erroOut = "Falha ao preparar a imagem na tela."
+    erroOut = t("Falha ao preparar a imagem na tela.", "Failed to prepare the image on screen.", "Error al preparar la imagen en la pantalla.")
     return false
   liberarBitmapStatus()
   hbmImagem = h
@@ -565,24 +569,24 @@ proc ehCoracaoReacao(s: string): bool {.inline.} =
 proc textoLeituraAtual*(): string =
   if itemAtual.fromMe:
     let viewsTxt =
-      if itemAtual.viewCount == 1: "1 visualização"
-      else: $itemAtual.viewCount & " visualizações"
+      if itemAtual.viewCount == 1: t("1 visualização", "1 view", "1 visualización")
+      else: $itemAtual.viewCount & t(" visualizações", " views", " visualizaciones")
     let curtTxt =
-      if itemAtual.curtidasCount == 1: ", 1 curtida ❤️"
-      elif itemAtual.curtidasCount > 1: ", " & $itemAtual.curtidasCount & " curtidas ❤️"
+      if itemAtual.curtidasCount == 1: t(", 1 curtida ❤️", ", 1 like ❤️", ", 1 me gusta ❤️")
+      elif itemAtual.curtidasCount > 1: ", " & $itemAtual.curtidasCount & t(" curtidas ❤️", " likes ❤️", " me gusta ❤️")
       else: ""
     let horaTxt = if itemAtual.horario.len > 0: ", " & itemAtual.horario else: ""
     let msg = textoSeguroExibicao(itemAtual.texto)
-    result = "Meu status, " & rotuloTipoStatus(itemAtual.tipo) & horaTxt & ", " & viewsTxt & curtTxt & "."
+    result = t("Meu status, ", "My status, ", "Mi estado, ") & rotuloTipoStatus(itemAtual.tipo) & horaTxt & ", " & viewsTxt & curtTxt & "."
     if msg.len > 0: result &= " " & msg
     return
-  let cab = itemAtual.contato & ", status " & $itemAtual.indice & " de " & $itemAtual.total &
+  let cab = itemAtual.contato & t(", status ", ", status ", ", estado ") & $itemAtual.indice & t(" de ", " of ", " de ") & $itemAtual.total &
     ". " & rotuloTipoStatus(itemAtual.tipo)
   let msg = textoSeguroExibicao(itemAtual.texto)
   result = cab
   if itemAtual.horario.len > 0: result &= ", " & itemAtual.horario
   if msg.len > 0: result &= ". " & msg
-  if ehCoracaoReacao(itemAtual.reacaoMinha): result &= ", curtido ❤️"
+  if ehCoracaoReacao(itemAtual.reacaoMinha): result &= t(", curtido ❤️", ", liked ❤️", ", te gustó ❤️")
 
 proc atualizarReacaoItemAtualPlayer*(statusId, emoji: string) =
   if statusId.len == 0 or itemAtual.messageId != statusId: return
@@ -602,14 +606,14 @@ proc atualizarCurtidasItemAtualPlayer*(statusId: string, curtidasCount: int) =
 
 proc repetirLeituraStatus*() =
   case modoAtual
-  of mcsVazio: falar("Nenhum status em reprodução.")
+  of mcsVazio: falar(t("Nenhum status em reprodução.", "No status playing.", "Ningún estado en reproducción."))
   of mcsResumo:
     if textoResumo.len > 0: falar(textoResumo)
-    else: falar("Selecione um contato na lista de status.")
+    else: falar(t("Selecione um contato na lista de status.", "Select a contact in the status list.", "Selecciona un contacto en la lista de estados."))
   of mcsCarregando:
-    falar(textoLeituraAtual() & ". Carregando.")
+    falar(textoLeituraAtual() & t(". Carregando.", ". Loading.", ". Cargando."))
   of mcsErro:
-    falar(if textoErro.len > 0: textoErro else: "Erro ao abrir status.")
+    falar(if textoErro.len > 0: textoErro else: t("Erro ao abrir status.", "Error opening status.", "Error al abrir el estado."))
   else:
     falar(textoLeituraAtual())
 
@@ -633,7 +637,7 @@ proc definirPausaPlayerStatus*(pausar: bool, anunciar: bool = false): bool =
       if not pausarReproducao(): return false
     elif not pausar and pausado:
       if not retomarReproducao(): return false
-    if anunciar: falar(if pausado: "Pausado." else: "Retomado.")
+    if anunciar: falar(if pausado: t("Pausado.", "Paused.", "Pausado.") else: t("Retomado.", "Resumed.", "Reanudado."))
     return true
   of mcsVideo:
     if mpvCtx != nil and mpvApi.setProp != nil:
@@ -641,7 +645,7 @@ proc definirPausaPlayerStatus*(pausar: bool, anunciar: bool = false): bool =
         videoPausado = pausar
         var flag: cint = if videoPausado: 1 else: 0
         discard mpvApi.setProp(mpvCtx, "pause", MPV_FORMAT_FLAG, flag.addr)
-      if anunciar: falar(if videoPausado: "Pausado." else: "Retomado.")
+      if anunciar: falar(if videoPausado: t("Pausado.", "Paused.", "Pausado.") else: t("Retomado.", "Resumed.", "Reanudado."))
       return true
   else: discard
   false
@@ -660,8 +664,8 @@ proc buscarPlayerStatus*(deltaSeg: float): bool =
     if mpvCtx != nil:
       let sDelta = if deltaSeg >= 0: "+" & $int(deltaSeg) else: $int(deltaSeg)
       if cmdMpv(["seek", sDelta, "relative"]):
-        falar(if deltaSeg >= 0: "Avançou " & $int(deltaSeg) & " segundos."
-              else: "Voltou " & $int(-deltaSeg) & " segundos.", false)
+        falar(if deltaSeg >= 0: t("Avançou ", "Skipped forward ", "Avanzaste ") & $int(deltaSeg) & t(" segundos.", " seconds.", " segundos.")
+              else: t("Voltou ", "Went back ", "Retrocediste ") & $int(-deltaSeg) & t(" segundos.", " seconds.", " segundos."), false)
         return true
   else: discard
   false
@@ -684,7 +688,7 @@ proc apresentarStatusNoCanvas(comCarregando, garantirFoco, interromperSeFalar: b
   let pref = prefixoFalaAtivo
   prefixoFalaAtivo = ""
   var nome = pref & textoLeituraAtual()
-  if comCarregando: nome &= ". Carregando."
+  if comCarregando: nome &= t(". Carregando.", ". Loading.", ". Cargando.")
   let precisouFocar = garantirFoco and hwndCanvas != 0 and GetFocus() != hwndCanvas
   if precisouFocar:
     # Define o texto antes do SetFocus para o leitor de tela anunciar foco+conteúdo uma única vez.
@@ -743,7 +747,7 @@ proc ativarMidiaBaixada(caminho: string, imediato = false, garantirFoco = false)
     if tocarArquivoLocal(caminho, itemAtual.messageId, erro):
       concluirAtivacaoMidia(mcsAudio, caminho, imediato, garantirFoco)
     else:
-      definirErroCanvas(if erro.len > 0: erro else: "Erro ao reproduzir áudio do Status.")
+      definirErroCanvas(if erro.len > 0: erro else: t("Erro ao reproduzir áudio do Status.", "Error playing Status audio.", "Error al reproducir el audio del estado."))
   elif ehStatusDeVideoTipo(itemAtual.tipo):
     if iniciarVideoMpv(caminho, erro):
       concluirAtivacaoMidia(mcsVideo, caminho, imediato, garantirFoco)
@@ -755,7 +759,7 @@ proc ativarMidiaBaixada(caminho: string, imediato = false, garantirFoco = false)
     else:
       definirErroCanvas(erro)
   else:
-    definirErroCanvas("Tipo de mídia de Status não suportado: " & itemAtual.tipo)
+    definirErroCanvas(t("Tipo de mídia de Status não suportado: ", "Unsupported Status media type: ", "Tipo de archivo de estado no compatible: ") & itemAtual.tipo)
 
 proc iniciarItemStatus*(it: ItemPlayerStatus, nextChatId, nextMessageId: string,
                         cbBaixar: CallbackBaixarMidia, prefixoFala = "", focoMudou = false,
@@ -779,7 +783,9 @@ proc iniciarItemStatus*(it: ItemPlayerStatus, nextChatId, nextMessageId: string,
   if it.messageId.len == 0 or it.chatId.len == 0:
     if hwndCanvas != 0 and GetFocus() != hwndCanvas:
       discard SetFocus(hwndCanvas)
-    definirErroCanvas("O WhatsApp não forneceu um identificador válido para este Status.")
+    definirErroCanvas(t("O WhatsApp não forneceu um identificador válido para este Status.",
+      "WhatsApp did not provide a valid id for this Status.",
+      "WhatsApp no dio un identificador válido para este estado."))
     return
   # Visto ao abrir, como no WhatsApp: não espera a mídia terminar de baixar (nem falhar).
   marcarVistoAoReproduzir(it)
@@ -814,7 +820,7 @@ proc tratarStatusPronto(geracaoMsg: int) =
   if not achou: return
 
   if err.len > 0 or cam.len == 0:
-    definirErroCanvas(if err.len > 0: err else: "Não foi possível carregar este Status.")
+    definirErroCanvas(if err.len > 0: err else: t("Não foi possível carregar este Status.", "Could not load this Status.", "No se pudo cargar este estado."))
     return
 
   ativarMidiaBaixada(cam)
@@ -927,10 +933,10 @@ proc pintarCanvasStatus(hwnd: HWND) =
     let curtido = not itemAtual.fromMe and ehCoracaoReacao(itemAtual.reacaoMinha)
     let altRodReac = if curtido: 30 else: 0
     var rMsg = RECT(left: 28, top: 44, right: max(60, larg - 28).int32, bottom: max(90, alt - 24 - altRodReac).int32)
-    desenharTextoCentralizado(memDc, (if txt.len > 0: txt else: "(Status sem texto)"), rMsg, fg, tam,
+    desenharTextoCentralizado(memDc, (if txt.len > 0: txt else: t("(Status sem texto)", "(Status with no text)", "(Estado sin texto)")), rMsg, fg, tam,
       DT_CENTER or DT_WORDBREAK or DT_NOPREFIX)
     if altRodReac > 0:
-      desenharBarraTexto(memDc, "❤️ Curtido",
+      desenharBarraTexto(memDc, t("❤️ Curtido", "❤️ Liked", "❤️ Te gustó"),
         RECT(left: 0, top: (alt - altRodReac).int32, right: larg.int32, bottom: alt.int32),
         bg, corCoracaoParaFundo(bg), 14, true)
 
@@ -942,7 +948,7 @@ proc pintarCanvasStatus(hwnd: HWND) =
 
     let legenda = textoSeguroExibicao(itemAtual.texto)
     let curtidoImg = not itemAtual.fromMe and ehCoracaoReacao(itemAtual.reacaoMinha)
-    let rodReac = if curtidoImg: "❤️ Curtido" else: ""
+    let rodReac = if curtidoImg: t("❤️ Curtido", "❤️ Liked", "❤️ Te gustó") else: ""
     let rodapeImg =
       if legenda.len > 0 and rodReac.len > 0: legenda & "  |  " & rodReac
       elif legenda.len > 0: legenda
@@ -982,16 +988,16 @@ proc pintarCanvasStatus(hwnd: HWND) =
     if modoAtual in {mcsCarregando, mcsAudio, mcsVideo}:
       desenharCabecalhoComCurtidas(memDc, larg, COLORREF(0x001E2025), COLORREF(0x00FFFFFF), 34)
     let reacLin = if not itemAtual.fromMe and ehCoracaoReacao(itemAtual.reacaoMinha):
-                    "\r\n\r\n❤️ Curtido" else: ""
+                    "\r\n\r\n" & t("❤️ Curtido", "❤️ Liked", "❤️ Te gustó") else: ""
     let corpo =
       case modoAtual
-      of mcsCarregando: itemAtual.contato & "\r\n\r\nCarregando " & rotuloTipoStatus(itemAtual.tipo) & "..."
+      of mcsCarregando: itemAtual.contato & "\r\n\r\n" & t("Carregando ", "Loading ", "Cargando ") & rotuloTipoStatus(itemAtual.tipo) & "..."
       of mcsAudio:
         itemAtual.contato & " (" & $itemAtual.indice & "/" & $itemAtual.total & ")\r\n" &
         rotuloTipoStatus(itemAtual.tipo) &
         (let msg = textoSeguroExibicao(itemAtual.texto); if msg.len > 0: "\r\n\r\n" & msg else: "") & reacLin
       of mcsErro: textoErro
-      else: "Reproduzindo vídeo..." & reacLin
+      else: t("Reproduzindo vídeo...", "Playing video...", "Reproduciendo video...") & reacLin
     var rBox = RECT(left: 24, top: 44, right: max(60, larg - 24).int32, bottom: max(70, alt - 24).int32)
     let corTxt = if modoAtual == mcsErro: COLORREF(0x0080B0FF) else: COLORREF(0x00FFFFFF)
     desenharTextoCentralizado(memDc, corpo, rBox, corTxt, 18, DT_CENTER or DT_WORDBREAK or DT_NOPREFIX)
@@ -1006,7 +1012,7 @@ proc pintarCanvasStatus(hwnd: HWND) =
     discard SetTextColor(memDc, COLORREF(0x00111111))
     discard SetBkMode(memDc, GDI_TRANSPARENT)
     var box = rTxt
-    var w = utf8ToWchar(if textoResumo.len > 0: textoResumo else: "Selecione um contato na lista.")
+    var w = utf8ToWchar(if textoResumo.len > 0: textoResumo else: t("Selecione um contato na lista.", "Select a contact in the list.", "Selecciona un contacto en la lista."))
     discard DrawTextW(memDc, cast[LPWSTR](w[0].addr), -1, box.addr, DT_LEFT or DT_WORDBREAK or DT_NOPREFIX)
     if hfAnt != 0: discard SelectObject(memDc, hfAnt)
     if hf != 0: discard DeleteObject(hf)
@@ -1061,7 +1067,7 @@ proc criarCanvasStatus*(pai: HWND, inst: HINSTANCE, x, y, w, h, idCtrl: int): HW
     hbrBackground: cast[HBRUSH](GetStockObject(BLACK_BRUSH))
   )
   discard RegisterClassW(wc.addr)
-  hwndCanvas = CreateWindowExW(WS_EX_CLIENTEDGE, nomeClasse, "Player de Status",
+  hwndCanvas = CreateWindowExW(WS_EX_CLIENTEDGE, nomeClasse, t("Player de Status", "Status player", "Reproductor de estados"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_CLIPCHILDREN,
     x.int32, y.int32, max(1, w).int32, max(1, h).int32, pai, cast[HMENU](idCtrl), inst, nil)
   if hwndCanvas != 0:

@@ -27,7 +27,7 @@
 ##                         Só existem enquanto a ligação está em curso.
 import winim/lean
 import std/[strutils, times]
-import chamadas, wppapi, sons, acessibilidade, registro, videochamada
+import chamadas, wppapi, sons, acessibilidade, registro, videochamada, i18n
 from mencoes import pareceTelefone
 
 const
@@ -94,7 +94,7 @@ proc nomeDe(id: string): string =
     for c in u:
       if c notin Digits: soDigitos = false
     result = if soDigitos and not id.endsWith("@lid") and not id.endsWith("@g.us"): "+" & u
-             else: "Contato desconhecido"
+             else: t("Contato desconhecido", "Unknown contact", "Contacto desconocido")
 
 proc rotuloAtalho(a: AcaoAtalho): string =
   if registrado[a] >= 0: ATALHOS_GLOBAIS[a][registrado[a]].rotulo else: ""
@@ -132,28 +132,31 @@ proc sincronizarAtalhos() =
 proc textoDica(): string =
   var p: seq[string]
   if podeAtender(cham):
-    if rotuloAtalho(atAtender).len > 0: p.add "Atender: " & rotuloAtalho(atAtender)
-    if rotuloAtalho(atRecusar).len > 0: p.add "Recusar: " & rotuloAtalho(atRecusar)
+    if rotuloAtalho(atAtender).len > 0: p.add t("Atender: ", "Answer: ", "Contestar: ") & rotuloAtalho(atAtender)
+    if rotuloAtalho(atRecusar).len > 0: p.add t("Recusar: ", "Decline: ", "Rechazar: ") & rotuloAtalho(atRecusar)
   elif cham.ativa:
-    if podeMudo(cham): p.add "Microfone: " & ROTULO_ATALHO_MICROFONE_JANELA
-    if visivel(hwndBtnC): p.add "Câmera: " & ROTULO_ATALHO_CAMERA_JANELA
+    if podeMudo(cham): p.add t("Microfone: ", "Microphone: ", "Micrófono: ") & ROTULO_ATALHO_MICROFONE_JANELA
+    if visivel(hwndBtnC): p.add t("Câmera: ", "Camera: ", "Cámara: ") & ROTULO_ATALHO_CAMERA_JANELA
     if rotuloAtalho(atRecusar).len > 0:
-      p.add "Encerrar: " & rotuloAtalho(atRecusar)
+      p.add t("Encerrar: ", "End: ", "Colgar: ") & rotuloAtalho(atRecusar)
   p.join(". ")
 
 proc textoInfo(): string =
   case cham.fase
-  of faseRecebendo: (if atendendo: "Atendendo..." else: "Tocando...")
-  of faseChamando: "Chamando..."
-  of faseTocando: "Tocando..."
-  of faseConectando: "Conectando..."
+  of faseRecebendo: (if atendendo: t("Atendendo...", "Answering...", "Contestando...")
+                     else: t("Tocando...", "Ringing...", "Sonando..."))
+  of faseChamando: t("Chamando...", "Calling...", "Llamando...")
+  of faseTocando: t("Tocando...", "Ringing...", "Sonando...")
+  of faseConectando: t("Conectando...", "Connecting...", "Conectando...")
   of faseEmLigacao:
     let s = max(0, int(epochTime() - cham.conectouEm))
     let m = s div 60
     let seg = s mod 60
     (if m >= 60: $(m div 60) & ":" & align($(m mod 60), 2, '0') else: $m) & ":" & align($seg, 2, '0') &
-      (if cham.mudo: " — microfone desativado" else: " — microfone ativado") &
-      (if cham.camera: " — câmera ligada" elif cham.video: " — câmera desligada" else: "")
+      (if cham.mudo: t(" — microfone desativado", " — microphone off", " — micrófono desactivado")
+       else: t(" — microfone ativado", " — microphone on", " — micrófono activado")) &
+      (if cham.camera: t(" — câmera ligada", " — camera on", " — cámara activada")
+       elif cham.video: t(" — câmera desligada", " — camera off", " — cámara desactivada") else: "")
   of faseNenhuma: ""
 
 proc calcularPosicaoCanto(w, h: int32): tuple[x, y: int32] =
@@ -248,16 +251,18 @@ proc atualizarPalco() =
   discard ShowWindow(hwndVideo, if modoVideo: SW_SHOW else: SW_HIDE)
   discard ShowWindow(hwndPip, if modoVideo and cham.camera: SW_SHOW else: SW_HIDE)
   if modoVideo:
-    textoJanela(hwndVideo, "Vídeo de " & cham.nome)
+    textoJanela(hwndVideo, t("Vídeo de ", "Video of ", "Video de ") & cham.nome)
     if not mostrarPalcos(cham.cameraOutro, cham.camera) and not avisouSemMpv:
       avisouSemMpv = true
-      falar("O vídeo não pode ser mostrado: componente libmpv indisponível. A ligação continua.", false)
+      falar(t("O vídeo não pode ser mostrado: componente libmpv indisponível. A ligação continua.",
+              "The video cannot be shown: the libmpv component is unavailable. The call continues.",
+              "No se puede mostrar el video: el componente libmpv no está disponible. La llamada sigue."), false)
   else:
     discard mostrarPalcos(false, false)
 
 proc atualizarTela() =
   if not janelaCriada: return
-  let titulo = if cham.fase == faseEmLigacao: "Chamada com " & nomeExibido(cham)
+  let titulo = if cham.fase == faseEmLigacao: t("Chamada com ", "Call with ", "Llamada con ") & nomeExibido(cham)
                else: tituloLigacao(nomeExibido(cham), cham.direcao, cham.video, cham.grupo)
   textoJanela(hwndJan, titulo)
   textoJanela(hwndTexto, titulo)
@@ -325,9 +330,9 @@ proc fecharLigacaoLocal(texto: string) =
   if texto.len > 0: falar(texto)
 
 proc textoFimLocal(): string =
-  if cham.direcao == dirEntrada and cham.fase == faseRecebendo: "Ligação recusada."
-  elif cham.fase in {faseChamando, faseTocando}: "Ligação cancelada."
-  else: "Ligação encerrada."
+  if cham.direcao == dirEntrada and cham.fase == faseRecebendo: t("Ligação recusada.", "Call declined.", "Llamada rechazada.")
+  elif cham.fase in {faseChamando, faseTocando}: t("Ligação cancelada.", "Call cancelled.", "Llamada cancelada.")
+  else: t("Ligação encerrada.", "Call ended.", "Llamada finalizada.")
 
 # ------------------------------------------------------------------------------------------------
 # Ações do usuário
@@ -342,7 +347,7 @@ proc acaoAtender() =
   enviarComando(CMD_CHAMADA_ATENDER, cham.id)
   sincronizarAtalhos()
   atualizarTela()
-  falar("Atendendo.")
+  falar(t("Atendendo.", "Answering.", "Contestando."))
 
 proc acaoEncerrar() =
   ## Recusar (tocando), cancelar (chamando) ou encerrar (em ligação). Nunca trava: pedir de novo (ou esperar
@@ -359,10 +364,10 @@ proc acaoEncerrar() =
 
 proc acaoMicrofone() =
   if not podeMudo(cham):
-    if cham.ativa: falar("Atenda a ligação para alterar o microfone.")
+    if cham.ativa: falar(t("Atenda a ligação para alterar o microfone.", "Answer the call to change the microphone.", "Contesta la llamada para cambiar el micrófono."))
     return
   if cham.id.len == 0:
-    falar("Aguarde a ligação começar para alterar o microfone.")
+    falar(t("Aguarde a ligação começar para alterar o microfone.", "Wait for the call to start before changing the microphone.", "Espera a que empiece la llamada para cambiar el micrófono."))
     return
   enviarComando(CMD_CHAMADA_MUDO, cham.id & SEP_CH & (if cham.mudo: "0" else: "1"))   # a fala confirma quando a DLL responde
 
@@ -398,7 +403,7 @@ proc desligarCameraLocal(falarResultado: bool) =
 proc acaoCamera() =
   ## Control E e o botão da câmera.
   if not podeCamera(cham):
-    if cham.ativa: falar("Atenda a ligação para usar a câmera.")
+    if cham.ativa: falar(t("Atenda a ligação para usar a câmera.", "Answer the call to use the camera.", "Contesta la llamada para usar la cámara."))
     return
   if cham.camera or queroCamera:
     desligarCameraLocal(true)
@@ -457,7 +462,7 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
   ## em segundo plano; a confirmação (ou o motivo de uma recusa) volta como evento.
   ## Chamada de vídeo sem câmera (ou sem suporte a vídeo na DLL) vira chamada de voz, avisando antes.
   if not janelaCriada:
-    falar("Não foi possível abrir a janela da ligação.")
+    falar(t("Não foi possível abrir a janela da ligação.", "Could not open the call window.", "No se pudo abrir la ventana de la llamada."))
     return
   let perm = validarInicio(ContextoInicio(alvo: chatId,
                                           proprio: ehProprio != nil and ehProprio(chatId),
@@ -466,7 +471,7 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
     falar(perm.motivo)
     return
   if chamadaAtiva() or not reservarLigacaoSaida():
-    falar("Você já está em uma ligação.")
+    falar(t("Você já está em uma ligação.", "You are already in a call.", "Ya estás en una llamada."))
     return
   var aviso = if videoPedido: semVideo(mvLigar) else: ""
   let video = videoPedido and aviso.len == 0
@@ -474,7 +479,7 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
   geracao = geracaoChamada()
   let grupo = classificarAlvo(chatId) == alvoGrupo
   let nomeRes = nomeDe(chatId)
-  let nomeInicial = if nomeRes.len > 0 and not pareceTelefone(nomeRes) and nomeRes != "Contato desconhecido": nomeRes
+  let nomeInicial = if nomeRes.len > 0 and not pareceTelefone(nomeRes) and nomeRes != t("Contato desconhecido", "Unknown contact", "Contacto desconocido"): nomeRes
                     elif nome.len > 0: nome
                     else: nomeRes
   pedindo = true
@@ -519,8 +524,8 @@ proc atualizarNomeChamada*() =
   let alvo = if cham.grupo and cham.grupoId.len > 0: cham.grupoId else: cham.peer
   if alvo.len == 0: return
   let n = nomeDe(alvo)
-  if n.len > 0 and n != "Contato desconhecido" and not pareceTelefone(n) and
-     (cham.nome.len == 0 or pareceTelefone(cham.nome) or cham.nome == "Contato desconhecido"):
+  if n.len > 0 and n != t("Contato desconhecido", "Unknown contact", "Contacto desconocido") and not pareceTelefone(n) and
+     (cham.nome.len == 0 or pareceTelefone(cham.nome) or cham.nome == t("Contato desconhecido", "Unknown contact", "Contacto desconocido")):
     cham.nome = n
     if cham.direcao == dirSaida and not cham.grupo: pedidoNome = n
     atualizarTela()
@@ -540,9 +545,9 @@ proc novaChamada(ev: EventoChamada) =
     iniciarToqueProprio()
     let rotA = rotuloAtalho(atAtender)
     let rotR = rotuloAtalho(atRecusar)
-    falar(textoAvisoEntrada(nomeExibido(cham), ev.video, ev.grupo,
-                            (if rotA.len > 0: rotA else: "use o botão Atender"),
-                            (if rotR.len > 0: rotR else: "use o botão Recusar")))
+    let dicaA = if rotA.len > 0: rotA else: t("use o botão Atender", "use the Answer button", "usa el botón Contestar")
+    let dicaR = if rotR.len > 0: rotR else: t("use o botão Recusar", "use the Decline button", "usa el botón Rechazar")
+    falar(textoAvisoEntrada(nomeExibido(cham), ev.video, ev.grupo, dicaA, dicaR))
   else:
     falar(tituloLigacao(nomeExibido(cham), dirSaida, ev.video, ev.grupo) & ".")
 
@@ -556,7 +561,7 @@ proc aoFase(ev: EventoChamada) =
       queroCamera = false
       if not ligarCameraLocal(not cham.video): falar(TEXTO_CAMERA_FALHOU, false)
   if ev.peer.len > 0 and (ev.peer != cham.peer or cham.nome.len == 0 or pareceTelefone(cham.nome) or
-                          cham.nome == "Contato desconhecido"):
+                          cham.nome == t("Contato desconhecido", "Unknown contact", "Contacto desconocido")):
     cham.peer = ev.peer
     calcularNomes(ev)
   if ord(ev.fase) < ord(antes):           # aviso atrasado (ex.: "Chamando" depois de "Tocando"): só o id vale
@@ -689,18 +694,20 @@ proc aoTimer() =
   if cham.ativa and not encerrando and not atendendo:
     if cham.direcao == dirEntrada and cham.fase == faseRecebendo and agora - toqueDesde > TEMPO_MAX_TOQUE_SEG:
       pedirEncerrar()
-      fecharLigacaoLocal("Ligação perdida de " & nomeExibido(cham) & ".")
+      fecharLigacaoLocal(t("Ligação perdida de ", "Missed call from ", "Llamada perdida de ") & nomeExibido(cham) & ".")
       return
     if cham.direcao == dirSaida and cham.fase in {faseChamando, faseTocando} and not pedindo and
        agora - toqueDesde > TEMPO_MAX_CHAMANDO_SEG:
       pedirEncerrar()
-      fecharLigacaoLocal(nomeExibido(cham) & " não atendeu.")
+      fecharLigacaoLocal(nomeExibido(cham) & t(" não atendeu.", " did not answer.", " no contestó."))
       return
   if cham.ativa and encerrando and epochTime() - encerrandoDesde > ESPERA_FIM_FORCADO_SEG:
     fecharLigacaoLocal(textoFimLocal())
   if pedindo and epochTime() - pedidoDesde > ESPERA_PEDIDO_SEG:
     if cham.ativa: pedirEncerrar()   # se a ligação surgir depois, o worker a desliga (geração vencida)
-    fecharLigacaoLocal("O WhatsApp não respondeu ao pedido de ligação. Verifique a internet.")
+    fecharLigacaoLocal(t("O WhatsApp não respondeu ao pedido de ligação. Verifique a internet.",
+      "WhatsApp did not answer the call request. Check your internet.",
+      "WhatsApp no respondió al pedido de llamada. Revisa tu internet."))
   if cham.ativa and cham.fase == faseEmLigacao:
     let s = int(epochTime() - cham.conectouEm)
     if s != segundoMostrado:
@@ -825,20 +832,20 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
   let w = area.right - area.left
   let h = area.bottom - area.top
   let (x, y) = calcularPosicaoCanto(w, h)
-  hwndJan = CreateWindowExW(estiloEx, NOME_CLASSE, "Ligação", estilo, x, y, w, h, 0, 0, hInst, nil)
+  hwndJan = CreateWindowExW(estiloEx, NOME_CLASSE, t("Ligação", "Call", "Llamada"), estilo, x, y, w, h, 0, 0, hInst, nil)
   if hwndJan == 0: return
 
   template filho(classe, texto: string, estiloExtra: DWORD, id: int): HWND =
     CreateWindowExW(0, classe, texto, WS_CHILD or estiloExtra, 0, 0, 0, 0, hwndJan, cast[HMENU](id), hInst, nil)
   hwndTexto = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   hwndInfo = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
-  hwndBtnA = filho("BUTTON", "Atender", WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_A)
+  hwndBtnA = filho("BUTTON", t("Atender", "Answer", "Contestar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_A)
   hwndBtnC = filho("BUTTON", rotuloCamera(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_C)
-  hwndBtnB = filho("BUTTON", "Recusar", WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
+  hwndBtnB = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
   hwndDica = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   # Palco: sem foco nem clique (WS_DISABLED), para o teclado ficar sempre nos botões. O nome é lido pelo leitor de tela.
-  hwndVideo = filho("STATIC", "Vídeo", SS_BLACKRECT or WS_DISABLED or WS_CLIPSIBLINGS or WS_CLIPCHILDREN, 0)
-  hwndPip = filho("STATIC", "Sua câmera", SS_BLACKRECT or WS_DISABLED or WS_CLIPSIBLINGS or WS_CLIPCHILDREN, 0)
+  hwndVideo = filho("STATIC", t("Vídeo", "Video", "Video"), SS_BLACKRECT or WS_DISABLED or WS_CLIPSIBLINGS or WS_CLIPCHILDREN, 0)
+  hwndPip = filho("STATIC", t("Sua câmera", "Your camera", "Tu cámara"), SS_BLACKRECT or WS_DISABLED or WS_CLIPSIBLINGS or WS_CLIPCHILDREN, 0)
 
   let fonte = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                           CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, "Segoe UI")

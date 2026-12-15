@@ -9,6 +9,7 @@
 
 # Os caminhos (-I) ficam no config.nims da raiz do projeto.
 import std/[algorithm, math]
+import i18n
 {.passC: "-DHAVE_CONFIG_H".}
 
 {.compile: "opus/celt/bands.c".}
@@ -114,12 +115,12 @@ proc ehOggOpus*(bytes: string): bool =
 
 proc mensagemErroOpus*(codigo: int): string =
   case codigo
-  of -2: "Arquivo não é OGG/Opus válido."
-  of -3: "Opus com layout de canais não suportado."
-  of -4: "Falha ao iniciar o decodificador Opus."
-  of -5: "Memória insuficiente para decodificar o áudio."
-  of -6: "Nenhum áudio decodificável no arquivo."
-  else: "Erro Opus " & $codigo
+  of -2: t("Arquivo não é OGG/Opus válido.", "File is not valid OGG/Opus.", "El archivo no es un OGG/Opus válido.")
+  of -3: t("Opus com layout de canais não suportado.", "Opus channel layout is not supported.", "El diseño de canales de Opus no es compatible.")
+  of -4: t("Falha ao iniciar o decodificador Opus.", "Could not start the Opus decoder.", "No se pudo iniciar el decodificador Opus.")
+  of -5: t("Memória insuficiente para decodificar o áudio.", "Not enough memory to decode the audio.", "Memoria insuficiente para decodificar el audio.")
+  of -6: t("Nenhum áudio decodificável no arquivo.", "No decodable audio in the file.", "No hay audio decodificable en el archivo.")
+  else: t("Erro Opus ", "Opus error ", "Error de Opus ") & $codigo
 
 proc decodificarOggOpus*(bytes: string, saida: var PcmOpus): int =
   ## 0 = ok. Qualquer outro valor: ver mensagemErroOpus.

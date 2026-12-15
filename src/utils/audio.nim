@@ -1,7 +1,7 @@
 ## Módulo de Áudio Embutido (miniaudio.h + captura WASAPI + libopus externa + Media Foundation)
 import winim/lean
 import std/[os, strutils, base64, tables]
-import winutil, acessibilidade, registro, sons, config
+import winutil, acessibilidade, registro, sons, config, i18n
 import opusdec
 from midia import pastaCategoria, cmVoz
 
@@ -1311,7 +1311,10 @@ proc verificarDispositivosDesconectados*() =
 
   if saida.len > 0 and saida notin listarDispositivosSaida():
     if saida != saidaJaAvisada:
-      falar("Dispositivo " & saida & " desconectado. O padrão do sistema está em uso agora.")
+      falar(t("Dispositivo ", "Device ", "Dispositivo ") & saida &
+        t(" desconectado. O padrão do sistema está em uso agora.",
+          " disconnected. The system default is in use now.",
+          " desconectado. El predeterminado del sistema está en uso ahora."))
       saidaJaAvisada = saida   # avisa uma vez só; não repete a cada tick enquanto fica bloqueado
     if definirDispositivoSaida(""):
       config.definirDispositivoSaidaId("")
@@ -1321,7 +1324,10 @@ proc verificarDispositivosDesconectados*() =
   if entrada.len > 0 and entrada notin listarDispositivosEntrada():
     config.definirDispositivoEntradaId("")
     definirDispositivoEntrada("")
-    falar("Dispositivo " & entrada & " desconectado. O padrão do sistema está em uso agora.")
+    falar(t("Dispositivo ", "Device ", "Dispositivo ") & entrada &
+      t(" desconectado. O padrão do sistema está em uso agora.",
+        " disconnected. The system default is in use now.",
+        " desconectado. El predeterminado del sistema está en uso ahora."))
 
 proc pararSomAtual*() =
   if soundAtivo and soundPtr != nil:
@@ -1531,7 +1537,7 @@ proc decodificarAudioPara16kMono*(caminho: string, saida: var seq[float32], erro
   saida.setLen(0)
   erro = ""
   if caminho.len == 0 or not fileExists(caminho):
-    erro = "Arquivo de áudio não encontrado."
+    erro = t("Arquivo de áudio não encontrado.", "Audio file not found.", "Archivo de audio no encontrado.")
     return false
 
   var cab = ""
@@ -1541,11 +1547,11 @@ proc decodificarAudioPara16kMono*(caminho: string, saida: var seq[float32], erro
     cab = newString(64)
     cab.setLen(max(f.readChars(cab), 0))
   except CatchableError as e:
-    erro = "Não foi possível ler o áudio: " & e.msg
+    erro = t("Não foi possível ler o áudio: ", "Could not read the audio: ", "No se pudo leer el audio: ") & e.msg
     return false
 
   if cab.len < 32:
-    erro = "Arquivo de áudio inválido ou vazio."
+    erro = t("Arquivo de áudio inválido ou vazio.", "Invalid or empty audio file.", "Archivo de audio no válido o vacío.")
     return false
 
   if ehOggOpus(cab) or (cab.len >= 4 and cab[0 .. 3] == "OggS"):
@@ -1553,7 +1559,7 @@ proc decodificarAudioPara16kMono*(caminho: string, saida: var seq[float32], erro
     try:
       bytes = readFile(caminho)
     except CatchableError as e:
-      erro = "Não foi possível ler o áudio: " & e.msg
+      erro = t("Não foi possível ler o áudio: ", "Could not read the audio: ", "No se pudo leer el audio: ") & e.msg
       return false
     if ehOggOpus(bytes):
       let r = decodificarOpus16kMono(bytes, saida)
@@ -1583,29 +1589,29 @@ proc decodificarAudioPara16kMono*(caminho: string, saida: var seq[float32], erro
       mf_free_pcm(pcm)
     if saida.len > 0: return true
 
-  erro = "Formato de áudio não suportado para transcrição."
+  erro = t("Formato de áudio não suportado para transcrição.", "Audio format not supported for transcription.", "Formato de audio no compatible con la transcripción.")
   false
 
 proc montarSomPcm(pcm: pointer, frames: uint64, canais, taxa: uint32, erroOut: var string): bool =
   let bPtr = c_alloc_abuf()
   if bPtr == nil:
-    erroOut = "Memória insuficiente para o áudio."
+    erroOut = t("Memória insuficiente para o áudio.", "Not enough memory for the audio.", "Memoria insuficiente para el audio.")
     return false
   if ma_abuf_init_rate(MA_FORMAT_S16, canais, taxa, frames, pcm, bPtr) != MA_SUCCESS:
     c_free_abuf(bPtr)
-    erroOut = "Falha ao criar buffer de áudio."
+    erroOut = t("Falha ao criar buffer de áudio.", "Couldn't create the audio buffer.", "No se pudo crear el búfer de audio.")
     return false
   let sPtr = c_alloc_sound()
   if sPtr == nil:
     ma_audio_buffer_uninit(bPtr)
     c_free_abuf(bPtr)
-    erroOut = "Memória insuficiente para o player."
+    erroOut = t("Memória insuficiente para o player.", "Not enough memory for the player.", "Memoria insuficiente para el reproductor.")
     return false
   if ma_sound_init_from_data_source(enginePtr, bPtr, MA_SOUND_FLAG_NO_SPATIALIZATION, nil, sPtr) != MA_SUCCESS:
     c_free_sound(sPtr)
     ma_audio_buffer_uninit(bPtr)
     c_free_abuf(bPtr)
-    erroOut = "Falha ao conectar áudio ao motor de som."
+    erroOut = t("Falha ao conectar áudio ao motor de som.", "Couldn't connect audio to the sound engine.", "No se pudo conectar el audio al motor de sonido.")
     return false
   ma_sound_set_pitch(sPtr, 1.0.cfloat)
   ma_sound_set_volume(sPtr, (max(0, min(100, volumeReproducao)).float / 100.0).cfloat)
@@ -1647,7 +1653,7 @@ proc tocarPcmEmMemoria(pcmPtr: pointer, frames: uint64, canais, taxa: uint32,
     pararSomAtual()
     return false
   if ma_sound_start(soundPtr) != MA_SUCCESS:
-    erroOut = "Falha ao iniciar reprodução."
+    erroOut = t("Falha ao iniciar reprodução.", "Couldn't start playback.", "No se pudo iniciar la reproducción.")
     pararSomAtual()
     return false
   tocando = true
@@ -1658,11 +1664,11 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
   pararSomAtual()
   erroOut = ""
   if not fileExists(caminho):
-    erroOut = "Arquivo não encontrado."
+    erroOut = t("Arquivo não encontrado.", "File not found.", "Archivo no encontrado.")
     return false
 
   if not garantirEngineAudio():
-    erroOut = "Dispositivo de áudio indisponível."
+    erroOut = t("Dispositivo de áudio indisponível.", "Audio device unavailable.", "Dispositivo de audio no disponible.")
     return false
 
   if arquivoEhOggOpus(caminho):
@@ -1670,7 +1676,7 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
     try:
       bytes = readFile(caminho)
     except Exception:
-      erroOut = "Não foi possível ler o arquivo de áudio."
+      erroOut = t("Não foi possível ler o arquivo de áudio.", "Couldn't read the audio file.", "No se pudo leer el archivo de audio.")
       return false
     var pcm: PcmOpus
     let r = decodificarOggOpus(bytes, pcm)
@@ -1687,7 +1693,7 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
     try:
       bytesV = readFile(caminho)
     except Exception:
-      erroOut = "Não foi possível ler o arquivo de áudio."
+      erroOut = t("Não foi possível ler o arquivo de áudio.", "Couldn't read the audio file.", "No se pudo leer el archivo de audio.")
       return false
     var pcmV: pointer = nil
     var framesV: uint64 = 0
@@ -1721,7 +1727,7 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
                                     frames.addr, channels.addr, sampleRate.addr)
   if mfRes != 0 or pcmPtr == nil or frames == 0:
     if pcmPtr != nil: mf_free_pcm(pcmPtr)
-    erroOut = "Formato de áudio não suportado (código " & $mfRes & ")."
+    erroOut = t("Formato de áudio não suportado (código ", "Unsupported audio format (code ", "Formato de audio no compatible (código ") & $mfRes & ")."
     return false
 
   tocarPcmEmMemoria(pcmPtr, frames, channels, sampleRate, msgId, false, erroOut)
@@ -1910,11 +1916,11 @@ proc salvarNoCacheETocar*(msgId, dadosBase64, mime: string, apenasCache: bool, e
   try:
     bytes = decode(limpo)
   except Exception:
-    erroOut = "Áudio inválido."
+    erroOut = t("Áudio inválido.", "Invalid audio.", "Audio no válido.")
     return false
 
   if bytes.len < 32:
-    erroOut = "Áudio vazio ou inválido."
+    erroOut = t("Áudio vazio ou inválido.", "Empty or invalid audio.", "Audio vacío o no válido.")
     return false
 
   let ext = extensaoPorMime(mime)
@@ -1922,7 +1928,7 @@ proc salvarNoCacheETocar*(msgId, dadosBase64, mime: string, apenasCache: bool, e
   try:
     writeFile(destino, bytes)
   except Exception:
-    erroOut = "Não foi possível salvar o áudio no computador."
+    erroOut = t("Não foi possível salvar o áudio no computador.", "Couldn't save the audio on this computer.", "No se pudo guardar el audio en el equipo.")
     return false
 
   if apenasCache:
@@ -1937,13 +1943,13 @@ proc iniciarGravacao*(): bool =
   tocarSom(sGravacaoInicio)        # k69 antes de abrir o microfone (abrir leva alguns décimos de segundo)
   let res = start_miniaudio_capture()
   if res != 0:
-    falar("Microfone indisponível.")
+    falar(t("Microfone indisponível.", "Microphone unavailable.", "Micrófono no disponible."))
     escreverLog("Áudio: falha ao iniciar a captura do microfone (código " & $res & ").")
     return false
 
   gravando = true
   gravacaoPausada = false
-  falar("Gravando.")
+  falar(t("Gravando.", "Recording.", "Grabando."))
   true
 
 proc iniciarGravacaoComputador*(comVoz: bool): bool =
@@ -1953,17 +1959,22 @@ proc iniciarGravacaoComputador*(comVoz: bool): bool =
   tocarSom(sGravacaoInicio)
   let res = start_miniaudio_loopback(if comVoz: 1 else: 0)
   if res < 0:
-    falar("Não foi possível gravar o áudio do computador.")
+    falar(t("Não foi possível gravar o áudio do computador.",
+      "Couldn't record the computer audio.", "No se pudo grabar el audio del equipo."))
     escreverLog("Áudio: falha ao iniciar o loopback (código " & $res & ").")
     return false
   gravando = true
   gravacaoPausada = false
   if not comVoz:
-    falar("Gravando só o áudio do computador.")
+    falar(t("Gravando só o áudio do computador.", "Recording only the computer audio.", "Grabando solo el audio del equipo."))
   elif res == 1:
-    falar("Microfone indisponível. Gravando só o áudio do computador.")
+    falar(t("Microfone indisponível. Gravando só o áudio do computador.",
+      "Microphone unavailable. Recording only the computer audio.",
+      "Micrófono no disponible. Grabando solo el audio del equipo."))
   else:
-    falar("Gravando o áudio do computador e a sua voz.")
+    falar(t("Gravando o áudio do computador e a sua voz.",
+      "Recording the computer audio and your voice.",
+      "Grabando el audio del equipo y tu voz."))
   true
 
 proc iniciarGravacaoAplicativos*(pids: openArray[uint32], comVoz: bool): bool =
@@ -1975,17 +1986,23 @@ proc iniciarGravacaoAplicativos*(pids: openArray[uint32], comVoz: bool): bool =
   var lista = @pids
   let res = start_captura_processos(addr lista[0], lista.len.cint, if comVoz: 1 else: 0)
   if res < 0:
-    falar("Não foi possível gravar só esses aplicativos.")
+    falar(t("Não foi possível gravar só esses aplicativos.",
+      "Couldn't record only those apps.", "No se pudo grabar solo esas aplicaciones."))
     escreverLog("Áudio: falha na captura por aplicativo (código " & $res & ").")
     return false
   gravando = true
   gravacaoPausada = false
   if not comVoz:
-    falar("Gravando o áudio dos aplicativos escolhidos.")
+    falar(t("Gravando o áudio dos aplicativos escolhidos.",
+      "Recording audio from the chosen apps.", "Grabando el audio de las aplicaciones elegidas."))
   elif res == 1:
-    falar("Microfone indisponível. Gravando só o áudio dos aplicativos escolhidos.")
+    falar(t("Microfone indisponível. Gravando só o áudio dos aplicativos escolhidos.",
+      "Microphone unavailable. Recording only audio from the chosen apps.",
+      "Micrófono no disponible. Grabando solo el audio de las aplicaciones elegidas."))
   else:
-    falar("Gravando o áudio dos aplicativos escolhidos e a sua voz.")
+    falar(t("Gravando o áudio dos aplicativos escolhidos e a sua voz.",
+      "Recording audio from the chosen apps and your voice.",
+      "Grabando el audio de las aplicaciones elegidas y tu voz."))
   true
 
 proc pararGravacao*(enviar: bool): string =
@@ -2023,5 +2040,6 @@ proc alternarPausaGravacao*(): bool =
   if not gravando: return false
   gravacaoPausada = not gravacaoPausada
   pause_miniaudio_capture(if gravacaoPausada: 1 else: 0)
-  falar(if gravacaoPausada: "Gravação pausada." else: "Gravação retomada.")
+  falar(if gravacaoPausada: t("Gravação pausada.", "Recording paused.", "Grabación en pausa.")
+        else: t("Gravação retomada.", "Recording resumed.", "Grabación reanudada."))
   true

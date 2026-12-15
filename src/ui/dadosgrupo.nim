@@ -10,7 +10,7 @@
 ## O que vai ao servidor (nome, descrição, permissões, temporárias, link) sai por grupoacoes.nim.
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, msgmenu, gruporegras, dadoscontato, grupoacoes, convmenu
+import acessibilidade, winutil, msgmenu, gruporegras, dadoscontato, grupoacoes, convmenu, i18n
 
 type
   AcoesDadosGrupo* = object
@@ -52,12 +52,12 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
   discard SendMessageW(ed, EM_SETSEL, 0, -1)
   let larg = (cw - 36) div 2
   let yBtn = 52 + altCampo
-  let btnOk = criarControleDlg(dlg, "BUTTON", "Salvar", WS_TABSTOP or BS_PUSHBUTTON, 12, yBtn, larg, 34, ID_TXT_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar", WS_TABSTOP or BS_PUSHBUTTON,
+  let btnOk = criarControleDlg(dlg, "BUTTON", t("Salvar", "Save", "Guardar"), WS_TABSTOP or BS_PUSHBUTTON, 12, yBtn, larg, 34, ID_TXT_OK, font)
+  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
                                    24 + larg, yBtn, larg, 34, ID_TXT_CANCEL, font)
   discard SetFocus(ed)
-  falar(titulo & ". " & rotulo & (if inicial.len > 0: ": " & inicial else: ", vazio") & "." &
-        (if multilinha: " Enter quebra a linha; Tab vai para Salvar." else: ""))
+  falar(titulo & ". " & rotulo & (if inicial.len > 0: ": " & inicial else: t(", vazio", ", empty", ", vacío")) & "." &
+        (if multilinha: t(" Enter quebra a linha; Tab vai para Salvar.", " Enter starts a new line; Tab goes to Save.", " Enter salta de línea; Tab va a Guardar.") else: ""))
 
   var salvar = false
   var lido = ""                      # lido antes de a janela ser destruída
@@ -77,7 +77,7 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
       return fechar(m.hwnd == btnOk)
     rtSeguir)
   if salvar: texto = lido
-  else: falar("Cancelado.")
+  else: falar(t("Cancelado.", "Cancelled.", "Cancelado."))
   salvar
 
 # ---------------------------------------------------------------------------------------------
@@ -87,31 +87,37 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
 proc editarPermissoesGrupo*(pai: HWND, perm: var PermissoesGrupoUI): bool =
   ## Como no WhatsApp: "Os membros podem" (3 caixas) e "Os admins podem" (1 caixa). Espaço marca/desmarca,
   ## Salvar aplica, Esc ou Cancelar descartam. Devolve true se salvou (perm fica com os valores novos).
-  let dlg = criarDialogoModal(pai, "Permissões do grupo", 480, 300)
+  let dlg = criarDialogoModal(pai, t("Permissões do grupo", "Group permissions", "Permisos del grupo"), 480, 300)
   if dlg == 0: return false
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  discard criarControleDlg(dlg, "STATIC", "Os membros podem:", 0, 12, 10, cw - 24, 20, 0, font)
-  let chkEditar = mkCheck(dlg, "Editar configurações do grupo", 12, 32, cw - 24, 26, ID_PERM_BASE,
+  discard criarControleDlg(dlg, "STATIC", t("Os membros podem:", "Members can:", "Los miembros pueden:"), 0, 12, 10, cw - 24, 20, 0, font)
+  let chkEditar = mkCheck(dlg, t("Editar configurações do grupo", "Edit group settings", "Editar ajustes del grupo"), 12, 32, cw - 24, 26, ID_PERM_BASE,
                           perm.membrosEditamConfig, font)
-  let chkEnviar = mkCheck(dlg, "Enviar mensagens", 12, 60, cw - 24, 26, ID_PERM_BASE + 1,
+  let chkEnviar = mkCheck(dlg, t("Enviar mensagens", "Send messages", "Enviar mensajes"), 12, 60, cw - 24, 26, ID_PERM_BASE + 1,
                           perm.membrosEnviamMensagens, font)
-  let chkAdicionar = mkCheck(dlg, "Adicionar outros membros", 12, 88, cw - 24, 26, ID_PERM_BASE + 2,
+  let chkAdicionar = mkCheck(dlg, t("Adicionar outros membros", "Add other members", "Añadir otros miembros"), 12, 88, cw - 24, 26, ID_PERM_BASE + 2,
                              perm.membrosAdicionam, font)
-  discard criarControleDlg(dlg, "STATIC", "Os admins podem:", 0, 12, 124, cw - 24, 20, 0, font)
-  let chkAprovar = mkCheck(dlg, "Aprovar novos membros", 12, 146, cw - 24, 26, ID_PERM_BASE + 3,
+  discard criarControleDlg(dlg, "STATIC", t("Os admins podem:", "Admins can:", "Los admins pueden:"), 0, 12, 124, cw - 24, 20, 0, font)
+  let chkAprovar = mkCheck(dlg, t("Aprovar novos membros", "Approve new members", "Aprobar nuevos miembros"), 12, 146, cw - 24, 26, ID_PERM_BASE + 3,
                            perm.aprovarNovos, font)
   let larg = (cw - 36) div 2
-  let btnOk = criarControleDlg(dlg, "BUTTON", "Salvar", WS_TABSTOP or BS_PUSHBUTTON, 12, 196, larg, 36, ID_PERM_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar", WS_TABSTOP or BS_PUSHBUTTON,
+  let btnOk = criarControleDlg(dlg, "BUTTON", t("Salvar", "Save", "Guardar"), WS_TABSTOP or BS_PUSHBUTTON, 12, 196, larg, 36, ID_PERM_OK, font)
+  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
                                    24 + larg, 196, larg, 36, ID_PERM_CANCEL, font)
   discard SetFocus(chkEditar)
-  falar("Permissões do grupo. " & (if perm.conhecidas: "" else:
-        "As configurações atuais ainda não foram carregadas; as caixas mostram o padrão. ") &
-        (if perm.extrasConhecidas: "" else: "Adicionar outros membros e Aprovar novos membros mostram o padrão; " &
-         "só serão alterados se você mudar a caixa. ") & "Os membros podem:")
+  falar(t("Permissões do grupo. ", "Group permissions. ", "Permisos del grupo. ") & (if perm.conhecidas: "" else:
+        t("As configurações atuais ainda não foram carregadas; as caixas mostram o padrão. ",
+          "Current settings are not loaded yet; the boxes show the default. ",
+          "Los ajustes actuales aún no se cargaron; las casillas muestran el valor predeterminado. ")) &
+        (if perm.extrasConhecidas: "" else: t("Adicionar outros membros e Aprovar novos membros mostram o padrão; ",
+         "Add other members and Approve new members show the default; ",
+         "Añadir otros miembros y Aprobar nuevos miembros muestran el valor predeterminado; ") &
+         t("só serão alterados se você mudar a caixa. ",
+           "they change only if you change the box. ",
+           "solo cambian si modificas la casilla. ")) & t("Os membros podem:", "Members can:", "Los miembros pueden:"))
 
   var salvar = false
   var lido: PermissoesGrupoUI        # lido antes de a janela ser destruída
@@ -135,7 +141,7 @@ proc editarPermissoesGrupo*(pai: HWND, perm: var PermissoesGrupoUI): bool =
         return fechar(m.hwnd == btnOk)
       rtSeguir)
   if salvar: perm = lido
-  else: falar("Cancelado.")
+  else: falar(t("Cancelado.", "Cancelled.", "Cancelado."))
   salvar
 
 # ---------------------------------------------------------------------------------------------
@@ -144,14 +150,14 @@ proc editarPermissoesGrupo*(pai: HWND, perm: var PermissoesGrupoUI): bool =
 
 proc rotuloAcaoMembro(a: AcaoMembro): string =
   case a
-  of ambConversar: "Conversar"
-  of ambLigar: "Ligar"
-  of ambVideo: "Vídeo"
-  of ambDados: "Dados do contato"
-  of ambAdicionarContato: "Adicionar aos contatos"
-  of ambTornarAdmin: "Tornar admin do grupo"
-  of ambRemoverAdmin: "Remover da lista de admins"
-  of ambRemoverDoGrupo: "Remover do grupo"
+  of ambConversar: t("Conversar", "Message", "Chatear")
+  of ambLigar: t("Ligar", "Call", "Llamar")
+  of ambVideo: t("Vídeo", "Video", "Video")
+  of ambDados: t("Dados do contato", "Contact info", "Datos del contacto")
+  of ambAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
+  of ambTornarAdmin: t("Tornar admin do grupo", "Make group admin", "Hacer admin del grupo")
+  of ambRemoverAdmin: t("Remover da lista de admins", "Dismiss as admin", "Quitar de la lista de admins")
+  of ambRemoverDoGrupo: t("Remover do grupo", "Remove from group", "Quitar del grupo")
   of ambNenhuma: ""
 
 proc escolherAcaoMembro*(pai, ancora: HWND, ui: GrupoPerfilUI, p: ParticipanteGrupoUI): AcaoMembro =
@@ -164,7 +170,7 @@ proc escolherAcaoMembro*(pai, ancora: HWND, ui: GrupoPerfilUI, p: ParticipanteGr
   for a in acoes:
     discard AppendMenuW(hMenu, MF_STRING, (BASE_MEMBRO + ord(a)).UINT_PTR, rotuloAcaoMembro(a))
   let numero = if p.numeroFormatado.len > 0 and p.numeroFormatado notin nome: ", " & p.numeroFormatado else: ""
-  falar("Opções do membro " & nome & numero & ".")
+  falar(t("Opções do membro ", "Member options ", "Opciones del miembro ") & nome & numero & ".")
   let cmd = mostrarPopup(pai, hMenu, ancora, semVolta = true)
   if cmd > BASE_MEMBRO and cmd <= BASE_MEMBRO + ord(high(AcaoMembro)): AcaoMembro(cmd - BASE_MEMBRO)
   else: ambNenhuma
@@ -176,25 +182,28 @@ proc escolherAcaoMembro*(pai, ancora: HWND, ui: GrupoPerfilUI, p: ParticipanteGr
 proc textoTopo(ui: GrupoPerfilUI, it: ItemTopoGrupo): string =
   case it
   of itgNome: ui.nome
-  of itgEditarNome: "Editar nome"
-  of itgSubtitulo: "Grupo · " & textoContagemMembros(ui.participantes.len)
-  of itgDescricao: "Descrição: " & ui.descricao.replace("\r\n", " ").replace('\n', ' ')
+  of itgEditarNome: t("Editar nome", "Edit name", "Editar nombre")
+  of itgSubtitulo: t("Grupo · ", "Group · ", "Grupo · ") & textoContagemMembros(ui.participantes.len)
+  of itgDescricao: t("Descrição: ", "Description: ", "Descripción: ") & ui.descricao.replace("\r\n", " ").replace('\n', ' ')
   of itgEditarDescricao:
-    if ui.descricaoCarregada and ui.descricao.strip().len == 0: "Adicionar descrição ao grupo" else: "Editar descrição"
-  of itgStatus: "Status"
-  of itgCompartilhar: "Compartilhar link de convite"
+    if ui.descricaoCarregada and ui.descricao.strip().len == 0:
+      t("Adicionar descrição ao grupo", "Add group description", "Añadir descripción al grupo")
+    else: t("Editar descrição", "Edit description", "Editar descripción")
+  of itgStatus: t("Status", "Status", "Estado")
+  of itgCompartilhar: t("Compartilhar link de convite", "Share invite link", "Compartir enlace de invitación")
   of itgTemporarias:
-    "Mensagens temporárias" & (if ui.temporaria != dtNenhuma: ": " & textoTemporaria(ui.temporaria) else: "")
-  of itgPermissoes: "Permissões do grupo"
+    t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") &
+      (if ui.temporaria != dtNenhuma: ": " & textoTemporaria(ui.temporaria) else: "")
+  of itgPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
 
 proc textoRodape(it: ItemRodapeGrupo): string =
   case it
-  of irgSairGrupo: "Sair do grupo"
-  of irgDenunciarGrupo: "Denunciar grupo"
+  of irgSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
+  of irgDenunciarGrupo: t("Denunciar grupo", "Report group", "Denunciar grupo")
 
 proc textoLinhaMembro(ui: GrupoPerfilUI, l: LinhaMembro): string =
   case l.tipo
-  of tlmAdicionarMembros: "Adicionar membros"
+  of tlmAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of tlmMembro: textoMembro(ui.participantes[l.indice])
   of tlmEtiquetaVoce: textoEtiquetaVoce(ui.participantes[l.indice])
 
@@ -202,7 +211,8 @@ proc textoLinhaGrupo(ui: GrupoPerfilUI, l: LinhaDadosGrupo): string =
   case l.tipo
   of ldgTopo: textoTopo(ui, l.topo)
   of ldgTituloMembros:
-    if ui.participantes.len > 0: textoContagemMembros(ui.participantes.len) else: "Membros: carregando..."
+    if ui.participantes.len > 0: textoContagemMembros(ui.participantes.len)
+    else: t("Membros: carregando...", "Members: loading...", "Miembros: cargando...")
   of ldgMembro: textoLinhaMembro(ui, l.membro)
   of ldgRodape: textoRodape(l.rodape)
 
@@ -222,12 +232,13 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
     for l in linhasDadosGrupo(ui):
       if l.tipo == ldgTituloMembros: continue
       linhasSecao[secaoDaLinha(l)].add l
-    nomeMembros = if ui.participantes.len > 0: textoContagemMembros(ui.participantes.len) else: "Membros: carregando..."
+    nomeMembros = if ui.participantes.len > 0: textoContagemMembros(ui.participantes.len)
+                  else: t("Membros: carregando...", "Members: loading...", "Miembros: cargando...")
     for s in SecaoDadosGrupo:
       var sec = SecaoLista(nome: (case s
-                                  of sdgGrupo: "Grupo"
+                                  of sdgGrupo: t("Grupo", "Group", "Grupo")
                                   of sdgMembros: nomeMembros
-                                  of sdgOpcoes: "Opções"))
+                                  of sdgOpcoes: t("Opções", "Options", "Opciones")))
       for l in linhasSecao[s]: sec.textos.add textoLinhaGrupo(ui, l)
       result.add sec
   let secoes = montarSecoes()
@@ -244,16 +255,20 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
     case it
     of itgNome, itgSubtitulo, itgDescricao: falar(textoTopo(ui, it))   # só leitura
     of itgEditarNome:
-      if pedirTextoCurto(dlg, "Editar nome", "Nome do grupo", ui.nome, LIMITE_NOME_GRUPO, novo):
+      if pedirTextoCurto(dlg, t("Editar nome", "Edit name", "Editar nombre"),
+                         t("Nome do grupo", "Group name", "Nombre del grupo"), ui.nome, LIMITE_NOME_GRUPO, novo):
         salvarNomeGrupo(ui.id, novo)
     of itgEditarDescricao:
-      if podeEditarDescricaoAgora(ui) and pedirTextoCurto(dlg, textoTopo(ui, itgEditarDescricao), "Descrição do grupo", ui.descricao,
+      if podeEditarDescricaoAgora(ui) and pedirTextoCurto(dlg, textoTopo(ui, itgEditarDescricao),
+                         t("Descrição do grupo", "Group description", "Descripción del grupo"), ui.descricao,
                          LIMITE_DESCRICAO_GRUPO, novo, multilinha = true):
         salvarDescricaoGrupo(ui.id, novo)
     of itgCompartilhar: compartilharLinkGrupo(ui.id)
     of itgTemporarias:
       if not ui.podeEditarDadosGrupo:
-        falar(textoTopo(ui, it) & ". Só admins podem mudar neste grupo.")
+        falar(textoTopo(ui, it) & t(". Só admins podem mudar neste grupo.",
+          ". Only admins can change this in this group.",
+          ". Solo los admins pueden cambiar esto en este grupo."))
       else:
         let d = escolherDuracaoTemporaria(dlg, GetFocus(), ui.temporaria)
         if d != dtNenhuma: definirMensagensTemporarias(ui.id, d)
@@ -269,8 +284,10 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
     of tlmEtiquetaVoce:
       var novo = ""
       let p = ui.participantes[l.indice]
-      if pedirTextoCurto(dlg, "Etiqueta de membro", "Etiqueta (até " & $LIMITE_ETIQUETA_MEMBRO &
-                         " caracteres; vazia remove)", p.etiqueta, LIMITE_ETIQUETA_MEMBRO, novo):
+      if pedirTextoCurto(dlg, t("Etiqueta de membro", "Member tag", "Etiqueta de miembro"),
+                         t("Etiqueta (até ", "Tag (up to ", "Etiqueta (hasta ") & $LIMITE_ETIQUETA_MEMBRO &
+                         t(" caracteres; vazia remove)", " characters; empty removes it)", " caracteres; vacía la quita)"),
+                         p.etiqueta, LIMITE_ETIQUETA_MEMBRO, novo):
         salvarEtiquetaMembro(ui.id, novo)
     of tlmMembro:
       let p = ui.participantes[l.indice]
@@ -281,7 +298,7 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
       if acao != ambNenhuma: return acoes.membro(dlg, acao, p)
     false
 
-  mostrarSecoesAcionaveis(pai, "Dados do grupo", secoes,
+  mostrarSecoesAcionaveis(pai, t("Dados do grupo", "Group info", "Datos del grupo"), secoes,
     proc (dlg: HWND, secao, i: int): tuple[fechar: bool, novoTexto: string] =
       if i >= linhasSecao[SecaoDadosGrupo(secao)].len: return
       let l = linhasSecao[SecaoDadosGrupo(secao)][i]

@@ -279,7 +279,7 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
         let pos = SendMessageW(hwndTrackVolumeStatus, TBM_GETPOS_STATUS, 0, 0).int
         let v = definirVolumeReproducao(pos)
         mpvDefinirVolume(v)
-        falar("Volume " & $v & "%")
+        falar(t("Volume ", "Volume ", "Volumen ") & $v & "%")
         return 0
     of WM_VKEYTOITEM:
       # A lista envia esta mensagem quando recebe teclas, pois usa LBS_WANTKEYBOARDINPUT.
@@ -361,7 +361,7 @@ proc definirVolumeStatus(vol: int): int =
 
 proc ajustarVolumeComFala(delta: int): int =
   result = definirVolumeStatus(volumeReproducao + delta)
-  falar("Volume " & $result & "%")
+  falar(t("Volume ", "Volume ", "Volumen ") & $result & "%")
 
 proc statusJanelaAberta*(): bool = hwndJanelaStatus != 0 and IsWindowVisible(hwndJanelaStatus) != 0
 
@@ -402,25 +402,26 @@ proc atualizarBotaoReprodStatus() =
   if hwndBtnRespReprodStatus == 0 or statusVozEstado != 2: return
   let rot =
     if tocando and msgIdTocandoAtual == "previa_status":
-      if pausado: "Continuar" else: "Pausar"
+      if pausado: t("Continuar", "Resume", "Continuar") else: t("Pausar", "Pause", "Pausar")
     else:
-      "Reproduzir gravação"
+      t("Reproduzir gravação", "Play recording", "Reproducir grabación")
   if getWinText(hwndBtnRespReprodStatus) != rot:
     setWinText(hwndBtnRespReprodStatus, rot)
 
 proc atualizarControlesVozStatus() =
   if not statusRespAberta: return
-  let rotVoz = if statusVozEstado == 1: "Parar gravação" else: "Mensagem de voz"
+  let rotVoz = if statusVozEstado == 1: t("Parar gravação", "Stop recording", "Detener grabación")
+               else: t("Mensagem de voz", "Voice message", "Mensaje de voz")
   if hwndBtnRespVozStatus != 0 and getWinText(hwndBtnRespVozStatus) != rotVoz:
     setWinText(hwndBtnRespVozStatus, rotVoz)
-  let rotCanc = if statusVozEstado == 0: "Cancelar" else: "Descartar"
+  let rotCanc = if statusVozEstado == 0: t("Cancelar", "Cancel", "Cancelar") else: t("Descartar", "Discard", "Descartar")
   if hwndBtnRespCancelarStatus != 0 and getWinText(hwndBtnRespCancelarStatus) != rotCanc:
     setWinText(hwndBtnRespCancelarStatus, rotCanc)
   let lbl =
     case statusVozEstado
-    of 1: "Gravando"
-    of 2: "Gravação pronta"
-    else: "Resposta"
+    of 1: t("Gravando", "Recording", "Grabando")
+    of 2: t("Gravação pronta", "Recording ready", "Grabación lista")
+    else: t("Resposta", "Reply", "Respuesta")
   if hwndLblRespStatus != 0 and getWinText(hwndLblRespStatus) != lbl:
     setWinText(hwndLblRespStatus, lbl)
   let showText = statusVozEstado == 0
@@ -480,7 +481,7 @@ proc fecharBarraRespostaStatus(restaurarFoco: bool, retomarPlayback: bool = true
         discard SetFocus(hwndCanvasStatus)
       elif hwndBtnStatusResponder != 0 and IsWindowVisible(hwndBtnStatusResponder) != 0:
         discard SetFocus(hwndBtnStatusResponder)
-      falar("Resposta cancelada.")
+      falar(t("Resposta cancelada.", "Reply canceled.", "Respuesta cancelada."))
   if retomarPlayback:
     retomarPlaybackPosResposta()
   else:
@@ -497,7 +498,7 @@ proc abrirBarraRespostaStatus(focarTexto: bool = true) =
   if focarTexto:
     if hwndEditRespStatus != 0: discard SetFocus(hwndEditRespStatus)
     if not leitorDeTelaAtivo() and not nvdaAtivo():
-      falar("Resposta.")
+      falar(t("Resposta.", "Reply.", "Respuesta."))
 
 proc abrirSeletorEmojisStatus() =
   abrirSeletorEmojisParaEdit(hwndJanelaStatus, hFonteChat, hwndEditRespStatus)
@@ -537,7 +538,7 @@ proc reproduzirPreviaStatus() =
   msgIdAguardandoDownload = ""
   var erro = ""
   if not tocarArquivoLocal(statusVozArq, "previa_status", erro):
-    falar("Erro ao reproduzir: " & erro)
+    falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
   atualizarBotaoReprodStatus()
 
 proc iniciarGravacaoStatusInterno() =
@@ -565,7 +566,7 @@ proc alternarGravacaoStatus() =
     else:
       statusVozEstado = 0
       atualizarControlesVozStatus()
-      falar("Gravação muito curta. Descartada.")
+      falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
       if hwndBtnRespVozStatus != 0: discard SetFocus(hwndBtnRespVozStatus)
 
 proc atalhoGravacaoStatus() =
@@ -585,7 +586,7 @@ proc atalhoGravacaoStatus() =
     else:
       statusVozEstado = 0
       atualizarControlesVozStatus()
-      falar("Gravação muito curta. Descartada.")
+      falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
   else:
     enviarVozStatusRevisada()
 
@@ -595,7 +596,7 @@ proc cancelarOuDescartarRespostaStatus() =
     descartarVozStatus(atualizarUi = true)
     if hwndEditRespStatus != 0 and IsWindowVisible(hwndEditRespStatus) != 0:
       discard SetFocus(hwndEditRespStatus)
-    falar(if estavaGravando: "Cancelado." else: "Gravação descartada.")
+    falar(if estavaGravando: t("Cancelado.", "Canceled.", "Cancelado.") else: t("Gravação descartada.", "Recording discarded.", "Grabación descartada."))
   else:
     fecharBarraRespostaStatus(true)
 
@@ -608,11 +609,11 @@ proc enviarRespostaStatusAtual() =
     return
   var it: ItemStatusUi
   if statusGrupoAtual < 0 or not statusItemEmFoco(it) or it.fromMe or it.messageId.len == 0:
-    falar("Nenhum status válido para responder.")
+    falar(t("Nenhum status válido para responder.", "No valid status to reply to.", "Ningún estado válido para responder."))
     return
   let txt = if hwndEditRespStatus != 0: getWinText(hwndEditRespStatus).strip() else: ""
   if txt.len == 0:
-    falar("Digite a resposta primeiro.")
+    falar(t("Digite a resposta primeiro.", "Type the reply first.", "Escribe la respuesta primero."))
     if hwndEditRespStatus != 0: discard SetFocus(hwndEditRespStatus)
     return
   statusRespondendoId = it.messageId
@@ -622,10 +623,10 @@ proc enviarRespostaStatusAtual() =
 proc reagirStatusAtualCom(emoji: string) =
   var it: ItemStatusUi
   if statusGrupoAtual < 0 or not statusItemEmFoco(it) or it.messageId.len == 0:
-    falar("Abra um status para reagir.")
+    falar(t("Abra um status para reagir.", "Open a status to react.", "Abre un estado para reaccionar."))
     return
   if it.fromMe:
-    falar("Você só pode reagir aos status de outros contatos.")
+    falar(t("Você só pode reagir aos status de outros contatos.", "You can only react to other people's status.", "Solo puedes reaccionar a los estados de otros contactos."))
     return
   let previa = if it.texto.strip().len > 0: it.texto.strip() else: "[" & it.tipo & "]"
   reagirStatus(it.chatId, it.messageId, emoji, it.contato, previa, kind = "quick")
@@ -634,10 +635,10 @@ proc reagirStatusAtualCom(emoji: string) =
 proc alternarCurtirStatusAtual() =
   var it: ItemStatusUi
   if statusGrupoAtual < 0 or not statusItemEmFoco(it) or it.messageId.len == 0:
-    falar("Abra um status para curtir.")
+    falar(t("Abra um status para curtir.", "Open a status to like.", "Abre un estado para dar me gusta."))
     return
   if it.fromMe:
-    falar("Você só pode curtir os status de outros contatos.")
+    falar(t("Você só pode curtir os status de outros contatos.", "You can only like other people's status.", "Solo puedes dar me gusta a los estados de otros contactos."))
     return
   let prevLike = it.reacaoMinha
   let remover = prevLike in ["❤️", "❤", "💚", "🩷"]
@@ -651,7 +652,7 @@ proc alternarCurtirStatusAtual() =
   atualizarBotoesPlayerStatus()
   let previa = if it.texto.strip().len > 0: it.texto.strip() else: "[" & it.tipo & "]"
   reagirStatus(it.chatId, it.messageId, emojiFinal, it.contato, previa, kind = "like")
-  falar(if remover: "Curtida removida." else: "Curtido ❤️")
+  falar(if remover: t("Curtida removida.", "Like removed.", "Me gusta quitado.") else: t("Curtido ❤️", "Liked ❤️", "Te gusta ❤️"))
 
 proc processarMensagemStatus*(msg: ptr MSG): bool =
   if hwndJanelaStatus == 0: return false
@@ -718,7 +719,7 @@ proc processarMensagemStatus*(msg: ptr MSG): bool =
     if altOn and not ctrlOn and not shiftOn:
       if msg.wParam == ord('R').WPARAM and not rep and not meuStatusAtivo():
         if statusGrupoAtual < 0:
-          falar("Reproduza o status de um contato para reagir.")
+          falar(t("Reproduza o status de um contato para reagir.", "Play someone's status to react.", "Reproduce el estado de un contacto para reaccionar."))
         else:
           let focoAnt = foco
           var emojiEsc = ""
@@ -878,7 +879,8 @@ proc atualizarCaixaTextoStatus() =
 proc atualizarBotoesPlayerStatus*() =
   # Os botões permanecem sempre habilitados para continuarem alcançáveis por Tab/setas.
   if hwndBtnStatusPausar != 0:
-    let rot = if playerPodePausar() and not playerStatusPausado(): "Pausar" else: "Reproduzir"
+    let rot = if playerPodePausar() and not playerStatusPausado(): t("Pausar", "Pause", "Pausar")
+              else: t("Reproduzir", "Play", "Reproducir")
     setWinText(hwndBtnStatusPausar, rot)
   let meu = meuStatusAtivo()
   var itAtivo: ItemStatusUi
@@ -892,7 +894,7 @@ proc atualizarBotoesPlayerStatus*() =
     discard ShowWindow(hwndBtnStatusResponder, if temTerceiro: SW_SHOW else: SW_HIDE)
   if hwndBtnStatusCurtir != 0:
     let curtido = temTerceiro and itAtivo.reacaoMinha in ["❤️", "❤", "💚", "🩷"]
-    setWinText(hwndBtnStatusCurtir, if curtido: "Curtido ❤️" else: "Curtir ❤️")
+    setWinText(hwndBtnStatusCurtir, if curtido: t("Curtido ❤️", "Liked ❤️", "Te gusta ❤️") else: t("Curtir ❤️", "Like ❤️", "Me gusta ❤️"))
     discard EnableWindow(hwndBtnStatusCurtir, if temTerceiro: TRUE else: FALSE)
     discard ShowWindow(hwndBtnStatusCurtir, if temTerceiro: SW_SHOW else: SW_HIDE)
   if not temTerceiro and statusRespAberta:
@@ -907,10 +909,10 @@ proc atualizarDetalheStatus() =
   let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
   atualizarTextoReproduzir()
   if gruposStatus.len == 0:
-    exibirResumoStatus("Nenhum status disponível.")
+    exibirResumoStatus(t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
     return
   if grupoIx < 0 or grupoIx >= gruposStatus.len:
-    exibirResumoStatus("Selecione um contato na lista.")
+    exibirResumoStatus(t("Selecione um contato na lista.", "Select a contact in the list.", "Selecciona un contacto de la lista."))
     return
   if grupoIx == statusGrupoAtual: return   # já está sendo reproduzido; não sobrescreve o player
   let grupo = gruposStatus[grupoIx]
@@ -918,21 +920,21 @@ proc atualizarDetalheStatus() =
   let lidas = grupo.indices.len - naoVistos
   var texto = grupo.contato & " — " &
     (if naoVistos > 0:
-       $naoVistos & (if naoVistos == 1: " não lida" else: " não lidas") &
-       (if lidas > 0: ", " & $lidas & (if lidas == 1: " lida" else: " lidas") else: "")
+       $naoVistos & (if naoVistos == 1: t(" não lida", " unread", " no leída") else: t(" não lidas", " unread", " no leídas")) &
+       (if lidas > 0: ", " & $lidas & (if lidas == 1: t(" lida", " read", " leída") else: t(" lidas", " read", " leídas")) else: "")
      else:
-       $grupo.indices.len & (if grupo.indices.len == 1: " lida" else: " lidas")) & "\r\n\r\n"
+       $grupo.indices.len & (if grupo.indices.len == 1: t(" lida", " read", " leída") else: t(" lidas", " read", " leídas"))) & "\r\n\r\n"
   for statusIx in grupo.indices:
     let item = itensStatus[statusIx]
     let visTxt =
       if grupo.fromMe:
-        (if item.viewCount == 1: " — 1 visualização"
-         elif item.viewCount > 1: " — " & $item.viewCount & " visualizações"
+        (if item.viewCount == 1: t(" — 1 visualização", " — 1 view", " — 1 visualización")
+         elif item.viewCount > 1: " — " & $item.viewCount & t(" visualizações", " views", " visualizaciones")
          else: "")
-      elif item.visto: " (lida)"
+      elif item.visto: t(" (lida)", " (read)", " (leída)")
       else: ""
     texto.add (if item.horario.len > 0: item.horario & " — " else: "") & rotuloTipoStatus(item.tipo) & visTxt & "\r\n"
-  texto.add "\r\nPressione Enter, ou use o botão Reproduzir Status, para tocar os Status desta pessoa."
+  texto.add t("\r\nPressione Enter, ou use o botão Reproduzir Status, para tocar os Status desta pessoa.", "\r\nPress Enter, or use the Play status button, to play this person's status.", "\r\nPulsa Enter, o usa el botón Reproducir estado, para ver los estados de esta persona.")
   exibirResumoStatus(texto)
 
 proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi]
@@ -998,7 +1000,7 @@ proc tocarStatusAtual(prefixoFala = "") =
       localizarStatusPosReagrupamento("", contatoAlvo)
       if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len or
          gruposStatus[statusGrupoAtual].indices.len == 0:
-        falar("Este status expirou.")
+        falar(t("Este status expirou.", "This status has expired.", "Este estado ha caducado."))
         fecharJanelaStatus()
         return
       if statusIdxAtual < 0 or statusIdxAtual >= gruposStatus[statusGrupoAtual].indices.len:
@@ -1009,7 +1011,7 @@ proc tocarStatusAtual(prefixoFala = "") =
   let total = grupo.indices.len
   let prox = proximoItemStatusParaPrefetch()
   if hwndJanelaStatus != 0:
-    setWinText(hwndJanelaStatus, "Status de " & item.contato & " (" & $(statusIdxAtual + 1) & " de " & $total & ")")
+    setWinText(hwndJanelaStatus, t("Status de ", "Status from ", "Estado de ") & item.contato & " (" & $(statusIdxAtual + 1) & t(" de ", " of ", " de ") & $total & ")")
   let focoMudou = hwndCanvasStatus != 0 and GetFocus() != hwndCanvasStatus
   let caminhoCache =
     if item.media and item.messageId.len > 0:
@@ -1063,10 +1065,10 @@ proc podarStatusExpiradosMemoria(): bool {.discardable.} =
 proc abrirStatusDoGrupo(grupoIx: int) =
   discard podarStatusExpiradosMemoria()
   if gruposStatus.len == 0:
-    falar("Nenhum status disponível.")
+    falar(t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
     return
   if grupoIx < 0 or grupoIx >= gruposStatus.len:
-    falar("Selecione um contato na lista antes de reproduzir.")
+    falar(t("Selecione um contato na lista antes de reproduzir.", "Select a contact in the list before playing.", "Selecciona un contacto de la lista antes de reproducir."))
     return
   let alvoContato = gruposStatus[grupoIx].contato.toLowerAscii()
   let alvoChatId =
@@ -1093,7 +1095,7 @@ proc abrirStatusDoGrupo(grupoIx: int) =
 
 proc fimDosStatus() =
   pararMidiaStatus()
-  falar("Fim dos status.")
+  falar(t("Fim dos status.", "End of status.", "Fin de los estados."))
   fecharJanelaStatus()
 
 proc avancarStatus*() =
@@ -1109,7 +1111,7 @@ proc avancarStatus*() =
       statusGrupoAtual = prox.grupoIx
       statusIdxAtual = primeiroIdxNaoVisto(gruposStatus[prox.grupoIx])
       renderizarListaStatus(false, manterChatId = chatIdGrupoAtivo())
-      tocarStatusAtual("Próximo contato: " & gruposStatus[statusGrupoAtual].contato & ". ")
+      tocarStatusAtual(t("Próximo contato: ", "Next contact: ", "Siguiente contacto: ") & gruposStatus[statusGrupoAtual].contato & ". ")
     else:
       fimDosStatus()
   else:
@@ -1117,7 +1119,7 @@ proc avancarStatus*() =
 
 proc voltarStatus() =
   if statusGrupoAtual < 0:
-    falar("Não há status anterior.")
+    falar(t("Não há status anterior.", "There is no previous status.", "No hay un estado anterior."))
     return
   if statusIdxAtual > 0:
     dec statusIdxAtual
@@ -1134,7 +1136,7 @@ proc voltarStatus() =
         renderizarListaStatus(false, manterChatId = chatIdGrupoAtivo())
         tocarStatusAtual()
         return
-  falar("Não há status anterior.")
+  falar(t("Não há status anterior.", "There is no previous status.", "No hay un estado anterior."))
 
 proc alternarPausaStatus() =
   ## Botão único Reproduzir/Pausar (e Espaço): contato da lista ainda não aberto = começa a tocar os
@@ -1143,9 +1145,9 @@ proc alternarPausaStatus() =
   if sel >= 0 and sel != statusGrupoAtual:
     abrirStatusDoGrupo(sel)
   elif statusGrupoAtual < 0:
-    falar("Selecione um contato na lista de Status.")
+    falar(t("Selecione um contato na lista de Status.", "Select a contact in the Status list.", "Selecciona un contacto de la lista de Estados."))
   elif not alternarPausaPlayerStatus():
-    falar("Este status não pode ser pausado.")
+    falar(t("Este status não pode ser pausado.", "This status can't be paused.", "Este estado no se puede pausar."))
   atualizarBotoesPlayerStatus()
 
 proc retomarStatusSeAguardandoConexao*() =
@@ -1169,7 +1171,7 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
     lpszClassName: nomeClasse, hCursor: LoadCursor(0, IDC_ARROW),
     hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1))
   discard RegisterClassW(wc.addr)
-  hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW or WS_EX_CONTROLPARENT, nomeClasse, "Status do WhatsApp",
+  hwndJanelaStatus = CreateWindowExW(WS_EX_APPWINDOW or WS_EX_CONTROLPARENT, nomeClasse, t("Status do WhatsApp", "WhatsApp status", "Estados de WhatsApp"),
     WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 900, 620,
     pai, 0, inst, nil)
   if hwndJanelaStatus == 0: return
@@ -1179,19 +1181,19 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
   hwndCanvasStatus = criarCanvasStatus(hwndJanelaStatus, inst, 314, 12, 560, 440, ID_STATUS_DETALHE)
-  hwndLblTextoStatus = CreateWindowExW(0, "STATIC", "Texto do status",
+  hwndLblTextoStatus = CreateWindowExW(0, "STATIC", t("Texto do status", "Status text", "Texto del estado"),
     WS_CHILD or SS_LEFT, 314, 356, 560, 18, hwndJanelaStatus, 0, inst, nil)
   hwndEditTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     314, 376, 560, 76, hwndJanelaStatus, cast[HMENU](ID_STATUS_TEXTO), inst, nil)
   discard EnableWindow(hwndEditTextoStatus, FALSE)
-  hwndBtnStatusAnterior = CreateWindowExW(0, "BUTTON", "Anterior",
+  hwndBtnStatusAnterior = CreateWindowExW(0, "BUTTON", t("Anterior", "Previous", "Anterior"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP, 314, 500, 110, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_ANTERIOR), inst, nil)
-  hwndBtnStatusPausar = CreateWindowExW(0, "BUTTON", "Reproduzir",
+  hwndBtnStatusPausar = CreateWindowExW(0, "BUTTON", t("Reproduzir", "Play", "Reproducir"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP, 432, 500, 110, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_PAUSAR), inst, nil)
-  hwndBtnStatusProximo = CreateWindowExW(0, "BUTTON", "Próximo",
+  hwndBtnStatusProximo = CreateWindowExW(0, "BUTTON", t("Próximo", "Next", "Siguiente"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP, 550, 500, 110, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_PROXIMO), inst, nil)
-  hwndLblVolumeStatus = CreateWindowExW(0, "STATIC", "Volume",
+  hwndLblVolumeStatus = CreateWindowExW(0, "STATIC", t("Volume", "Volume", "Volumen"),
     WS_CHILD or WS_VISIBLE or SS_LEFT, 668, 505, 70, 20, hwndJanelaStatus, 0, inst, nil)
   hwndTrackVolumeStatus = CreateWindowExW(0, "msctls_trackbar32", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or TBS_HORZ_STATUS or TBS_AUTOTICKS_STATUS,
@@ -1199,28 +1201,28 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
   discard SendMessageW(hwndTrackVolumeStatus, TBM_SETRANGE_STATUS, 1, (0'i32 or (100'i32 shl 16)).LPARAM)
   discard SendMessageW(hwndTrackVolumeStatus, TBM_SETPOS_STATUS, 1, volumeReproducao.LPARAM)
   desligarVisualStyles(hwndTrackVolumeStatus)
-  hwndBtnStatusVistos = CreateWindowExW(0, "BUTTON", "Ver quem viu",
+  hwndBtnStatusVistos = CreateWindowExW(0, "BUTTON", t("Ver quem viu", "See who viewed", "Ver quién lo vio"),
     WS_CHILD or WS_TABSTOP, 314, 564, 180, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_VISTOS), inst, nil)
-  hwndBtnStatusExcluir = CreateWindowExW(0, "BUTTON", "Excluir status",
+  hwndBtnStatusExcluir = CreateWindowExW(0, "BUTTON", t("Excluir status", "Delete status", "Eliminar estado"),
     WS_CHILD or WS_TABSTOP, 502, 564, 160, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_EXCLUIR), inst, nil)
-  hwndBtnStatusResponder = CreateWindowExW(0, "BUTTON", "Responder",
+  hwndBtnStatusResponder = CreateWindowExW(0, "BUTTON", t("Responder", "Reply", "Responder"),
     WS_CHILD or WS_TABSTOP, 314, 564, 130, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESPONDER), inst, nil)
-  hwndBtnStatusCurtir = CreateWindowExW(0, "BUTTON", "Curtir ❤️",
+  hwndBtnStatusCurtir = CreateWindowExW(0, "BUTTON", t("Curtir ❤️", "Like ❤️", "Me gusta ❤️"),
     WS_CHILD or WS_TABSTOP, 452, 564, 130, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_CURTIR), inst, nil)
-  hwndLblRespStatus = CreateWindowExW(0, "STATIC", "Resposta",
+  hwndLblRespStatus = CreateWindowExW(0, "STATIC", t("Resposta", "Reply", "Respuesta"),
     WS_CHILD or SS_LEFT, 314, 370, 560, 18, hwndJanelaStatus, 0, inst, nil)
   hwndEditRespStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN,
     314, 390, 560, 52, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_EDIT), inst, nil)
-  hwndBtnRespEmojisStatus = CreateWindowExW(0, "BUTTON", "Emojis",
+  hwndBtnRespEmojisStatus = CreateWindowExW(0, "BUTTON", t("Emojis", "Emojis", "Emojis"),
     WS_CHILD or WS_TABSTOP, 314, 446, 90, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_EMOJIS), inst, nil)
-  hwndBtnRespVozStatus = CreateWindowExW(0, "BUTTON", "Mensagem de voz",
+  hwndBtnRespVozStatus = CreateWindowExW(0, "BUTTON", t("Mensagem de voz", "Voice message", "Mensaje de voz"),
     WS_CHILD or WS_TABSTOP, 412, 446, 140, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_VOZ), inst, nil)
-  hwndBtnRespReprodStatus = CreateWindowExW(0, "BUTTON", "Reproduzir gravação",
+  hwndBtnRespReprodStatus = CreateWindowExW(0, "BUTTON", t("Reproduzir gravação", "Play recording", "Reproducir grabación"),
     WS_CHILD or WS_TABSTOP, 314, 446, 160, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_REPROD), inst, nil)
-  hwndBtnRespEnviarStatus = CreateWindowExW(0, "BUTTON", "Enviar",
+  hwndBtnRespEnviarStatus = CreateWindowExW(0, "BUTTON", t("Enviar", "Send", "Enviar"),
     WS_CHILD or WS_TABSTOP, 560, 446, 96, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_ENVIAR), inst, nil)
-  hwndBtnRespCancelarStatus = CreateWindowExW(0, "BUTTON", "Cancelar",
+  hwndBtnRespCancelarStatus = CreateWindowExW(0, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_CHILD or WS_TABSTOP, 664, 446, 96, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_RESP_CANCELAR), inst, nil)
   for h in [hwndLblRespStatus, hwndEditRespStatus, hwndBtnRespEmojisStatus,
             hwndBtnRespVozStatus, hwndBtnRespReprodStatus,
@@ -1230,7 +1232,7 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
   statusPausadoParaResposta = false
   statusVozEstado = 0
   statusVozArq = ""
-  hwndFecharStatus = CreateWindowExW(0, "BUTTON", "Fechar",
+  hwndFecharStatus = CreateWindowExW(0, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP,
     754, 564, 120, 30, hwndJanelaStatus, cast[HMENU](ID_STATUS_FECHAR), inst, nil)
   discard SendMessageW(hwndListaStatus, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
@@ -1255,7 +1257,7 @@ proc mostrarCarregandoStatus(ligado: bool) =
     discard ShowWindow(hwndBarraStatus, if ligado: SW_SHOW else: SW_HIDE)
   if ligado:
     if statusGrupoAtual < 0:
-      exibirResumoStatus("Carregando status...")
+      exibirResumoStatus(t("Carregando status...", "Loading status...", "Cargando estados..."))
   else:
     atualizarBotoesPlayerStatus()
 
@@ -1342,7 +1344,7 @@ proc analisarStatusPayload(payload: string, erro: var string): seq[ItemStatusUi]
   try:
     let resposta = parseJson(payload)
     if resposta{"status"}.getStr() != "success":
-      erro = resposta{"message"}.getStr("Não foi possível carregar os Status.")
+      erro = resposta{"message"}.getStr(t("Não foi possível carregar os Status.", "Could not load status.", "No se pudieron cargar los estados."))
     else:
       let itens = resposta{"response"}
       if not itens.isNil and itens.kind == JArray:
@@ -1361,9 +1363,9 @@ proc analisarStatusPayload(payload: string, erro: var string): seq[ItemStatusUi]
             for rIt in rArr:
               if rIt{"emoji"}.getStr("").len > 0: inc nCurtidas
           result.add ItemStatusUi(
-            contato: (if meu: "Meu status" else: nomeAutorStatus(chatId, item{"contact"}.getStr())),
+            contato: (if meu: t("Meu status", "My status", "Mi estado") else: nomeAutorStatus(chatId, item{"contact"}.getStr())),
             chatId: chatId,
-            tipo: item{"type"}.getStr("Status"),
+            tipo: item{"type"}.getStr(t("Status", "Status", "Estado")),
             texto: item{"text"}.getStr(),
             horario: item{"time"}.getStr(),
             t: item{"t"}.getBiggestInt(0),
@@ -1377,13 +1379,13 @@ proc analisarStatusPayload(payload: string, erro: var string): seq[ItemStatusUi]
             corFundo: uint32(item{"backgroundColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64),
             corTexto: uint32(item{"textColor"}.getBiggestInt(0) and 0xFFFFFFFF'i64))
   except CatchableError:
-    erro = "Não consegui interpretar a resposta da lista de Status."
+    erro = t("Não consegui interpretar a resposta da lista de Status.", "Could not read the status list response.", "No pude interpretar la respuesta de la lista de estados.")
 
 proc agruparStatus(itens: seq[ItemStatusUi]): seq[GrupoStatusUi] =
   result = @[]
   var gruposPorNome = initTable[string, int]()
   for i, item in itens:
-    let nome = if item.fromMe: "Meu status"
+    let nome = if item.fromMe: t("Meu status", "My status", "Mi estado")
                elif item.contato.strip().len > 0: item.contato.strip()
                else: NOME_AUTOR_GENERICO
     # Agrupa pelo contato (chatId), não pelo nome: dois contatos com o mesmo nome não viram um só.
@@ -1463,7 +1465,7 @@ proc mesclarStatus(novos: seq[ItemStatusUi], reconciliarAusentes = false): bool 
         mudou = true
       if item.fromMe and not itensStatus[ix].fromMe:
         itensStatus[ix].fromMe = true
-        itensStatus[ix].contato = "Meu status"
+        itensStatus[ix].contato = t("Meu status", "My status", "Mi estado")
         mudou = true
       elif not itensStatus[ix].fromMe and item.contato.len > 0 and item.contato != itensStatus[ix].contato:
         # Nome do autor que chegou depois (agenda ou perfil sincronizados após a primeira lista).
@@ -1522,7 +1524,7 @@ proc renderizarListaStatus(selecionarPrimeiro: bool, manterChatId: string = "", 
   try:
     discard SendMessageW(hwndListaStatus, LB_RESETCONTENT_STATUS, 0, 0)
     if gruposStatus.len == 0:
-      let msgVazia = if avisoVazio.len > 0: avisoVazio else: "Nenhum status disponível."
+      let msgVazia = if avisoVazio.len > 0: avisoVazio else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible.")
       listaAdicionar(hwndListaStatus, msgVazia)
       discard SendMessageW(hwndListaStatus, LB_SETCURSEL_STATUS, 0, 0)
       discard SendMessageW(hwndListaStatus, LB_SETCARETINDEX, 0, 0)
@@ -1585,7 +1587,7 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
       renderizarStatusNaListaConv()
     if hwndJanelaStatus != 0 and hwndListaStatus != 0 and itensStatus.len == 0:
       mostrarCarregandoStatus(true)
-      renderizarListaStatus(true, avisoVazio = "Carregando status...")
+      renderizarListaStatus(true, avisoVazio = t("Carregando status...", "Loading status...", "Cargando estados..."))
     return
   let novos = analisarStatusPayload(payload, erro)
   var mudou = false
@@ -1630,10 +1632,10 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
             discard SendMessageW(hwndListConv, LB_SETCARETINDEX, visIx.WPARAM, 0)
             discard SetFocus(hwndListConv)
             break
-        falar("Meu status, " & (if nMeu == 1: "1 atualização" else: $nMeu & " atualizações") & ", agora.", false)
+        falar(t("Meu status, ", "My status, ", "Mi estado, ") & (if nMeu == 1: t("1 atualização", "1 update", "1 actualización") else: $nMeu & t(" atualizações", " updates", " actualizaciones")) & t(", agora.", ", now.", ", ahora."), false)
     elif itensStatus.len == 0:
       if estavaVazioCarregando or estavaCarregando:
-        falar(if erro.len > 0: erro else: "Nenhum status disponível.")
+        falar(if erro.len > 0: erro else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
     elif estavaVazioCarregando:
       falar(textoContagemStatus(), false)
 
@@ -1646,7 +1648,7 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
     if estavaCarregando:
       mostrarCarregandoStatus(false)
     if hwndListaStatus != 0:
-      let msgVazia = if erro.len > 0: erro else: "Nenhum status disponível"
+      let msgVazia = if erro.len > 0: erro else: t("Nenhum status disponível", "No status available", "Ningún estado disponible")
       let chatManter = chatIdGrupoAtivo(chatIdSelJanela)
       renderizarListaStatus(chatManter.len == 0, manterChatId = chatManter, avisoVazio = msgVazia)
       if itensStatus.len == 0:
@@ -1727,24 +1729,24 @@ proc aoStatusVisto*(payload: string) =
 proc consultarQuemViuStatusAtual() =
   var it: ItemStatusUi
   if not statusItemEmFoco(it) or not it.fromMe or it.messageId.len == 0:
-    falar("Selecione um status publicado por você para ver quem visualizou.")
+    falar(t("Selecione um status publicado por você para ver quem visualizou.", "Select a status you posted to see who viewed it.", "Selecciona un estado que hayas publicado para ver quién lo vio."))
     return
   statusConsultandoVistosId = it.messageId
-  falar("Consultando visualizações...")
+  falar(t("Consultando visualizações...", "Checking views...", "Consultando visualizaciones..."))
   enviarComando(CMD_VISTOS_STATUS, it.messageId)
 
 proc excluirMeuStatusAtual() =
   var it: ItemStatusUi
   if not statusItemEmFoco(it) or not it.fromMe or it.messageId.len == 0:
-    falar("Selecione um status seu para excluir.")
+    falar(t("Selecione um status seu para excluir.", "Select one of your status updates to delete.", "Selecciona un estado tuyo para eliminar."))
     return
   let paiDlg = if hwndJanelaStatus != 0: hwndJanelaStatus else: hwndPai
-  if not confirmarSimNaoAcessivel(paiDlg, hFonteChat, "Excluir status",
-      "Excluir este status? Ele sai para todos que podem vê-lo.",
-      "Não, manter", "Sim, excluir"):
+  if not confirmarSimNaoAcessivel(paiDlg, hFonteChat, t("Excluir status", "Delete status", "Eliminar estado"),
+      t("Excluir este status? Ele sai para todos que podem vê-lo.", "Delete this status? It will disappear for everyone who can see it.", "¿Eliminar este estado? Desaparece para todos los que pueden verlo."),
+      t("Não, manter", "No, keep it", "No, mantener"), t("Sim, excluir", "Yes, delete", "Sí, eliminar")):
     return
   statusExcluindoId = it.messageId
-  falar("Excluindo status...")
+  falar(t("Excluindo status...", "Deleting status...", "Eliminando estado..."))
   enviarComando(CMD_REMOVER_STATUS, it.messageId)
 
 proc aoResultadoPublicarStatus*(payload: string) =
@@ -1758,7 +1760,7 @@ proc aoResultadoPublicarStatus*(payload: string) =
     msg = j{"message"}.getStr()
   except CatchableError:
     ok = false
-    msg = "Não foi possível publicar. Seu conteúdo continua aqui."
+    msg = t("Não foi possível publicar. Seu conteúdo continua aqui.", "Could not post. Your content is still here.", "No se pudo publicar. Tu contenido sigue aquí.")
   if ok:
     focarMeuStatusAoAtualizar = true
     notificarPublicacaoStatus(true, kind, "")
@@ -1780,7 +1782,7 @@ proc aoResultadoRemoverStatus*(payload: string) =
   except CatchableError: discard
   statusExcluindoId = ""
   if not ok:
-    falar(if msg.len > 0: msg else: "Não foi possível excluir este status.")
+    falar(if msg.len > 0: msg else: t("Não foi possível excluir este status.", "Could not delete this status.", "No se pudo eliminar este estado."))
     return
   if sid.len > 0:
     statusRemovidosRecentes[sid] = epochTime() + 60.0
@@ -1790,7 +1792,7 @@ proc aoResultadoRemoverStatus*(payload: string) =
     gruposStatus = agruparStatus(itensStatus)
   if hwndTabs != 0 and abaStatusAtiva():
     renderizarStatusNaListaConv()
-  let msgFinal = if msg.len > 0: msg else: "Status excluído."
+  let msgFinal = if msg.len > 0: msg else: t("Status excluído.", "Status deleted.", "Estado eliminado.")
   if hwndJanelaStatus != 0:
     var temMeu = false
     for g in gruposStatus:
@@ -1814,7 +1816,7 @@ proc aoResultadoRemoverStatus*(payload: string) =
 proc aoResultadoVistosStatus*(payload: string) =
   var supported = false
   var total = 0
-  var msgIndisp = "Lista de quem viu indisponível nesta versão."
+  var msgIndisp = t("Lista de quem viu indisponível nesta versão.", "The viewer list is not available in this version.", "La lista de quién lo vio no está disponible en esta versión.")
   var viewers: seq[VisualizadorStatus]
   var sid = ""
   try:
@@ -1871,9 +1873,9 @@ proc aoResultadoResponderStatus*(payload: string) =
     msg = j{"message"}.getStr()
   except CatchableError: discard
   if ok:
-    falar(if msg.len > 0: msg else: "Resposta enviada.")
+    falar(if msg.len > 0: msg else: t("Resposta enviada.", "Reply sent.", "Respuesta enviada."))
   else:
-    falar(if msg.len > 0: msg else: "Não foi possível responder a este status.")
+    falar(if msg.len > 0: msg else: t("Não foi possível responder a este status.", "Could not reply to this status.", "No se pudo responder a este estado."))
 
 proc aoResultadoReacaoStatus*(payload: string) =
   try:
@@ -1941,14 +1943,14 @@ proc aoMidiaPronta*(payload: string) =
   try:
     let resposta = parseJson(payload)
     if resposta{"status"}.getStr() != "success":
-      falar(resposta{"message"}.getStr("Não consegui preparar a prévia desta mídia."))
+      falar(resposta{"message"}.getStr(t("Não consegui preparar a prévia desta mídia.", "Could not prepare this media preview.", "No pude preparar la vista previa de este archivo.")))
       return
     let caminho = resposta{"response", "path"}.getStr()
     if caminho.len == 0:
-      falar("O WhatsApp não retornou o arquivo para visualização.")
+      falar(t("O WhatsApp não retornou o arquivo para visualização.", "WhatsApp did not return the file to view.", "WhatsApp no devolvió el archivo para verlo."))
       return
     let abriu = abrirArquivoMidia(hwndPai, caminho)
-    if abriu.ok: falar("Mídia aberta no aplicativo padrão.")
+    if abriu.ok: falar(t("Mídia aberta no aplicativo padrão.", "Media opened in the default app.", "Archivo abierto en la aplicación predeterminada."))
     else: falar(abriu.mensagem)
   except CatchableError:
-    falar("Não consegui interpretar o resultado da prévia de mídia.")
+    falar(t("Não consegui interpretar o resultado da prévia de mídia.", "Could not read the media preview result.", "No pude interpretar el resultado de la vista previa."))

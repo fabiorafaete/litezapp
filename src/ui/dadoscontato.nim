@@ -7,7 +7,7 @@
 ## denunciar), navegável com as setas; Enter ou Espaço aciona a linha; Esc fecha.
 ## Aqui fica só a tela; QUAIS linhas existem e o que cada uma faz ficam em convregras.nim e em quem chama.
 import winim/lean
-import acessibilidade, winutil, convregras
+import acessibilidade, winutil, convregras, i18n
 
 type
   LinhaDadosContato* = object
@@ -131,7 +131,8 @@ proc mostrarSecoesAcionaveis*(pai: HWND, titulo: string, secoesIniciais: seq[Sec
     y += alturas[k]
   discard SetFocus(listas[0])
   if listas.len > 1:
-    falar(titulo & ". " & secoes[usadas[0]].nome & ". " & secoes[usadas[0]].textos[0] & ". Tab passa para a próxima parte.")
+    falar(titulo & ". " & secoes[usadas[0]].nome & ". " & secoes[usadas[0]].textos[0] &
+          t(". Tab passa para a próxima parte.", ". Tab moves to the next part.", ". Tab pasa a la siguiente parte."))
   else:
     falar(titulo & ". " & secoes[usadas[0]].textos[0])
 
@@ -143,7 +144,7 @@ proc mostrarSecoesAcionaveis*(pai: HWND, titulo: string, secoesIniciais: seq[Sec
     for k, i in usadas:
       if i >= novas.len: continue
       var textos = novas[i].textos
-      if textos.len == 0: textos = @["Nenhum item."]
+      if textos.len == 0: textos = @[t("Nenhum item.", "No items.", "Ningún elemento.")]
       if novas[i].nome != secoes[i].nome:
         if rotulos[k] != 0: setWinText(rotulos[k], novas[i].nome)
         setWinText(listas[k], novas[i].nome)

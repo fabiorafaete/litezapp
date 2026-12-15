@@ -11,24 +11,25 @@ proc textoProgressoMsg(m: MsgUi): string =
   if m.id.len > 0: return progMidia.getOrDefault(chaveProgresso(m.id))
 
 proc formatarLinhaBase(m: MsgUi): string =
-  let sel = if marcada(m.id): "Selecionada, " else: ""
+  let sel = if marcada(m.id): t("Selecionada, ", "Selected, ", "Seleccionada, ") else: ""
   if msgEhVoz(m):
     let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
     let temCit = m.citAutor.len > 0 or m.citEu or m.citTexto.len > 0 or m.citTipo.len > 0
     if not m.euMesmo and not ehGrupoId(chatAbertoId) and not temCit and m.mencionados.len == 0:
-      return sel & "Botão reproduzir mensagem de voz" & dur
-    let quemVoz = if m.euMesmo: "Você" elif ehGrupoId(chatAbertoId): m.remetente else: chatAbertoNome
-    let rotVoz = if m.euMesmo: "botão mensagem de voz" & dur else: "botão reproduzir mensagem de voz" & dur
+      return sel & t("Botão reproduzir mensagem de voz", "Play voice message button", "Botón reproducir mensaje de voz") & dur
+    let quemVoz = if m.euMesmo: t("Você", "You", "Tú") elif ehGrupoId(chatAbertoId): m.remetente else: chatAbertoNome
+    let rotVoz = if m.euMesmo: t("botão mensagem de voz", "voice message button", "botón mensaje de voz") & dur
+                 else: t("botão reproduzir mensagem de voz", "play voice message button", "botón reproducir mensaje de voz") & dur
     return formatarTextoMsgComContexto(
       sel, quemVoz, rotVoz, m.euMesmo, m.mencionados,
       m.citAutor, m.citTexto, m.citTipo, m.citEu, true, "", mapaNomesChatAberto, meusContatos
     )
 
-  let quemBase = if m.euMesmo: "Você" else: m.remetente
+  let quemBase = if m.euMesmo: t("Você", "You", "Tú") else: m.remetente
   var sufixo = ""
   if msgEhReproduzivel(m):
     let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
-    sufixo = dur & " [Reproduzir]"
+    sufixo = dur & t(" [Reproduzir]", " [Play]", " [Reproducir]")
   else:
     let nLinks = qtdLinksMsg(m)
     if nLinks > 0: sufixo = " " & rotuloLinks(nLinks)
@@ -42,15 +43,15 @@ proc formatarLinhaMsg(m: MsgUi): string =
   result = formatarLinhaBase(m)
   if m.id.len == 0: return
   var marcas: seq[string]
-  if estaFixada(m.id): marcas.add "fixada"
-  if estaFavoritada(m.id): marcas.add "favoritada"
+  if estaFixada(m.id): marcas.add t("fixada", "pinned", "fijada")
+  if estaFavoritada(m.id): marcas.add t("favoritada", "starred", "destacada")
   if marcas.len > 0: result &= " (" & marcas.join(", ") & ")"
   if msgEhVoz(m):
     # Transcrevendo (também de novo, com outro modelo) vale sobre o texto antigo; se falhar, o antigo volta.
     if m.transcrevendo:
-      result &= " - Transcrevendo..."
+      result &= t(" - Transcrevendo...", " - Transcribing...", " - Transcribiendo...")
     elif m.transcricao.len > 0:
-      result &= " | Transcrição: " & m.transcricao
+      result &= t(" | Transcrição: ", " | Transcript: ", " | Transcripción: ") & m.transcricao
 
 proc formatarRodapeMsg(m: MsgUi): string =
   # Em andamento, o rodapé mostra só o progresso; a linha com o nome do arquivo não muda.
@@ -124,7 +125,7 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
         listaAdicionar(hwndListMsg, txt)
         linhasTela.add txt
         linhaMsg.add(i)
-      if msgsAtuais.len == 0: listaAviso("Carregando...")
+      if msgsAtuais.len == 0: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
     idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
     var sel = -1
     if not irParaFim and selId.len > 0:
@@ -189,7 +190,7 @@ proc mesmaMsg(a, b: MsgUi): bool =
 proc msgsLocais(): seq[MsgUi] =
   for s in saidas:
     if s.chat == chatAbertoId:
-      result.add MsgUi(chave: s.chave, remetente: "Você", texto: s.rotulo, euMesmo: true,
+      result.add MsgUi(chave: s.chave, remetente: t("Você", "You", "Tú"), texto: s.rotulo, euMesmo: true,
                        ehAudio: s.rotulo.startsWith("Mensagem de voz"), ack: s.ack,
                        mencionados: s.meta.mencionados, citAutor: s.meta.citAutor,
                        citTexto: s.meta.citTexto, citTipo: s.meta.citTipo, citEu: s.meta.citEu)
@@ -237,10 +238,10 @@ proc preencherMsgs*(payload: string) =
       msgsAtuais.setLen(0)
       linhaMsg.setLen(0)
       if msgsLocais().len > 0: refrescarLocais()
-      else: listaAviso("Nenhuma mensagem nesta conversa.")
+      else: listaAviso(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))
     elif msgsLocais().len > 0: refrescarLocais()
     elif linhaMsg.len == 0 and todasMsgs.len == 0:
-      listaAviso("Nenhuma mensagem nesta conversa.")   # troca o "Carregando..."
+      listaAviso(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))   # troca o "Carregando..."
     return
 
   # O 1º payload do thread depois de abrir traz só as 300 mais novas. Se o usuário já rolou além
@@ -336,42 +337,42 @@ proc atualizarEstadoTranscricaoUi(msgId, texto: string, emCurso: bool,
           if texto.len > 0 and not leitorDeTelaAtivo():
             falar(novaLinha, false)
         elif texto.len > 0:
-          falar("Transcrição concluída: " & texto, false)
+          falar(t("Transcrição concluída: ", "Transcript ready: ", "Transcripción lista: ") & texto, false)
     break
   if anunciarConclusao:
     if erroTexto.len > 0:
       falar(erroTexto, false)
     elif not achouNaLista and texto.len > 0:
-      falar("Transcrição concluída: " & texto, false)
+      falar(t("Transcrição concluída: ", "Transcript ready: ", "Transcripción lista: ") & texto, false)
 
 proc transcreverMensagemSelecionada*() =
   ## Ctrl+T ou menu: transcreve sob demanda; se já houver transcrição, transcreve de novo com o
   ## modelo escolhido agora (útil depois de trocar a qualidade nas Configurações).
   if not transcricaoDisponivel():
     if not transcricaoAtivaNasConfigs():
-      falar("Ative a transcrição nas configurações de Conversas.")
+      falar(t("Ative a transcrição nas configurações de Conversas.", "Turn on transcription in Chat settings.", "Activa la transcripción en los ajustes de Chats."))
     else:
-      falar("O modelo de transcrição ainda não está disponível.")
+      falar(t("O modelo de transcrição ainda não está disponível.", "The transcription model is not available yet.", "El modelo de transcripción todavía no está disponible."))
     return
 
   let idx = indiceMsgSelecionada()
   if idx < 0 or idx >= msgsAtuais.len: return
   let m = msgsAtuais[idx]
   if m.chave.len != 0 or m.id.len == 0 or not msgEhVoz(m) or ehApagada(m):
-    falar("Selecione uma mensagem de voz para transcrever.")
+    falar(t("Selecione uma mensagem de voz para transcrever.", "Select a voice message to transcribe.", "Selecciona un mensaje de voz para transcribir."))
     return
 
   if m.transcrevendo or transcricaoEmAndamento(m.id) or aguardandoAudioTranscricao.hasKey(m.id):
-    falar("Transcrevendo...")
+    falar(t("Transcrevendo...", "Transcribing...", "Transcribiendo..."))
     return
 
   atualizarEstadoTranscricaoUi(m.id, "", true)
-  falar("Transcrevendo...")
+  falar(t("Transcrevendo...", "Transcribing...", "Transcribiendo..."))
 
   let arq = caminhoCacheParaId(m.id)
   if arq.len > 0:
     if not solicitarTranscricao(m.id, chatAbertoId, arq, hwndPai):
-      atualizarEstadoTranscricaoUi(m.id, "", false, true, "Não foi possível iniciar a transcrição.")
+      atualizarEstadoTranscricaoUi(m.id, "", false, true, t("Não foi possível iniciar a transcrição.", "Could not start transcription.", "No se pudo iniciar la transcripción."))
   else:
     aguardandoAudioTranscricao[m.id] = chatAbertoId
     enviarComando(CMD_PREFETCH_AUDIO, m.id)
@@ -382,9 +383,9 @@ proc aoAudioParaTranscricao*(msgId, caminho: string) =
   aguardandoAudioTranscricao.del(msgId)
   if caminho.len > 0 and fileExists(caminho):
     if not solicitarTranscricao(msgId, chatOrig, caminho, hwndPai):
-      atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível iniciar a transcrição.")
+      atualizarEstadoTranscricaoUi(msgId, "", false, true, t("Não foi possível iniciar a transcrição.", "Could not start transcription.", "No se pudo iniciar la transcripción."))
   else:
-    atualizarEstadoTranscricaoUi(msgId, "", false, true, "Não foi possível baixar este áudio para transcrever.")
+    atualizarEstadoTranscricaoUi(msgId, "", false, true, t("Não foi possível baixar este áudio para transcrever.", "Could not download this audio to transcribe.", "No se pudo descargar este audio para transcribir."))
 
 proc tratarResultadosTranscricao*() =
   var res: ResultadoTranscricao
@@ -392,7 +393,7 @@ proc tratarResultadosTranscricao*() =
     if res.ok and res.texto.len > 0:
       atualizarEstadoTranscricaoUi(res.msgId, res.texto, false, true)
     else:
-      let msgErro = if res.erro.len > 0: res.erro else: "Não foi possível transcrever o áudio."
+      let msgErro = if res.erro.len > 0: res.erro else: t("Não foi possível transcrever o áudio.", "Could not transcribe the audio.", "No se pudo transcribir el audio.")
       atualizarEstadoTranscricaoUi(res.msgId, "", false, true, msgErro)
 
 proc aoSaida*(payload: string) =
@@ -471,7 +472,7 @@ proc aoProgressoMidia*(payload: string) =
 proc pedirMaisAntigas(modo: int) =
   if chatAbertoId.len == 0: return
   if fimHistorico:
-    falar("Início da conversa.", false)
+    falar(t("Início da conversa.", "Start of the chat.", "Inicio del chat."), false)
     return
   let agora = int64(GetTickCount64())
   if aguardandoMais and agora - aguardandoDesde < 20000: return
@@ -479,7 +480,7 @@ proc pedirMaisAntigas(modo: int) =
   aguardandoDesde = agora
   modoCarga = modo
   enviarComando(CMD_MAIS_ANTIGAS, chatAbertoId)
-  falar("Carregando mensagens mais antigas.", false)
+  falar(t("Carregando mensagens mais antigas.", "Loading older messages.", "Cargando mensajes más antiguos."), false)
 
 proc aoFimHistorico*(idChat: string) =
   if idChat != chatAbertoId: return
@@ -487,7 +488,7 @@ proc aoFimHistorico*(idChat: string) =
   if aguardandoMais:
     aguardandoMais = false
     modoCarga = 0
-    falar("Início da conversa.", false)
+    falar(t("Início da conversa.", "Start of the chat.", "Inicio del chat."), false)
 
 proc paginarLocal(): bool =
   ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
@@ -588,8 +589,8 @@ proc limparEstadoChat*() =
   statusGruposVisiveis.setLen(0)
   ultimoErroStatusLista = ""
   statusSincronizadoUmaVez = false
-  if hwndLblConv != 0: setWinText(hwndLblConv, "Conversas")
-  definirRotuloBusca("Pesquisar conversas")
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_CONVERSAS])
+  definirRotuloBusca(rotuloBuscaAtual())
   ultimoPayloadMsgs = ""
   chatIds.setLen(0)
   chatNomes.setLen(0)
@@ -617,8 +618,8 @@ proc limparEstadoChat*() =
   linhaMsg.setLen(0)
   linhasTela.setLen(0)
   discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
-  listaAdicionar(hwndListConv, "Carregando...")
-  listaAviso("Carregando...")
+  listaAdicionar(hwndListConv, t("Carregando...", "Loading...", "Cargando..."))
+  listaAviso(t("Carregando...", "Loading...", "Cargando..."))
   fixadasChat.setLen(0)
   atualizarFixadasUI()
 
@@ -683,7 +684,8 @@ proc aoFixadas*(payload: string) =
   if mudou.len > 0: redesenharMsgsPorId(mudou)
   # Fixada por outro aparelho (o celular) com a conversa aberta: avisa. Fixar aqui já entra na lista antes do evento.
   if fixadasEventos > 2 and novas.len > 0:
-    falar(if novas.len == 1: "Mensagem fixada. " & linhaFixada(novas[0]) else: $novas.len & " mensagens fixadas.")
+    falar(if novas.len == 1: t("Mensagem fixada. ", "Pinned message. ", "Mensaje fijado. ") & linhaFixada(novas[0])
+          else: $novas.len & t(" mensagens fixadas.", " pinned messages.", " mensajes fijados."))
 
 proc aoFavoritas*(payload: string) =
   ## EV_FAVORITAS: ids que falharam; desfaz o estado otimista e atualiza as linhas.
@@ -696,10 +698,10 @@ proc alternarModoSel() =
   if modoSel:
     limparSel()
     redesenharMarcas()
-    falar("Seleção cancelada.")
+    falar(t("Seleção cancelada.", "Selection canceled.", "Selección cancelada."))
   else:
     modoSel = true
-    falar("Modo de seleção ativado. Pressione Espaço nas mensagens para selecionar.")
+    falar(t("Modo de seleção ativado. Pressione Espaço nas mensagens para selecionar.", "Selection mode on. Press Space on messages to select them.", "Modo de selección activado. Pulsa Espacio en los mensajes para seleccionar."))
 
 proc marcarMsgFocada() =
   let i = indiceMsgSelecionada()
@@ -708,7 +710,7 @@ proc marcarMsgFocada() =
   let ficou = alternarMarca(msgsAtuais[i].id)
   redesenharMarcas(i)
   let n = selIds.len
-  falar((if ficou: "Selecionada, " else: "Desmarcada, ") & $n & (if n == 1: " item na fila" else: " itens na fila"))
+  falar((if ficou: t("Selecionada, ", "Selected, ", "Seleccionada, ") else: t("Desmarcada, ", "Unselected, ", "Desmarcada, ")) & $n & (if n == 1: t(" item na fila", " item in the queue", " elemento en la cola") else: t(" itens na fila", " items in the queue", " elementos en la cola")))
 
 proc apagarAlvos() =
   ## Delete: mostra "Apagar para mim" / "Apagar para todos" (só se todas forem suas) e executa na hora.
@@ -717,7 +719,7 @@ proc apagarAlvos() =
   # Conversa comigo mesmo: "para mim" já apaga de vez; "para todos" não faz sentido.
   let op = perguntarApagar(hwndPai, podeApagarParaTodos(ms) and not ehConversaPropria(chatAbertoId))
   if op == oaNenhuma:
-    falar("Cancelado.")
+    falar(t("Cancelado.", "Canceled.", "Cancelado."))
   elif apagarMsgs(hwndPai, chatAbertoId, ms, op == oaParaTodos):
     limparSel()
     atualizarFixadasUI()   # apagar a mensagem fixada tira a fixação (apagarMsgs já a tirou da lista)
@@ -743,19 +745,19 @@ proc iniciarResposta(m: MsgUi) =
   modoEnvio = meResponder
   alvoEnvioId = m.id
   # Conversa individual: o mesmo nome da lista de conversas (número formatado se não estiver salvo).
-  let autorNome = if m.euMesmo: "Você"
+  let autorNome = if m.euMesmo: t("Você", "You", "Tú")
                   elif not ehGrupoId(chatAbertoId) and chatAbertoNome.len > 0: chatAbertoNome
                   else: formatarSeFone(m.remetente)
-  let quem = if m.euMesmo: "você" else: semNumeroOculto(autorNome)
+  let quem = if m.euMesmo: t("você", "you", "tú") else: semNumeroOculto(autorNome)
   alvoCitMeta = (
     autor: autorNome,
     texto: limparMencoesNoTexto(m.texto, mapaNomesChatAberto, meusContatos),
     tipo: (if msgEhVoz(m): "ptt" else: "chat"),
     eu: m.euMesmo
   )
-  setWinText(hwndLblEdit, "Respondendo a " & quem & ": " & trechoMsg(m))
+  setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & ": " & trechoMsg(m))
   discard SetFocus(hwndEditMsg)
-  falar("Respondendo a " & quem & ". Digite a resposta e pressione Enter. Esc cancela.")
+  falar(t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
 
 proc iniciarEdicao(m: MsgUi) =
   if m.id.len == 0: return
@@ -766,16 +768,16 @@ proc iniciarEdicao(m: MsgUi) =
   mencoesAtivas.setLen(0)
   modoEnvio = meEditar
   alvoEnvioId = m.id
-  setWinText(hwndLblEdit, "Editando mensagem")
+  setWinText(hwndLblEdit, t("Editando mensagem", "Editing message", "Editando mensaje"))
   definirTextoEditSilencioso(m.texto)
   discard SetFocus(hwndEditMsg)
   discard SendMessageW(hwndEditMsg, EM_SETSEL, 0, -1)
-  falar("Editando mensagem. Altere o texto e pressione Enter. Esc cancela.")
+  falar(t("Editando mensagem. Altere o texto e pressione Enter. Esc cancela.", "Editing message. Change the text and press Enter. Esc cancels.", "Editando mensaje. Cambia el texto y pulsa Enter. Esc cancela."))
 
 proc responderEmParticular(m: MsgUi) =
   ## Abre a conversa particular com o autor e deixa no campo a referência à mensagem do grupo.
   if not abrirConversaDoAutor(m): return
-  let ref0 = "Sobre \"" & trechoMsg(m) & "\": "
+  let ref0 = t("Sobre \"", "About \"", "Sobre \"") & trechoMsg(m) & "\": "
   setWinText(hwndEditMsg, ref0)
   discard SetFocus(hwndEditMsg)
   discard SendMessageW(hwndEditMsg, EM_SETSEL, ref0.len.WPARAM, ref0.len.LPARAM)
@@ -790,7 +792,7 @@ proc abrirLinkDaMensagem(m: MsgUi, forcarPergunta: bool = false) =
 
 proc visualizarMidia(m: MsgUi) =
   if not msgEhImagemVideo(m) or m.id.len == 0: return
-  falar("Preparando a prévia da mídia.", false)
+  falar(t("Preparando a prévia da mídia.", "Preparing the media preview.", "Preparando la vista previa del archivo."), false)
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
 
 proc atualizarReacaoNaListaUi(msgId, reacoesNovas: string, anunciarLista: bool = false) =
@@ -817,19 +819,19 @@ proc aoReacaoMsgAtualizada*(payload: string) =
 proc reagirMsgSelecionadaCom(emoji: string) =
   let idx = indiceMsgSelecionada()
   if idx < 0 or idx >= msgsAtuais.len:
-    falar("Selecione uma mensagem para reagir.")
+    falar(t("Selecione uma mensagem para reagir.", "Select a message to react.", "Selecciona un mensaje para reaccionar."))
     return
   let m = msgsAtuais[idx]
   if ehApagada(m) or m.id.startsWith("lzstreact_"):
-    falar("Não é possível reagir a esta mensagem.")
+    falar(t("Não é possível reagir a esta mensagem.", "You can't react to this message.", "No puedes reaccionar a este mensaje."))
     return
   if m.id.len == 0:
-    falar("Aguarde o envio da mensagem antes de reagir.")
+    falar(t("Aguarde o envio da mensagem antes de reagir.", "Wait until the message is sent before reacting.", "Espera a que se envíe el mensaje antes de reaccionar."))
     return
   let alt = alternarReacaoMsg(m.reacoes, emoji)
   atualizarReacaoNaListaUi(m.id, alt.nova, anunciarLista = false)
   reagirMsg(chatAbertoId, m.id, alt.emojiFinal, anunciarPadrao = false)
-  falar(if alt.removida: "Reação removida." else: alt.emojiFinal)
+  falar(if alt.removida: t("Reação removida.", "Reaction removed.", "Reacción quitada.") else: alt.emojiFinal)
 
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
@@ -846,7 +848,7 @@ proc abrirMenuMensagem() =
   of amAbrirLink: abrirLinkDaMensagem(alvos[0])
   of amConfirmarLinks:
     discard definirConfirmarAbertura(true)
-    falar("Vou voltar a perguntar antes de abrir links.")
+    falar(t("Vou voltar a perguntar antes de abrir links.", "I'll ask again before opening links.", "Volveré a preguntar antes de abrir enlaces."))
   of amCopiar:
     if copiarMsgs(hwndPai, alvos) and selIds.len > 0:
       limparSel()

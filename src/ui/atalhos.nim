@@ -1,8 +1,10 @@
 ## Ajuda somente leitura com os atalhos de teclado do LiteZapp.
 import winim/lean
 import std/strutils
+import i18n
 
-const TEXTO_ATALHOS = """
+proc textoAtalhos(): string =
+  t("""
 GERAL
 F1 — Abre esta lista de atalhos.
 F4 — Abre as configurações do aplicativo.
@@ -88,10 +90,183 @@ L — Repete a leitura do status atual.
 1 a 8 ou Alt+R (na visualização de status) — Reage rapidamente ao status.
 Alt+V (no Meu status) — Mostra quem visualizou e reagiu.
 Esc — Fecha o diálogo ou volta na navegação de Status (todas as opções também têm botões acessíveis).
-"""
+""", """
+GENERAL
+F1 — Opens this shortcut list.
+F4 — Opens the app settings.
+Ctrl+, — Opens WhatsApp settings.
+Ctrl+N — Starts a new chat.
+Alt — Opens the menu bar (Menu, Settings, and Help).
+F5 — Refreshes chats (on the chat screen).
+Esc — Goes back to the chat list or cancels the current action.
 
-let TEXTO_ATALHOS_TELA = TEXTO_ATALHOS.replace("\r\n", "\n").replace("\n", "\r\n")
+CHATS AND MESSAGES
+Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, and Calls). In settings, it changes the category.
+Ctrl+1 to Ctrl+5 — Goes straight to a tab, in the same order.
+Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
+Ctrl+F — Searches chats (outside the message field).
+Enter — Opens the selected chat; on a message, sends the text.
+Shift+Enter — Inserts a new line in the message field.
+Shift+Tab in the message field — Goes back to the message history.
+Ctrl+R — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
+Record system audio — Enter, Space, or Ctrl+Shift+R opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
+Space — Pauses or resumes voice recording.
+M or Space — Checks or unchecks the selected message.
+Ctrl+Space — Checks or unchecks the selected message.
+Ctrl+E — Forwards the selected messages.
+Ctrl+T — Transcribes the selected voice message.
+Delete — Deletes the selected messages.
+Ctrl+Home / Ctrl+End — Goes to the oldest / newest message.
+V — Changes the playback speed of the audio message.
+T — Reads the current audio position.
+R — Replies to the selected message.
+1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
+Alt+R — Opens the accessible reaction menu for the selected message.
+Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio.
+Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio.
+Application key (or Shift+F10) — Opens options for the chat or the selected message.
+Application key on a chat in the list — The first option is Contact info or Group info.
+E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
+Ctrl+Shift+E — Opens the emoji picker in the chat.
+Shift+Tab in messages — Goes to the contact name; one more Shift+Tab goes to More options.
+Arrows on the contact name — Right/down and left/up move through: name, Voice call, and Video call.
+Enter on the contact or group name — Opens Contact info or Group info (Esc closes); Enter on a call — Calls.
+In Contact info — Arrows move through the lines; Enter or Space activates; Esc closes.
+In Group info — Three parts: Group, Members, and Options (Leave and Report). Arrows move inside the part; Tab / Shift+Tab go to the next / previous; Enter or Space activates; Enter on a member opens that member's options.
+Up arrow on the notice "Only admins can send messages" — Goes back to the messages.
+Enter or Space on More options — Opens the chat menu (Esc closes).
+Alt+M — Opens More options for the open chat, from anywhere in the chat.
+Ctrl+I — Opens Contact info or Group info for the open chat.
+
+COMMUNITIES (COMMUNITIES TAB — CTRL+4)
+Enter on a community — Opens the community screen; Tab moves through the parts: Community, Groups you are in, Groups to join, and Options.
+Enter on Announcements or a group you are in — Opens the chat.
+Enter on a group to join — Asks to join (open group: you join; with approval: the request goes to the admins).
+Options — Leave the community; for an admin also Invite members, Add existing groups, and edit the name and description.
+
+NEW GROUP AND NEW COMMUNITY (More options on the home screen)
+New group — Search and check members with Space; Enter continues; then type the name and Enter creates the group.
+New community — Name and description (optional); Enter continues; check groups you admin (optional) and Enter creates it.
+Esc — On the first step, cancels; on the second, goes back.
+
+CALLS
+Ctrl+L — Makes a voice call in the open chat.
+Ctrl+Shift+L — Makes a video call in the open chat.
+Ctrl+D — Turns the microphone on or off during the call.
+Ctrl+E — Turns the camera on or off during the call (outside a call, Ctrl+E forwards).
+Alt+A — Answers an incoming call; global shortcut, from any program.
+Alt+R — Declines the call or ends it; global shortcut, from any program.
+Ctrl+Shift+A — Alternative to answer, only if Alt+A is used by another program.
+Ctrl+Shift+R — Alternative to decline or end, only if Alt+R is used.
+Ctrl+Shift+D — Turns the microphone on or off during the call; global shortcut, from any program.
+Ctrl+Shift+F11 — Alternative for the microphone, only if Ctrl+Shift+D is used.
+
+In the call window, use Tab to move between buttons, Enter to activate, and Esc to decline or cancel.
+
+STATUS (STATUS TAB — CTRL+3)
+Tab from the tabs — Goes to the New status button; another Tab goes to the list. Search comes after the list.
+Up arrow on the first row of the list — Goes back to New status.
+Enter or Space on New status — Opens Text, Photo or video, or Voice.
+In status voice — Voice message records the microphone. Record system audio opens the same menu as in a chat (Enter, Space, or Ctrl+Shift+R; it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked.
+Ctrl+V (or drag and drop) — Pastes an image or video in the New status dialog (MP4/3GP up to 90s; JPG/PNG/WebP).
+Ctrl+Shift+E — Opens the emoji picker in the status Text or Caption.
+Enter / Ctrl+Enter — Posts the status (Shift+Enter inserts a new line in the text).
+R or Enter (while viewing a status) — Opens the bar to reply to the status.
+L — Repeats the reading of the current status.
+1 to 8 or Alt+R (while viewing a status) — Reacts quickly to the status.
+Alt+V (on My status) — Shows who viewed and reacted.
+Esc — Closes the dialog or goes back in Status navigation (every option also has an accessible button).
+""", """
+GENERAL
+F1 — Abre esta lista de atajos.
+F4 — Abre los ajustes de la app.
+Ctrl+, — Abre los ajustes de WhatsApp.
+Ctrl+N — Empieza un chat nuevo.
+Alt — Abre la barra de menús (Menú, Ajustes y Ayuda).
+F5 — Actualiza los chats (en la pantalla de chats).
+Esc — Vuelve a la lista de chats o cancela la acción actual.
+
+CHATS Y MENSAJES
+Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades y Llamadas). En ajustes, cambia la categoría.
+Ctrl+1 a Ctrl+5 — Va directo a una pestaña, en el mismo orden.
+Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
+Ctrl+F — Busca chats (fuera del campo de mensaje).
+Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
+Shift+Enter — Inserta una línea nueva en el campo de mensaje.
+Shift+Tab en el campo de mensaje — Vuelve al historial de mensajes.
+Ctrl+R — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
+Grabar audio del sistema — Enter, Espacio o Ctrl+Shift+R abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.
+Espacio — Pausa o reanuda la grabación de voz.
+M o Espacio — Marca o desmarca el mensaje seleccionado.
+Ctrl+Espacio — Marca o desmarca el mensaje seleccionado.
+Ctrl+E — Reenvía los mensajes seleccionados.
+Ctrl+T — Transcribe el mensaje de voz seleccionado.
+Supr — Elimina los mensajes seleccionados.
+Ctrl+Inicio / Ctrl+Fin — Va al mensaje más antiguo / más reciente.
+V — Cambia la velocidad de reproducción del mensaje de audio.
+T — Lee la posición actual del audio.
+R — Responde al mensaje seleccionado.
+1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
+Alt+R — Abre el menú accesible de reacciones del mensaje seleccionado.
+Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio.
+Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio.
+Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
+Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
+E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
+Ctrl+Shift+E — Abre el selector de emojis en el chat.
+Shift+Tab en los mensajes — Va al nombre del contacto; otro Shift+Tab va a Más opciones.
+Flechas en el nombre del contacto — Derecha/abajo e izquierda/arriba recorren: nombre, Llamada de voz y Llamada de video.
+Enter en el nombre del contacto o del grupo — Abre Datos del contacto o Datos del grupo (Esc cierra); Enter en una llamada — Llama.
+En Datos del contacto — Las flechas recorren las líneas; Enter o Espacio activa; Esc cierra.
+En Datos del grupo — Tres partes: Grupo, Miembros y Opciones (Salir y Denunciar). Las flechas se mueven dentro de la parte; Tab / Shift+Tab pasan a la siguiente / anterior; Enter o Espacio activa; Enter en un miembro abre sus opciones.
+Flecha arriba en el aviso "Solo los admins pueden enviar mensajes" — Vuelve a los mensajes.
+Enter o Espacio en Más opciones — Abre el menú del chat (Esc cierra).
+Alt+M — Abre Más opciones del chat abierto, desde cualquier punto del chat.
+Ctrl+I — Abre Datos del contacto o Datos del grupo del chat abierto.
+
+COMUNIDADES (PESTAÑA COMUNIDADES — CTRL+4)
+Enter en una comunidad — Abre la pantalla de la comunidad; Tab pasa por las partes: Comunidad, Grupos en los que participas, Grupos para unirte y Opciones.
+Enter en Avisos o en un grupo en el que participas — Abre el chat.
+Enter en un grupo para unirte — Pide entrar (grupo abierto: entras; con aprobación: la solicitud va a los admins).
+Opciones — Salir de la comunidad; para un admin también Invitar miembros, Añadir grupos existentes y editar nombre y descripción.
+
+NUEVO GRUPO Y NUEVA COMUNIDAD (Más opciones de la pantalla inicial)
+Nuevo grupo — Busca y marca los miembros con Espacio; Enter sigue; luego escribe el nombre y Enter crea el grupo.
+Nueva comunidad — Nombre y descripción (opcional); Enter sigue; marca los grupos de los que eres admin (opcional) y Enter la crea.
+Esc — En el primer paso cancela; en el segundo vuelve al anterior.
+
+LLAMADAS
+Ctrl+L — Hace una llamada de voz en el chat abierto.
+Ctrl+Shift+L — Hace una llamada de video en el chat abierto.
+Ctrl+D — Activa o desactiva el micrófono durante la llamada.
+Ctrl+E — Activa o desactiva la cámara durante la llamada (fuera de la llamada, Ctrl+E reenvía).
+Alt+A — Contesta una llamada entrante; atajo global, desde cualquier programa.
+Alt+R — Rechaza la llamada o la cuelga; atajo global, desde cualquier programa.
+Ctrl+Shift+A — Alternativa para contestar, solo si Alt+A está ocupado por otro programa.
+Ctrl+Shift+R — Alternativa para rechazar o colgar, solo si Alt+R está ocupado.
+Ctrl+Shift+D — Activa o desactiva el micrófono durante la llamada; atajo global, desde cualquier programa.
+Ctrl+Shift+F11 — Alternativa para el micrófono, solo si Ctrl+Shift+D está ocupado.
+
+En la ventana de llamada, usa Tab para cambiar de botón, Enter para activar y Esc para rechazar o cancelar.
+
+ESTADOS (PESTAÑA ESTADOS — CTRL+3)
+Tab desde las pestañas — Va al botón Nuevo estado; otro Tab va a la lista. La búsqueda queda después de la lista.
+Flecha arriba en la primera línea de la lista — Vuelve a Nuevo estado.
+Enter o Espacio en Nuevo estado — Abre Texto, Foto o video, o Voz.
+En la voz del estado — Mensaje de voz graba el micrófono. Grabar audio del sistema abre el mismo menú del chat (Enter, Espacio o Ctrl+Shift+R; no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada.
+Ctrl+V (o arrastrar y soltar) — Pega imagen o video en el diálogo Nuevo estado (MP4/3GP hasta 90 s; JPG/PNG/WebP).
+Ctrl+Shift+E — Abre el selector de emojis en el Texto del estado o en la Leyenda.
+Enter / Ctrl+Enter — Publica el estado (Shift+Enter inserta una línea nueva en el texto).
+R o Enter (al ver un estado) — Abre la barra para responder al estado.
+L — Repite la lectura del estado actual.
+1 a 8 o Alt+R (al ver un estado) — Reacciona rápido al estado.
+Alt+V (en Mi estado) — Muestra quién lo vio y reaccionó.
+Esc — Cierra el diálogo o vuelve en la navegación de Estados (todas las opciones también tienen botones accesibles).
+""")
+
+proc textoAtalhosTela(): string =
   ## O controle EDIT do Windows só quebra linha com \r\n; o texto acima usa só \n.
+  result = textoAtalhos().replace("\r\n", "\n").replace("\n", "\r\n")
 
 const ID_AJUDA_FECHAR = 9501
 var hwndAjuda, hwndCampoAjuda, hwndBotaoAjuda: HWND
@@ -138,7 +313,7 @@ proc wndProcAjuda(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESUL
 
 proc mostrarAjudaAtalhos*(janelaPai: HWND) =
   if hwndAjuda != 0:
-    discard SetWindowTextW(hwndCampoAjuda, TEXTO_ATALHOS_TELA)
+    discard SetWindowTextW(hwndCampoAjuda, textoAtalhosTela())
     discard SetForegroundWindow(hwndAjuda)
     return
   let inst = GetModuleHandle(nil)
@@ -147,14 +322,14 @@ proc mostrarAjudaAtalhos*(janelaPai: HWND) =
     lpszClassName: nomeClasse, hCursor: LoadCursor(0, IDC_ARROW),
     hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1))
   discard RegisterClassW(wc.addr)
-  hwndAjuda = CreateWindowExW(WS_EX_APPWINDOW, nomeClasse, "Atalhos do LiteZapp",
+  hwndAjuda = CreateWindowExW(WS_EX_APPWINDOW, nomeClasse, t("Atalhos do LiteZapp", "LiteZapp shortcuts", "Atajos de LiteZapp"),
     WS_OVERLAPPEDWINDOW or WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 760, 600,
     janelaPai, 0, inst, nil)
   if hwndAjuda == 0: return
-  hwndCampoAjuda = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", TEXTO_ATALHOS_TELA,
+  hwndCampoAjuda = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", textoAtalhosTela(),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     12, 12, 720, 500, hwndAjuda, 0, inst, nil)
-  hwndBotaoAjuda = CreateWindowExW(0, "BUTTON", "Fechar",
+  hwndBotaoAjuda = CreateWindowExW(0, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
     616, 528, 116, 30, hwndAjuda, cast[HMENU](ID_AJUDA_FECHAR), inst, nil)
   discard SetFocus(hwndCampoAjuda)

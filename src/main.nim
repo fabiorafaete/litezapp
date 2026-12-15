@@ -6,6 +6,8 @@ import atualizadorapp
 import dialogoatualizacao
 import tema
 import config
+import i18n
+import emojis
 
 const
   ID_BTN_NUMERO  = 101
@@ -171,50 +173,68 @@ proc voltarParaLogin(fala: string) =
   aguardandoConversas = false
   qrJaMostrado = false
   limparQr()
-  setWinText(hwndLblStatus, "Escolha como conectar ao WhatsApp.")
+  setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
+    "Choose how to connect to WhatsApp.",
+    "Elige cómo conectarte a WhatsApp."))
   mostrarTela(tLogin, hwndBtnNum, fala)
 
 proc iniciarQr(forcar: bool) =
   qrJaMostrado = false
   aguardandoFone = false
   limparQr()
-  setWinText(hwndLblStatus, "Solicitando o QR Code ao servidor. Aguarde.")
-  mostrarTela(tQr, hwndBtnVoltar, "Aguarde, gerando QR Code.")
+  setWinText(hwndLblStatus, t("Solicitando o QR Code ao servidor. Aguarde.",
+    "Requesting the QR code from the server. Please wait.",
+    "Pidiendo el código QR al servidor. Espera."))
+  mostrarTela(tQr, hwndBtnVoltar, t("Aguarde, gerando QR Code.", "Please wait, generating the QR code.", "Espera, generando el código QR."))
   enviarComando(CMD_QR, if forcar: "1" else: "")
 
 proc irParaNumero() =
   aguardandoFone = false
-  setWinText(hwndLblStatus, "Conectar por número")
-  mostrarTela(tNumero, hwndEditNum, "Digite seu telefone com código do país e DDD.")
+  setWinText(hwndLblStatus, t("Conectar por número", "Connect with a number", "Conectar con número"))
+  mostrarTela(tNumero, hwndEditNum, t("Digite seu telefone com código do país e DDD.",
+    "Enter your phone number with country code and area code.",
+    "Escribe tu teléfono con código de país y área."))
 
 proc gerarCodigo() =
   var fone = apenasDigitos(getWinText(hwndEditNum))
   if fone.len < 10:
-    falar("Número incompleto.")
+    falar(t("Número incompleto.", "Incomplete number.", "Número incompleto."))
     discard SetFocus(hwndEditNum)
     return
   if fone.len <= 11: fone = "55" & fone
   aguardandoFone = true
   codigoAtual = ""
   setWinText(hwndEditCod, "")
-  setWinText(hwndLblStatus, "Gerando código...")
+  setWinText(hwndLblStatus, t("Gerando código...", "Generating code...", "Generando código..."))
   enviarComando(CMD_FONE, fone)
 
-const TEXTO_AVISO =
-  "LiteZapp é uma alternativa ao WhatsApp oficial, feita para acessibilidade. " &
-  "Não é o aplicativo oficial.\r\n\r\n" &
-  "Ao aceitar, você confirma que está ciente disso e deseja continuar usando o aplicativo.\r\n\r\n" &
-  "Pressione Tab e ative o botão Aceitar. Para recusar, feche a janela."
+template TEXTO_AVISO: string =
+  t("LiteZapp é uma alternativa ao WhatsApp oficial, feita para acessibilidade. " &
+    "Não é o aplicativo oficial.\r\n\r\n" &
+    "Ao aceitar, você confirma que está ciente disso e deseja continuar usando o aplicativo.\r\n\r\n" &
+    "Pressione Tab e ative o botão Aceitar. Para recusar, feche a janela.",
+    "LiteZapp is an accessible alternative to the official WhatsApp. " &
+    "It is not the official app.\r\n\r\n" &
+    "By accepting, you confirm that you understand this and want to keep using the app.\r\n\r\n" &
+    "Press Tab and activate the Accept button. To decline, close the window.",
+    "LiteZapp es una alternativa accesible al WhatsApp oficial. " &
+    "No es la aplicación oficial.\r\n\r\n" &
+    "Al aceptar, confirmas que lo sabes y quieres seguir usando la aplicación.\r\n\r\n" &
+    "Pulsa Tab y activa el botón Aceptar. Para rechazar, cierra la ventana.")
 
 proc arquivoAceite(): string = getAppDir() / "aceite.ok"
 
 proc iniciarServicos(aposAceite: bool) =
   if servicosIniciados: return
   servicosIniciados = true
-  setWinText(hwndLblStatus, if aposAceite: "Preparando o LiteZapp. Aguarde..." else: "Aguarde, carregando...")
+  setWinText(hwndLblStatus, if aposAceite:
+    t("Preparando o LiteZapp. Aguarde...", "Preparing LiteZapp. Please wait...", "Preparando LiteZapp. Espera...")
+    else: t("Aguarde, carregando...", "Please wait, loading...", "Espera, cargando..."))
   if aposAceite:
     mostrarTela(tCarregando, hwndLblStatus,
-      "Aceito. Preparando o LiteZapp. Aguarde.")
+      t("Aceito. Preparando o LiteZapp. Aguarde.",
+        "Accepted. Preparing LiteZapp. Please wait.",
+        "Aceptado. Preparando LiteZapp. Espera."))
   else:
     mostrarTela(tCarregando, hwndLblStatus)
     discard SetTimer(hwndMain, TIMER_AVISO_ID, 700, nil)
@@ -264,8 +284,8 @@ proc aplicarEtapaJanela(etapa: EtapaJanela) =
   if etapaJanela == etapa: return
   etapaJanela = etapa
   let titulo = case etapa
-    of ejSync: "LiteZapp, Sincronizando conversas"
-    of ejMidias: "LiteZapp, baixando mídias"
+    of ejSync: t("LiteZapp, Sincronizando conversas", "LiteZapp, Syncing chats", "LiteZapp, Sincronizando chats")
+    of ejMidias: t("LiteZapp, baixando mídias", "LiteZapp, downloading media", "LiteZapp, descargando archivos")
     of ejNormal: "LiteZapp"
   setWinText(hwndMain, titulo)
   if etapa != ejNormal and janelaAtiva(): falar(titulo, false)
@@ -286,9 +306,12 @@ proc reaparecer() =
   if configJanelaAberta():
     focarConfig()
   elif telaAtual in {tCarregando, tSync} and bootUltimoPct > 0 and bootUltimoPct < 100:
-    falar("Sincronizando conversas " & $bootUltimoPct & "%", false)
+    falar(t("Sincronizando conversas ", "Syncing chats ", "Sincronizando chats ") & $bootUltimoPct & "%", false)
 
-const TEXTO_SYNC_PARCIAL = "Não deu para sincronizar tudo agora. O restante continua em segundo plano."
+template TEXTO_SYNC_PARCIAL: string =
+  t("Não deu para sincronizar tudo agora. O restante continua em segundo plano.",
+    "Couldn't sync everything now. The rest continues in the background.",
+    "No se pudo sincronizar todo ahora. El resto sigue en segundo plano.")
 
 proc tratarEvento(k: int, s: string) =
   case k
@@ -320,34 +343,36 @@ proc tratarEvento(k: int, s: string) =
       msgIdAguardandoDownload = ""
       pararReproducao()
       atualizarBotaoReproduzir()
-    setWinText(hwndLblStatus, "Erro: " & s)
+    setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
     if telaAtual == tSync:
       mostrarTela(tCarregando, hwndLblStatus)
-    falar("Erro. " & s)
+    falar(t("Erro. ", "Error. ", "Error. ") & s)
   of EV_PRONTO:
     atualizadorapp.confirmarInicializacaoOk()
     if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
       if telaAtual == tChat: limparEstadoChat()
-      voltarParaLogin("Autenticação necessária. Escolha como conectar ao WhatsApp.")
+      voltarParaLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
+        "Sign-in required. Choose how to connect to WhatsApp.",
+        "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
       if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
   of EV_QR:
     if telaAtual == tNumero and not aguardandoFone: return
     if definirQrPng(s):
       let primeira = not qrJaMostrado
       if telaAtual != tQr: mostrarTela(tQr, hwndBtnVoltar)
-      setWinText(hwndLblStatus, "Aponte a câmera para a tela.")
+      setWinText(hwndLblStatus, t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))
       qrJaMostrado = true
       if primeira:
         trazerParaFrente()
-        falar("Aponte a câmera para a tela.")   # renovação automática é silenciosa
+        falar(t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))   # renovação automática é silenciosa
   of EV_CODIGO:
     if telaAtual == tNumero:
       codigoAtual = s
       setWinText(hwndEditCod, s)
-      setWinText(hwndLblStatus, "Código: " & s)
+      setWinText(hwndLblStatus, t("Código: ", "Code: ", "Código: ") & s)
       discard SetFocus(hwndEditCod)
       discard SendMessageW(hwndEditCod, EM_SETSEL, 0, 0)   # setas começam no 1º caractere
-      falar("Código: " & soletrar(s))
+      falar(t("Código: ", "Code: ", "Código: ") & soletrar(s))
   of EV_CONECTADO:
     aguardandoFone = false
     qrJaMostrado = false
@@ -361,13 +386,13 @@ proc tratarEvento(k: int, s: string) =
       bootUltimoPct = 0
 
       # Evita o "desconhecido" do leitor de tela numa lista vazia: texto provisório até a lista chegar.
-      listaConvProvisoria("Carregando...")
+      listaConvProvisoria(t("Carregando...", "Loading...", "Cargando..."))
 
-      setWinText(hwndLblStatus, "Aguarde...")
-      mostrarTela(tCarregando, hwndLblStatus, if s == "1": "Conectado." else: "")
+      setWinText(hwndLblStatus, t("Aguarde...", "Please wait...", "Espera..."))
+      mostrarTela(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
       aplicarEtapaJanela(ejSync)
     elif s == "1":
-      falar("Conectado.", false)   # lista salva já aberta
+      falar(t("Conectado.", "Connected.", "Conectado."), false)   # lista salva já aberta
     if s == "1":
       retomarStatusSeAguardandoConexao()
   of EV_DESCONECTADO:
@@ -444,7 +469,7 @@ proc tratarEvento(k: int, s: string) =
         else:
           pararReproducao()
           atualizarBotaoReproduzir()
-          falar("Erro ao reproduzir: " & erro)
+          falar(t("Erro ao reproduzir: ", "Playback error: ", "Error al reproducir: ") & erro)
   of EV_BOOT_PROGRESSO:
     let f = s.split(SEP_CAMPO, 1)
     if f.len == 2:
@@ -465,8 +490,8 @@ proc tratarEvento(k: int, s: string) =
         falar(f[1], false)
   of EV_BANDEJA:
     definirDicaBandeja(case s
-                       of "2": "liteZapp Conectado"
-                       of "1": "liteZapp sincronizando as conversas"
+                       of "2": t("liteZapp Conectado", "liteZapp Connected", "liteZapp Conectado")
+                       of "1": t("liteZapp sincronizando as conversas", "liteZapp syncing chats", "liteZapp sincronizando los chats")
                        else: "liteZapp")
     # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
     # em segundo plano não segura o título.
@@ -477,10 +502,12 @@ proc tratarEvento(k: int, s: string) =
     if etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
     let ativa = janelaAtiva()
     if telaAtual == tSync:
-      setWinText(hwndLblStatus, "Conectado. Abrindo as conversas...")
+      setWinText(hwndLblStatus, t("Conectado. Abrindo as conversas...",
+        "Connected. Opening chats...", "Conectado. Abriendo los chats..."))
       mostrarTela(tCarregando, hwndLblStatus,
         (if not ativa: ""
-         elif s == "1": "Sincronização concluída. Abrindo as conversas."
+         elif s == "1": t("Sincronização concluída. Abrindo as conversas.",
+           "Sync finished. Opening chats.", "Sincronización terminada. Abriendo los chats.")
          else: TEXTO_SYNC_PARCIAL))
     elif telaAtual == tChat and s != "1" and ativa:
       falar(TEXTO_SYNC_PARCIAL, false)   # lista já aberta: só avisa que o resto continua em segundo plano
@@ -510,19 +537,19 @@ proc descricaoFoco(h: HWND): string =
   if h == hwndListConv:
     let idx = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
     if idx >= 0: listaTexto(hwndListConv, idx)
-    else: "Conversas"
+    else: t("Conversas", "Chats", "Chats")
   elif h == hwndListMsg:
     let idx = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
     if idx >= 0: listaTexto(hwndListMsg, idx)
-    else: "Histórico de mensagens"
+    else: t("Histórico de mensagens", "Message history", "Historial de mensajes")
   elif h == hwndListFix: descricaoFixadas()
-  elif h == hwndEditMsg: "Escrever mensagem"
+  elif h == hwndEditMsg: t("Escrever mensagem", "Write a message", "Escribir mensaje")
   elif h == hwndEditBusca: rotuloBuscaAtual()
   elif h == hwndTabs: nomeAbaAtual()
   elif ehBotaoFiltro(h): nomeFiltroAtual()
-  elif h == hwndEditNum: "Número de telefone"
-  elif h == hwndEditAviso: "Termo de aceite. " & getWinText(h)
-  elif h == hwndEditCod: "Código: " & soletrar(getWinText(h))
+  elif h == hwndEditNum: t("Número de telefone", "Phone number", "Número de teléfono")
+  elif h == hwndEditAviso: t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & getWinText(h)
+  elif h == hwndEditCod: t("Código: ", "Code: ", "Código: ") & soletrar(getWinText(h))
   else: getWinText(h)
 
 proc restaurarFocoGlobal() =
@@ -590,11 +617,11 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       elif wParam == TIMER_ACEITE_ID:
         discard KillTimer(hwndMain, TIMER_ACEITE_ID)
         if telaAtual == tAviso and leitorDeTelaAtivo():
-          falar("Termo de aceite. " & TEXTO_AVISO.replace("\r\n", " "))
+          falar(t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & TEXTO_AVISO.replace("\r\n", " "))
       elif wParam == TIMER_AVISO_ID:
         discard KillTimer(hwndMain, TIMER_AVISO_ID)
         if telaAtual == tCarregando and not aguardandoConversas:
-          falar("Aguarde.", false)
+          falar(t("Aguarde.", "Please wait.", "Espera."), false)
       elif wParam == TIMER_DISPOSITIVOS_ID:
         verificarDispositivosDesconectados()
       elif wParam == TIMER_TRANSC_OCIOSA_ID:
@@ -646,11 +673,14 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_MODELO_TRANSCRICAO:
       if wParam != 0:
         if transcricaoAtivaNasConfigs():
-          falar("Componentes da transcrição prontos.", false)
+          falar(t("Componentes da transcrição prontos.",
+            "Transcription components are ready.", "Los componentes de transcripción están listos."), false)
       else:
         let detalhe = ultimoErroDownloadModelo()
         if not detalhe.toLowerAscii().contains("cancelado"):
-          falar("Não foi possível baixar o componente de transcrição. Verifique sua conexão.", false)
+          falar(t("Não foi possível baixar o componente de transcrição. Verifique sua conexão.",
+            "Couldn't download the transcription component. Check your connection.",
+            "No se pudo descargar el componente de transcripción. Revisa tu conexión."), false)
       return 0
     of WM_TRANSCRICAO_MSG:
       tratarResultadosTranscricao()
@@ -680,7 +710,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         iniciarServicos(true)
       of ID_BTN_VOLTAR:
         enviarComando(CMD_CANCELAR)
-        voltarParaLogin("Cancelado.")
+        voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
       else: discard
       return 0
     of WM_SIZE:
@@ -709,8 +739,12 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
            telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
           return 0
         if config.confirmarAntesSair():
-          if MessageBoxW(hwnd, "Tem certeza que deseja sair do LiteZapp?", "Sair do LiteZapp",
-                          MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
+          if MessageBoxW(hwnd,
+              t("Tem certeza que deseja sair do LiteZapp?",
+                "Are you sure you want to leave LiteZapp?",
+                "¿Seguro que quieres salir de LiteZapp?"),
+              t("Sair do LiteZapp", "Leave LiteZapp", "Salir de LiteZapp"),
+              MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
             fecharPausando = false   # desistiu: o próximo Alt+F4/X volta a só minimizar para a bandeja
             return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
@@ -729,6 +763,25 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
   except Exception:
     registrarExcecao("Erro na janela principal")
     return DefWindowProc(hwnd, msg, wParam, lParam)
+
+proc aplicarTextosLogin() =
+  if hwndBtnNum == 0: return
+  if telaAtual == tLogin:
+    setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
+      "Choose how to connect to WhatsApp.",
+      "Elige cómo conectarte a WhatsApp."))
+  setWinText(hwndBtnNum, t("Conectar por número de telefone", "Connect with a phone number", "Conectar con número de teléfono"))
+  setWinText(hwndBtnQr, t("Conectar por QR Code", "Connect with QR code", "Conectar con código QR"))
+  setWinText(hwndBtnQrNum, t("Conectar por número", "Connect with a number", "Conectar con número"))
+  setWinText(hwndLblNum, t("Número de telefone", "Phone number", "Número de teléfono"))
+  setWinText(hwndBtnGerar, t("Gerar código", "Generate code", "Generar código"))
+  setWinText(hwndLblCod, t("Código de pareamento", "Pairing code", "Código de vinculación"))
+  setWinText(hwndBtnRepetir, t("Repetir código", "Repeat code", "Repetir código"))
+  setWinText(hwndBtnVoltar, t("Voltar", "Back", "Volver"))
+  setWinText(hwndLblAviso, t("Termo de aceite", "Acceptance notice", "Término de aceptación"))
+  setWinText(hwndBtnAceitar, t("Aceitar", "Accept", "Aceptar"))
+  if hwndProg != 0:
+    setWinText(hwndProg, t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"))
 
 proc criarControles(hInst: HINSTANCE) =
   template btn(texto: string, id: int): HWND =
@@ -763,12 +816,17 @@ proc criarControles(hInst: HINSTANCE) =
   for h in [hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndBtnQrNum, hwndLblNum,
             hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir, hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar]:
     setFont(h, hFontUI)
+  aplicarTextosLogin()
 
   criarControlesChat(hwndMain, hInst, hFontUI)
+  aplicarTextosChat()
 
-  hwndProg = CreateWindowExW(0, "msctls_progress32", "Progresso da sincronização", WS_CHILD,
+  hwndProg = CreateWindowExW(0, "msctls_progress32",
+    t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"), WS_CHILD,
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
   discard SendMessageW(hwndProg, 0x0406, 0, 100)             # PBM_SETRANGE32 0..100
+
+aoMudarIdioma(aplicarTextosLogin)
 
 proc main() =
   try:
@@ -779,12 +837,20 @@ proc main() =
     if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao): ExitProcess(0)
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()
+    carregarConfig()
     if atualizadorapp.verificarRollbackPendente():
-      falar("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.")
+      falar(t("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.",
+        "The previous update couldn't start; the earlier version was restored.",
+        "La actualización anterior no pudo iniciar; se restauró la versión anterior."))
       discard MessageBoxW(0,
-        "A atualização do LitZap não conseguiu iniciar corretamente.\n\n" &
-        "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LitZap normalmente.",
-        "Atualização revertida", MB_OK or MB_ICONINFORMATION)
+        t("A atualização do LitZap não conseguiu iniciar corretamente.\n\n" &
+          "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LitZap normalmente.",
+          "The LitZap update couldn't start correctly.\n\n" &
+          "The earlier version was restored automatically. You can keep using LitZap as usual.",
+          "La actualización de LitZap no pudo iniciar bien.\n\n" &
+          "La versión anterior se restauró sola. Puedes seguir usando LitZap con normalidad."),
+        t("Atualização revertida", "Update rolled back", "Actualización revertida"),
+        MB_OK or MB_ICONINFORMATION)
     iniciarGdiplus()
     hFontUI = CreateFontW(-20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH or FF_SWISS, "Segoe UI")
@@ -805,6 +871,7 @@ proc main() =
     criarMenuPrincipal(hwndMain, hFontUI)
     discard registrarBandeja(hwndMain)
     carregarConfigSons()
+    definirIdiomaEmojis(codigoIdioma())
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização
     # Aplica os dispositivos escolhidos em Configurações > Dispositivos de Som (precisa vir depois
     # de preaquecerMotorAudio, que é quem cria o motor de reprodução).
@@ -895,7 +962,7 @@ proc main() =
             atualizadorapp.cancelarDownloadAtualizacao()
           if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
             enviarComando(CMD_CANCELAR)
-            voltarParaLogin("Cancelado.")
+            voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
             continue
           elif msg.wParam == VK_SPACE and foco == hwndEditNum and
                apenasDigitos(getWinText(hwndEditNum)).len >= 10:

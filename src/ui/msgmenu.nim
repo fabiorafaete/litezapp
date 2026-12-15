@@ -3,7 +3,7 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
 import std/[strutils, tables, sets]
-import acessibilidade, winutil, msgacoes, linkregras, transcricao
+import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n
 
 type
   AcaoMsg* = enum
@@ -21,8 +21,16 @@ const
   BASE_ACAO = 1000
   BASE_REACAO = 2000
   ID_SEM_REACAO = 2999
-  REACOES = [("Curtir", "👍"), ("Amei", "❤️"), ("Risada", "😂"), ("Surpresa", "😮"),
-             ("Triste", "😢"), ("Obrigado", "🙏")]
+
+proc reacoes(): array[6, tuple[nome, emoji: string]] =
+  [(t("Curtir", "Like", "Me gusta"), "👍"),
+   (t("Amei", "Love", "Me encanta"), "❤️"),
+   (t("Risada", "Laugh", "Risa"), "😂"),
+   (t("Surpresa", "Surprise", "Sorpresa"), "😮"),
+   (t("Triste", "Sad", "Triste"), "😢"),
+   (t("Obrigado", "Thanks", "Gracias"), "🙏")]
+
+const
   REACOES_CHAT* = [
     ("Polegar para cima", "👍"),
     ("Coração vermelho", "❤️"),
@@ -41,6 +49,21 @@ const
     ("Cone de festa / comemoração", "🎉"),
     ("Cem pontos", "💯")
   ]
+
+proc nomeReacao(pt: string): string =
+  ## O emoji fica na constante (outros módulos indexam por ela); só o nome muda de idioma.
+  case pt
+  of "Polegar para cima": t("Polegar para cima", "Thumbs up", "Pulgar hacia arriba")
+  of "Coração vermelho": t("Coração vermelho", "Red heart", "Corazón rojo")
+  of "Rosto chorando de rir": t("Rosto chorando de rir", "Face with tears of joy", "Cara llorando de risa")
+  of "Rosto surpreso / boca aberta": t("Rosto surpreso / boca aberta", "Surprised face", "Cara sorprendida")
+  of "Rosto chorando": t("Rosto chorando", "Crying face", "Cara llorando")
+  of "Mãos juntas / obrigado": t("Mãos juntas / obrigado", "Folded hands", "Manos juntas")
+  of "Rosto sorridente com olhos de coração": t("Rosto sorridente com olhos de coração", "Smiling face with heart-eyes", "Cara sonriente con ojos de corazón")
+  of "Mãos aplaudindo": t("Mãos aplaudindo", "Clapping hands", "Manos aplaudiendo")
+  of "Cone de festa / comemoração": t("Cone de festa / comemoração", "Party popper", "Cono de fiesta")
+  of "Cem pontos": t("Cem pontos", "Hundred points", "Cien puntos")
+  else: pt
 
 # ---------------------------------------------------------------------------------------------
 # Regras (iguais ao WhatsApp)
@@ -90,27 +113,28 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
-  of amDados: "Dados da mensagem"
-  of amResponder: "Responder"
-  of amResponderPrivado: "Responder em particular"
+  of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
+  of amResponder: t("Responder", "Reply", "Responder")
+  of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
   of amAbrirConversa:
     let n = alvos[0].remetente
-    "Abrir conversa com " & (if n.len > 0: n else: autorDoId(alvos[0].id).split('@')[0])
+    t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & (if n.len > 0: n else: autorDoId(alvos[0].id).split('@')[0])
   of amAbrirLink:
     let n = contarLinks(alvos[0].texto)
-    if n > 1: "Abrir link (" & $n & " links)" else: "Abrir link"
-  of amConfirmarLinks: "Voltar a perguntar antes de abrir links"
-  of amCopiar: "Copiar"
-  of amReagir: "Reagir"
-  of amEncaminhar: "Encaminhar\tCtrl+E"
-  of amFixar: (if fixada: "Desafixar" else: "Fixar")
-  of amFavoritar: (if favorita: "Desfavoritar" else: "Favoritar")
-  of amEditar: "Editar"
-  of amVisualizar: "Visualizar mídia"
-  of amTranscrever: "Transcrever mídia (Ctrl+T)"
-  of amSalvar: "Salvar"
-  of amDenunciar: "Denunciar"
-  of amApagar: "Apagar\tDelete"
+    if n > 1: t("Abrir link (", "Open link (", "Abrir enlace (") & $n & t(" links)", " links)", " enlaces)")
+    else: t("Abrir link", "Open link", "Abrir enlace")
+  of amConfirmarLinks: t("Voltar a perguntar antes de abrir links", "Ask again before opening links", "Volver a preguntar antes de abrir enlaces")
+  of amCopiar: t("Copiar", "Copy", "Copiar")
+  of amReagir: t("Reagir", "React", "Reaccionar")
+  of amEncaminhar: t("Encaminhar\tCtrl+E", "Forward\tCtrl+E", "Reenviar\tCtrl+E")
+  of amFixar: (if fixada: t("Desafixar", "Unpin", "Dejar de fijar") else: t("Fixar", "Pin", "Fijar"))
+  of amFavoritar: (if favorita: t("Desfavoritar", "Unfavorite", "Quitar de favoritos") else: t("Favoritar", "Favorite", "Marcar como favorito"))
+  of amEditar: t("Editar", "Edit", "Editar")
+  of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
+  of amTranscrever: t("Transcrever mídia (Ctrl+T)", "Transcribe media (Ctrl+T)", "Transcribir archivo (Ctrl+T)")
+  of amSalvar: t("Salvar", "Save", "Guardar")
+  of amDenunciar: t("Denunciar", "Report", "Denunciar")
+  of amApagar: t("Apagar\tDelete", "Delete\tDelete", "Eliminar\tSupr")
   of amNenhuma: ""
 
 # ---------------------------------------------------------------------------------------------
@@ -198,19 +222,19 @@ proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var stri
   for a in acoes:
     if a == amReagir:
       let hReacao = CreatePopupMenu()
-      for i, r in REACOES:
-        discard AppendMenuW(hReacao, MF_STRING, (BASE_REACAO + i).UINT_PTR, r[0] & " " & r[1])
-      discard AppendMenuW(hReacao, MF_STRING, ID_SEM_REACAO.UINT_PTR, "Remover reação")
-      discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hReacao), "Reagir")
+      for i, r in reacoes():
+        discard AppendMenuW(hReacao, MF_STRING, (BASE_REACAO + i).UINT_PTR, nomeReacao(r[0]) & " " & r[1])
+      discard AppendMenuW(hReacao, MF_STRING, ID_SEM_REACAO.UINT_PTR, t("Remover reação", "Remove reaction", "Quitar reacción"))
+      discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hReacao), t("Reagir", "React", "Reaccionar"))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_ACAO + ord(a)).UINT_PTR, rotulo(a, alvos, fixada, favorita))
 
-  falar("Menu de opções.")
+  falar(t("Menu de opções.", "Options menu.", "Menú de opciones."))
   let cmd = mostrarPopup(pai, hMenu)
   if cmd >= BASE_ACAO and cmd < BASE_REACAO:
     return AcaoMsg(cmd - BASE_ACAO)
-  if cmd >= BASE_REACAO and cmd < BASE_REACAO + REACOES.len:
-    emoji = REACOES[cmd - BASE_REACAO][1]
+  if cmd >= BASE_REACAO and cmd < BASE_REACAO + reacoes().len:
+    emoji = reacoes()[cmd - BASE_REACAO][1]
     return amReagir
   if cmd == ID_SEM_REACAO: return amReagir
   amNenhuma
@@ -288,11 +312,11 @@ proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): 
   var linhas: seq[string]
   if paraStatus:
     for i, it in REACOES_STATUS:
-      linhas.add $(i + 1) & ". " & it[0] & " " & it[1]
+      linhas.add $(i + 1) & ". " & nomeReacao(it[0]) & " " & it[1]
   else:
     for i, it in REACOES_CHAT:
-      linhas.add $(i + 1) & ". " & it[0] & " " & it[1]
-  let idx = dialogoLista(pai, "Reagir", linhas, "Reagir.", true, aceitarDigitos = true)
+      linhas.add $(i + 1) & ". " & nomeReacao(it[0]) & " " & it[1]
+  let idx = dialogoLista(pai, t("Reagir", "React", "Reaccionar"), linhas, t("Reagir.", "React.", "Reaccionar."), true, aceitarDigitos = true)
   if idx < 0: return false
   escolhido = if paraStatus: REACOES_STATUS[idx][1] else: REACOES_CHAT[idx][1]
   true
@@ -300,9 +324,10 @@ proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): 
 proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   ## Delete: lista com "Apagar para mim" (sempre) e "Apagar para todos" (só se todas forem suas), já visível
   ## e lida como em "Dados da mensagem". Enter executa na hora, sem pergunta extra; Esc cancela.
-  var linhas = @["Apagar para mim"]
-  if paraTodos: linhas.add "Apagar para todos"
-  case dialogoLista(pai, "Apagar mensagem", linhas, "Apagar mensagem.", true)
+  var linhas = @[t("Apagar para mim", "Delete for me", "Eliminar para mí")]
+  if paraTodos: linhas.add t("Apagar para todos", "Delete for everyone", "Eliminar para todos")
+  case dialogoLista(pai, t("Apagar mensagem", "Delete message", "Eliminar mensaje"), linhas,
+                    t("Apagar mensagem.", "Delete message.", "Eliminar mensaje."), true)
   of 0: oaParaMim
   of 1: oaParaTodos
   else: oaNenhuma
@@ -311,8 +336,8 @@ proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
                       meusIds: HashSet[string] = initHashSet[string](),
                       mapaExtra: Table[string, string] = initTable[string, string]()) =
   ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados. Só leitura: Esc ou Enter fecham.
-  discard dialogoLista(pai, "Dados da mensagem", linhasDados(m, grupo, meusIds, mapaExtra),
-                       "Dados da mensagem.", false)
+  discard dialogoLista(pai, t("Dados da mensagem", "Message info", "Datos del mensaje"), linhasDados(m, grupo, meusIds, mapaExtra),
+                       t("Dados da mensagem.", "Message info.", "Datos del mensaje."), false)
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um
@@ -377,11 +402,12 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
   result = rlCancelar
   if not registrarClasseDlgLink():
     # sem a janela própria, a pergunta simples do Windows ainda protege o usuário
-    return (if MessageBoxW(pai, "Abrir o link no navegador padrão?\n\n" & url, "Abrir link",
+    return (if MessageBoxW(pai, t("Abrir o link no navegador padrão?\n\n", "Open the link in the default browser?\n\n", "¿Abrir el enlace en el navegador predeterminado?\n\n") & url,
+                           t("Abrir link", "Open link", "Abrir enlace"),
                            MB_YESNO or MB_ICONQUESTION) == IDYES: rlAbrir else: rlCancelar)
 
   let nav = if destino.nome.len > 0: " (" & destino.nome & ")" else: ""
-  let info = "Abrir no navegador padrão" & nav & ":"
+  let info = t("Abrir no navegador padrão", "Open in the default browser", "Abrir en el navegador predeterminado") & nav & ":"
 
   let estilo = cast[DWORD](WS_POPUP or WS_CAPTION or WS_SYSMENU)
   let estiloEx = cast[DWORD](WS_EX_DLGMODALFRAME or WS_EX_TOPMOST)
@@ -394,7 +420,7 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
   let x = max(0, rp.left + ((rp.right - rp.left) - larg) div 2)
   let y = max(0, rp.top + ((rp.bottom - rp.top) - alt) div 2)
 
-  let dlg = CreateWindowExW(estiloEx, cast[LPCWSTR](dlgLinkNomeClasse[0].addr), "Abrir link", estilo,
+  let dlg = CreateWindowExW(estiloEx, cast[LPCWSTR](dlgLinkNomeClasse[0].addr), t("Abrir link", "Open link", "Abrir enlace"), estilo,
                             x.int32, y.int32, larg.int32, alt.int32, pai, 0, GetModuleHandleW(nil), nil)
   if dlg == 0: return
 
@@ -403,12 +429,12 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
   let edEnd = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", url,
                               WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or
                               ES_READONLY or ES_AUTOVSCROLL, 12, 34, 404, 56, dlg, 0, 0, nil)
-  let caixa = CreateWindowExW(0, "BUTTON", "Não perguntar mais",
+  let caixa = CreateWindowExW(0, "BUTTON", t("Não perguntar mais", "Don't ask again", "No volver a preguntar"),
                               WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_AUTOCHECKBOX,
                               12, 98, 404, 20, dlg, cast[HMENU](ID_DLGLINK_NAOPERGUNTAR), 0, nil)
-  let btnAbrir = CreateWindowExW(0, "BUTTON", "Abrir", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
+  let btnAbrir = CreateWindowExW(0, "BUTTON", t("Abrir", "Open", "Abrir"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
                                  240, 124, 84, 28, dlg, cast[HMENU](ID_DLGLINK_ABRIR), 0, nil)
-  let btnCancelar = CreateWindowExW(0, "BUTTON", "Cancelar", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
+  let btnCancelar = CreateWindowExW(0, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
                                     332, 124, 84, 28, dlg, cast[HMENU](ID_DLGLINK_CANCELAR), 0, nil)
   for h in [lblInfo, edEnd, caixa, btnAbrir, btnCancelar]:
     discard SendMessageW(h, WM_SETFONT, fonte, TRUE)
@@ -420,7 +446,7 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
   discard ShowWindow(dlg, SW_SHOW)
   discard SetForegroundWindow(dlg)
   discard SetFocus(btnAbrir)
-  falar("Abrir link" & nav & ".")
+  falar(t("Abrir link", "Open link", "Abrir enlace") & nav & ".")
 
   let ordem = [edEnd, caixa, btnAbrir, btnCancelar]   # ordem do Tab
   var msg: MSG
@@ -462,8 +488,9 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
 
 proc escolherLink*(pai: HWND, urls: seq[string]): int =
   ## Mensagem com mais de um link: lista simples (como "Apagar mensagem"); Enter escolhe, Esc cancela (-1).
-  dialogoLista(pai, "Links da mensagem", urls,
-               "Esta mensagem tem " & $urls.len & " links. Escolha qual abrir.", true)
+  dialogoLista(pai, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"), urls,
+               t("Esta mensagem tem ", "This message has ", "Este mensaje tiene ") & $urls.len &
+               t(" links. Escolha qual abrir.", " links. Choose which one to open.", " enlaces. Elige cuál abrir."), true)
 
 proc abrirLinkComAviso*(pai: HWND, entrada: string, forcarPergunta: bool = false): bool =
   ## Fluxo único de abertura de link (mensagens agora, Status depois): valida, avisa (a menos que o usuário já
@@ -471,19 +498,24 @@ proc abrirLinkComAviso*(pai: HWND, entrada: string, forcarPergunta: bool = false
   ## aviso mesmo com a preferência desligada. Devolve true se o link foi aberto.
   var url: string
   if not normalizarUrl(entrada, url):
-    falar("Este link não pode ser aberto: endereço inválido ou de tipo não permitido.")
+    falar(t("Este link não pode ser aberto: endereço inválido ou de tipo não permitido.",
+            "This link cannot be opened: invalid address or a type that is not allowed.",
+            "Este enlace no se puede abrir: dirección no válida o de un tipo no permitido."))
     return false
   var prefixo = ""
   if forcarPergunta or deveConfirmarAbertura():
     case perguntarAbrirLink(pai, url, destinoPadrao(url))
     of rlCancelar:
-      falar("Cancelado.")
+      falar(t("Cancelado.", "Cancelled.", "Cancelado."))
       return false
     of rlAbrirSempre:
-      prefixo = if definirConfirmarAbertura(false): "Não vou mais perguntar. "
-                else: "Não consegui salvar a preferência; vale só até fechar o programa. "
+      prefixo = if definirConfirmarAbertura(false):
+                  t("Não vou mais perguntar. ", "I won't ask again. ", "No volveré a preguntar. ")
+                else: t("Não consegui salvar a preferência; vale só até fechar o programa. ",
+                        "I could not save the preference; it lasts only until you close the app. ",
+                        "No pude guardar la preferencia; vale solo hasta que cierres el programa. ")
     of rlAbrir: discard
-  falar(prefixo & "Abrindo o link no navegador padrão.")   # antes de abrir: o navegador toma o foco em seguida
+  falar(prefixo & t("Abrindo o link no navegador padrão.", "Opening the link in the default browser.", "Abriendo el enlace en el navegador predeterminado."))   # antes de abrir: o navegador toma o foco em seguida
   let r = abrirUrl(pai, url)
   if not r.ok:
     falar(r.mensagem)
@@ -495,7 +527,7 @@ proc abrirLinksDaMensagem*(pai: HWND, texto: string, forcarPergunta: bool = fals
   ## depender de MsgUi, então o Status usa a mesma função.
   let links = extrairLinks(texto)
   if links.len == 0:
-    falar("Esta mensagem não tem link.")
+    falar(t("Esta mensagem não tem link.", "This message has no link.", "Este mensaje no tiene enlace."))
     return false
   var escolhido = 0
   if links.len > 1:

@@ -5,6 +5,7 @@ import std/[httpclient, os, strutils, atomics]
 import registro
 import criptoffi
 import minisign
+import i18n
 
 type
   FaseDownload* = enum fdBaixando, fdVerificandoAssinatura, fdVerificandoHash
@@ -69,22 +70,30 @@ proc baixarEVerificar*(urlSums, urlAssinatura, urlBinario, nomeBinario: string,
     assinatura = baixarTexto(cliente, urlAssinatura)
   except Exception as e:
     escreverLog("Atualização: falha ao baixar SHA256SUMS/assinatura: " & e.msg)
-    return ResultadoDownload(ok: false, erro: "Não foi possível baixar as informações de verificação. Tente novamente mais tarde.")
+    return ResultadoDownload(ok: false, erro: t("Não foi possível baixar as informações de verificação. Tente novamente mais tarde.",
+      "Couldn't download the verification info. Try again later.",
+      "No se pudo descargar la información de verificación. Inténtalo más tarde."))
 
   if aoProgredir != nil:
     try: aoProgredir(fdVerificandoAssinatura, 0, 0)
     except Exception: discard
   if minisign.CHAVE_PUBLICA_MINISIGN.len == 0 or not criptoDisponivel():
     escreverLog("Atualização: verificação de assinatura indisponível (sem chave pública ou sem libcrypto).")
-    return ResultadoDownload(ok: false, erro: "Não foi possível verificar a segurança da atualização. Atualização cancelada.")
+    return ResultadoDownload(ok: false, erro: t("Não foi possível verificar a segurança da atualização. Atualização cancelada.",
+      "Couldn't verify the update security. Update cancelled.",
+      "No se pudo comprobar la seguridad de la actualización. Actualización cancelada."))
   if not verificarAssinaturaMinisign(sums, assinatura, minisign.CHAVE_PUBLICA_MINISIGN):
     escreverLog("Atualização: assinatura do SHA256SUMS é inválida.")
-    return ResultadoDownload(ok: false, erro: "A assinatura do arquivo de verificação é inválida. Atualização cancelada por segurança.")
+    return ResultadoDownload(ok: false, erro: t("A assinatura do arquivo de verificação é inválida. Atualização cancelada por segurança.",
+      "The verification file signature is invalid. Update cancelled for safety.",
+      "La firma del archivo de verificación no es válida. Actualización cancelada por seguridad."))
 
   let hashEsperado = extrairHashEsperado(sums, nomeBinario)
   if hashEsperado.len == 0:
     escreverLog("Atualização: " & nomeBinario & " não está listado no SHA256SUMS.")
-    return ResultadoDownload(ok: false, erro: "O arquivo da atualização não foi encontrado na lista verificada. Atualização cancelada.")
+    return ResultadoDownload(ok: false, erro: t("O arquivo da atualização não foi encontrado na lista verificada. Atualização cancelada.",
+      "The update file was not in the verified list. Update cancelled.",
+      "El archivo de la actualización no está en la lista verificada. Actualización cancelada."))
 
   let destino = pastaTemp() / (nomeBinario & ".tmp")
   apagarSeExistir(destino)
@@ -93,7 +102,9 @@ proc baixarEVerificar*(urlSums, urlAssinatura, urlBinario, nomeBinario: string,
     if cancelamentoPedido != nil and cancelamentoPedido[].load:
       return ResultadoDownload(ok: false, erro: "CANCELADO")
     escreverLog("Atualização: falha de rede ao baixar " & nomeBinario)
-    return ResultadoDownload(ok: false, erro: "A conexão caiu durante o download. Tente novamente mais tarde.")
+    return ResultadoDownload(ok: false, erro: t("A conexão caiu durante o download. Tente novamente mais tarde.",
+      "The connection dropped during the download. Try again later.",
+      "Se cayó la conexión durante la descarga. Inténtalo más tarde."))
 
   if aoProgredir != nil:
     try: aoProgredir(fdVerificandoHash, 0, 0)
@@ -103,6 +114,8 @@ proc baixarEVerificar*(urlSums, urlAssinatura, urlBinario, nomeBinario: string,
     apagarSeExistir(destino)
     escreverLog("Atualização: hash de " & nomeBinario & " não corresponde ao SHA256SUMS (esperado " &
                 hashEsperado & ", obtido " & hashReal & ").")
-    return ResultadoDownload(ok: false, erro: "O arquivo baixado não corresponde ao esperado (hash diferente). Atualização cancelada por segurança.")
+    return ResultadoDownload(ok: false, erro: t("O arquivo baixado não corresponde ao esperado (hash diferente). Atualização cancelada por segurança.",
+      "The downloaded file doesn't match (different hash). Update cancelled for safety.",
+      "El archivo descargado no coincide (hash distinto). Actualización cancelada por seguridad."))
 
   ResultadoDownload(ok: true, caminhoArquivo: destino, erro: "")

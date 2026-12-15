@@ -2,7 +2,7 @@
 import winim/lean
 import winim/inc/shellapi
 import std/[os, strutils, json, sets]
-import acessibilidade, winutil, anexos, emojiview, audio, contatos, statusregras, tema, msgmenu
+import acessibilidade, winutil, anexos, emojiview, audio, contatos, statusregras, tema, msgmenu, i18n
 from wppapi import enviarComando, CMD_PUBLICAR_STATUS
 
 const
@@ -277,13 +277,13 @@ proc contarCurtidasViewers(lista: seq[VisualizadorStatus]): int =
 
 proc tituloCabecalhoVistos(lista: seq[VisualizadorStatus], total: int): string =
   let base =
-    if total == 0: "Nenhuma visualização registrada até agora."
-    elif total == 1: "Visualizado por 1 pessoa"
-    else: "Visualizado por " & $total & " pessoas"
+    if total == 0: t("Nenhuma visualização registrada até agora.", "No views recorded yet.", "Ninguna visualización registrada hasta ahora.")
+    elif total == 1: t("Visualizado por 1 pessoa", "Viewed by 1 person", "Visto por 1 persona")
+    else: t("Visualizado por ", "Viewed by ", "Visto por ") & $total & t(" pessoas", " people", " personas")
   if total == 0: return base
   let curt = contarCurtidasViewers(lista)
-  if curt == 1: base & " — ❤️ 1 curtida."
-  elif curt > 1: base & " — ❤️ " & $curt & " curtidas."
+  if curt == 1: base & t(" — ❤️ 1 curtida.", " — ❤️ 1 like.", " — ❤️ 1 me gusta.")
+  elif curt > 1: base & " — ❤️ " & $curt & t(" curtidas.", " likes.", " me gusta.")
   else: base & "."
 
 proc formatarLinhaVisualizador(v: VisualizadorStatus): string =
@@ -328,12 +328,12 @@ proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
   ## Abre a lista acessível de quem visualizou um status meu (navegável por setas).
   if pai == 0: return
   if not supported:
-    falar(if msgIndisp.len > 0: msgIndisp else: "Lista de quem viu indisponível nesta versão.")
+    falar(if msgIndisp.len > 0: msgIndisp else: t("Lista de quem viu indisponível nesta versão.", "The viewer list is unavailable in this version.", "La lista de quién vio no está disponible en esta versión."))
     return
 
   var fechou = false
   var lst: HWND = 0
-  var m = iniciarModalNs(pai, "Quem viu este status", 460, 380, proc(id, code: int) =
+  var m = iniciarModalNs(pai, t("Quem viu este status", "Who viewed this status", "Quién vio este estado"), 460, 380, proc(id, code: int) =
     if id == ID_VW_FECHAR: fechou = true
     elif id == ID_VW_LISTA and code == LBN_SELCHANGE_NS and not leitorDeTelaAtivo() and lst != 0:
       let sel = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
@@ -351,7 +351,7 @@ proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
   lst = criarControleDlg(m.dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     14, 40, cw - 28, ch - 96, ID_VW_LISTA, font, WS_EX_CLIENTEDGE)
-  let btnFechar = criarBotaoNs(m.dlg, "Fechar", cw - 134, ch - 44, 120, 32, ID_VW_FECHAR, font, padrao = true)
+  let btnFechar = criarBotaoNs(m.dlg, t("Fechar", "Close", "Cerrar"), cw - 134, ch - 44, 120, 32, ID_VW_FECHAR, font, padrao = true)
 
   if viewers.len == 0: listaAdicionar(lst, txtCab)
   else:
@@ -413,7 +413,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   contatosNsAtualizados = contatosSalvos
 
   var tratarComando: CbComandoModal
-  var m = iniciarModalNs(pai, "Novo status", 560, 490,
+  var m = iniciarModalNs(pai, t("Novo status", "New status", "Nuevo estado"), 560, 490,
     proc(id, code: int) =
       if tratarComando != nil: tratarComando(id, code),
     comDrag = true)
@@ -427,66 +427,68 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   let ch = rc.bottom.int
   let font = fontePadraoDialogo(hFont)
 
-  let btnMenuTexto  = criarBotaoNs(dlg, "Texto", 18, 22, cw - 36, 40, ID_NS_MENU_TEXTO, font)
-  let btnMenuMidia  = criarBotaoNs(dlg, "Foto ou vídeo", 18, 72, cw - 36, 40, ID_NS_MENU_MIDIA, font)
-  let btnMenuVoz    = criarBotaoNs(dlg, "Voz", 18, 122, cw - 36, 40, ID_NS_MENU_VOZ, font)
-  let btnMenuFechar = criarBotaoNs(dlg, "Fechar", 18, 182, 160, 36, ID_NS_MENU_FECHAR, font)
+  let btnMenuTexto  = criarBotaoNs(dlg, t("Texto", "Text", "Texto"), 18, 22, cw - 36, 40, ID_NS_MENU_TEXTO, font)
+  let btnMenuMidia  = criarBotaoNs(dlg, t("Foto ou vídeo", "Photo or video", "Foto o video"), 18, 72, cw - 36, 40, ID_NS_MENU_MIDIA, font)
+  let btnMenuVoz    = criarBotaoNs(dlg, t("Voz", "Voice", "Voz"), 18, 122, cw - 36, 40, ID_NS_MENU_VOZ, font)
+  let btnMenuFechar = criarBotaoNs(dlg, t("Fechar", "Close", "Cerrar"), 18, 182, 160, 36, ID_NS_MENU_FECHAR, font)
 
-  let lblTexto     = criarControleDlg(dlg, "STATIC", "Texto do status, limite de 700 caracteres", SS_LEFT,
+  let lblTexto     = criarControleDlg(dlg, "STATIC", t("Texto do status, limite de 700 caracteres", "Status text, 700 character limit", "Texto del estado, límite de 700 caracteres"), SS_LEFT,
     18, 14, cw - 36, 22, ID_NS_LBL_TEXTO, font)
   let edTexto      = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN or WS_VSCROLL,
     18, 38, cw - 36, 156, ID_NS_ED_TEXTO, font, WS_EX_CLIENTEDGE)
   discard SendMessageW(edTexto, EM_LIMITTEXT, MAX_TEXTO_STATUS.WPARAM, 0)
-  let btnTxtEmojis = criarBotaoNs(dlg, "Emojis", 18, 204, cw - 36, 32, ID_NS_BTN_EMOJIS_T, font)
-  let btnTxtCor    = criarBotaoNs(dlg, "Cor de fundo, verde-escuro", 18, 244, cw - 36, 32, ID_NS_BTN_COR, font)
-  let btnTxtFonte  = criarBotaoNs(dlg, "Fonte, padrão", 18, 284, cw - 36, 32, ID_NS_BTN_FONTE, font)
-  let btnTxtPriv   = criarBotaoNs(dlg, "Quem pode ver, meus contatos", 18, 324, cw - 36, 32, ID_NS_BTN_PRIV_T, font)
-  let btnTxtPub    = criarBotaoNs(dlg, "Publicar", 18, 366, 160, 36, ID_NS_BTN_PUB_T, font)
-  let btnTxtCanc   = criarBotaoNs(dlg, "Cancelar", 190, 366, 160, 36, ID_NS_BTN_CANC_T, font)
+  let btnTxtEmojis = criarBotaoNs(dlg, t("Emojis", "Emoji", "Emojis"), 18, 204, cw - 36, 32, ID_NS_BTN_EMOJIS_T, font)
+  let btnTxtCor    = criarBotaoNs(dlg, t("Cor de fundo, verde-escuro", "Background color, dark green", "Color de fondo, verde oscuro"), 18, 244, cw - 36, 32, ID_NS_BTN_COR, font)
+  let btnTxtFonte  = criarBotaoNs(dlg, t("Fonte, padrão", "Font, default", "Fuente, predeterminada"), 18, 284, cw - 36, 32, ID_NS_BTN_FONTE, font)
+  let btnTxtPriv   = criarBotaoNs(dlg, t("Quem pode ver, meus contatos", "Who can view, my contacts", "Quién puede ver, mis contactos"), 18, 324, cw - 36, 32, ID_NS_BTN_PRIV_T, font)
+  let btnTxtPub    = criarBotaoNs(dlg, t("Publicar", "Post", "Publicar"), 18, 366, 160, 36, ID_NS_BTN_PUB_T, font)
+  let btnTxtCanc   = criarBotaoNs(dlg, t("Cancelar", "Cancel", "Cancelar"), 190, 366, 160, 36, ID_NS_BTN_CANC_T, font)
 
   let lblMidiaDica     = criarControleDlg(dlg, "STATIC",
-    "Escolha um arquivo do computador, arraste e solte aqui ou cole com Ctrl+V (JPG, PNG, WebP, MP4 ou 3GP).",
+    t("Escolha um arquivo do computador, arraste e solte aqui ou cole com Ctrl+V (JPG, PNG, WebP, MP4 ou 3GP).",
+      "Choose a file from the computer, drag and drop it here, or paste with Ctrl+V (JPG, PNG, WebP, MP4, or 3GP).",
+      "Elige un archivo del computador, arrástralo aquí o pégalo con Ctrl+V (JPG, PNG, WebP, MP4 o 3GP)."),
     SS_LEFT, 18, 16, cw - 36, 38, ID_NS_LBL_MIDIA, font)
-  let btnMidiaEscolher = criarBotaoNs(dlg, "Escolher arquivo do computador", 18, 62, cw - 36, 44, ID_NS_BTN_ESCOLHER, font)
-  let btnMidiaCanc0    = criarBotaoNs(dlg, "Cancelar", 18, 118, 160, 36, ID_NS_BTN_CANC_M0, font)
+  let btnMidiaEscolher = criarBotaoNs(dlg, t("Escolher arquivo do computador", "Choose a file from the computer", "Elegir archivo del computador"), 18, 62, cw - 36, 44, ID_NS_BTN_ESCOLHER, font)
+  let btnMidiaCanc0    = criarBotaoNs(dlg, t("Cancelar", "Cancel", "Cancelar"), 18, 118, 160, 36, ID_NS_BTN_CANC_M0, font)
 
-  let btnMidiaDet    = criarBotaoNs(dlg, "Detalhes da mídia", 18, 14, cw - 36, 36, ID_NS_BTN_DETALHES, font)
-  let lblLegenda     = criarControleDlg(dlg, "STATIC", "Legenda opcional, limite de 1.024 caracteres", SS_LEFT,
+  let btnMidiaDet    = criarBotaoNs(dlg, t("Detalhes da mídia", "Media details", "Detalles del archivo"), 18, 14, cw - 36, 36, ID_NS_BTN_DETALHES, font)
+  let lblLegenda     = criarControleDlg(dlg, "STATIC", t("Legenda opcional, limite de 1.024 caracteres", "Optional caption, 1,024 character limit", "Leyenda opcional, límite de 1.024 caracteres"), SS_LEFT,
     18, 58, cw - 36, 22, ID_NS_LBL_LEGENDA, font)
   let edLegenda      = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN or WS_VSCROLL,
     18, 82, cw - 36, 108, ID_NS_ED_LEGENDA, font, WS_EX_CLIENTEDGE)
   discard SendMessageW(edLegenda, EM_LIMITTEXT, MAX_LEGENDA_STATUS.WPARAM, 0)
-  let btnLegEmojis   = criarBotaoNs(dlg, "Emojis", 18, 198, cw - 36, 30, ID_NS_BTN_EMOJIS_L, font)
-  let btnMidiaTrocar = criarBotaoNs(dlg, "Trocar arquivo", 18, 234, (cw - 44) div 2, 32, ID_NS_BTN_TROCAR, font)
-  let btnMidiaRem    = criarBotaoNs(dlg, "Remover mídia", 26 + (cw - 44) div 2, 234, (cw - 44) div 2, 32, ID_NS_BTN_REMOVER, font)
-  let btnMidiaPriv   = criarBotaoNs(dlg, "Quem pode ver, meus contatos", 18, 274, cw - 36, 32, ID_NS_BTN_PRIV_M, font)
-  let btnMidiaPub    = criarBotaoNs(dlg, "Publicar", 18, 316, 160, 36, ID_NS_BTN_PUB_M, font)
-  let btnMidiaCanc1  = criarBotaoNs(dlg, "Cancelar", 190, 316, 160, 36, ID_NS_BTN_CANC_M1, font)
+  let btnLegEmojis   = criarBotaoNs(dlg, t("Emojis", "Emoji", "Emojis"), 18, 198, cw - 36, 30, ID_NS_BTN_EMOJIS_L, font)
+  let btnMidiaTrocar = criarBotaoNs(dlg, t("Trocar arquivo", "Change file", "Cambiar archivo"), 18, 234, (cw - 44) div 2, 32, ID_NS_BTN_TROCAR, font)
+  let btnMidiaRem    = criarBotaoNs(dlg, t("Remover mídia", "Remove media", "Quitar archivo"), 26 + (cw - 44) div 2, 234, (cw - 44) div 2, 32, ID_NS_BTN_REMOVER, font)
+  let btnMidiaPriv   = criarBotaoNs(dlg, t("Quem pode ver, meus contatos", "Who can view, my contacts", "Quién puede ver, mis contactos"), 18, 274, cw - 36, 32, ID_NS_BTN_PRIV_M, font)
+  let btnMidiaPub    = criarBotaoNs(dlg, t("Publicar", "Post", "Publicar"), 18, 316, 160, 36, ID_NS_BTN_PUB_M, font)
+  let btnMidiaCanc1  = criarBotaoNs(dlg, t("Cancelar", "Cancel", "Cancelar"), 190, 316, 160, 36, ID_NS_BTN_CANC_M1, font)
 
-  let btnVozGravar   = criarBotaoNs(dlg, "Mensagem de voz", 18, 16, cw - 36, 40, ID_NS_BTN_VOZ_REC, font)
-  let btnVozAudioPc  = criarBotaoNs(dlg, "Gravar áudio do sistema", 18, 62, cw - 36, 40, ID_NS_BTN_VOZ_PC, font)
-  definirNomeAcessivel(btnVozAudioPc, "Gravar áudio do sistema, recolhido")
-  let btnVozPausar   = criarBotaoNs(dlg, "Pausar", 18, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAU, font)
-  let btnVozParar    = criarBotaoNs(dlg, "Parar", 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAR, font)
-  let btnVozOuvir    = criarBotaoNs(dlg, "Ouvir", 18, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_OUV, font)
-  let btnVozRegravar = criarBotaoNs(dlg, "Regravar", 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_REG, font)
-  let btnVozDesc     = criarBotaoNs(dlg, "Descartar", 18, 74, cw - 36, 34, ID_NS_BTN_VOZ_DESC, font)
-  let btnVozPriv     = criarBotaoNs(dlg, "Quem pode ver, meus contatos", 18, 114, cw - 36, 34, ID_NS_BTN_PRIV_V, font)
-  let btnVozPub      = criarBotaoNs(dlg, "Publicar", 18, 160, 160, 36, ID_NS_BTN_PUB_V, font)
-  let btnVozCanc     = criarBotaoNs(dlg, "Cancelar", 190, 160, 160, 36, ID_NS_BTN_CANC_V, font)
+  let btnVozGravar   = criarBotaoNs(dlg, t("Mensagem de voz", "Voice message", "Mensaje de voz"), 18, 16, cw - 36, 40, ID_NS_BTN_VOZ_REC, font)
+  let btnVozAudioPc  = criarBotaoNs(dlg, t("Gravar áudio do sistema", "Record system audio", "Grabar audio del sistema"), 18, 62, cw - 36, 40, ID_NS_BTN_VOZ_PC, font)
+  definirNomeAcessivel(btnVozAudioPc, rotuloAudioSistema(false))
+  let btnVozPausar   = criarBotaoNs(dlg, t("Pausar", "Pause", "Pausar"), 18, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAU, font)
+  let btnVozParar    = criarBotaoNs(dlg, t("Parar", "Stop", "Detener"), 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 40, ID_NS_BTN_VOZ_PAR, font)
+  let btnVozOuvir    = criarBotaoNs(dlg, t("Ouvir", "Play", "Escuchar"), 18, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_OUV, font)
+  let btnVozRegravar = criarBotaoNs(dlg, t("Regravar", "Record again", "Grabar de nuevo"), 26 + (cw - 44) div 2, 24, (cw - 44) div 2, 38, ID_NS_BTN_VOZ_REG, font)
+  let btnVozDesc     = criarBotaoNs(dlg, t("Descartar", "Discard", "Descartar"), 18, 74, cw - 36, 34, ID_NS_BTN_VOZ_DESC, font)
+  let btnVozPriv     = criarBotaoNs(dlg, t("Quem pode ver, meus contatos", "Who can view, my contacts", "Quién puede ver, mis contactos"), 18, 114, cw - 36, 34, ID_NS_BTN_PRIV_V, font)
+  let btnVozPub      = criarBotaoNs(dlg, t("Publicar", "Post", "Publicar"), 18, 160, 160, 36, ID_NS_BTN_PUB_V, font)
+  let btnVozCanc     = criarBotaoNs(dlg, t("Cancelar", "Cancel", "Cancelar"), 190, 160, 160, 36, ID_NS_BTN_CANC_V, font)
 
-  let lblPrivTit     = criarControleDlg(dlg, "STATIC", "Quem pode ver", SS_LEFT, 18, 12, cw - 36, 20, ID_NS_PRIV_TIT, font)
-  let chkPrivCont    = mkCheck(dlg, "Meus contatos", 18, 36, cw - 36, 26, ID_NS_PRIV_CONT, true, font)
-  let chkPrivExc     = mkCheck(dlg, "Meus contatos, exceto...", 18, 66, cw - 36, 26, ID_NS_PRIV_EXC, false, font)
-  let chkPrivApenas  = mkCheck(dlg, "Compartilhar apenas com...", 18, 96, cw - 36, 26, ID_NS_PRIV_APENAS, false, font)
-  let lblPrivBusca   = criarControleDlg(dlg, "STATIC", "Pesquisar contatos", SS_LEFT, 18, 128, cw - 36, 20, ID_NS_PRIV_LBL_BSC, font)
+  let lblPrivTit     = criarControleDlg(dlg, "STATIC", t("Quem pode ver", "Who can view", "Quién puede ver"), SS_LEFT, 18, 12, cw - 36, 20, ID_NS_PRIV_TIT, font)
+  let chkPrivCont    = mkCheck(dlg, t("Meus contatos", "My contacts", "Mis contactos"), 18, 36, cw - 36, 26, ID_NS_PRIV_CONT, true, font)
+  let chkPrivExc     = mkCheck(dlg, t("Meus contatos, exceto...", "My contacts, except...", "Mis contactos, excepto..."), 18, 66, cw - 36, 26, ID_NS_PRIV_EXC, false, font)
+  let chkPrivApenas  = mkCheck(dlg, t("Compartilhar apenas com...", "Share only with...", "Compartir solo con..."), 18, 96, cw - 36, 26, ID_NS_PRIV_APENAS, false, font)
+  let lblPrivBusca   = criarControleDlg(dlg, "STATIC", t("Pesquisar contatos", "Search contacts", "Buscar contactos"), SS_LEFT, 18, 128, cw - 36, 20, ID_NS_PRIV_LBL_BSC, font)
   let edPrivBusca    = criarControleDlg(dlg, "EDIT", "", WS_TABSTOP or ES_AUTOHSCROLL, 18, 150, cw - 36, 26, ID_NS_PRIV_BUSCA, font, WS_EX_CLIENTEDGE)
   let lblPrivContag  = criarControleDlg(dlg, "STATIC", "", SS_LEFT, 18, 180, cw - 36, 18, ID_NS_PRIV_CONTAG, font)
   let lstPrivCont    = criarControleDlg(dlg, "LISTBOX", "", WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     18, 200, cw - 36, ch - 256, ID_NS_PRIV_LISTA, font, WS_EX_CLIENTEDGE)
-  let btnPrivOk      = criarBotaoNs(dlg, "Concluído", 18, ch - 46, 160, 34, ID_NS_PRIV_OK, font)
+  let btnPrivOk      = criarBotaoNs(dlg, t("Concluído", "Done", "Listo"), 18, ch - 46, 160, 34, ID_NS_PRIV_OK, font)
   let checksPriv     = [chkPrivCont, chkPrivExc, chkPrivApenas]
 
   let todosControles = [
@@ -545,30 +547,30 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc anunciarCheckboxPriv(h: HWND, sempre: bool = true) =
     if h == 0 or (not sempre and leitorDeTelaAtivo()): return
-    falar(getWinText(h) & (if isChecked(h): ", marcado" else: ", desmarcado"))
+    falar(getWinText(h) & (if isChecked(h): t(", marcado", ", checked", ", marcado") else: t(", desmarcado", ", unchecked", ", desmarcado")))
 
   proc textoFocoAtual(h: HWND): string =
     if h == edTexto: getWinText(lblTexto) & ". " & getWinText(edTexto)
     elif h == edLegenda: getWinText(lblLegenda) & ". " & getWinText(edLegenda)
-    elif h == edPrivBusca: "Pesquisar contatos"
+    elif h == edPrivBusca: t("Pesquisar contatos", "Search contacts", "Buscar contactos")
     elif h == lstPrivCont:
       let s = SendMessageW(lstPrivCont, LB_GETCURSEL, 0, 0).int
-      if s >= 0: listaTexto(lstPrivCont, s) else: "Contatos"
-    elif h == btnVozAudioPc: "Gravar áudio do sistema, recolhido"
-    elif h in checksPriv: getWinText(h) & (if isChecked(h): ", marcado" else: ", desmarcado")
+      if s >= 0: listaTexto(lstPrivCont, s) else: t("Contatos", "Contacts", "Contactos")
+    elif h == btnVozAudioPc: rotuloAudioSistema(false)
+    elif h in checksPriv: getWinText(h) & (if isChecked(h): t(", marcado", ", checked", ", marcado") else: t(", desmarcado", ", unchecked", ", desmarcado"))
     else: getWinText(h)
 
   proc rotuloPrivacidade(): string =
     case modoPriv
-    of mpsContatos: "meus contatos"
+    of mpsContatos: t("meus contatos", "my contacts", "mis contactos")
     of mpsExceto:
-      if jidsMarcados.len == 0: "meus contatos, sem exceções"
-      elif jidsMarcados.len == 1: "meus contatos, exceto 1 contato"
-      else: "meus contatos, exceto " & $jidsMarcados.len & " contatos"
+      if jidsMarcados.len == 0: t("meus contatos, sem exceções", "my contacts, with no exceptions", "mis contactos, sin excepciones")
+      elif jidsMarcados.len == 1: t("meus contatos, exceto 1 contato", "my contacts, except 1 contact", "mis contactos, excepto 1 contacto")
+      else: t("meus contatos, exceto ", "my contacts, except ", "mis contactos, excepto ") & $jidsMarcados.len & t(" contatos", " contacts", " contactos")
     of mpsApenas:
-      if jidsMarcados.len == 0: "compartilhar apenas com (nenhum selecionado)"
-      elif jidsMarcados.len == 1: "compartilhar apenas com 1 contato"
-      else: "compartilhar apenas com " & $jidsMarcados.len & " contatos"
+      if jidsMarcados.len == 0: t("compartilhar apenas com (nenhum selecionado)", "share only with (none selected)", "compartir solo con (ninguno seleccionado)")
+      elif jidsMarcados.len == 1: t("compartilhar apenas com 1 contato", "share only with 1 contact", "compartir solo con 1 contacto")
+      else: t("compartilhar apenas com ", "share only with ", "compartir solo con ") & $jidsMarcados.len & t(" contatos", " contacts", " contactos")
 
   proc preencherListaPrivacidade(jidFocar: string = "") =
     let q = getWinText(edPrivBusca)
@@ -583,7 +585,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     var selNova = 0
     for i, c in contatosPrivVisiveis:
       if chAlvo.len > 0 and chaveCanonicaContato(c.jid) == chAlvo: selNova = i
-      listaAdicionar(lstPrivCont, (if contatoMarcado(c): "Marcado, " else: "") & c.nomeCompleto)
+      listaAdicionar(lstPrivCont, (if contatoMarcado(c): t("Marcado, ", "Checked, ", "Marcado, ") else: "") & c.nomeCompleto)
     if contatosPrivVisiveis.len > 0:
       discard SendMessageW(lstPrivCont, LB_SETCURSEL, selNova.WPARAM, 0)
     setWinText(lblPrivContag, textoContagemContatos(contatosPrivVisiveis.len))
@@ -616,7 +618,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc atualizarControlesTela(focar: HWND = 0, anuncio: string = "") =
     let vis = controlesVisiveisAtual()
-    let rPriv = "Quem pode ver, " & rotuloPrivacidade()
+    let rPriv = t("Quem pode ver, ", "Who can view, ", "Quién puede ver, ") & rotuloPrivacidade()
     for b in [btnTxtPriv, btnMidiaPriv, btnVozPriv]: setWinText(b, rPriv)
     for h in vis: mostrarCtrl(h, true)
     if telaAtual == stTexto:
@@ -635,10 +637,10 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     let nome = extractFilename(midiaCaminho)
     let tamTxt = tamanhoTexto(midiaVal.tamanho)
     if midiaVal.tipo == tmsVideo:
-      "Detalhes da mídia: " & nome & ", vídeo " & midiaVal.formato & ", " &
+      t("Detalhes da mídia: ", "Media details: ", "Detalles del archivo: ") & nome & t(", vídeo ", ", video ", ", video ") & midiaVal.formato & ", " &
         formatarDuracaoFalada(midiaVal.duracaoSeg) & ", " & tamTxt
     else:
-      "Detalhes da mídia: " & nome & ", foto " & midiaVal.formato & ", " & tamTxt
+      t("Detalhes da mídia: ", "Media details: ", "Detalles del archivo: ") & nome & t(", foto ", ", photo ", ", foto ") & midiaVal.formato & ", " & tamTxt
 
   proc limparAudioVozTemp() =
     if vozPreviaTocando:
@@ -662,7 +664,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc confirmarDescarte(): bool =
     if not temConteudoNaoPublicado(): return true
-    confirmarSimNaoAcessivel(dlg, hFont, "Novo status", "Descartar o conteúdo deste status?", "Não", "Sim")
+    confirmarSimNaoAcessivel(dlg, hFont, t("Novo status", "New status", "Nuevo estado"),
+      t("Descartar o conteúdo deste status?", "Discard this status?", "¿Descartar el contenido de este estado?"),
+      t("Não", "No", "No"), t("Sim", "Yes", "Sí"))
 
   proc validarEAplicarMidia(caminho: string, deClipboard: bool, focoErro: HWND) =
     if caminho.len == 0: return
@@ -673,8 +677,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       return
 
     if telaAtual == stTexto:
-      if not confirmarSimNaoAcessivel(dlg, hFont, "Novo status",
-          "Colar essa mídia muda o status para foto ou vídeo. Continuar?", "Não", "Sim"):
+      if not confirmarSimNaoAcessivel(dlg, hFont, t("Novo status", "New status", "Nuevo estado"),
+          t("Colar essa mídia muda o status para foto ou vídeo. Continuar?", "Pasting this media changes the status to photo or video. Continue?", "Pegar este archivo cambia el estado a foto o video. ¿Seguir?"),
+          t("Não", "No", "No"), t("Sim", "Yes", "Sí")):
         discard SetFocus(edTexto)
         return
       let txtAtual = getWinText(edTexto)
@@ -682,10 +687,12 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         if textoCabeNoLimite(txtAtual, MAX_LEGENDA_STATUS):
           setWinText(edLegenda, txtAtual)
         else:
-          falar("A legenda foi limitada a 1.024 caracteres.")
+          falar(t("A legenda foi limitada a 1.024 caracteres.", "The caption was limited to 1,024 characters.", "La leyenda se limitó a 1.024 caracteres."))
           setWinText(edLegenda, txtAtual[0 ..< min(txtAtual.len, MAX_LEGENDA_STATUS)])
     elif midiaCaminho.len > 0 and telaAtual == stMidiaPronta:
-      if not confirmarSimNaoAcessivel(dlg, hFont, "Novo status", "Substituir a mídia atual?", "Não", "Sim"):
+      if not confirmarSimNaoAcessivel(dlg, hFont, t("Novo status", "New status", "Nuevo estado"),
+          t("Substituir a mídia atual?", "Replace the current media?", "¿Reemplazar el archivo actual?"),
+          t("Não", "No", "No"), t("Sim", "Yes", "Sí")):
         if focoErro != 0: discard SetFocus(focoErro)
         return
 
@@ -697,11 +704,11 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     let nome = extractFilename(caminho)
     let msgFala =
       if deClipboard:
-        (if val.tipo == tmsVideo: "Vídeo colado, " & nome & ", adicionado ao status."
-         else: "Imagem colada, " & nome & ", adicionada ao status.")
+        (if val.tipo == tmsVideo: t("Vídeo colado, ", "Pasted video, ", "Video pegado, ") & nome & t(", adicionado ao status.", ", added to the status.", ", añadido al estado.")
+         else: t("Imagem colada, ", "Pasted image, ", "Imagen pegada, ") & nome & t(", adicionada ao status.", ", added to the status.", ", añadida al estado."))
       else:
-        (if val.tipo == tmsVideo: "Vídeo adicionado, " & nome & ", " & formatarDuracaoFalada(val.duracaoSeg) & "."
-         else: "Foto adicionada, " & nome & ".")
+        (if val.tipo == tmsVideo: t("Vídeo adicionado, ", "Video added, ", "Video añadido, ") & nome & ", " & formatarDuracaoFalada(val.duracaoSeg) & "."
+         else: t("Foto adicionada, ", "Photo added, ", "Foto añadida, ") & nome & ".")
     telaAtual = stMidiaPronta
     atualizarControlesTela(btnMidiaDet, msgFala)
 
@@ -709,7 +716,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     let emCampoTexto = (focoAtual == edTexto) or (focoAtual == edLegenda) or (focoAtual == edPrivBusca)
     var arqs = arquivosDaAreaDeTransferencia()
     if arqs.len == 0 and pastasIgnoradas > 0:
-      falar("Pastas não são compatíveis com o status do WhatsApp. Use fotos em JPG, PNG ou WebP, ou vídeos em MP4 ou 3GP.")
+      falar(t("Pastas não são compatíveis com o status do WhatsApp. Use fotos em JPG, PNG ou WebP, ou vídeos em MP4 ou 3GP.",
+        "Folders are not supported in WhatsApp status. Use JPG, PNG, or WebP photos, or MP4 or 3GP videos.",
+        "Las carpetas no sirven para el estado de WhatsApp. Usa fotos JPG, PNG o WebP, o videos MP4 o 3GP."))
       return true
     var arqEscolhido = if arqs.len > 0: arqs[0] else: ""
     if arqEscolhido.len == 0:
@@ -717,7 +726,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       if not temTxt: arqEscolhido = imagemClipboardParaTemp()
       if arqEscolhido.len == 0:
         if not emCampoTexto:
-          falar("Nenhuma foto ou vídeo encontrado na área de transferência. Copie um arquivo, arraste ou pressione Enter para procurar no computador.")
+          falar(t("Nenhuma foto ou vídeo encontrado na área de transferência. Copie um arquivo, arraste ou pressione Enter para procurar no computador.",
+            "No photo or video found on the clipboard. Copy a file, drag it, or press Enter to browse the computer.",
+            "No hay foto ni video en el portapapeles. Copia un archivo, arrástralo o pulsa Enter para buscar en el computador."))
           return true
         return false
     validarEAplicarMidia(arqEscolhido, deClipboard = true,
@@ -760,7 +771,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     if modoPriv == mpsApenas:
       if selecionados.len == 0:
         okOut = false
-        erroOut = "Selecione ao menos um contato para compartilhar."
+        erroOut = t("Selecione ao menos um contato para compartilhar.", "Select at least one contact to share with.", "Selecciona al menos un contacto para compartir.")
         return
       if not payload.isNil:
         payload["privacyMode"] = %"only"
@@ -777,7 +788,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         return
       if todosValidados.len == 0 and contatosPrivTodos.len > 0:
         okOut = false
-        erroOut = "Pelo menos um contato precisa poder ver o status."
+        erroOut = t("Pelo menos um contato precisa poder ver o status.", "At least one contact must be able to view the status.", "Al menos un contacto tiene que poder ver el estado.")
         return
       if not payload.isNil:
         payload["privacyMode"] = %"except"
@@ -801,11 +812,11 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       if not avisou700:
         avisou700 = true
         avisou650 = true
-        falar("700 de 700 caracteres. Limite atingido.", false)
+        falar(i18n.t("700 de 700 caracteres. Limite atingido.", "700 of 700 characters. Limit reached.", "700 de 700 caracteres. Límite alcanzado."), false)
     elif not avisou650:
       avisou700 = false
       avisou650 = true
-      falar("650 de 700 caracteres.", false)
+      falar(i18n.t("650 de 700 caracteres.", "650 of 700 characters.", "650 de 700 caracteres."), false)
 
   proc abrirEmojisPara(edAlvo: HWND) =
     if edAlvo == 0: return
@@ -824,11 +835,11 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     if telaAtual == stTexto:
       let txt = getWinText(edTexto)
       if txt.strip().len == 0:
-        falar("Digite um texto antes de publicar.")
+        falar(t("Digite um texto antes de publicar.", "Type some text before posting.", "Escribe un texto antes de publicar."))
         discard SetFocus(edTexto)
         return
       if not textoCabeNoLimite(txt, MAX_TEXTO_STATUS):
-        falar("O texto excede 700 caracteres.")
+        falar(t("O texto excede 700 caracteres.", "The text is over 700 characters.", "El texto pasa de 700 caracteres."))
         discard SetFocus(edTexto)
         return
       payload["tipo"] = %"text"
@@ -843,7 +854,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         return
       let leg = getWinText(edLegenda)
       if not textoCabeNoLimite(leg, MAX_LEGENDA_STATUS):
-        falar("A legenda ultrapassa 1.024 caracteres.")
+        falar(t("A legenda ultrapassa 1.024 caracteres.", "The caption is over 1,024 characters.", "La leyenda pasa de 1.024 caracteres."))
         discard SetFocus(edLegenda)
         return
       payload["tipo"] = %(if val.tipo == tmsVideo: "video" else: "image")
@@ -856,7 +867,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       payload["tipo"] = %"voice"
       payload["path"] = %vozArq
     else:
-      falar("Escolha ou grave um conteúdo antes de publicar.")
+      falar(t("Escolha ou grave um conteúdo antes de publicar.", "Choose or record something before posting.", "Elige o graba un contenido antes de publicar."))
       return
 
     while true:
@@ -865,7 +876,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       pubOk = false
       pubKind = ""
       pubErro = ""
-      falar("Publicando...")
+      falar(t("Publicando...", "Posting...", "Publicando..."))
       for h in todosControles:
         if IsWindowVisible(h) != 0: discard EnableWindow(h, FALSE)
       enviarComando(CMD_PUBLICAR_STATUS, $payload)
@@ -887,28 +898,29 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       if fechouDlgX or IsWindow(dlg) == 0: return
 
       let detalhe = if pubErro.len > 0: "\n" & pubErro else: ""
-      falar("Não foi possível publicar. Seu conteúdo continua aqui.")
-      let tentar = confirmarSimNaoAcessivel(dlg, hFont, "Erro ao publicar",
-        "Não foi possível publicar." & detalhe & "\n\nSeu conteúdo continua aqui.", "Cancelar", "Tentar novamente")
+      falar(t("Não foi possível publicar. Seu conteúdo continua aqui.", "Could not post. Your content is still here.", "No se pudo publicar. Tu contenido sigue aquí."))
+      let tentar = confirmarSimNaoAcessivel(dlg, hFont, t("Erro ao publicar", "Could not post", "Error al publicar"),
+        t("Não foi possível publicar.", "Could not post.", "No se pudo publicar.") & detalhe &
+        t("\n\nSeu conteúdo continua aqui.", "\n\nYour content is still here.", "\n\nTu contenido sigue aquí."),
+        t("Cancelar", "Cancel", "Cancelar"), t("Tentar novamente", "Try again", "Intentar de nuevo"))
       if not tentar:
         discard SetFocus(if telaAtual == stTexto: btnTxtPub elif telaAtual == stMidiaPronta: btnMidiaPub else: btnVozPub)
         return
 
   proc nomeBotaoAudioStatus(expandido: bool) =
-    definirNomeAcessivel(btnVozAudioPc, "Gravar áudio do sistema, " &
-      (if expandido: "expandido" else: "recolhido"))
+    definirNomeAcessivel(btnVozAudioPc, rotuloAudioSistema(expandido))
 
   proc entrarGravandoStatus() =
     vozEstado = evsGravando
     vozPausada = false
     vozSegundos = 0
-    setWinText(btnVozPausar, "Pausar")
+    setWinText(btnVozPausar, t("Pausar", "Pause", "Pausar"))
     discard SetTimer(dlg, TIMER_VOZ_NS, 1000, nil)
     atualizarControlesTela(btnVozPausar)
 
   proc iniciarGravacaoVozStatus(): bool =
     if vozEstado != evsOcioso or gravando:
-      falar("Já existe uma gravação em andamento.")
+      falar(t("Já existe uma gravação em andamento.", "A recording is already in progress.", "Ya hay una grabación en curso."))
       return false
     if iniciarGravacao():
       entrarGravandoStatus()
@@ -917,7 +929,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc gravacaoStatusLivre(): bool =
     if vozEstado != evsOcioso or gravando:
-      falar("Já existe uma gravação em andamento.")
+      falar(t("Já existe uma gravação em andamento.", "A recording is already in progress.", "Ya hay una grabación en curso."))
       discard SetFocus(btnVozAudioPc)
       return false
     true
@@ -932,20 +944,20 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   proc escolherAplicativosAudioStatus() =
     let apps = listarAplicativosAudioStatus()
     if apps.len == 0:
-      falar("Nenhum aplicativo aberto para gravar.")
+      falar(t("Nenhum aplicativo aberto para gravar.", "No open app to record.", "Ninguna aplicación abierta para grabar."))
       discard SetFocus(btnVozAudioPc)
       return
-    let dlgApps = criarDialogoModal(dlg, "Selecionar aplicativos para gravar", 480, 420)
+    let dlgApps = criarDialogoModal(dlg, t("Selecionar aplicativos para gravar", "Select apps to record", "Seleccionar aplicaciones para grabar"), 480, 420)
     if dlgApps == 0: return
     let fonteApps = fontePadraoDialogo(hFont)
     let lst = criarControleDlg(dlgApps, "LISTBOX", "",
       WS_TABSTOP or WS_VSCROLL or LBS_MULTIPLESEL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
       12, 12, 440, 300, ID_NS_DLG_AUDIO_LISTA, fonteApps, WS_EX_CLIENTEDGE)
-    discard criarControleDlg(dlgApps, "BUTTON", "Gravar selecionados",
+    discard criarControleDlg(dlgApps, "BUTTON", t("Gravar selecionados", "Record selected", "Grabar seleccionados"),
       WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 328, 200, 36, ID_NS_DLG_AUDIO_GRAVAR, fonteApps)
-    discard criarControleDlg(dlgApps, "BUTTON", "Cancelar",
+    discard criarControleDlg(dlgApps, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
       WS_TABSTOP or BS_PUSHBUTTON, 224, 328, 140, 36, ID_NS_DLG_AUDIO_CANCELAR, fonteApps)
-    definirNomeAcessivel(lst, "Aplicativos abertos. Espaço marca ou desmarca.")
+    definirNomeAcessivel(lst, t("Aplicativos abertos. Espaço marca ou desmarca.", "Open apps. Space checks or unchecks.", "Aplicaciones abiertas. Espacio marca o desmarca."))
     for a in apps: listaAdicionar(lst, a.titulo)
     discard SendMessageW(lst, 0x019E, 0, 0)
     nsDlgAudioPediuOk = false
@@ -954,7 +966,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     discard EnableWindow(dlg, FALSE)
     discard SetForegroundWindow(dlgApps)
     discard SetFocus(lst)
-    falar("Selecionar aplicativos para gravar. " & apps[0].titulo)
+    falar(t("Selecionar aplicativos para gravar. ", "Select apps to record. ", "Seleccionar aplicaciones para grabar. ") & apps[0].titulo)
 
     var pids: seq[uint32]
     var confirmou = false
@@ -975,7 +987,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
           let i = SendMessageW(lst, 0x019F, 0, 0).int
           if i >= 0 and i < apps.len:
             let marcado = SendMessageW(lst, 0x0187, i.WPARAM, 0) > 0
-            falar(apps[i].titulo & (if marcado: ", marcado" else: ", desmarcado"))
+            falar(apps[i].titulo & (if marcado: t(", marcado", ", checked", ", marcado") else: t(", desmarcado", ", unchecked", ", desmarcado")))
         continue
       discard TranslateMessage(msgApps.addr)
       discard DispatchMessage(msgApps.addr)
@@ -996,11 +1008,11 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     nomeBotaoAudioStatus(false)
     if not confirmou:
       discard SetFocus(btnVozAudioPc)
-      falar("Recolhido.")
+      falar(t("Recolhido.", "Collapsed.", "Contraído."))
       return
     if pids.len == 0:
       discard SetFocus(btnVozAudioPc)
-      falar("Nenhum aplicativo marcado. Recolhido.")
+      falar(t("Nenhum aplicativo marcado. Recolhido.", "No app checked. Collapsed.", "Ninguna aplicación marcada. Contraído."))
       return
     if not gravacaoStatusLivre(): return
     if iniciarGravacaoAplicativos(pids, nsIncluirMinhaVozAudio):
@@ -1012,26 +1024,27 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     ## Enter, Espaço ou Ctrl+Shift+R: abre o menu. Não inicia a gravação.
     if not gravacaoStatusLivre(): return
     nomeBotaoAudioStatus(true)
-    falar("Expandido.")
+    falar(t("Expandido.", "Expanded.", "Expandido."))
     let hMenu = CreatePopupMenu()
-    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_SISTEMA.UINT_PTR, "Gravar todo o áudio do sistema")
-    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_APPS.UINT_PTR, "Selecionar aplicativos para gravar")
+    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_SISTEMA.UINT_PTR, t("Gravar todo o áudio do sistema", "Record all system audio", "Grabar todo el audio del sistema"))
+    discard AppendMenuW(hMenu, MF_STRING, ID_NS_MENU_AUDIO_APPS.UINT_PTR, t("Selecionar aplicativos para gravar", "Select apps to record", "Seleccionar aplicaciones para grabar"))
     discard AppendMenuW(hMenu, MF_SEPARATOR, 0, "")
     let marcaVoz = UINT(MF_STRING) or UINT(if nsIncluirMinhaVozAudio: MF_CHECKED else: MF_UNCHECKED)
-    discard AppendMenuW(hMenu, marcaVoz, ID_NS_MENU_AUDIO_VOZ.UINT_PTR, "Incluir minha voz")
+    discard AppendMenuW(hMenu, marcaVoz, ID_NS_MENU_AUDIO_VOZ.UINT_PTR, t("Incluir minha voz", "Include my voice", "Incluir mi voz"))
     let cmd = mostrarPopup(dlg, hMenu, btnVozAudioPc, semVolta = true)
     nomeBotaoAudioStatus(false)
     case cmd
     of ID_NS_MENU_AUDIO_VOZ:
       nsIncluirMinhaVozAudio = not nsIncluirMinhaVozAudio
-      falar(if nsIncluirMinhaVozAudio: "Minha voz incluída." else: "Só o áudio do computador, sem a sua voz.")
+      falar(if nsIncluirMinhaVozAudio: t("Minha voz incluída.", "My voice is included.", "Mi voz está incluida.")
+            else: t("Só o áudio do computador, sem a sua voz.", "Only the computer audio, without your voice.", "Solo el audio del computador, sin tu voz."))
       discard SetFocus(btnVozAudioPc)
     of ID_NS_MENU_AUDIO_SISTEMA:
       comecarGravacaoComputadorStatus()
     of ID_NS_MENU_AUDIO_APPS:
       escolherAplicativosAudioStatus()
     else:
-      falar("Recolhido.")
+      falar(t("Recolhido.", "Collapsed.", "Contraído."))
       discard SetFocus(btnVozAudioPc)
 
   proc finalizarGravacaoParaPronto(): bool =
@@ -1041,22 +1054,22 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     if arq.len > 0:
       vozArq = arq
       vozEstado = evsPronto
-      setWinText(btnVozOuvir, "Ouvir")
+      setWinText(btnVozOuvir, t("Ouvir", "Play", "Escuchar"))
       return true
     vozEstado = evsOcioso
-    atualizarControlesTela(btnVozGravar, "Gravação muito curta. Descartada.")
+    atualizarControlesTela(btnVozGravar, t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
     false
 
   proc alternarPausaVozStatus() =
     if vozEstado == evsGravando and alternarPausaGravacao():
       vozPausada = gravacaoPausada
-      setWinText(btnVozPausar, if vozPausada: "Retomar" else: "Pausar")
+      setWinText(btnVozPausar, if vozPausada: t("Retomar", "Resume", "Reanudar") else: t("Pausar", "Pause", "Pausar"))
 
   proc alternarGravarVoz() =
     if vozEstado == evsOcioso:
       discard iniciarGravacaoVozStatus()
     elif vozEstado == evsGravando and finalizarGravacaoParaPronto():
-      atualizarControlesTela(btnVozOuvir, "Gravação pronta, " & formatarDuracaoFalada(vozSegundos) & ".")
+      atualizarControlesTela(btnVozOuvir, t("Gravação pronta, ", "Recording ready, ", "Grabación lista, ") & formatarDuracaoFalada(vozSegundos) & ".")
 
   proc atalhoGravacaoVoz() =
     ## Ctrl+R igual à conversa: inicia gravação; se gravando, termina e envia já; se pronta, envia.
@@ -1081,12 +1094,12 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   proc ciclarCorOuFonte(ehCor: bool, delta: int) =
     if ehCor:
       corIdx = ciclarIndice(corIdx, delta, CORES_FUNDO_STATUS.len)
-      let r = "Cor de fundo, " & CORES_FUNDO_STATUS[corIdx].nome
+      let r = t("Cor de fundo, ", "Background color, ", "Color de fondo, ") & CORES_FUNDO_STATUS[corIdx].nome
       setWinText(btnTxtCor, r)
       falar(r & ".")
     else:
       fonteIdx = ciclarIndice(fonteIdx, delta, FONTES_STATUS.len)
-      let r = "Fonte, " & FONTES_STATUS[fonteIdx].nome
+      let r = t("Fonte, ", "Font, ", "Fuente, ") & FONTES_STATUS[fonteIdx].nome
       setWinText(btnTxtFonte, r)
       falar(r & ".")
 
@@ -1111,7 +1124,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       discard SendMessageW(lstPrivCont, LB_SETCURSEL, 0, 0)
       if not leitorDeTelaAtivo(): falar(listaTexto(lstPrivCont, 0))
     else:
-      falar("Nenhum contato encontrado.")
+      falar(t("Nenhum contato encontrado.", "No contact found.", "Ningún contacto encontrado."))
 
   proc alternarContatoPrivSelecionado() =
     let sel = SendMessageW(lstPrivCont, LB_GETCURSEL, 0, 0).int
@@ -1120,28 +1133,28 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     let marcado = not contatoMarcado(c)
     definirContatoMarcado(c, marcado)
     discard SendMessageW(lstPrivCont, WM_SETREDRAW, 0, 0)
-    listaSubstituir(lstPrivCont, sel, (if marcado: "Marcado, " else: "") & c.nomeCompleto)
+    listaSubstituir(lstPrivCont, sel, (if marcado: t("Marcado, ", "Checked, ", "Marcado, ") else: "") & c.nomeCompleto)
     discard SendMessageW(lstPrivCont, LB_SETCURSEL, sel.WPARAM, 0)
     discard SendMessageW(lstPrivCont, WM_SETREDRAW, 1, 0)
     discard InvalidateRect(lstPrivCont, nil, TRUE)
-    falar((if marcado: "Marcado, " else: "Desmarcado, ") & c.nomeCompleto)
+    falar((if marcado: t("Marcado, ", "Checked, ", "Marcado, ") else: t("Desmarcado, ", "Unchecked, ", "Desmarcado, ")) & c.nomeCompleto)
 
   proc confirmarPrivacidade() =
     if not algumModoPrivMarcado():
-      falar("Marque uma opção com a barra de espaço ou Enter.")
+      falar(t("Marque uma opção com a barra de espaço ou Enter.", "Check an option with Space or Enter.", "Marca una opción con la barra espaciadora o Enter."))
       discard SetFocus(chkPrivCont)
       return
     var audOk = true
     var audErr = ""
     preencherPrivacidadePayload(nil, audOk, audErr)
     if not audOk:
-      falar(audErr & " Use a barra de espaço na lista para marcar.")
+      falar(audErr & t(" Use a barra de espaço na lista para marcar.", " Use Space in the list to check.", " Usa la barra espaciadora en la lista para marcar."))
       if IsWindowEnabled(lstPrivCont) != 0: discard SetFocus(lstPrivCont)
       elif IsWindowEnabled(edPrivBusca) != 0: discard SetFocus(edPrivBusca)
     else:
       discard KillTimer(dlg, TIMER_BUSCA_PRIV)
       telaAtual = telaOrigemPriv
-      atualizarControlesTela(btnOrigemPriv, "Quem pode ver, " & rotuloPrivacidade() & ".")
+      atualizarControlesTela(btnOrigemPriv, t("Quem pode ver, ", "Who can view, ", "Quién puede ver, ") & rotuloPrivacidade() & ".")
 
   tratarComando = proc(id, code: int) =
     case id
@@ -1160,16 +1173,18 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         alternarContatoPrivSelecionado()
     of ID_NS_MENU_TEXTO:
       telaAtual = stTexto
-      atualizarControlesTela(edTexto, "Texto do status, limite de 700 caracteres.")
+      atualizarControlesTela(edTexto, t("Texto do status, limite de 700 caracteres.", "Status text, 700 character limit.", "Texto del estado, límite de 700 caracteres."))
     of ID_NS_MENU_MIDIA:
       telaAtual = if midiaCaminho.len > 0: stMidiaPronta else: stMidiaEscolher
       let alvo = if telaAtual == stMidiaPronta: btnMidiaDet else: btnMidiaEscolher
       let falaEnt = if telaAtual == stMidiaPronta: detalhesMidiaTexto()
-                    else: "Escolha um arquivo ou arraste para cá. Pressione Enter para procurar ou Ctrl+V para colar."
+                    else: t("Escolha um arquivo ou arraste para cá. Pressione Enter para procurar ou Ctrl+V para colar.",
+                      "Choose a file or drag it here. Press Enter to browse or Ctrl+V to paste.",
+                      "Elige un archivo o arrástralo aquí. Pulsa Enter para buscar o Ctrl+V para pegar.")
       atualizarControlesTela(alvo, falaEnt)
     of ID_NS_MENU_VOZ:
       telaAtual = stVoz
-      atualizarControlesTela(btnVozGravar, "Status de voz. Mensagem de voz.")
+      atualizarControlesTela(btnVozGravar, t("Status de voz. Mensagem de voz.", "Voice status. Voice message.", "Estado de voz. Mensaje de voz."))
     of ID_NS_MENU_FECHAR, ID_NS_BTN_CANC_T, ID_NS_BTN_CANC_M0, ID_NS_BTN_CANC_M1, ID_NS_BTN_CANC_V:
       if confirmarDescarte(): encerrarDlg = true
     of ID_NS_BTN_EMOJIS_T: abrirEmojisPara(edTexto)
@@ -1186,7 +1201,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       setWinText(edPrivBusca, "")
       preencherListaPrivacidade()
       let fIni = if modoPriv == mpsExceto: chkPrivExc elif modoPriv == mpsApenas: chkPrivApenas else: chkPrivCont
-      atualizarControlesTela(fIni, "Quem pode ver. " & getWinText(fIni) & ", marcado.")
+      atualizarControlesTela(fIni, t("Quem pode ver. ", "Who can view. ", "Quién puede ver. ") & getWinText(fIni) & t(", marcado.", ", checked.", ", marcado."))
     of ID_NS_PRIV_CONT: selecionarModoPriv(chkPrivCont, manterMarcado = false)
     of ID_NS_PRIV_EXC:  selecionarModoPriv(chkPrivExc, manterMarcado = false)
     of ID_NS_PRIV_APENAS: selecionarModoPriv(chkPrivApenas, manterMarcado = false)
@@ -1201,7 +1216,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       midiaVal = ValidacaoMidiaStatus()
       telaAtual = stMidiaEscolher
       atualizarControlesTela(btnMidiaEscolher,
-        "Mídia removida. Escolha um arquivo ou arraste para cá. Pressione Enter para procurar ou Ctrl+V para colar.")
+        t("Mídia removida. Escolha um arquivo ou arraste para cá. Pressione Enter para procurar ou Ctrl+V para colar.",
+          "Media removed. Choose a file or drag it here. Press Enter to browse or Ctrl+V to paste.",
+          "Archivo quitado. Elige un archivo o arrástralo aquí. Pulsa Enter para buscar o Ctrl+V para pegar."))
     of ID_NS_BTN_DETALHES:
       falar(detalhesMidiaTexto())
     of ID_NS_BTN_VOZ_REC, ID_NS_BTN_VOZ_PAR:
@@ -1216,22 +1233,22 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
           pararReproducao()
           vozPreviaTocando = false
           discard KillTimer(dlg, TIMER_PREVIA_NS)
-          setWinText(btnVozOuvir, "Ouvir")
-          falar("Parado.")
+          setWinText(btnVozOuvir, t("Ouvir", "Play", "Escuchar"))
+          falar(t("Parado.", "Stopped.", "Detenido."))
         else:
           var err = ""
           if tocarArquivoLocal(vozArq, "status_voz_previa", err):
             vozPreviaTocando = true
-            setWinText(btnVozOuvir, "Parar prévia")
+            setWinText(btnVozOuvir, t("Parar prévia", "Stop preview", "Detener vista previa"))
             discard SetTimer(dlg, TIMER_PREVIA_NS, 200, nil)
           else:
-            falar("Não foi possível reproduzir o áudio: " & err)
+            falar(t("Não foi possível reproduzir o áudio: ", "Could not play the audio: ", "No se pudo reproducir el audio: ") & err)
     of ID_NS_BTN_VOZ_REG:
       limparAudioVozTemp()
       alternarGravarVoz()
     of ID_NS_BTN_VOZ_DESC:
       limparAudioVozTemp()
-      atualizarControlesTela(btnVozGravar, "Gravação descartada.")
+      atualizarControlesTela(btnVozGravar, t("Gravação descartada.", "Recording discarded.", "Grabación descartada."))
     of ID_NS_BTN_PUB_T, ID_NS_BTN_PUB_M, ID_NS_BTN_PUB_V:
       publicarAgora()
     else: discard
@@ -1240,7 +1257,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
   discard SetFocus(btnMenuTexto)
-  falar("Novo status, diálogo.", not leitorDeTelaAtivo())
+  falar(t("Novo status, diálogo.", "New status, dialog.", "Nuevo estado, diálogo."), not leitorDeTelaAtivo())
 
   var msg: MSG
   while not encerrarDlg and not fechouDlgX and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
@@ -1262,12 +1279,12 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     if msg.message == WM_TIMER and msg.hwnd == dlg:
       if msg.wParam == TIMER_VOZ_NS and vozEstado == evsGravando and not vozPausada:
         inc vozSegundos
-        if vozSegundos mod 10 == 0: falar($vozSegundos & " segundos.", false)
+        if vozSegundos mod 10 == 0: falar($vozSegundos & t(" segundos.", " seconds.", " segundos."), false)
         if vozSegundos >= MAX_DURACAO_VIDEO_STATUS_SEG: alternarGravarVoz()
       elif msg.wParam == TIMER_PREVIA_NS and vozPreviaTocando and not tocando:
         vozPreviaTocando = false
         discard KillTimer(dlg, TIMER_PREVIA_NS)
-        setWinText(btnVozOuvir, "Ouvir")
+        setWinText(btnVozOuvir, t("Ouvir", "Play", "Escuchar"))
       elif msg.wParam == TIMER_BUSCA_PRIV:
         discard KillTimer(dlg, TIMER_BUSCA_PRIV)
         if telaAtual == stPrivacidade and IsWindowVisible(lstPrivCont) != 0:
@@ -1289,13 +1306,14 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         if telaAtual == stPrivacidade:
           discard KillTimer(dlg, TIMER_BUSCA_PRIV)
           telaAtual = telaOrigemPriv
-          atualizarControlesTela(btnOrigemPriv, "Quem pode ver, " & rotuloPrivacidade() & ".")
+          atualizarControlesTela(btnOrigemPriv, t("Quem pode ver, ", "Who can view, ", "Quién puede ver, ") & rotuloPrivacidade() & ".")
           continue
         if telaAtual == stVoz and vozEstado != evsOcioso:
           let estavaGravando = vozEstado == evsGravando
           limparAudioVozTemp()
           atualizarControlesTela(btnVozGravar)
-          falar(if estavaGravando: "Cancelado." else: "Gravação descartada.")
+          falar(if estavaGravando: t("Cancelado.", "Cancelled.", "Cancelado.")
+                else: t("Gravação descartada.", "Recording discarded.", "Grabación descartada."))
           continue
         if confirmarDescarte(): break
         continue
@@ -1361,7 +1379,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
             continue
           if foco == lstPrivCont and msg.wParam == VK_UP and SendMessageW(lstPrivCont, LB_GETCURSEL, 0, 0).int <= 0:
             discard SetFocus(edPrivBusca)
-            if not leitorDeTelaAtivo(): falar("Pesquisar contatos")
+            if not leitorDeTelaAtivo(): falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
             continue
 
       if telaAtual == stPrivacidade and foco == lstPrivCont and msg.wParam == VK_SPACE and not rep:
@@ -1372,7 +1390,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         if foco == edTexto or foco == edLegenda:
           if not shiftOn:
             if foco == edTexto and getWinText(edTexto).strip().len == 0:
-              falar("Digite um texto antes de publicar.")
+              falar(t("Digite um texto antes de publicar.", "Type some text before posting.", "Escribe un texto antes de publicar."))
             else:
               publicarAgora()
               if encerrarDlg: break
@@ -1408,4 +1426,4 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   dlgNovoStatus = 0
   finalizarModalNs(dlg, pai, (if pubOk: 0.HWND else: m.focoAntes), m.prevProc, m.prevCb, comDrag = true)
   if pubOk:
-    falar("Status publicado.")
+    falar(t("Status publicado.", "Status posted.", "Estado publicado."))

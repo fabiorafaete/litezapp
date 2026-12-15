@@ -6,6 +6,10 @@ import std/[os, strutils]
 import dados
 import registro
 
+when defined(windows):
+  proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
+    {.stdcall, dynlib: "kernel32", importc: "GetUserDefaultLocaleName".}
+
 type
   Idioma* = enum
     idPt, idEn, idEs
@@ -16,6 +20,23 @@ type
 const
   IDIOMA_CHAVES: array[Idioma, string] = ["pt", "en", "es"]
   TEMA_CHAVES: array[Tema, string] = ["claro", "escuro", "sistema"]
+
+proc idiomaDoSistema(): Idioma =
+  ## Inglês, espanhol ou português, conforme o idioma da interface do Windows.
+  ## Qualquer outro idioma fica em português, que é o padrão do LiteZapp.
+  result = idPt
+  when defined(windows):
+    var buf: array[85, uint16]
+    let n = getUserDefaultLocaleName(addr buf[0], buf.len.int32)
+    if n <= 1: return
+    var s = ""
+    for i in 0 ..< (n - 1):
+      if buf[i] == 0 or buf[i] > 127: break
+      s.add chr(buf[i])
+    let cod = s.toLowerAscii()
+    if cod.startsWith("en"): result = idEn
+    elif cod.startsWith("es"): result = idEs
+    elif cod.startsWith("pt"): result = idPt
 
 type
   Config = object
@@ -33,12 +54,13 @@ var
   cfg: Config
   carregada = false
   baixarMidiasAutoLigado = false   ## cópia sem memória do GC: a thread do WhatsApp só lê este bool
+  idiomaUi* = 0                    ## 0 pt, 1 en, 2 es. Inteiro, para a tradução ser lida fora da thread da interface.
 
 proc arquivoConfig(): string = dirDados() / "config.cfg"
 
 proc padroes(): Config =
   Config(
-    idioma: idPt,
+    idioma: idiomaDoSistema(),
     minimizarBandejaAoFechar: true,
     confirmarAntesSair: false,
     tema: temSistema,
@@ -54,6 +76,7 @@ proc salvarConfig*() =
     createDir(dirDados())
     var t = "# LiteZapp - configurações gerais.\n"
     t.add "idioma=" & IDIOMA_CHAVES[cfg.idioma] & "\n"
+    t.add "idioma_escolhido=1\n"
     t.add "minimizar_bandeja_ao_fechar=" & (if cfg.minimizarBandejaAoFechar: "1" else: "0") & "\n"
     t.add "confirmar_antes_sair=" & (if cfg.confirmarAntesSair: "1" else: "0") & "\n"
     t.add "tema=" & TEMA_CHAVES[cfg.tema] & "\n"
@@ -64,11 +87,13 @@ proc salvarConfig*() =
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
     writeFile(arquivoConfig(), t)
     baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+    idiomaUi = cfg.idioma.ord
   except Exception:
     registrarExcecao("Erro ao salvar config.cfg")
 
 proc carregarConfig*() =
-  ## Lê config.cfg; se não existe, cria com os padrões. Chamar uma vez na inicialização.
+  ## Lê config.cfg. Na primeira vez (ou numa config antiga, de antes da pessoa escolher)
+  ## o idioma é o do Windows. Depois disso só muda em Configurações.
   carregada = true
   cfg = padroes()
   try:
@@ -76,6 +101,7 @@ proc carregarConfig*() =
     if not fileExists(arquivoConfig()):
       salvarConfig()
       return
+    var jaEscolheu = false
     for linha in readFile(arquivoConfig()).splitLines():
       let l = linha.strip()
       if l.len == 0 or l[0] == '#': continue
@@ -87,6 +113,7 @@ proc carregarConfig*() =
       of "idioma":
         for i in Idioma:
           if IDIOMA_CHAVES[i] == valor: cfg.idioma = i
+      of "idioma_escolhido": jaEscolheu = valor == "1"
       of "minimizar_bandeja_ao_fechar": cfg.minimizarBandejaAoFechar = valor != "0"
       of "confirmar_antes_sair": cfg.confirmarAntesSair = valor != "0"
       of "tema":
@@ -98,7 +125,12 @@ proc carregarConfig*() =
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
       else: discard
+    if not jaEscolheu:
+      cfg.idioma = idiomaDoSistema()
+      salvarConfig()
+      return
     baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+    idiomaUi = cfg.idioma.ord
   except Exception:
     registrarExcecao("Erro ao ler config.cfg")
 
@@ -108,6 +140,7 @@ proc garantirConfig() =
 proc restaurarPadroes*() =
   cfg = padroes()
   baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+  idiomaUi = cfg.idioma.ord
   salvarConfig()
 
 # ---- Leitura --------------------------------------------------------------------------------------
@@ -115,6 +148,10 @@ proc restaurarPadroes*() =
 proc idioma*(): Idioma =
   garantirConfig()
   cfg.idioma
+
+proc codigoIdioma*(): string =
+  garantirConfig()
+  IDIOMA_CHAVES[cfg.idioma]
 
 proc minimizarBandejaAoFechar*(): bool =
   garantirConfig()

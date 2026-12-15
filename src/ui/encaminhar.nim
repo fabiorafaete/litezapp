@@ -2,7 +2,7 @@
 ## Seta abaixo na pesquisa vai para os contatos disponíveis e sincronizados; Espaço seleciona/desmarca.
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, registro
+import acessibilidade, winutil, registro, i18n
 
 const
   ID_ENC_LBL_BUSCA = 300
@@ -26,7 +26,7 @@ proc contarMarcados(): int =
     if b: inc result
 
 proc linhaDestinatario(idx: int): string =
-  if marc[idx]: "Selecionado, " & nomes[idx] else: nomes[idx]
+  if marc[idx]: t("Selecionado, ", "Selected, ", "Seleccionado, ") & nomes[idx] else: nomes[idx]
 
 proc preencher() =
   let filtro = getWinText(hBusca).strip().toLowerAscii()
@@ -52,20 +52,28 @@ proc alternarSelecaoAtual() =
   discard SendMessageW(hLista, LB_SETCURSEL, r.WPARAM, 0)
   discard SendMessageW(hLista, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hLista, nil, TRUE)
-  falar((if marc[idx]: "Selecionado, " else: "Desmarcado, ") & nomes[idx] & ". " &
-        plural(contarMarcados(), " destinatário", " destinatários"))
+  falar((if marc[idx]: t("Selecionado, ", "Selected, ", "Seleccionado, ")
+         else: t("Desmarcado, ", "Unselected, ", "Desmarcado, ")) & nomes[idx] & ". " &
+        plural(contarMarcados(),
+          t(" destinatário", " recipient", " destinatario"),
+          t(" destinatários", " recipients", " destinatarios")))
 
 proc revisar() =
   var sel: seq[string]
   for i, b in marc:
     if b: sel.add nomes[i]
   if sel.len == 0:
-    falar("Nenhum destinatário selecionado.")
+    falar(t("Nenhum destinatário selecionado.", "No recipient selected.", "Ningún destinatario seleccionado."))
     return
-  let txt = "Enviar " & textoItens & " para " & plural(sel.len, " destinatário", " destinatários") & ": " &
-            sel.join(", ") & ". Pressione Enter para enviar ou Esc para voltar e alterar."
+  let txt = t("Enviar ", "Send ", "Enviar ") & textoItens & t(" para ", " to ", " a ") &
+            plural(sel.len,
+              t(" destinatário", " recipient", " destinatario"),
+              t(" destinatários", " recipients", " destinatarios")) & ": " &
+            sel.join(", ") & t(". Pressione Enter para enviar ou Esc para voltar e alterar.",
+              ". Press Enter to send or Esc to go back and change.",
+              ". Pulsa Enter para enviar o Esc para volver y cambiar.")
   falar(txt)
-  if MessageBoxW(hDlg, txt, "Enviar", MB_OKCANCEL or MB_ICONQUESTION) == IDOK:
+  if MessageBoxW(hDlg, txt, t("Enviar", "Send", "Enviar"), MB_OKCANCEL or MB_ICONQUESTION) == IDOK:
     confirmou = true
     fim = true
   else:
@@ -115,22 +123,22 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
 
   var r: RECT
   discard GetWindowRect(pai, r.addr)
-  hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST or WS_EX_CONTROLPARENT, CLASSE, "Encaminhar para",
+  hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST or WS_EX_CONTROLPARENT, CLASSE, t("Encaminhar para", "Forward to", "Reenviar a"),
     WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE,
     max(0, r.left + 60).int32, max(0, r.top + 60).int32, 560, 490, pai, 0, hInst, nil)
   if hDlg == 0: return      # janela não foi criada: nada a fechar nem a reabilitar
 
   let font = fontePadraoDialogo(hFont)
-  let lbl1 = criarControleDlg(hDlg, "STATIC", "Pesquisar", SS_LEFT,
+  let lbl1 = criarControleDlg(hDlg, "STATIC", t("Pesquisar", "Search", "Buscar"), SS_LEFT,
     10, 10, 520, 22, ID_ENC_LBL_BUSCA, font)
   hBusca = criarControleDlg(hDlg, "EDIT", "", WS_TABSTOP or ES_AUTOHSCROLL,
     10, 34, 520, 30, ID_ENC_BUSCA, font, WS_EX_CLIENTEDGE)
   hLista = criarControleDlg(hDlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     10, 74, 520, 316, ID_ENC_LISTA, font, WS_EX_CLIENTEDGE)
-  let bOk = criarControleDlg(hDlg, "BUTTON", "Enviar", WS_TABSTOP or BS_DEFPUSHBUTTON,
+  let bOk = criarControleDlg(hDlg, "BUTTON", t("Enviar", "Send", "Enviar"), WS_TABSTOP or BS_DEFPUSHBUTTON,
     10, 400, 255, 40, IDOK, font)
-  let bCancel = criarControleDlg(hDlg, "BUTTON", "Cancelar", WS_TABSTOP or BS_PUSHBUTTON,
+  let bCancel = criarControleDlg(hDlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
     275, 400, 255, 40, IDCANCEL, font)
   discard lbl1
   discard bOk
@@ -140,7 +148,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   discard SetForegroundWindow(hDlg)
   discard SetFocus(hBusca)
   if not leitorDeTelaAtivo():
-    falar("Encaminhar para. Pesquisar.")
+    falar(t("Encaminhar para. Pesquisar.", "Forward to. Search.", "Reenviar a. Buscar."))
 
   var m: MSG
   try:
@@ -173,12 +181,12 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
             if not leitorDeTelaAtivo() and cur < vis.len:
               falar(linhaDestinatario(vis[cur]))
           else:
-            falar("Nenhum destinatário disponível.")
+            falar(t("Nenhum destinatário disponível.", "No recipient available.", "Ningún destinatario disponible."))
           continue
         if foco == hLista and m.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn:
           if SendMessageW(hLista, LB_GETCURSEL, 0, 0).int <= 0:
             discard SetFocus(hBusca)
-            if not leitorDeTelaAtivo(): falar("Pesquisar.")
+            if not leitorDeTelaAtivo(): falar(t("Pesquisar.", "Search.", "Buscar."))
             continue
         if m.wParam == VK_RETURN and foco == bCancel:
           fim = true

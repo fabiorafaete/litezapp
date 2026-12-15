@@ -6,7 +6,7 @@
 ## A tela acompanha o servidor: o grupo em que você entrou passa de parte sozinho, sem fechar.
 ## Só monta e mostra: o que cada ação faz fica em AcoesComunidade (chatview_acoes.inc).
 import winim/lean
-import acessibilidade, comunidaderegras, gruporegras, dadoscontato, dadosgrupo
+import acessibilidade, comunidaderegras, gruporegras, dadoscontato, dadosgrupo, i18n
 
 type
   AcoesComunidade* = object
@@ -33,7 +33,7 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
     opcoes = itensOpcoesComunidade(c)
     participo = gruposQueParticipo(c)
     paraEntrar = gruposParaParticipar(c)
-    var s0 = SecaoLista(nome: "Comunidade")
+    var s0 = SecaoLista(nome: t("Comunidade", "Community", "Comunidad"))
     for it in topo: s0.textos.add textoItemComunidade(c, it)
     var s1 = SecaoLista(nome: tituloGruposQueParticipo(participo.len))
     for g in participo: s1.textos.add textoGrupoCom(g)
@@ -41,7 +41,7 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
     var s2 = SecaoLista(nome: tituloGruposParaParticipar(paraEntrar.len))
     for g in paraEntrar: s2.textos.add textoGrupoCom(g)
     if paraEntrar.len == 0: s2.textos.add textoSemGrupos(c, participo = false)
-    var s3 = SecaoLista(nome: "Opções")
+    var s3 = SecaoLista(nome: t("Opções", "Options", "Opciones"))
     for it in opcoes: s3.textos.add textoItemComunidade(c, it)
     @[s0, s1, s2, s3]
 
@@ -51,10 +51,11 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
     of icNome, icDescricao: falar(textoItemComunidade(c, it))   # só leitura
     of icAvisos: return acoes.abrirConversa(c.avisos, c.nome)
     of icEditarNome:
-      if pedirTextoCurto(dlg, "Editar nome", "Nome da comunidade", c.nome, LIMITE_NOME_COMUNIDADE, novo):
+      if pedirTextoCurto(dlg, t("Editar nome", "Edit name", "Editar nombre"),
+                         t("Nome da comunidade", "Community name", "Nombre de la comunidad"), c.nome, LIMITE_NOME_COMUNIDADE, novo):
         acoes.salvarNome(novo)
     of icEditarDescricao:
-      if pedirTextoCurto(dlg, textoItemComunidade(c, it), "Descrição da comunidade", c.descricao,
+      if pedirTextoCurto(dlg, textoItemComunidade(c, it), t("Descrição da comunidade", "Community description", "Descripción de la comunidad"), c.descricao,
                          LIMITE_DESCRICAO_COMUNIDADE, novo, multilinha = true):
         acoes.salvarDescricao(novo)
     of icConvidar: acoes.convidar()
@@ -69,7 +70,7 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
       c = a.c
       montar()
 
-  mostrarSecoesAcionaveis(pai, "Comunidade " & c.nome, montar(),
+  mostrarSecoesAcionaveis(pai, t("Comunidade ", "Community ", "Comunidad ") & c.nome, montar(),
     proc (dlg: HWND, secao, i: int): tuple[fechar: bool, novoTexto: string] =
       case secao
       of 0:
@@ -79,7 +80,7 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
         else: falar(textoSemGrupos(c, participo = true))
       of 2:
         if i >= paraEntrar.len: falar(textoSemGrupos(c, participo = false))
-        elif paraEntrar[i].estado == egcPedido: falar("Pedido enviado. Aguardando um admin aprovar.")
+        elif paraEntrar[i].estado == egcPedido: falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin la apruebe."))
         else: acoes.entrar(paraEntrar[i])
       else:
         if i < opcoes.len: result.fechar = acionarItem(dlg, opcoes[i]),

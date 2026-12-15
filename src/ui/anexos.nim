@@ -4,7 +4,7 @@ import winim/lean
 import winim/inc/commdlg
 import winim/inc/shellapi
 import std/[os, strutils]
-import registro
+import registro, i18n
 
 const
   CATEGORIAS* = ["Documento", "Imagem", "Vídeo", "Áudio"]
@@ -122,24 +122,26 @@ proc tamanhoTexto*(b: int64): string =
 proc adicionarAnexo*(caminho: string, categoria: string = ""): string =
   ## Devolve "" se entrou na fila; senão, o motivo (já em texto falável).
   if fila.len >= MAX_FILA:
-    return "A fila já tem " & $MAX_FILA & " arquivos."
+    return t("A fila já tem ", "The queue already has ", "La cola ya tiene ") & $MAX_FILA &
+      t(" arquivos.", " files.", " archivos.")
   if not fileExists(caminho):
-    return "Arquivo não encontrado."
+    return t("Arquivo não encontrado.", "File not found.", "Archivo no encontrado.")
   for a in fila:
     if cmpIgnoreCase(a.caminho, caminho) == 0:
-      return "Este arquivo já está na fila."
+      return t("Este arquivo já está na fila.", "This file is already in the queue.", "Este archivo ya está en la cola.")
   let catFinal = if categoria.len > 0: categoria else: categoriaDe(caminho)
   var tam = 0'i64
   try:
     tam = getFileSize(caminho)
   except Exception:
-    return "Não consegui ler " & extractFilename(caminho) & "."
+    return t("Não consegui ler ", "Could not read ", "No pude leer ") & extractFilename(caminho) & "."
   if tam == 0:
-    return extractFilename(caminho) & " está vazio."
+    return extractFilename(caminho) & t(" está vazio.", " is empty.", " está vacío.")
   if tam > limiteDe(catFinal):
     let lim = limiteDe(catFinal)
-    return extractFilename(caminho) & " excede o limite de " &
-      (if lim >= 1024 * 1024 * 1024: $(lim div (1024 * 1024 * 1024)) & " gigabytes." else: $(lim div (1024 * 1024)) & " megabytes.")
+    return extractFilename(caminho) & t(" excede o limite de ", " is over the limit of ", " supera el límite de ") &
+      (if lim >= 1024 * 1024 * 1024: $(lim div (1024 * 1024 * 1024)) & t(" gigabytes.", " gigabytes.", " gigabytes.")
+       else: $(lim div (1024 * 1024)) & t(" megabytes.", " megabytes.", " megabytes."))
   fila.add Anexo(caminho: caminho, nome: extractFilename(caminho), categoria: catFinal, tamanho: tam)
   ""
 
@@ -165,9 +167,14 @@ proc reconstruirControles*(pai: HWND, hFont: HFONT, visivel: bool) =
   let hInst = GetModuleHandle(nil)
   let vis = if visivel: WS_VISIBLE.DWORD else: 0.DWORD
   for i, a in fila:
-    let item = CreateWindowExW(0, "EDIT", "Arquivo " & $(i + 1) & ": " & a.nome & " (" & a.categoria & ", " & tamanhoTexto(a.tamanho) & ")",
+    let catVis = case a.categoria
+      of "Imagem": t("Imagem", "Image", "Imagen")
+      of "Vídeo": t("Vídeo", "Video", "Video")
+      of "Áudio": t("Áudio", "Audio", "Audio")
+      else: t("Documento", "Document", "Documento")
+    let item = CreateWindowExW(0, "EDIT", t("Arquivo ", "File ", "Archivo ") & $(i + 1) & ": " & a.nome & " (" & catVis & ", " & tamanhoTexto(a.tamanho) & ")",
       WS_CHILD or vis or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
-    let rem = CreateWindowExW(0, "BUTTON", "Remover " & a.nome,
+    let rem = CreateWindowExW(0, "BUTTON", t("Remover ", "Remove ", "Quitar ") & a.nome,
       WS_CHILD or vis or WS_TABSTOP or BS_PUSHBUTTON, 0, 0, 0, 0, pai,
       cast[HMENU](ID_REMOVER_BASE + i), hInst, nil)
     for h in [item, rem]:
@@ -196,12 +203,17 @@ proc daWide(p: ptr WCHAR, n: int): string =
   discard WideCharToMultiByte(CP_UTF8, 0, p, n.int32, cast[LPSTR](result[0].addr), sz, nil, nil)
 
 proc filtroDe(tipo: string): string =
+  let todos = t("Todos os arquivos", "All files", "Todos los archivos") & "\x00*.*\x00"
   case tipo
-  of "Midia": "Fotos e vídeos\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp;*.mov;*.m4v\x00Todos os arquivos\x00*.*\x00"
-  of "StatusMidia": "Fotos e vídeos para Status (*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp)\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp\x00Todos os arquivos\x00*.*\x00"
-  of "Áudio": "Áudios\x00*.mp3;*.ogg;*.opus;*.m4a;*.aac;*.amr\x00Todos os arquivos\x00*.*\x00"
-  of "Documento": "Documentos\x00*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;*.txt;*.csv;*.zip;*.rar;*.7z\x00Todos os arquivos\x00*.*\x00"
-  else: "Todos os arquivos\x00*.*\x00"
+  of "Midia": t("Fotos e vídeos", "Photos and videos", "Fotos y videos") &
+    "\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp;*.mov;*.m4v\x00" & todos
+  of "StatusMidia": t("Fotos e vídeos para Status", "Photos and videos for Status", "Fotos y videos para estados") &
+    "\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp\x00" & todos
+  of "Áudio": t("Áudios", "Audio", "Audios") &
+    "\x00*.mp3;*.ogg;*.opus;*.m4a;*.aac;*.amr\x00" & todos
+  of "Documento": t("Documentos", "Documents", "Documentos") &
+    "\x00*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;*.txt;*.csv;*.zip;*.rar;*.7z\x00" & todos
+  else: todos
 
 proc escolherArquivosInterno(pai: HWND, tipo: string): seq[string] =
   ## Diálogo com seleção múltipla. Devolve os caminhos completos escolhidos.

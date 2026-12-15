@@ -13,6 +13,7 @@ export instalador
 export github
 
 import versao as versaoApp
+import i18n
 
 const
   DONO_REPO = "SEU_USUARIO"     ## TODO: preencher com o dono/organização do repositório no GitHub
@@ -69,17 +70,21 @@ proc executarFluxo(manual: bool) =
     cancelamentoPedidoFlag.store(false)
 
     try:
-      progresso.reportarFase("Verificando atualizações")
+      progresso.reportarFase(t("Verificando atualizações", "Checking for updates", "Buscando actualizaciones"))
       let releaseOpt = github.buscarUltimoRelease(DONO_REPO, NOME_REPO)
       if releaseOpt.isNone:
         if manual:
-          progresso.enviarProgresso("Não foi possível verificar atualizações agora. Tente novamente mais tarde.", true)
+          progresso.enviarProgresso(t("Não foi possível verificar atualizações agora. Tente novamente mais tarde.",
+            "Couldn't check for updates now. Try again later.",
+            "No se pudo buscar actualizaciones ahora. Inténtalo más tarde."), true)
         return
       let release = releaseOpt.get()
 
       if not github.haNovaVersao(versaoApp.VERSAO_APP, release):
         if manual:
-          progresso.enviarProgresso("Você já está na versão mais recente do LitZap.", true)
+          progresso.enviarProgresso(t("Você já está na versão mais recente do LitZap.",
+            "You already have the latest LitZap version.",
+            "Ya tienes la versión más reciente de LitZap."), true)
         return
 
       if not manual and release.versao == versaoPulada():
@@ -103,7 +108,9 @@ proc executarFluxo(manual: bool) =
       let urlBinario = urlDoAtivo(release, nomeAtivoBinario())
       if urlSums.len == 0 or urlAssinatura.len == 0 or urlBinario.len == 0:
         escreverLog("Atualização: a release " & release.tag & " não tem os arquivos esperados.")
-        progresso.enviarProgresso("A atualização não pôde continuar: faltam arquivos na publicação.", true)
+        progresso.enviarProgresso(t("A atualização não pôde continuar: faltam arquivos na publicação.",
+          "The update couldn't continue: files are missing from the release.",
+          "La actualización no pudo seguir: faltan archivos en la publicación."), true)
         return
 
       let cbProgresso = proc(fase: FaseDownload, baixado, total: int64) {.gcsafe.} =
@@ -111,26 +118,28 @@ proc executarFluxo(manual: bool) =
           case fase
           of fdBaixando:
             let pct = if total > 0: int(baixado * 100 div total) else: 0
-            let detalhe = $(baixado div 1_000_000) & " de " & $(max(total, 1) div 1_000_000) & " MB"
-            progresso.reportarPercentual("Baixando atualização", pct, detalhe)
+            let detalhe = $(baixado div 1_000_000) & t(" de ", " of ", " de ") & $(max(total, 1) div 1_000_000) & " MB"
+            progresso.reportarPercentual(t("Baixando atualização", "Downloading update", "Descargando actualización"), pct, detalhe)
           of fdVerificandoAssinatura, fdVerificandoHash:
-            progresso.reportarFase("Verificando segurança do arquivo")
+            progresso.reportarFase(t("Verificando segurança do arquivo", "Checking the file security", "Comprobando la seguridad del archivo"))
 
       let res = download.baixarEVerificar(urlSums, urlAssinatura, urlBinario, nomeAtivoBinario(),
                                            cbProgresso, addr cancelamentoPedidoFlag)
       if not res.ok:
         if res.erro == "CANCELADO":
-          progresso.enviarProgresso("Atualização cancelada.", true)
+          progresso.enviarProgresso(t("Atualização cancelada.", "Update cancelled.", "Actualización cancelada."), true)
         else:
           progresso.enviarProgresso(res.erro, true)
         return
 
-      progresso.reportarFase("Instalando")
+      progresso.reportarFase(t("Instalando", "Installing", "Instalando"))
       let (ok, erro) = instalador.instalarEReiniciar(res.caminhoArquivo, versaoApp.VERSAO_APP)
       if not ok:
         progresso.enviarProgresso(erro, true)
         return
-      progresso.enviarProgresso("Atualização concluída, reinicie o LitZap.", true)
+      progresso.enviarProgresso(t("Atualização concluída, reinicie o LitZap.",
+        "Update finished. Restart LitZap.",
+        "Actualización terminada, reinicia LitZap."), true)
       ## A troca já relançou uma nova instância (verificada e confirmada). Avisa main.nim (via
       ## consumirPedidoFechamento(), lido ao drenar o WM_LZ_ATUALIZACAO) para fechar esta instância
       ## antiga e não deixar duas disputando a mesma porta do servidor local.

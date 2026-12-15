@@ -3,7 +3,7 @@
 ## Não depende do wppapi: a main.nim liga os dois. Só a thread da interface usa este módulo.
 import winim/lean
 import std/strutils
-import registro
+import registro, i18n
 
 const
   WM_BANDEJA*         = WM_APP + 100   ## o ícone da bandeja manda esta mensagem para a janela principal
@@ -182,8 +182,8 @@ proc menuBandeja(hwnd: HWND): AcaoBandeja =
   if m == 0: return
   menuAberto = true
   try:
-    discard AppendMenuW(m, MF_STRING, ID_MENU_ABRIR, "Abrir")
-    discard AppendMenuW(m, MF_STRING, ID_MENU_FECHAR, "Fechar aplicativo")
+    discard AppendMenuW(m, MF_STRING, ID_MENU_ABRIR, t("Abrir", "Open", "Abrir"))
+    discard AppendMenuW(m, MF_STRING, ID_MENU_FECHAR, t("Fechar aplicativo", "Close app", "Cerrar aplicación"))
     let p = posicaoMenuBandeja(hwnd)
     var alvo = if IsWindowEnabled(hwnd) != 0: hwnd else: GetLastActivePopup(hwnd)
     if alvo == 0 or IsWindowEnabled(alvo) == 0: alvo = hwnd

@@ -3,7 +3,7 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em convregras.nim.
 ## O popup é o mesmo das mensagens (msgmenu.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
-import acessibilidade, winutil, msgmenu, convregras, gruporegras
+import acessibilidade, winutil, msgmenu, convregras, gruporegras, i18n
 
 const
   BASE_LISTA = 3000
@@ -14,59 +14,66 @@ const
 
 proc rotuloLista(a: AcaoLista): string =
   case a
-  of alNovoGrupo: "Novo grupo"
-  of alNovaComunidade: "Nova comunidade"
-  of alMarcarTodasLidas: "Marcar todas como lidas"
-  of alFavoritas: "Favoritas"
+  of alNovoGrupo: t("Novo grupo", "New group", "Nuevo grupo")
+  of alNovaComunidade: t("Nova comunidade", "New community", "Nueva comunidad")
+  of alMarcarTodasLidas: t("Marcar todas como lidas", "Mark all as read", "Marcar todas como leídas")
+  of alFavoritas: t("Favoritas", "Favorites", "Favoritas")
   of alNenhuma: ""
 
 proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   case a
-  of acDados: (if info.grupo: "Dados do grupo" else: "Dados do contato")
-  of acBloquear: (if estaBloqueado(info): "Desbloquear" else: "Bloquear")
-  of acAdicionarContato: "Adicionar aos contatos"
-  of acLimparConversa: "Limpar conversa"
-  of acApagarConversa: "Apagar conversa"
-  of acArquivar: (if estaArquivada(info): "Desarquivar" else: "Arquivar")
-  of acFixar: (if estaFixadaConv(info): "Desafixar conversa" else: "Fixar conversa")
-  of acSilenciar: (if estaSilenciada(info): "Ativar notificações" else: "Silenciar notificações")
-  of acAdicionarMembros: "Adicionar membros"
-  of acSairGrupo: "Sair do grupo"
+  of acDados: (if info.grupo: t("Dados do grupo", "Group info", "Datos del grupo")
+               else: t("Dados do contato", "Contact info", "Datos del contacto"))
+  of acBloquear: (if estaBloqueado(info): t("Desbloquear", "Unblock", "Desbloquear")
+                  else: t("Bloquear", "Block", "Bloquear"))
+  of acAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
+  of acLimparConversa: t("Limpar conversa", "Clear chat", "Vaciar chat")
+  of acApagarConversa: t("Apagar conversa", "Delete chat", "Eliminar chat")
+  of acArquivar: (if estaArquivada(info): t("Desarquivar", "Unarchive", "Desarchivar")
+                  else: t("Arquivar", "Archive", "Archivar"))
+  of acFixar: (if estaFixadaConv(info): t("Desafixar conversa", "Unpin chat", "Dejar de fijar el chat")
+               else: t("Fixar conversa", "Pin chat", "Fijar chat"))
+  of acSilenciar: (if estaSilenciada(info): t("Ativar notificações", "Turn on notifications", "Activar notificaciones")
+                   else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
+  of acAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
+  of acSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
   of acNenhuma: ""
 
 proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
   ## Nomes do menu ⋮ do WhatsApp; Silenciar e Bloquear trocam de texto conforme o estado.
   case a
-  of amoAdicionarMembros: "Adicionar membros"
-  of amoEditarNome: "Editar nome"
-  of amoEditarDescricao: "Editar descrição"
-  of amoMidia: "Mídia do grupo"
-  of amoTemporarias: "Mensagens temporárias"
-  of amoPermissoes: "Permissões do grupo"
-  of amoAdicionarComunidade: "Adicionar grupo a uma comunidade"
-  of amoDenunciar: "Denunciar"
-  of amoSairGrupo: "Sair do grupo"
-  of amoAdicionarContato: "Adicionar aos contatos"
-  of amoPesquisar: "Pesquisar"
-  of amoSilenciar: (if estaSilenciada(info): "Reativar notificações" else: "Silenciar notificações")
-  of amoLimparConversa: "Limpar conversa"
-  of amoExportar: "Exportar conversa"
-  of amoBloquear: (if estaBloqueado(info): "Desbloquear" else: "Bloquear")
+  of amoAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
+  of amoEditarNome: t("Editar nome", "Edit name", "Editar nombre")
+  of amoEditarDescricao: t("Editar descrição", "Edit description", "Editar descripción")
+  of amoMidia: t("Mídia do grupo", "Group media", "Multimedia del grupo")
+  of amoTemporarias: t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales")
+  of amoPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
+  of amoAdicionarComunidade: t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad")
+  of amoDenunciar: t("Denunciar", "Report", "Denunciar")
+  of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
+  of amoAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
+  of amoPesquisar: t("Pesquisar", "Search", "Buscar")
+  of amoSilenciar: (if estaSilenciada(info): t("Reativar notificações", "Turn notifications back on", "Volver a activar notificaciones")
+                    else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
+  of amoLimparConversa: t("Limpar conversa", "Clear chat", "Vaciar chat")
+  of amoExportar: t("Exportar conversa", "Export chat", "Exportar chat")
+  of amoBloquear: (if estaBloqueado(info): t("Desbloquear", "Unblock", "Desbloquear")
+                   else: t("Bloquear", "Block", "Bloquear"))
   of amoNenhuma: ""
 
 proc rotuloTemporaria(d: DuracaoTemporaria): string =
   case d
-  of dtDesativadas: "Desativadas"
-  of dt24Horas: "24 horas"
-  of dt7Dias: "7 dias"
-  of dt90Dias: "90 dias"
+  of dtDesativadas: t("Desativadas", "Off", "Desactivadas")
+  of dt24Horas: t("24 horas", "24 hours", "24 horas")
+  of dt7Dias: t("7 dias", "7 days", "7 días")
+  of dt90Dias: t("90 dias", "90 days", "90 días")
   of dtNenhuma: ""
 
 proc rotuloDuracao(d: DuracaoSilencio): string =
   case d
-  of ds8Horas: "8 horas"
-  of ds1Semana: "1 semana"
-  of dsSempre: "Sempre"
+  of ds8Horas: t("8 horas", "8 hours", "8 horas")
+  of ds1Semana: t("1 semana", "1 week", "1 semana")
+  of dsSempre: t("Sempre", "Always", "Siempre")
   of dsNenhuma: ""
 
 proc adicionarCabecalho(hMenu: HMENU, texto: string) =
@@ -103,23 +110,36 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
     ID_LIMP_OK     = 7003
     ID_LIMP_CANCEL = 7004
   apagarMidias = false
-  let titulo = if apagar: "Apagar conversa" else: "Limpar conversa"
+  let titulo = if apagar: t("Apagar conversa", "Delete chat", "Eliminar chat")
+               else: t("Limpar conversa", "Clear chat", "Vaciar chat")
   let dlg = criarDialogoModal(pai, titulo, 460, 250)
   if dlg == 0: return false
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  let texto = if apagar and saiDoGrupo: "Sair e apagar o grupo " & nome & "? Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp."
-              elif apagar: "Apagar a conversa com " & nome & "? Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp."
-              else: "Limpar a conversa com " & nome & "? Todas as mensagens serão apagadas deste aparelho e do WhatsApp."
+  let texto = if apagar and saiDoGrupo:
+                t("Sair e apagar o grupo ", "Leave and delete the group ", "Salir y eliminar el grupo ") & nome &
+                  t("? Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                    "? You will leave the group, it leaves the chat list, and all messages will be deleted from this device and from WhatsApp.",
+                    "? Saldrás del grupo, desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
+              elif apagar:
+                t("Apagar a conversa com ", "Delete the chat with ", "Eliminar el chat con ") & nome &
+                  t("? Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                    "? It leaves the chat list and all messages will be deleted from this device and from WhatsApp.",
+                    "? Desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
+              else:
+                t("Limpar a conversa com ", "Clear the chat with ", "Vaciar el chat con ") & nome &
+                  t("? Todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                    "? All messages will be deleted from this device and from WhatsApp.",
+                    "? Todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
   let edTexto = criarControleDlg(dlg, "EDIT", texto,
     WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD, 12, 12, cw - 24, 70, ID_LIMP_TEXTO, font, WS_EX_CLIENTEDGE)
-  let chk = mkCheck(dlg, "Apagar também as mídias desta conversa",
+  let chk = mkCheck(dlg, t("Apagar também as mídias desta conversa", "Also delete media from this chat", "Eliminar también los archivos de este chat"),
     12, 96, cw - 24, 26, ID_LIMP_CHK, false, font)
-  let btnLimpar = criarControleDlg(dlg, "BUTTON", (if apagar: "Apagar" else: "Limpar"),
+  let btnLimpar = criarControleDlg(dlg, "BUTTON", (if apagar: t("Apagar", "Delete", "Eliminar") else: t("Limpar", "Clear", "Vaciar")),
     WS_TABSTOP or BS_PUSHBUTTON, 12, 150, (cw - 36) div 2, 36, ID_LIMP_OK, font)
-  let btnCancelar = criarControleDlg(dlg, "BUTTON", "Cancelar",
+  let btnCancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 150, (cw - 36) div 2, 36, ID_LIMP_CANCEL, font)
 
   discard EnableWindow(pai, FALSE)
@@ -166,7 +186,7 @@ proc escolherAcaoLista*(pai: HWND): AcaoLista =
   for a in AcaoLista:
     if a == alNenhuma: continue
     discard AppendMenuW(hMenu, MF_STRING, (BASE_LISTA + ord(a)).UINT_PTR, rotuloLista(a))
-  falar("Menu de opções das conversas.")
+  falar(t("Menu de opções das conversas.", "Chat options menu.", "Menú de opciones de los chats."))
   let cmd = mostrarPopup(pai, hMenu)
   if cmd > BASE_LISTA and cmd <= BASE_LISTA + ord(high(AcaoLista)):
     return AcaoLista(cmd - BASE_LISTA)
@@ -187,7 +207,7 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloConversa(a, info))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
-  falar("Opções. " & titulo & ".")
+  falar(t("Opções. ", "Options. ", "Opciones. ") & titulo & ".")
   let cmd = mostrarPopup(pai, hMenu)
   if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
     duracao = DuracaoSilencio(cmd - BASE_SILENCIO)
@@ -222,7 +242,7 @@ proc escolherAcaoMaisOpcoes*(pai, ancora: HWND, info: ConversaInfo, propria: boo
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloMaisOpcoes(a, info))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_MAIS_OPCOES + ord(a)).UINT_PTR, rotuloMaisOpcoes(a, info))
-  falar("Mais opções. " & tituloMenuConversa(info) & ".")
+  falar(t("Mais opções. ", "More options. ", "Más opciones. ") & tituloMenuConversa(info) & ".")
   let cmd = mostrarPopup(pai, hMenu, ancora, semVolta = true)
   if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
     duracao = DuracaoSilencio(cmd - BASE_SILENCIO)
@@ -238,12 +258,12 @@ proc escolherDuracaoTemporaria*(pai, ancora: HWND, atual = dtNenhuma): DuracaoTe
   ## "Mensagens temporárias" fora do Mais opções (Dados do contato e Dados do grupo): Desativadas, 24 horas,
   ## 7 dias, 90 dias; a opção em vigor vem marcada. Esc = dtNenhuma.
   let hMenu = CreatePopupMenu()
-  adicionarCabecalho(hMenu, "Mensagens temporárias" &
+  adicionarCabecalho(hMenu, t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") &
                      (if atual != dtNenhuma: ": " & textoTemporaria(atual) else: ""))
   for d in [dtDesativadas, dt24Horas, dt7Dias, dt90Dias]:
     let marca = if d == atual: MF_CHECKED else: MF_UNCHECKED
     discard AppendMenuW(hMenu, (MF_STRING or marca).UINT, (BASE_TEMPORARIAS + ord(d)).UINT_PTR, rotuloTemporaria(d))
-  falar("Mensagens temporárias.")
+  falar(t("Mensagens temporárias.", "Disappearing messages.", "Mensajes temporales."))
   let cmd = mostrarPopup(pai, hMenu, ancora, semVolta = true)
   if cmd > BASE_TEMPORARIAS and cmd <= BASE_TEMPORARIAS + ord(high(DuracaoTemporaria)):
     DuracaoTemporaria(cmd - BASE_TEMPORARIAS)

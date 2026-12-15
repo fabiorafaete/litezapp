@@ -66,7 +66,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if msg.wParam == VK_TAB and ctrlOn and not altOn and
      (foco == hwndTabs or foco == hwndListConv or ehBotaoFiltro(foco)):
     if not repetidaTecla:
-      let n = GUIAS.len
+      let n = N_GUIAS
       let prox = if shiftOn: (indiceGuia() + n - 1) mod n else: (indiceGuia() + 1) mod n
       selecionarAbaPorIndice(prox, foco)
     return true
@@ -134,7 +134,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('R').WPARAM:
     if mencoesAberto: fecharSeletorMencoes(false)
     if chatAbertoId.len == 0:
-      if not repetidaTecla: falar("Abra uma conversa primeiro.")
+      if not repetidaTecla: falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     elif not repetidaTecla:
       if not bloqueadoSomenteLeitura(): atalhoGravacao(foco)
     return true
@@ -194,7 +194,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
     elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
       discard SetFocus(hwndBtnNovoStatus)
-      if not leitorDeTelaAtivo(): falar("Novo status, botão.")
+      if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
     else:
       discard SetFocus(hwndListConv)
     return true
@@ -214,7 +214,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if msg.wParam == VK_ESCAPE:
       if getWinText(hwndEditBusca).len > 0:
         setWinText(hwndEditBusca, "")
-        falar("Pesquisa limpa.")
+        falar(t("Pesquisa limpa.", "Search cleared.", "Búsqueda limpia."))
       else:
         discard SetFocus(hwndListConv)
       return true
@@ -249,7 +249,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
       elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
         discard SetFocus(hwndBtnNovoStatus)
-        if not leitorDeTelaAtivo(): falar("Novo status, botão.")
+        if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
       else:
         discard SetFocus(hwndTabs)
         falar(nomeAbaAtual() & ".")
@@ -265,7 +265,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if k >= ord('1') and k <= ord('9'): k - ord('1')
       elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
       else: -1
-    if abaIdx >= 0 and abaIdx < GUIAS.len:
+    if abaIdx >= 0 and abaIdx < N_GUIAS:
       if not repetidaTecla:
         selecionarAbaPorIndice(abaIdx, foco)
       return true
@@ -280,7 +280,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       let estavaGravando = estadoVoz == 1
       descartarVoz(true, false)
       ajustarFocoVoz(foco)
-      falar(if estavaGravando: "Cancelado." else: "Gravação descartada.")
+      falar(if estavaGravando: t("Cancelado.", "Canceled.", "Cancelado.") else: t("Gravação descartada.", "Recording discarded.", "Grabación descartada."))
       return true
     if modoSel:
       alternarModoSel()
@@ -290,7 +290,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       let idx = indiceMsgSelecionada()
       if idx >= 0 and idx < msgsAtuais.len and textoProgressoMsg(msgsAtuais[idx]).len > 0 and
          cancelarTransferenciaAtual():
-        falar("Cancelando.")
+        falar(t("Cancelando.", "Canceling.", "Cancelando."))
         return true
     if modoEnvio != meNormal:
       sairModoEnvio(true)
@@ -320,7 +320,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       atualizarFixadasUI()
       if voltarDaNovaConversa(fechada): return true   # aberta pelo Ctrl+N: volta para onde estava
       discard SetFocus(hwndListConv)
-      falar(if abaStatusAtiva(): "Status." else: "Conversas.")
+      falar(if abaStatusAtiva(): t("Status.", "Status.", "Estados.") else: t("Conversas.", "Chats.", "Chats."))
       return true
 
   # --- emojis: Ctrl+Shift+E (não conflita com Ctrl+E de encaminhar) ---
@@ -349,7 +349,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
            msgsAtuais[idxR].id.len > 0 and not msgsAtuais[idxR].id.startsWith("lzstreact_"):
           iniciarResposta(msgsAtuais[idxR])
         else:
-          falar("Não é possível responder a esta mensagem.")
+          falar(t("Não é possível responder a esta mensagem.", "You can't reply to this message.", "No puedes responder a este mensaje."))
       return true
 
   if chatAbertoId.len > 0 and (msg.wParam == ord('E').WPARAM or msg.wParam == ord('e').WPARAM) and
@@ -513,10 +513,10 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if not carregandoStatus:
         carregandoStatus = true
         enviarComando(CMD_LISTAR_STATUS)
-      falar("Atualizando status.")
+      falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))
       return true
     enviarComando(CMD_ATUALIZAR)
-    falar("Atualizando conversas.")
+    falar(t("Atualizando conversas.", "Updating chats.", "Actualizando chats."))
     return true
 
   if foco == hwndListMsg and msg.wParam == VK_APPS:
@@ -577,7 +577,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
 
 proc pedirDesconectar*() =
   ## Item do menu principal (Alt): pergunta e, se confirmado, desconecta o aparelho.
-  if MessageBoxW(hwndPai, "Desconectar este aparelho do WhatsApp?", "Confirmar",
+  if MessageBoxW(hwndPai, t("Desconectar este aparelho do WhatsApp?", "Disconnect this device from WhatsApp?", "¿Desconectar este dispositivo de WhatsApp?"), t("Confirmar", "Confirm", "Confirmar"),
                  MB_YESNO or MB_ICONQUESTION) == IDYES:
     enviarComando(CMD_SAIR)
 
@@ -600,7 +600,7 @@ proc tratarComandoChat*(id, code: int): bool =
       let idx = SendMessageW(hwndListMencoes, LB_GETCURSEL, 0, 0).int
       if idx >= 0 and idx < candidatosMencao.len:
         indiceMencao = idx
-        falar(candidatosMencao[idx].nomeExibicao & ", " & $(idx + 1) & " de " & $candidatosMencao.len)
+        falar(candidatosMencao[idx].nomeExibicao & ", " & $(idx + 1) & t(" de ", " of ", " de ") & $candidatosMencao.len)
       discard SetFocus(hwndEditMsg)
       return true
     return false
@@ -614,8 +614,8 @@ proc tratarComandoChat*(id, code: int): bool =
       if fila.len > 0 and ctlRemover.len > 0:
         discard SetFocus(ctlRemover[min(index, min(fila.len, ctlRemover.len) - 1)])
       else: discard SetFocus(hwndEditMsg)
-      falar("Removido " & nomeRemovido & ". " &
-        (if fila.len == 0: "Fila vazia." else: $fila.len & " na fila."))
+      falar(t("Removido ", "Removed ", "Quitado ") & nomeRemovido & ". " &
+        (if fila.len == 0: t("Fila vazia.", "Queue empty.", "Cola vacía.") else: $fila.len & t(" na fila.", " in the queue.", " en la cola.")))
     return true
 
   if code == LBN_DBLCLK and id == ID_LIST_FIX:

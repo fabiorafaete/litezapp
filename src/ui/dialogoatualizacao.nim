@@ -6,6 +6,7 @@
 import winim/lean
 import winutil
 import atualizadorapp
+import i18n
 
 const
   ID_BTN_ATUALIZAR = 1
@@ -77,26 +78,27 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE) =
   hwndEdit = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     16, 56, 420, 160, hwnd, cast[HMENU](ID_EDIT_NOTAS), hInst, nil)
-  hwndBtnAtualizar = CreateWindowW("BUTTON", "&Atualizar agora",
+  hwndBtnAtualizar = CreateWindowW("BUTTON", t("&Atualizar agora", "&Update now", "&Actualizar ahora"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON or BS_DEFPUSHBUTTON,
     16, 226, 130, 28, hwnd, cast[HMENU](ID_BTN_ATUALIZAR), hInst, nil)
-  discard CreateWindowW("BUTTON", "&Lembrar depois", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
+  discard CreateWindowW("BUTTON", t("&Lembrar depois", "&Remind me later", "&Recordar después"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
     152, 226, 130, 28, hwnd, cast[HMENU](ID_BTN_DEPOIS), hInst, nil)
-  discard CreateWindowW("BUTTON", "&Pular esta versão", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
+  discard CreateWindowW("BUTTON", t("&Pular esta versão", "&Skip this version", "&Omitir esta versión"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
     288, 226, 148, 28, hwnd, cast[HMENU](ID_BTN_PULAR), hInst, nil)
 
 proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): RespostaUsuario =
   let hInst = cast[HINSTANCE](GetModuleHandle(nil))
   registrarClasse(hInst)
   respostaFinal = ruLembrarDepois
-  hwndDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, "Atualização do LitZap",
+  hwndDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Atualização do LitZap", "LitZap update", "Actualización de LitZap"),
     WS_POPUP or WS_CAPTION or WS_SYSMENU,
     0, 0, 470, 290, hwndOwner, 0, hInst, nil)
   if hwndDlg == 0: return ruLembrarDepois
   criarControles(hwndDlg, hInst)
   centralizar(hwndDlg, hwndOwner, 470, 290)
-  setWinText(hwndLbl, "Versão atual: " & atual & "   Versão nova disponível: " & nova)
-  setWinText(hwndEdit, if notas.len > 0: notas else: "(sem notas de versão)")
+  setWinText(hwndLbl, t("Versão atual: ", "Current version: ", "Versión actual: ") & atual &
+    t("   Versão nova disponível: ", "   New version available: ", "   Versión nueva disponible: ") & nova)
+  setWinText(hwndEdit, if notas.len > 0: notas else: t("(sem notas de versão)", "(no release notes)", "(sin notas de la versión)"))
   if hwndOwner != 0: discard EnableWindow(hwndOwner, FALSE)
   discard ShowWindow(hwndDlg, SW_SHOW)
   discard SetFocus(hwndBtnAtualizar)

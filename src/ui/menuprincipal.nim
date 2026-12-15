@@ -3,8 +3,10 @@
 ##   &Configurações:  Configurações do aplicativo (F4), Configurações do WhatsApp (Ctrl+,)
 ##   A&juda:          Atalhos (F1), Verificar atualizações
 import winim/lean
+import winutil
 import chatview, configview, configuracoes, atalhos
 import atualizadorapp
+import i18n
 
 const
   ID_MENU_DESCONECTAR*            = 9001
@@ -20,8 +22,39 @@ var
   hSubMenu, hSubConfig, hSubAjuda: HMENU
   hFonteMenu: HFONT = 0
 
+var hwndDonoMenu: HWND = 0
+
+proc textoMenu(s: string): seq[WCHAR] = utf8ToWchar(s)
+
+proc aplicarTextosMenu() =
+  if hSubMenu == 0 or hwndDonoMenu == 0: return
+  let barra = GetMenu(hwndDonoMenu)
+  if barra == 0: return
+  var w1 = textoMenu(t("&Nova conversa\tCtrl+N", "&New chat\tCtrl+N", "&Nueva conversación\tCtrl+N"))
+  var w2 = textoMenu(t("&Desconectar deste dispositivo", "&Disconnect this device", "&Desconectar este dispositivo"))
+  var w3 = textoMenu(t("&Fechar\tAlt+F4", "&Close\tAlt+F4", "&Cerrar\tAlt+F4"))
+  discard ModifyMenuW(hSubMenu, UINT(ID_MENU_NOVA_CONVERSA), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), w1[0].addr)
+  discard ModifyMenuW(hSubMenu, UINT(ID_MENU_DESCONECTAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), w2[0].addr)
+  discard ModifyMenuW(hSubMenu, UINT(ID_MENU_FECHAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_FECHAR), w3[0].addr)
+  var w4 = textoMenu(t("Configurações do &aplicativo\tF4", "App &settings\tF4", "Ajustes de la &aplicación\tF4"))
+  var w5 = textoMenu(t("Configurações do &WhatsApp\tCtrl+,", "&WhatsApp settings\tCtrl+,", "Ajustes de &WhatsApp\tCtrl+,"))
+  discard ModifyMenuW(hSubConfig, UINT(ID_MENU_CONFIGURACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), w4[0].addr)
+  discard ModifyMenuW(hSubConfig, UINT(ID_MENU_TRANSCRICAO), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_TRANSCRICAO), w5[0].addr)
+  var w6 = textoMenu(t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
+  var w7 = textoMenu(t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
+  discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_ATALHOS), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_ATALHOS), w6[0].addr)
+  discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_VERIFICAR_ATUALIZACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), w7[0].addr)
+  var m0 = textoMenu(t("&Menu", "&Menu", "&Menú"))
+  var m1 = textoMenu(t("&Configurações", "&Settings", "&Ajustes"))
+  var m2 = textoMenu(t("A&juda", "&Help", "A&yuda"))
+  discard ModifyMenuW(barra, 0, MF_BYPOSITION or MF_POPUP or MF_STRING, cast[UINT_PTR](hSubMenu), m0[0].addr)
+  discard ModifyMenuW(barra, 1, MF_BYPOSITION or MF_POPUP or MF_STRING, cast[UINT_PTR](hSubConfig), m1[0].addr)
+  discard ModifyMenuW(barra, 2, MF_BYPOSITION or MF_POPUP or MF_STRING, cast[UINT_PTR](hSubAjuda), m2[0].addr)
+  discard DrawMenuBar(hwndDonoMenu)
+
 proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   hFonteMenu = hFont
+  hwndDonoMenu = hwnd
   let barra = CreateMenu()
 
   hSubMenu = CreatePopupMenu()
@@ -41,7 +74,9 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubAjuda), "A&juda")
 
   discard SetMenu(hwnd, barra)
-  discard DrawMenuBar(hwnd)
+  aplicarTextosMenu()
+
+aoMudarIdioma(aplicarTextosMenu)
 
 proc habilitarDesconectar*(sim: bool) =
   ## Só faz sentido com a lista de conversas aberta; nas outras telas os itens de sessão ficam indisponíveis.

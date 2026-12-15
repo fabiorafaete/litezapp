@@ -7,15 +7,24 @@ import std/[strutils, algorithm, unicode]
 from acessibilidade import falar
 from mencoes import ehNumeroOculto
 from nomecontato import remetenteGrupo, identidade
+import i18n
 
 const
   LIMITE_ETIQUETA_MEMBRO* = 30     ## etiqueta de membro do WhatsApp
   LIMITE_NOME_GRUPO* = 100         ## nome (assunto) do grupo
   LIMITE_DESCRICAO_GRUPO* = 2048   ## descrição do grupo
   LIMITE_SUBTITULO_CABECALHO* = 70 ## caracteres de nomes no subtítulo do cabeçalho antes das reticências
-  TEXTO_SO_ADMINS_ENVIAM* = "Somente admins podem enviar mensagens neste grupo."
-  TEXTO_CARREGANDO_PERMISSAO* = "Carregando as permissões do grupo..."
   LIMITE_NOMES_CABECALHO* = 10     ## nomes no subtítulo do cabeçalho (prévia leve, sem abrir os dados)
+
+template TEXTO_SO_ADMINS_ENVIAM*: string =
+  t("Somente admins podem enviar mensagens neste grupo.",
+    "Only admins can send messages in this group.",
+    "Solo los admins pueden enviar mensajes en este grupo.")
+
+template TEXTO_CARREGANDO_PERMISSAO*: string =
+  t("Carregando as permissões do grupo...",
+    "Loading group permissions...",
+    "Cargando los permisos del grupo...")
 
 type
   ParticipanteGrupoUI* = object
@@ -267,31 +276,32 @@ proc acoesMembro*(ui: GrupoPerfilUI, p: ParticipanteGrupoUI): seq[AcaoMembro] =
 proc nomeDoMembro*(p: ParticipanteGrupoUI): string =
   ## "Você"; nome salvo; ou, para quem não está salvo, como o remetente no grupo: "~NomePúblico número"
   ## (nomecontato.nim). Os dígitos de um @lid não são telefone: nunca aparecem.
-  if p.ehVoce: return "Você"
+  if p.ehVoce: return t("Você", "You", "Tú")
   let ehLid = p.jid.endsWith("@lid")
   let push = if ehNumeroOculto(p.nomePush): "" else: p.nomePush
   let fone = if p.numeroFormatado.len > 0: p.numeroFormatado elif ehLid: "" else: p.numero
   result = remetenteGrupo(identidade(p.nomeSalvo, push, fone))
-  if result.len == 0: result = if ehLid: "Contato" else: p.numero
+  if result.len == 0: result = if ehLid: t("Contato", "Contact", "Contacto") else: p.numero
 
 proc textoMembro*(p: ParticipanteGrupoUI): string =
   result = nomeDoMembro(p)
   if p.etiqueta.len > 0: result.add ", " & p.etiqueta
-  if p.ehAdmin: result.add ", Admin do grupo"
+  if p.ehAdmin: result.add t(", Admin do grupo", ", Group admin", ", Admin del grupo")
 
 proc textoEtiquetaVoce*(p: ParticipanteGrupoUI): string =
-  if p.etiqueta.len > 0: "Etiqueta de membro: " & p.etiqueta & ". Editar ou remover"
-  else: "Adicionar etiqueta de membro"
+  if p.etiqueta.len > 0: t("Etiqueta de membro: ", "Member label: ", "Etiqueta de miembro: ") & p.etiqueta &
+    t(". Editar ou remover", ". Edit or remove", ". Editar o quitar")
+  else: t("Adicionar etiqueta de membro", "Add member label", "Añadir etiqueta de miembro")
 
 proc textoContagemMembros*(n: int): string =
-  if n == 1: "1 membro" else: $n & " membros"
+  if n == 1: t("1 membro", "1 member", "1 miembro") else: $n & t(" membros", " members", " miembros")
 
 proc textoTemporaria*(d: DuracaoTemporaria): string =
   case d
-  of dtDesativadas: "desativadas"
-  of dt24Horas: "24 horas"
-  of dt7Dias: "7 dias"
-  of dt90Dias: "90 dias"
+  of dtDesativadas: t("desativadas", "off", "desactivados")
+  of dt24Horas: t("24 horas", "24 hours", "24 horas")
+  of dt7Dias: t("7 dias", "7 days", "7 días")
+  of dt90Dias: t("90 dias", "90 days", "90 días")
   of dtNenhuma: ""
 
 proc subtituloCabecalhoGrupo*(nomes: seq[string], limite = LIMITE_SUBTITULO_CABECALHO,
@@ -315,7 +325,9 @@ proc subtituloCabecalhoGrupo*(nomes: seq[string], limite = LIMITE_SUBTITULO_CABE
 proc podeEditarDescricaoAgora*(ui: GrupoPerfilUI): bool =
   ## Só edita sobre a descrição real: sem ela carregada, salvar apagaria a que já existe no grupo.
   if not ui.descricaoCarregada:
-    falar("A descrição do grupo ainda não foi carregada. Tente de novo em instantes.")
+    falar(t("A descrição do grupo ainda não foi carregada. Tente de novo em instantes.",
+      "The group description hasn't loaded yet. Try again in a moment.",
+      "La descripción del grupo aún no se cargó. Inténtalo de nuevo en un momento."))
   ui.descricaoCarregada
 
 # ---------------------------------------------------------------------------------------------
@@ -328,17 +340,22 @@ const
   LIMITE_DESCRICAO_COMUNIDADE* = 2048
 
 proc textoSelecionados*(n: int): string =
-  if n == 0: "Nenhum selecionado" elif n == 1: "1 selecionado" else: $n & " selecionados"
+  if n == 0: t("Nenhum selecionado", "None selected", "Ninguno seleccionado")
+  elif n == 1: t("1 selecionado", "1 selected", "1 seleccionado")
+  else: $n & t(" selecionados", " selected", " seleccionados")
 
 proc erroMembrosNovoGrupo*(n: int): string =
   ## "" = pode seguir. Como no WhatsApp: pelo menos 1 contato e no máximo o limite do grupo.
-  if n <= 0: "Selecione pelo menos 1 contato."
-  elif n > LIMITE_MEMBROS_NOVO_GRUPO: "Um grupo pode ter até " & $LIMITE_MEMBROS_NOVO_GRUPO & " membros além de você."
+  if n <= 0: t("Selecione pelo menos 1 contato.", "Select at least 1 contact.", "Selecciona al menos 1 contacto.")
+  elif n > LIMITE_MEMBROS_NOVO_GRUPO:
+    t("Um grupo pode ter até ", "A group can have up to ", "Un grupo puede tener hasta ") &
+      $LIMITE_MEMBROS_NOVO_GRUPO &
+      t(" membros além de você.", " members besides you.", " miembros además de ti.")
   else: ""
 
-proc erroNomeNovo*(nome, oQue: string): string =
-  ## Nome obrigatório (grupo ou comunidade); o limite de caracteres fica no próprio campo.
-  if nome.strip().len == 0: "Digite o nome " & oQue & "." else: ""
+proc erroNomeNovo*(nome, aviso: string): string =
+  ## Nome obrigatório. `aviso` já vem na frase inteira, no idioma da interface.
+  if nome.strip().len == 0: aviso else: ""
 
 proc podeEntrarNaComunidade*(grupoFlags, comTipo: string): bool =
   ## Grupos que podem ser incluídos numa comunidade nova: sou admin ("1") e o grupo ainda não está em

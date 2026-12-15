@@ -8,6 +8,8 @@ import winim/lean
 import winutil
 import tema
 import config
+import i18n
+import emojis
 import autostart
 import acessibilidade
 import sons
@@ -23,7 +25,7 @@ const
   LARGURA = 560
   ALTURA_RODAPE = 44   ## faixa fixa no fim da janela com os botões OK/Cancelar, fora das abas
   ALTURA = 460 + ALTURA_RODAPE
-  ABAS = ["Geral", "Sons do Aplicativo", "Dispositivos de Som", "Armazenamento de mídia", "Sobre"]
+  N_ABAS = 5
   ABA_GERAL = 0
   ABA_SONS = 1
   ABA_DISPOSITIVOS = 2
@@ -51,8 +53,7 @@ const
   ID_CHK_AUTO_UPDATE  = 205
   ID_CHK_NOTIFICACAO  = 206
   ID_BTN_RESTAURAR    = 207
-  IDIOMAS_TEXTO = ["Português", "English (em breve)", "Español (em breve)"]
-  TEMAS_TEXTO = ["Claro", "Escuro", "Seguir o sistema"]
+  IDIOMAS_TEXTO = ["Português", "English", "Español"]
   # Controles da aba Sons do Aplicativo
   ID_TRACK_VOL_GERAL   = 300
   ID_TRACK_VOL_LIGACAO = 301
@@ -61,19 +62,14 @@ const
   ID_CB_ARQUIVO_SEL    = 342   ## combo com os arquivos do som selecionado — fica escondido; só aparece
                                 ## (já aberto) quando o botão "Alterar som" é acionado
   ID_BTN_ALTERAR_SOM   = 343   ## abre o combo acima para trocar o arquivo do som selecionado na lista
-  ARQUIVO_PADRAO_TEXTO = "(arquivo padrão)"
-  NOMES_SOM: array[Som, string] = [
-    "Mensagem", "Grupo", "Ligação recebida", "Mensagem enviada",
-    "Início da gravação", "Envio da gravação", "Nova mensagem na conversa aberta",
-    "Chamando (ligação feita)", "Ligação encerrada",
-    "Carregando conversas", "Conversas carregadas"]
+
   # Controles da aba Dispositivos de Som
   ID_CB_SAIDA           = 400
   ID_CB_ENTRADA         = 401
   ID_BTN_ATUALIZAR_DISP = 402
   ID_BTN_TESTAR_MIC     = 403
   ID_PROGRESS_MIC       = 404
-  DISPOSITIVO_PADRAO_TEXTO = "(padrão do sistema)"
+
   TIMER_MEDIDOR_MIC_ID  = 9101
   TIMER_FALA_MIC_ID     = 9102   ## anúncio periódico por voz do nível do microfone (barra sozinha
                                  ## não serve para quem não vê a tela — AGENTS.md secão 2)
@@ -117,24 +113,29 @@ var
   classeRegistrada = false
   hwndCfg: HWND = 0
   hwndTabs: HWND = 0
-  paginas: array[ABAS.len, seq[HWND]]
+  paginas: array[N_ABAS, seq[HWND]]
   # Controles da aba Geral (guardados à parte para ler/ajustar o estado deles)
   hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar: HWND
   hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar: HWND
+  hwndLblIdioma, hwndLblTema: HWND
   # Controles da aba Sons do Aplicativo
   hwndTrackVolGeral, hwndTrackVolLigacao: HWND
   hwndListaSons: HWND                   ## lista única dos 7 sons: setas navega e toca
   hwndChkSomSel, hwndCbArquivoSel: HWND ## painel lateral: ativo/arquivo do som selecionado na lista
-  hwndBtnAlterarSom: HWND               ## abre hwndCbArquivoSel (escondido) para trocar o arquivo
+  hwndBtnAlterarSom: HWND
+  hwndLblVolGeral, hwndLblVolLigacao, hwndLblListaSons: HWND               ## abre hwndCbArquivoSel (escondido) para trocar o arquivo
   arquivosDoComboSel: seq[string]       ## combo atual -> nome do arquivo (índice 0 = padrão); só vale
                                          ## enquanto o som selecionado continuar sendo o mesmo
   # Controles da aba Dispositivos de Som
   hwndCbSaida, hwndCbEntrada, hwndBtnAtualizarDisp, hwndBtnTestarMic, hwndProgressMic: HWND
+  hwndLblSaida, hwndLblEntrada, hwndLblTesteMic: HWND
   dispositivosSaidaCombo, dispositivosEntradaCombo: seq[string]   ## índice 0 = "" (padrão)
   testandoMic = false
+  silenciarListaSons = false
   # Rodapé
   hwndBtnOk, hwndBtnCancelar: HWND
-  hwndChkBaixarMidias: HWND
+  hwndChkBaixarMidias, hwndLblMidia, hwndLblVersao, hwndLblCreditos: HWND
+  hwndBtnDev: array[3, HWND]
 
 type
   SnapshotConfig = object
@@ -147,6 +148,102 @@ type
     comboIdxSom: array[Som, int]   ## índice no combo de arquivo (0 = padrão); só usado se trocável
 
 var snapshotAbertura: SnapshotConfig
+
+proc nomesAbas(): array[N_ABAS, string] =
+  [t("Geral", "General", "General"),
+   t("Sons do Aplicativo", "App sounds", "Sonidos de la app"),
+   t("Dispositivos de Som", "Sound devices", "Dispositivos de sonido"),
+   t("Armazenamento de mídia", "Media storage", "Almacenamiento"),
+   t("Sobre", "About", "Acerca de")]
+
+proc nomesTemas(): array[3, string] =
+  [t("Claro", "Light", "Claro"),
+   t("Escuro", "Dark", "Oscuro"),
+   t("Seguir o sistema", "Match the system", "Seguir el sistema")]
+
+proc nomesSons(): array[Som, string] =
+  [t("Mensagem", "Message", "Mensaje"),
+   t("Grupo", "Group", "Grupo"),
+   t("Ligação recebida", "Incoming call", "Llamada entrante"),
+   t("Mensagem enviada", "Message sent", "Mensaje enviado"),
+   t("Início da gravação", "Recording started", "Inicio de la grabación"),
+   t("Envio da gravação", "Recording sent", "Envío de la grabación"),
+   t("Nova mensagem na conversa aberta", "New message in the open chat", "Mensaje nuevo en el chat abierto"),
+   t("Chamando (ligação feita)", "Calling (outgoing call)", "Llamando (llamada hecha)"),
+   t("Ligação encerrada", "Call ended", "Llamada finalizada"),
+   t("Carregando conversas", "Loading chats", "Cargando chats"),
+   t("Conversas carregadas", "Chats loaded", "Chats cargados")]
+
+proc textoArquivoPadrao(): string =
+  t("(arquivo padrão)", "(default file)", "(archivo predeterminado)")
+
+proc textoDispPadrao(): string =
+  t("(padrão do sistema)", "(system default)", "(predeterminado del sistema)")
+
+proc encherCombo(cb: HWND, itens: openArray[string], sel: int) =
+  if cb == 0: return
+  discard SendMessageW(cb, CB_RESETCONTENT, 0, 0)
+  for item in itens:
+    var w = utf8ToWchar(item)
+    discard SendMessageW(cb, CB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
+  discard SendMessageW(cb, CB_SETCURSEL, max(0, sel).WPARAM, 0)
+
+proc aplicarTextosConfiguracoes() =
+  if hwndCfg == 0: return
+  setWinText(hwndCfg, t("Configurações", "Settings", "Ajustes"))
+  let abas = nomesAbas()
+  for i, nome in abas:
+    var w = utf8ToWchar(nome)
+    var item: ItemAba
+    item.mask = 0x0001
+    item.pszText = cast[pointer](w[0].addr)
+    discard SendMessageW(hwndTabs, 0x133F, i.WPARAM, cast[LPARAM](item.addr))
+  if hwndLblIdioma != 0: setWinText(hwndLblIdioma, t("Idioma", "Language", "Idioma"))
+  if hwndChkAutostart != 0: setWinText(hwndChkAutostart, t("Abrir o LiteZapp ao iniciar o Windows", "Open LiteZapp when Windows starts", "Abrir LiteZapp al iniciar Windows"))
+  if hwndChkMinimizar != 0: setWinText(hwndChkMinimizar, t("Minimizar para a bandeja ao fechar", "Minimize to the tray when closing", "Minimizar a la bandeja al cerrar"))
+  if hwndChkConfirmar != 0: setWinText(hwndChkConfirmar, t("Confirmar antes de sair do LiteZapp", "Confirm before leaving LiteZapp", "Confirmar antes de salir de LiteZapp"))
+  if hwndLblTema != 0: setWinText(hwndLblTema, t("Tema", "Theme", "Tema"))
+  if hwndCbTema != 0: encherCombo(hwndCbTema, nomesTemas(), config.tema().ord)
+  if hwndChkAutoUpdate != 0: setWinText(hwndChkAutoUpdate, t("Verificar atualizações automaticamente", "Check for updates automatically", "Buscar actualizaciones automáticamente"))
+  if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
+  if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
+  if hwndLblVolGeral != 0: setWinText(hwndLblVolGeral, t("Volume geral", "Overall volume", "Volumen general"))
+  if hwndLblVolLigacao != 0: setWinText(hwndLblVolLigacao, t("Volume do toque de chamada", "Ringtone volume", "Volumen del tono de llamada"))
+  if hwndLblListaSons != 0: setWinText(hwndLblListaSons, t("Sons (setas para ouvir cada um)", "Sounds (arrows to hear each one)", "Sonidos (flechas para oír cada uno)"))
+  if hwndListaSons != 0:
+    let sel = SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int
+    silenciarListaSons = true
+    discard SendMessageW(hwndListaSons, LB_RESETCONTENT, 0, 0)
+    for nome in nomesSons():
+      var w = utf8ToWchar(nome)
+      discard SendMessageW(hwndListaSons, LB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
+    discard SendMessageW(hwndListaSons, LB_SETCURSEL, max(0, sel).WPARAM, 0)
+    silenciarListaSons = false
+  if hwndChkSomSel != 0: setWinText(hwndChkSomSel, t("Som ativado", "Sound on", "Sonido activado"))
+  if hwndBtnAlterarSom != 0: setWinText(hwndBtnAlterarSom, t("Alterar som", "Change sound", "Cambiar sonido"))
+  if hwndLblSaida != 0: setWinText(hwndLblSaida, t("Dispositivo de saída", "Output device", "Dispositivo de salida"))
+  if hwndLblEntrada != 0: setWinText(hwndLblEntrada, t("Dispositivo de entrada (microfone)", "Input device (microphone)", "Dispositivo de entrada (micrófono)"))
+  if hwndBtnAtualizarDisp != 0: setWinText(hwndBtnAtualizarDisp, t("Atualizar dispositivos", "Refresh devices", "Actualizar dispositivos"))
+  if hwndLblTesteMic != 0: setWinText(hwndLblTesteMic, t("Teste do microfone", "Microphone test", "Prueba del micrófono"))
+  if hwndBtnTestarMic != 0: setWinText(hwndBtnTestarMic, t("Testar microfone", "Test microphone", "Probar micrófono"))
+  if hwndChkBaixarMidias != 0: setWinText(hwndChkBaixarMidias, t("Baixar mídias automaticamente", "Download media automatically", "Descargar archivos automáticamente"))
+  if hwndLblMidia != 0: setWinText(hwndLblMidia, t(
+    "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
+    "Folder where LiteZapp keeps media downloaded from WhatsApp:",
+    "Carpeta donde LiteZapp guarda los archivos descargados de WhatsApp:"))
+  let btnAbrir = GetDlgItem(hwndCfg, ID_BTN_ABRIR_PASTA_MIDIA)
+  if btnAbrir != 0: setWinText(btnAbrir, t("Abrir pasta", "Open folder", "Abrir carpeta"))
+  let btnLimpar = GetDlgItem(hwndCfg, ID_BTN_LIMPAR_MIDIA)
+  if btnLimpar != 0: setWinText(btnLimpar, t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"))
+  if hwndLblVersao != 0: setWinText(hwndLblVersao, t("LiteZapp versão ", "LiteZapp version ", "LiteZapp versión ") & VERSAO_APP)
+  let btnVer = GetDlgItem(hwndCfg, ID_BTN_VERIFICAR_AGORA)
+  if btnVer != 0: setWinText(btnVer, t("Verificar atualizações agora", "Check for updates now", "Buscar actualizaciones ahora"))
+  if hwndLblCreditos != 0: setWinText(hwndLblCreditos, t("Desenvolvido por:", "Developed by:", "Desarrollado por:"))
+  for i, dev in DESENVOLVEDORES:
+    if hwndBtnDev[i] != 0:
+      setWinText(hwndBtnDev[i], dev[0] & t(" — abrir GitHub", " — open GitHub", " — abrir GitHub"))
+  if hwndBtnOk != 0: setWinText(hwndBtnOk, "OK")
+  if hwndBtnCancelar != 0: setWinText(hwndBtnCancelar, t("Cancelar", "Cancel", "Cancelar"))
 
 proc centralizar(hwnd, hOwner: HWND, w, h: int) =
   var rc: RECT
@@ -168,15 +265,15 @@ proc mostrarAba(indice: int) =
 
 proc avancarAba(passo: int) =
   ## Ctrl+Tab (passo 1) e Ctrl+Shift+Tab (passo -1) trocam a categoria sem depender das setas.
-  if hwndTabs == 0 or ABAS.len == 0: return
+  if hwndTabs == 0: return
   let atual = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  let prox = (atual + passo + ABAS.len) mod ABAS.len
+  let prox = (atual + passo + N_ABAS) mod N_ABAS
   let jaNaFaixa = GetFocus() == hwndTabs
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, prox.WPARAM, 0)
   mostrarAba(prox)
   # Com leitor, o foco na faixa faz o NVDA ou o JAWS dizerem o nome. A voz do app só entra se o foco já estava lá.
   if not jaNaFaixa: discard SetFocus(hwndTabs)
-  if not leitorDeTelaAtivo() or jaNaFaixa: falar(ABAS[prox] & ".")
+  if not leitorDeTelaAtivo() or jaNaFaixa: falar(nomesAbas()[prox] & ".")
 
 const
   ALTURA_FAIXA_ABAS = 28   ## a faixa de abas é só uma tira fina no topo (mesma ideia de ui/chatview.nim);
@@ -229,7 +326,7 @@ proc atualizarPainelSomSelecionado() =
     let arquivos = sons.listarArquivosSons()
     arquivosDoComboSel = @[""] & arquivos   # índice 0 = "" (volta ao arquivo padrão)
     discard SendMessageW(hwndCbArquivoSel, CB_RESETCONTENT, 0, 0)
-    for item in @[ARQUIVO_PADRAO_TEXTO] & arquivos:
+    for item in @[textoArquivoPadrao()] & arquivos:
       var w = utf8ToWchar(item)
       discard SendMessageW(hwndCbArquivoSel, CB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
     let arquivoAtual = sons.arquivoDoSom(s)
@@ -254,6 +351,7 @@ proc tratarComandoSons(id, code: int) =
   of ID_LISTA_SONS:
     # LBN_SELCHANGE: usuário moveu a seleção com as setas (ou clicou) — toca o som na hora.
     if code == LBN_SELCHANGE:
+      if silenciarListaSons: return
       let i = SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int
       if i >= 0:
         atualizarPainelSomSelecionado()
@@ -284,7 +382,7 @@ proc tratarComandoSons(id, code: int) =
   else: discard
 
 proc nomesComTextoPadrao(nomes: seq[string]): seq[string] =
-  @[DISPOSITIVO_PADRAO_TEXTO] & nomes
+  @[textoDispPadrao()] & nomes
 
 proc indiceDoNome(combo: seq[string], nome: string): int =
   for i, n in combo:
@@ -381,12 +479,20 @@ proc tratarComandoMidia(id, code: int) =
   of ID_BTN_LIMPAR_MIDIA:
     if code == BN_CLICKED:
       if MessageBoxW(hwndCfg,
-          "Isso vai apagar todas as fotos, vídeos, áudios e documentos baixados do WhatsApp.\n\n" &
-          "As conversas continuam, só a mídia já baixada é removida (o que ainda não foi aberto " &
-          "precisa ser baixado de novo quando você for ver). Esta ação não pode ser desfeita.\n\n" &
-          "Continuar?", "Limpar mídia baixada", MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
+          t("Isso vai apagar todas as fotos, vídeos, áudios e documentos baixados do WhatsApp.\n\n" &
+            "As conversas continuam, só a mídia já baixada é removida (o que ainda não foi aberto " &
+            "precisa ser baixado de novo quando você for ver). Esta ação não pode ser desfeita.\n\n" &
+            "Continuar?",
+            "This deletes every photo, video, audio and document already downloaded from WhatsApp.\n\n" &
+            "Chats stay. Only downloaded media is removed (anything not opened yet has to be downloaded again). This cannot be undone.\n\n" &
+            "Continue?",
+            "Esto borra todas las fotos, videos, audios y documentos ya descargados de WhatsApp.\n\n" &
+            "Los chats siguen. Solo se quitan los archivos descargados (lo que todavía no se abrió hay que bajarlo de nuevo). No se puede deshacer.\n\n" &
+            "¿Continuar?"),
+          t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
+          MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
         limparMidiaBaixada()
-        falar("Mídia baixada removida.")
+        falar(t("Mídia baixada removida.", "Downloaded media removed.", "Archivos descargados eliminados."))
   of ID_CHK_BAIXAR_MIDIAS:
     if code == BN_CLICKED:
       config.definirBaixarMidiasAuto(checkboxMarcado(hwndChkBaixarMidias))
@@ -404,18 +510,19 @@ proc tratarComandoGeral(id, code: int) =
   of ID_CB_IDIOMA:
     if code == CBN_SELCHANGE:
       let i = SendMessageW(hwndCbIdioma, CB_GETCURSEL, 0, 0).int
-      if i == config.idPt.ord:
-        config.definirIdioma(config.idPt)
-      else:
-        # Inglês/Espanhol: ainda não implementado, volta para Português e avisa.
-        discard SendMessageW(hwndCbIdioma, CB_SETCURSEL, config.idPt.ord.WPARAM, 0)
-        falar("Esse idioma ainda não está disponível. Em breve.")
+      if i >= config.idPt.ord and i <= config.idEs.ord:
+        config.definirIdioma(config.Idioma(i))
+        definirIdiomaEmojis(config.codigoIdioma())
+        notificarIdioma()
+        falar(t("Idioma: português.", "Language: English.", "Idioma: español."))
   of ID_CHK_AUTOSTART:
     if code == BN_CLICKED:
       let quer = checkboxMarcado(hwndChkAutostart)
       if not autostart.definirAutostart(quer):
         marcarCheckbox(hwndChkAutostart, not quer)   # falhou: volta ao estado anterior
-        falar("Não foi possível alterar a inicialização com o Windows.")
+        falar(t("Não foi possível alterar a inicialização com o Windows.",
+                "Could not change the Windows startup setting.",
+                "No se pudo cambiar el inicio con Windows."))
   of ID_CHK_MINIMIZAR:
     if code == BN_CLICKED: config.definirMinimizarBandejaAoFechar(checkboxMarcado(hwndChkMinimizar))
   of ID_CHK_CONFIRMAR:
@@ -431,13 +538,19 @@ proc tratarComandoGeral(id, code: int) =
     if code == BN_CLICKED: config.definirMostrarNotificacaoMensagem(checkboxMarcado(hwndChkNotificacao))
   of ID_BTN_RESTAURAR:
     if code == BN_CLICKED:
-      if MessageBoxW(hwndCfg, "Isso vai voltar todas as opções da aba Geral para o padrão.\n\nContinuar?",
-                      "Restaurar padrões", MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) == IDYES:
+      if MessageBoxW(hwndCfg,
+          t("Isso vai voltar todas as opções da aba Geral para o padrão.\n\nContinuar?",
+            "This resets every option on the General tab.\n\nContinue?",
+            "Esto vuelve todas las opciones de la pestaña General al valor inicial.\n\n¿Continuar?"),
+          t("Restaurar padrões", "Restore defaults", "Restaurar valores"),
+          MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) == IDYES:
         config.restaurarPadroes()
         if autostart.autostartAtivo(): discard autostart.definirAutostart(false)
         tema.recarregar()
         discard audio.definirDispositivoSaida("")   # restaurarPadroes() já zerou os dois no config.cfg;
         audio.definirDispositivoEntrada("")         # aqui é só aplicar isso ao vivo e refletir na aba
+        definirIdiomaEmojis(config.codigoIdioma())
+        notificarIdioma()
         recarregarControlesGeral()
         recarregarControlesDispositivos()
   else: discard
@@ -467,6 +580,8 @@ proc capturarSnapshot(): SnapshotConfig =
 
 proc restaurarSnapshot(s: SnapshotConfig) =
   config.definirIdioma(s.idioma)
+  definirIdiomaEmojis(config.codigoIdioma())
+  notificarIdioma()
   if autostart.autostartAtivo() != s.autostart: discard autostart.definirAutostart(s.autostart)
   config.definirMinimizarBandejaAoFechar(s.minimizar)
   config.definirConfirmarAntesSair(s.confirmar)
@@ -605,20 +720,20 @@ proc trackbarVolume(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
 proc criarAbaSons(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   result = @[]
-  let lblVolGeral = rotulo(hInst, pai, "Volume geral", 16, y0 + 4, 150, 20)
+  hwndLblVolGeral = rotulo(hInst, pai, "Volume geral", 16, y0 + 4, 150, 20)
   hwndTrackVolGeral = trackbarVolume(hInst, pai, ID_TRACK_VOL_GERAL, 170, y0, 280)
-  let lblVolLigacao = rotulo(hInst, pai, "Volume do toque de chamada", 16, y0 + 40, 150, 34)
+  hwndLblVolLigacao = rotulo(hInst, pai, "Volume do toque de chamada", 16, y0 + 40, 150, 34)
   hwndTrackVolLigacao = trackbarVolume(hInst, pai, ID_TRACK_VOL_LIGACAO, 170, y0 + 36, 280)
-  result.add [lblVolGeral, hwndTrackVolGeral, lblVolLigacao, hwndTrackVolLigacao]
+  result.add [hwndLblVolGeral, hwndTrackVolGeral, hwndLblVolLigacao, hwndTrackVolLigacao]
 
   # Lista única dos sons: setas (ou clique) andam item a item e tocam cada um na hora (LBN_SELCHANGE
   # em tratarComandoSons). Tab sai da lista normalmente — vai para a checkbox e depois "Alterar som".
   let yLista = y0 + 84
-  let lblLista = rotulo(hInst, pai, "Sons (setas para ouvir cada um)", 16, yLista, 250, 20)
+  hwndLblListaSons = rotulo(hInst, pai, "Sons (setas para ouvir cada um)", 16, yLista, 250, 20)
   hwndListaSons = CreateWindowW("LISTBOX", "",
     WS_CHILD or WS_TABSTOP or WS_VSCROLL or WS_BORDER or LBS_NOTIFY or LBS_HASSTRINGS,
     16.int32, (yLista + 22).int32, 260, 180, pai, cast[HMENU](ID_LISTA_SONS), hInst, nil)
-  for nome in NOMES_SOM:
+  for nome in nomesSons():
     var w = utf8ToWchar(nome)
     discard SendMessageW(hwndListaSons, LB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
   discard SendMessageW(hwndListaSons, LB_SETCURSEL, 0.WPARAM, 0)
@@ -637,7 +752,7 @@ proc criarAbaSons(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   # hwndCbArquivoSel não entra em `result`: mostrarAba troca de aba com ShowWindow incondicional, e
   # ele só deve aparecer quando "Alterar som" o abre (CBN_CLOSEUP, em tratarComandoSons, escondendo-o
   # de novo) — nunca por troca de aba.
-  result.add [lblLista, hwndListaSons, hwndChkSomSel, hwndBtnAlterarSom]
+  result.add [hwndLblListaSons, hwndListaSons, hwndChkSomSel, hwndBtnAlterarSom]
 
 proc progressBar(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
   result = CreateWindowW("msctls_progress32", "", WS_CHILD or WS_TABSTOP,
@@ -646,26 +761,26 @@ proc progressBar(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
 
 proc criarAbaDispositivos(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  let lblSaida = rotulo(hInst, pai, "Dispositivo de saída", 16, y0 + 2, 200, 20)
-  hwndCbSaida = comboboxLista(hInst, pai, ID_CB_SAIDA, 16, y0 + 24, 300, @[DISPOSITIVO_PADRAO_TEXTO])
-  let lblEntrada = rotulo(hInst, pai, "Dispositivo de entrada (microfone)", 16, y0 + 60, 260, 20)
-  hwndCbEntrada = comboboxLista(hInst, pai, ID_CB_ENTRADA, 16, y0 + 82, 300, @[DISPOSITIVO_PADRAO_TEXTO])
+  hwndLblSaida = rotulo(hInst, pai, "Dispositivo de saída", 16, y0 + 2, 200, 20)
+  hwndCbSaida = comboboxLista(hInst, pai, ID_CB_SAIDA, 16, y0 + 24, 300, @[textoDispPadrao()])
+  hwndLblEntrada = rotulo(hInst, pai, "Dispositivo de entrada (microfone)", 16, y0 + 60, 260, 20)
+  hwndCbEntrada = comboboxLista(hInst, pai, ID_CB_ENTRADA, 16, y0 + 82, 300, @[textoDispPadrao()])
   hwndBtnAtualizarDisp = CreateWindowW("BUTTON", "Atualizar dispositivos",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 118).int32, 190, 28,
     pai, cast[HMENU](ID_BTN_ATUALIZAR_DISP), hInst, nil)
-  let lblTeste = rotulo(hInst, pai, "Teste do microfone", 16, y0 + 160, 200, 20)
+  hwndLblTesteMic = rotulo(hInst, pai, "Teste do microfone", 16, y0 + 160, 200, 20)
   hwndBtnTestarMic = CreateWindowW("BUTTON", "Testar microfone",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 182).int32, 160, 28,
     pai, cast[HMENU](ID_BTN_TESTAR_MIC), hInst, nil)
   hwndProgressMic = progressBar(hInst, pai, ID_PROGRESS_MIC, 184, y0 + 186, 220)
-  result = @[lblSaida, hwndCbSaida, lblEntrada, hwndCbEntrada, hwndBtnAtualizarDisp,
-             lblTeste, hwndBtnTestarMic, hwndProgressMic]
+  result = @[hwndLblSaida, hwndCbSaida, hwndLblEntrada, hwndCbEntrada, hwndBtnAtualizarDisp,
+             hwndLblTesteMic, hwndBtnTestarMic, hwndProgressMic]
 
 proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   hwndChkBaixarMidias = checkbox(hInst, pai, "Baixar mídias automaticamente", ID_CHK_BAIXAR_MIDIAS, 16, y0, 440)
   marcarCheckbox(hwndChkBaixarMidias, config.baixarMidiasAuto())
-  let lblTitulo = rotulo(hInst, pai, "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
+  hwndLblMidia = rotulo(hInst, pai, "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
     16, y0 + 36, 500, 20)
   let lblCaminho = rotulo(hInst, pai, midia.pastaMidia(), 16, y0 + 60, 500, 20)
   let btnAbrir = CreateWindowW("BUTTON", "Abrir pasta", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
@@ -673,44 +788,45 @@ proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let btnLimpar = CreateWindowW("BUTTON", "Limpar mídia baixada",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 176, (y0 + 92).int32, 190, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
-  result = @[hwndChkBaixarMidias, lblTitulo, lblCaminho, btnAbrir, btnLimpar]
+  result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar]
 
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  let lblVersao = rotulo(hInst, pai, "LiteZapp versão " & VERSAO_APP, 16, y0, 300, 20)
+  hwndLblVersao = rotulo(hInst, pai, "LiteZapp versão " & VERSAO_APP, 16, y0, 300, 20)
   let btnVerificar = CreateWindowW("BUTTON", "Verificar atualizações agora",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 28).int32, 220, 28,
     pai, cast[HMENU](ID_BTN_VERIFICAR_AGORA), hInst, nil)
-  let lblCreditos = rotulo(hInst, pai, "Desenvolvido por:", 16, y0 + 72, 300, 20)
-  result = @[lblVersao, btnVerificar, lblCreditos]
+  hwndLblCreditos = rotulo(hInst, pai, "Desenvolvido por:", 16, y0 + 72, 300, 20)
+  result = @[hwndLblVersao, btnVerificar, hwndLblCreditos]
   for i, dev in DESENVOLVEDORES:
     let btn = CreateWindowW("BUTTON", dev[0] & " — abrir GitHub",
       WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 100 + i * 34).int32, 260, 28,
       pai, cast[HMENU](ID_BTN_DEV_BASE + i), hInst, nil)
+    hwndBtnDev[i] = btn
     result.add btn
 
 proc criarAbaGeral(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  let lblIdioma = rotulo(hInst, pai, "Idioma", 16, y0 + 2, 200, 20)
+  hwndLblIdioma = rotulo(hInst, pai, "Idioma", 16, y0 + 2, 200, 20)
   hwndCbIdioma = comboboxLista(hInst, pai, ID_CB_IDIOMA, 160, y0, 220, IDIOMAS_TEXTO)
   hwndChkAutostart = checkbox(hInst, pai, "Abrir o LiteZapp ao iniciar o Windows", ID_CHK_AUTOSTART, 16, y0 + 34, 440)
   hwndChkMinimizar = checkbox(hInst, pai, "Minimizar para a bandeja ao fechar", ID_CHK_MINIMIZAR, 16, y0 + 62, 440)
   hwndChkConfirmar = checkbox(hInst, pai, "Confirmar antes de sair do LiteZapp", ID_CHK_CONFIRMAR, 16, y0 + 90, 440)
-  let lblTema = rotulo(hInst, pai, "Tema", 16, y0 + 126, 200, 20)
-  hwndCbTema = comboboxLista(hInst, pai, ID_CB_TEMA, 160, y0 + 124, 220, TEMAS_TEXTO)
+  hwndLblTema = rotulo(hInst, pai, "Tema", 16, y0 + 126, 200, 20)
+  hwndCbTema = comboboxLista(hInst, pai, ID_CB_TEMA, 160, y0 + 124, 220, nomesTemas())
   hwndChkAutoUpdate = checkbox(hInst, pai, "Verificar atualizações automaticamente", ID_CHK_AUTO_UPDATE, 16, y0 + 158, 440)
   hwndChkNotificacao = checkbox(hInst, pai, "Mostrar notificação ao receber mensagem", ID_CHK_NOTIFICACAO, 16, y0 + 186, 440)
   hwndBtnRestaurar = CreateWindowW("BUTTON", "Restaurar padrões",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 224).int32, 170, 28,
     pai, cast[HMENU](ID_BTN_RESTAURAR), hInst, nil)
-  result = @[lblIdioma, hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
-             lblTema, hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar]
+  result = @[hwndLblIdioma, hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
+             hwndLblTema, hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar]
 
 proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   initCommonControls()
   hwndTabs = CreateWindowExW(0, "SysTabControl32", "Categorias de configuração",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP, 0, 0, 0, 0, hwnd, cast[HMENU](ID_TAB), hInst, nil)
-  for i, nomeAba in ABAS:
+  for i, nomeAba in nomesAbas():
     var w = utf8ToWchar(nomeAba)
     var item: ItemAba
     item.mask = 0x0001   # TCIF_TEXT
@@ -740,6 +856,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   recarregarControlesGeral()
   recarregarControlesSons()
   recarregarControlesDispositivos()
+  aplicarTextosConfiguracoes()
 
 proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
   if hwndCfg != 0:
@@ -747,7 +864,7 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
     return
   let hInst = cast[HINSTANCE](GetModuleHandle(nil))
   registrarClasse(hInst)
-  hwndCfg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, "Configurações",
+  hwndCfg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Configurações", "Settings", "Ajustes"),
     WS_POPUP or WS_CAPTION or WS_SYSMENU,
     0, 0, LARGURA, ALTURA, hwndOwner, 0, hInst, nil)
   if hwndCfg == 0: return
@@ -778,3 +895,10 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
     discard EnableWindow(hwndOwner, TRUE)
     discard SetForegroundWindow(hwndOwner)
     discard SetFocus(hwndOwner)
+
+proc aplicarIdiomaConfig() =
+  aplicarTextosConfiguracoes()
+  if hwndListaSons != 0: atualizarPainelSomSelecionado()
+  if hwndCbSaida != 0: recarregarControlesDispositivos()
+
+aoMudarIdioma(aplicarIdiomaConfig)

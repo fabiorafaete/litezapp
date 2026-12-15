@@ -10,7 +10,7 @@
 ## As ações de grupo e de dados do contato que vão ao servidor ficam em grupoacoes.nim.
 import winim/lean
 import std/[strutils, times, sets]
-import acessibilidade, wppapi, gruporegras, metaiaregras, grupoacoes
+import acessibilidade, wppapi, gruporegras, metaiaregras, grupoacoes, i18n
 
 type
   ConversaInfo* = object
@@ -76,12 +76,12 @@ proc nomeDaConversa*(info: ConversaInfo): string =
   ## Nome como aparece na lista (contato salvo, nome comercial, número formatado ou "Nome (você)").
   let n = info.nome.strip()
   if n.len > 0: n
-  elif info.grupo: "este grupo"
-  else: "esta conversa"
+  elif info.grupo: t("este grupo", "this group", "este grupo")
+  else: t("esta conversa", "this chat", "este chat")
 
 proc tituloMenuConversa*(info: ConversaInfo): string =
   ## Cabeçalho do menu da tecla Aplicação, mostrado e falado: deixa claro de qual conversa são as opções.
-  (if info.grupo: "Grupo " else: "Conversa com ") & nomeDaConversa(info)
+  (if info.grupo: t("Grupo ", "Group ", "Grupo ") else: t("Conversa com ", "Chat with ", "Chat con ")) & nomeDaConversa(info)
 
 var bloqueadosUi: HashSet[string]   ## o que o WhatsApp informou (EV_BLOQUEADOS) + o pedido em andamento
 
@@ -97,12 +97,17 @@ proc alternarBloqueioContato*(pai: HWND, jid, nome: string) =
   ## Mesma regra para o menu da conversa e a lista de contatos (Nova conversa): bloquear pede confirmação.
   if jid.len == 0 or jid.endsWith("@g.us"): return
   let bloquear = not contatoBloqueado(jid)
-  if bloquear and MessageBoxW(pai, "Bloquear " & nome & "? Contatos bloqueados não podem ligar nem enviar mensagens para você.",
-                              "Bloquear contato", MB_YESNO or MB_ICONQUESTION) != IDYES:
-    falar("Cancelado.")
+  if bloquear and MessageBoxW(pai,
+      t("Bloquear ", "Block ", "Bloquear ") & nome &
+      t("? Contatos bloqueados não podem ligar nem enviar mensagens para você.",
+        "? Blocked contacts can't call you or send you messages.",
+        "? Los contactos bloqueados no pueden llamarte ni enviarte mensajes."),
+      t("Bloquear contato", "Block contact", "Bloquear contacto"),
+      MB_YESNO or MB_ICONQUESTION) != IDYES:
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return
   if bloquear: bloqueadosUi.incl jid else: bloqueadosUi.excl jid
-  falar(if bloquear: "Bloqueando." else: "Desbloqueando.")
+  falar(if bloquear: t("Bloqueando.", "Blocking.", "Bloqueando.") else: t("Desbloqueando.", "Unblocking.", "Desbloqueando."))
   enviarComando(CMD_BLOQUEAR, jid & SEP_CAMPO & (if bloquear: "1" else: "0"))
 
 proc estaBloqueado*(info: ConversaInfo): bool = contatoBloqueado(info.id)
@@ -138,8 +143,10 @@ proc dadosComando(info: ConversaInfo, valor: string): string =
 proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   case acao
   of alNovoGrupo, alNovaComunidade: discard   # telas próprias (ui/novogrupo.nim), abertas pela UI
-  of alMarcarTodasLidas: falar("Marcar todas como lidas: ainda não disponível.")
-  of alFavoritas: falar("Favoritas: ainda não disponível.")
+  of alMarcarTodasLidas: falar(t("Marcar todas como lidas: ainda não disponível.",
+    "Mark all as read: not available yet.", "Marcar todas como leídas: aún no disponible."))
+  of alFavoritas: falar(t("Favoritas: ainda não disponível.", "Favorites: not available yet.",
+    "Favoritas: aún no disponible."))
   of alNenhuma: discard
 
 proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, duracao: DuracaoSilencio,
@@ -151,11 +158,15 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     alternarBloqueioContato(pai, info.id, nomeDaConversa(info))
   of acAdicionarContato: discard   # tratado na UI reutilizando o diálogo de novaconversa.nim
   of acLimparConversa:
-    falar("Aguarde, limpando a conversa em segundo plano.")
+    falar(t("Aguarde, limpando a conversa em segundo plano.",
+      "Please wait, clearing the chat in the background.",
+      "Espera, limpiando el chat en segundo plano."))
     enviarComando(CMD_LIMPAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
   of acApagarConversa:
     if podeSairDoGrupo(info): enviarComando(CMD_SAIR_GRUPO, info.id)   # grupo ativo: sai antes de apagar
-    falar("Aguarde, apagando a conversa em segundo plano.")
+    falar(t("Aguarde, apagando a conversa em segundo plano.",
+      "Please wait, deleting the chat in the background.",
+      "Espera, borrando el chat en segundo plano."))
     enviarComando(CMD_APAGAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
   of acArquivar:
     let novo = not estaArquivada(info)
@@ -164,7 +175,9 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
   of acFixar:
     let novo = not estaFixadaConv(info)
     if novo and info.totalFixadas >= LIMITE_CONVERSAS_FIXADAS:
-      falar("Você só pode fixar até 3 conversas. Desafixe uma antes.")
+      falar(t("Você só pode fixar até 3 conversas. Desafixe uma antes.",
+        "You can pin up to 3 chats. Unpin one first.",
+        "Solo puedes fijar hasta 3 chats. Quita uno antes."))
     else:
       enviarComando(CMD_FIXAR_CONVERSA, dadosComando(info, (if novo: "1" else: "0")))
       result = EfeitoConv(mudouFix: true, fix: novo)
@@ -175,9 +188,13 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
   of acAdicionarMembros: discard        # quem chama escolhe os contatos e usa adicionarMembros
   of acDados: discard                   # a tela (Dados do contato / do grupo) é aberta pela UI
   of acSairGrupo:
-    if MessageBoxW(pai, "Sair do grupo " & nomeDaConversa(info) & "? Você deixará de receber as mensagens dele.",
-                   "Sair do grupo", MB_YESNO or MB_ICONQUESTION) == IDYES:
-      falar("Saindo do grupo.")
+    if MessageBoxW(pai,
+        t("Sair do grupo ", "Leave the group ", "Salir del grupo ") & nomeDaConversa(info) &
+        t("? Você deixará de receber as mensagens dele.",
+          "? You will stop receiving its messages.",
+          "? Dejarás de recibir sus mensajes."),
+        t("Sair do grupo", "Leave group", "Salir del grupo"), MB_YESNO or MB_ICONQUESTION) == IDYES:
+      falar(t("Saindo do grupo.", "Leaving the group.", "Saliendo del grupo."))
       enviarComando(CMD_SAIR_GRUPO, info.id)
   of acNenhuma: discard
 
@@ -242,27 +259,30 @@ proc contatoFavorito*(jid: string): bool =
 
 proc avisarIndisponivel*(nome: string) =
   ## Placeholder único para as opções que só existem na tela por enquanto.
-  falar(nome & ": ainda não disponível.")
+  falar(nome & t(": ainda não disponível.", ": not available yet.", ": aún no disponible."))
 
 proc executarMaisOpcoesPendente*(acao: AcaoMaisOpcoes) =
   ## Itens do "Mais opções" sem implementação ainda (a DLL não exporta). Ao implementar, trocar o aviso.
   case acao
-  of amoMidia: avisarIndisponivel("Mídia do grupo")
-  of amoAdicionarComunidade: avisarIndisponivel("Adicionar grupo a uma comunidade")
+  of amoMidia: avisarIndisponivel(t("Mídia do grupo", "Group media", "Medios del grupo"))
+  of amoAdicionarComunidade: avisarIndisponivel(t("Adicionar grupo a uma comunidade",
+    "Add group to a community", "Añadir grupo a una comunidad"))
   else: discard
 
 proc executarDadosContatoPendente*(item: ItemDadosContato, info: ConversaInfo) =
   ## Itens de "Dados do contato" sem implementação ainda. Ao implementar, trocar o aviso pela rotina real.
   case item
-  of idcMidia: avisarIndisponivel("Mídia, links e docs")
-  of idcTrancar: avisarIndisponivel("Trancar conversa")
+  of idcMidia: avisarIndisponivel(t("Mídia, links e docs", "Media, links and docs", "Medios, enlaces y docs"))
+  of idcTrancar: avisarIndisponivel(t("Trancar conversa", "Lock chat", "Bloquear chat"))
   of idcFavoritos:
-    avisarIndisponivel(if contatoFavorito(info.id): "Remover dos Favoritos" else: "Adicionar aos Favoritos")
-  of idcDenunciar: avisarIndisponivel("Denunciar " & nomeDaConversa(info))
+    avisarIndisponivel(if contatoFavorito(info.id):
+      t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos")
+    else: t("Adicionar aos Favoritos", "Add to Favorites", "Añadir a Favoritos"))
+  of idcDenunciar: avisarIndisponivel(t("Denunciar ", "Report ", "Denunciar ") & nomeDaConversa(info))
   of idcFoto, idcTemporarias, idcGruposComum, idcNome, idcNumero, idcRecado: discard
 
 proc adicionarMembros*(info: ConversaInfo, numeros: seq[string]) =
   ## Contatos já escolhidos pelo usuário (números sem @c.us). O servidor confere a permissão no grupo.
   if numeros.len == 0: return
-  falar("Adicionando membros ao grupo.")
+  falar(t("Adicionando membros ao grupo.", "Adding members to the group.", "Añadiendo miembros al grupo."))
   enviarComando(CMD_ADD_MEMBROS, info.id & SEP_CAMPO & numeros.join(","))

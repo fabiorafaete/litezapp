@@ -1,7 +1,7 @@
 ## Janela acessível "Nova conversa" (pesquisa de contatos salvos, botão Novo contato, editar e remover).
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, msgmenu, contatos, convregras
+import acessibilidade, winutil, wppapi, msgmenu, contatos, convregras, i18n
 
 const
   ID_NC_LBL_BUSCA    = 9601
@@ -81,7 +81,8 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
   precisaRecarregar = false
   fechouPeloX = false
 
-  let dlg = criarDialogoModal(pai, (if diretoNovoContato: "Adicionar aos contatos" else: "Nova conversa"),
+  let dlg = criarDialogoModal(pai, (if diretoNovoContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
+                                    else: t("Nova conversa", "New chat", "Nuevo chat")),
                               500, (if diretoNovoContato: 330 else: 440))
   if dlg == 0: return
   dlgAtual = dlg
@@ -94,7 +95,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
   let ch = rc.bottom.int
   let font = fontePadraoDialogo(hFont)
 
-  let lblBusca = criarControleDlg(dlg, "STATIC", "Pesquisar contatos", SS_LEFT,
+  let lblBusca = criarControleDlg(dlg, "STATIC", t("Pesquisar contatos", "Search contacts", "Buscar contactos"), SS_LEFT,
     14, 12, cw - 28, 22, ID_NC_LBL_BUSCA, font)
   let edBusca = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_AUTOHSCROLL, 14, 36, cw - 28, 28, ID_NC_BUSCA, font, WS_EX_CLIENTEDGE)
@@ -103,24 +104,25 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
   let lstContatos = criarControleDlg(dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT,
     14, 92, cw - 28, ch - 146, ID_NC_LISTA, font, WS_EX_CLIENTEDGE)
-  let btnNovoContato = criarControleDlg(dlg, "BUTTON", "Novo contato",
+  let btnNovoContato = criarControleDlg(dlg, "BUTTON", t("Novo contato", "New contact", "Nuevo contacto"),
     WS_TABSTOP or BS_PUSHBUTTON, 14, ch - 44, 160, 32, ID_NC_BTN_NOVO, font)
 
-  let lblFormTit = criarControleDlg(dlg, "STATIC", "Novo contato", SS_LEFT,
+  let lblFormTit = criarControleDlg(dlg, "STATIC", t("Novo contato", "New contact", "Nuevo contacto"), SS_LEFT,
     14, 14, cw - 28, 24, ID_NC_FORM_TIT, font)
-  let lblNum = criarControleDlg(dlg, "STATIC", "Número (" & ddiPref & " ou código do país e número)", SS_LEFT,
+  let lblNum = criarControleDlg(dlg, "STATIC", t("Número (", "Number (", "Número (") & ddiPref &
+    t(" ou código do país e número)", " or country code and number)", " o código del país y número)"), SS_LEFT,
     14, 48, cw - 28, 22, ID_NC_LBL_NUM, font)
   let edNum = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_AUTOHSCROLL, 14, 72, cw - 28, 28, ID_NC_ED_NUM, font, WS_EX_CLIENTEDGE)
-  let lblNome = criarControleDlg(dlg, "STATIC", "Nome", SS_LEFT,
+  let lblNome = criarControleDlg(dlg, "STATIC", t("Nome", "First name", "Nombre"), SS_LEFT,
     14, 112, cw - 28, 22, ID_NC_LBL_NOME, font)
   let edNome = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_AUTOHSCROLL, 14, 136, cw - 28, 28, ID_NC_ED_NOME, font, WS_EX_CLIENTEDGE)
-  let lblSobre = criarControleDlg(dlg, "STATIC", "Sobrenome", SS_LEFT,
+  let lblSobre = criarControleDlg(dlg, "STATIC", t("Sobrenome", "Last name", "Apellido"), SS_LEFT,
     14, 176, cw - 28, 22, ID_NC_LBL_SOBRE, font)
   let edSobre = criarControleDlg(dlg, "EDIT", "",
     WS_TABSTOP or ES_AUTOHSCROLL, 14, 200, cw - 28, 28, ID_NC_ED_SOBRE, font, WS_EX_CLIENTEDGE)
-  let btnAdd = criarControleDlg(dlg, "BUTTON", "Adicionar",
+  let btnAdd = criarControleDlg(dlg, "BUTTON", t("Adicionar", "Add", "Añadir"),
     WS_TABSTOP or BS_DEFPUSHBUTTON, 14, 246, 150, 34, ID_NC_BTN_ADD, font)
 
   let controlesBusca = [lblBusca, edBusca, lblContagem, lstContatos, btnNovoContato]
@@ -194,9 +196,9 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     discard InvalidateRect(lstContatos, nil, TRUE)
 
   proc textoFocoForm(h: HWND): string =
-    if h == edNum: "Número: " & getWinText(edNum)
-    elif h == edNome: "Nome: " & getWinText(edNome)
-    elif h == edSobre: "Sobrenome: " & getWinText(edSobre)
+    if h == edNum: t("Número: ", "Number: ", "Número: ") & getWinText(edNum)
+    elif h == edNome: t("Nome: ", "First name: ", "Nombre: ") & getWinText(edNome)
+    elif h == edSobre: t("Sobrenome: ", "Last name: ", "Apellido: ") & getWinText(edSobre)
     elif h == btnAdd: getWinText(btnAdd)
     else: ""
 
@@ -211,16 +213,16 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     alternarGrupo(controlesForm, true)
 
     if modoEdicao:
-      setWinText(lblFormTit, "Editar contato")
-      setWinText(btnAdd, "Salvar")
+      setWinText(lblFormTit, t("Editar contato", "Edit contact", "Editar contacto"))
+      setWinText(btnAdd, t("Salvar", "Save", "Guardar"))
       let (nm, sb) = if alvo.nome.len > 0: (alvo.nome, alvo.sobrenome)
                      else: dividirNomeSobrenome(alvo.nomeCompleto)
       setWinText(edNum, if alvo.digitos.len > 0: "+" & alvo.digitos else: alvo.jid)
       setWinText(edNome, nm)
       setWinText(edSobre, sb)
     else:
-      setWinText(lblFormTit, "Novo contato")
-      setWinText(btnAdd, "Adicionar")
+      setWinText(lblFormTit, t("Novo contato", "New contact", "Nuevo contacto"))
+      setWinText(btnAdd, t("Adicionar", "Add", "Añadir"))
       setWinText(edNum, numeroInicialNovoContato(getWinText(edBusca), ddiPref))
       setWinText(edNome, "")
       setWinText(edSobre, "")
@@ -228,7 +230,9 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     discard SetFocus(edNum)
     discard SendMessageW(edNum, EM_SETSEL, getWinText(edNum).len.WPARAM, getWinText(edNum).len.LPARAM)
     if not leitorDeTelaAtivo():
-      falar((if modoEdicao: "Editar contato. " else: "Novo contato. ") & "Número")
+      falar((if modoEdicao: t("Editar contato. ", "Edit contact. ", "Editar contacto. ")
+             else: t("Novo contato. ", "New contact. ", "Nuevo contacto. ")) &
+            t("Número", "Number", "Número"))
 
   proc fecharFormularioDevolvendoFoco(jidSel: string = "") =
     emFormulario = false
@@ -240,7 +244,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     let destino = if focoAnterior == lstContatos and visiveis.len > 0: lstContatos else: edBusca
     discard SetFocus(destino)
     if not leitorDeTelaAtivo():
-      if destino == lstContatos: anunciarItemLista() else: falar("Pesquisar contatos")
+      if destino == lstContatos: anunciarItemLista() else: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
 
   proc salvarFormulario() =
     let val = validarCamposContato(getWinText(edNum), getWinText(edNome), getWinText(edSobre))
@@ -263,7 +267,8 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     enviarComando(CMD_SALVAR_CONTATO,
       idEdicao & SEP_CAMPO & val.jid & SEP_CAMPO & val.nome & SEP_CAMPO & val.sobrenome & SEP_CAMPO & modoStr)
 
-    let msgConf = (if editando: "Contato atualizado: " else: "Contato adicionado: ") & val.nomeCompleto & "."
+    let msgConf = (if editando: t("Contato atualizado: ", "Contact updated: ", "Contacto actualizado: ")
+                   else: t("Contato adicionado: ", "Contact added: ", "Contacto añadido: ")) & val.nomeCompleto & "."
     if diretoNovoContato:
       msgConfDireto = msgConf
       encerrado = true
@@ -284,13 +289,14 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
       escNome = ent.item.nomeCompleto
       encerrado = true
     else:
-      falar("Nenhum contato selecionado.")
+      falar(t("Nenhum contato selecionado.", "No contact selected.", "Ningún contacto seleccionado."))
 
   proc removerContatoSelecionado() =
     var ent: EntradaVisivel
     if not contatoAtual(ent) or ent.sintetico: return
-    if MessageBoxW(dlg, "Remover o contato " & ent.item.nomeCompleto & " da agenda?",
-                   "Remover contato", (MB_YESNO or MB_ICONQUESTION).UINT) != IDYES:
+    if MessageBoxW(dlg, t("Remover o contato ", "Remove the contact ", "Quitar el contacto ") &
+                   ent.item.nomeCompleto & t(" da agenda?", " from your contacts?", " de la agenda?"),
+                   t("Remover contato", "Remove contact", "Quitar contacto"), (MB_YESNO or MB_ICONQUESTION).UINT) != IDYES:
       discard SetFocus(lstContatos)
       return
     # O foco fica no contato seguinte (ou no anterior, se era o último), não volta ao topo da lista.
@@ -306,7 +312,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     if aoRemoverLocal != nil: aoRemoverLocal(ent.item.jid)
     enviarComando(CMD_REMOVER_CONTATO, ent.item.jid)
     preencherLista(vizinho)
-    falar("Contato removido: " & ent.item.nomeCompleto & ".")
+    falar(t("Contato removido: ", "Contact removed: ", "Contacto quitado: ") & ent.item.nomeCompleto & ".")
     discard SetFocus(if visiveis.len > 0: lstContatos else: edBusca)
     anunciarItemLista()
 
@@ -314,11 +320,12 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     var ent: EntradaVisivel
     if not contatoAtual(ent) or ent.sintetico: return
     let hMenu = CreatePopupMenu()
-    discard AppendMenuW(hMenu, MF_STRING, MENU_CONTATO_EDITAR.UINT_PTR, "Editar contato")
-    discard AppendMenuW(hMenu, MF_STRING, MENU_CONTATO_REMOVER.UINT_PTR, "Remover contato")
+    discard AppendMenuW(hMenu, MF_STRING, MENU_CONTATO_EDITAR.UINT_PTR, t("Editar contato", "Edit contact", "Editar contacto"))
+    discard AppendMenuW(hMenu, MF_STRING, MENU_CONTATO_REMOVER.UINT_PTR, t("Remover contato", "Remove contact", "Quitar contacto"))
     discard AppendMenuW(hMenu, MF_STRING, MENU_CONTATO_BLOQUEAR.UINT_PTR,
-                        if contatoBloqueado(ent.item.jid): "Desbloquear contato" else: "Bloquear contato")
-    falar("Opções do contato.")
+                        if contatoBloqueado(ent.item.jid): t("Desbloquear contato", "Unblock contact", "Desbloquear contacto")
+                        else: t("Bloquear contato", "Block contact", "Bloquear contacto"))
+    falar(t("Opções do contato.", "Contact options.", "Opciones del contacto."))
     case mostrarPopup(dlg, hMenu)
     of MENU_CONTATO_EDITAR: abrirFormulario(true, ent.item)
     of MENU_CONTATO_REMOVER: removerContatoSelecionado()
@@ -331,12 +338,12 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     if focoAtual in [edBusca, lstContatos]:
       focoAnterior = focoAtual
       discard SetFocus(btnNovoContato)
-      if not leitorDeTelaAtivo(): falar("Novo contato")
+      if not leitorDeTelaAtivo(): falar(t("Novo contato", "New contact", "Nuevo contacto"))
     else:
       let destino = if voltar and visiveis.len > 0: lstContatos else: edBusca
       discard SetFocus(destino)
       if not leitorDeTelaAtivo():
-        if destino == lstContatos: anunciarItemLista() else: falar("Pesquisar contatos")
+        if destino == lstContatos: anunciarItemLista() else: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
 
   proc avancarTabFormulario(voltar: bool) =
     var ix = ordemForm.find(GetFocus())
@@ -351,8 +358,8 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     emFormulario = true
     alternarGrupo(controlesBusca, false)
     alternarGrupo(controlesForm, true)
-    setWinText(lblFormTit, "Adicionar aos contatos")
-    setWinText(btnAdd, "Adicionar")
+    setWinText(lblFormTit, t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos"))
+    setWinText(btnAdd, t("Adicionar", "Add", "Añadir"))
     let numPref = if numeroInicialDireto.strip().len > 0: numeroInicialDireto.strip() else: ddiPref
     let (nm, sb) = dividirNomeSobrenome(nomePerfilDireto)
     setWinText(edNum, numPref)
@@ -364,7 +371,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     discard SetFocus(campoFoco)
     discard SendMessageW(campoFoco, EM_SETSEL, getWinText(campoFoco).len.WPARAM, getWinText(campoFoco).len.LPARAM)
     if not leitorDeTelaAtivo():
-      falar("Adicionar aos contatos. " & textoFocoForm(campoFoco))
+      falar(t("Adicionar aos contatos. ", "Add to contacts. ", "Añadir a contactos. ") & textoFocoForm(campoFoco))
   else:
     preencherLista()
     discard EnableWindow(pai, FALSE)
@@ -375,9 +382,9 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
       if leitorDeTelaAtivo():
         falar(textoContagemContatos(visiveis.len))
       else:
-        falar("Nova conversa. Pesquisar contatos. " & textoContagemContatos(visiveis.len))
+        falar(t("Nova conversa. Pesquisar contatos. ", "New chat. Search contacts. ", "Nuevo chat. Buscar contactos. ") & textoContagemContatos(visiveis.len))
     elif not leitorDeTelaAtivo():
-      falar("Nova conversa. Pesquisar contatos")
+      falar(t("Nova conversa. Pesquisar contatos", "New chat. Search contacts", "Nuevo chat. Buscar contactos"))
 
   var ultimoFiltro = getWinText(edBusca)
   proc sincronizarFiltro() =
@@ -432,11 +439,11 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
             discard SendMessageW(lstContatos, LB_SETCURSEL, 0, 0)
             anunciarItemLista()
           else:
-            falar("Nenhum contato encontrado.")
+            falar(t("Nenhum contato encontrado.", "No contact found.", "Ningún contacto encontrado."))
           continue
         if foco == lstContatos and msg.wParam == VK_UP and SendMessageW(lstContatos, LB_GETCURSEL, 0, 0).int <= 0:
           discard SetFocus(edBusca)
-          if not leitorDeTelaAtivo(): falar("Pesquisar contatos")
+          if not leitorDeTelaAtivo(): falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
           continue
         if foco == btnNovoContato and (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE) and not repetida:
           abrirFormulario(false)

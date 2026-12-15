@@ -20,13 +20,13 @@ proc voltarAoNomeDoContato() =
 proc ligarDaConversa(video: bool) =
   ## Control L (voz) e Control Shift L (vídeo), ou Enter sobre o item no controle do nome do contato.
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if comAvisos:
-    falar("Comunidades não têm ligação.")
+    falar(t("Comunidades não têm ligação.", "Communities don't have calls.", "Las comunidades no tienen llamadas."))
     return
   if ehRoboWhatsApp(chatAbertoId):
-    falar("A Meta IA não recebe ligações.")
+    falar(t("A Meta IA não recebe ligações.", "Meta AI doesn't take calls.", "La IA de Meta no recibe llamadas."))
     return
   voltarAoNomeDoContato()
   if ehConversaPropria(chatAbertoId):
@@ -73,8 +73,8 @@ proc participanteUI(p: ParticipanteGrupo): ParticipanteGrupoUI =
 proc textoCabecalhoBase(): string =
   ## Texto do nome no cabeçalho (item 0): nome da conversa e, em grupo, o subtítulo com os primeiros
   ## participantes (nome salvo ou número formatado; "Você" no fim), mais o status (digitando, visto...).
-  result = if comAvisos: chatAbertoNome & " — comunidade"
-           elif comNomeAberta.len > 0: chatAbertoNome & " — grupo da comunidade " & comNomeAberta
+  result = if comAvisos: chatAbertoNome & t(" — comunidade", " — community", " — comunidad")
+           elif comNomeAberta.len > 0: chatAbertoNome & t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & comNomeAberta
            else: chatAbertoNome
   if not ehGrupoId(chatAbertoId):
     # Contato não salvo: o número é o título e o "~perfil" vem logo depois, como dado secundário.
@@ -99,7 +99,7 @@ proc textoCabecalhoBase(): string =
         let n = tituloPrivado(identidade(p.nomeSalvo, push, p.numeroFormatado))
         if n.len > 0: nomes.add n
         elif not p.jid.endsWith("@lid") and p.numero.len > 0: nomes.add p.numero
-    if euNoGrupo: nomes.add "Você"
+    if euNoGrupo: nomes.add t("Você", "You", "Tú")
     let sub = subtituloCabecalhoGrupo(nomes)
     if sub.len > 0: result.add ". " & sub
   if statusContatoAberto.len > 0: result.add " (" & statusContatoAberto & ")"
@@ -270,7 +270,7 @@ proc abrirChat(id, nome: string) =
   if local.len > 0:
     preencherMsgs(local)
   else:
-    listaAviso("Carregando...")   # banco sem este chat ainda: nunca deixa a lista vazia
+    listaAviso(t("Carregando...", "Loading...", "Cargando..."))   # banco sem este chat ainda: nunca deixa a lista vazia
 
   mostrarPainelMsg(true)
   atualizarBotaoReproduzir()
@@ -299,7 +299,7 @@ proc abrirChat(id, nome: string) =
 proc indiceGuia*(): int =
   if hwndTabs == 0: return ABA_CONVERSAS
   let i = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  if i >= 0 and i < GUIAS.len: i else: ABA_CONVERSAS
+  if i >= 0 and i < N_GUIAS: i else: ABA_CONVERSAS
 
 proc indiceFiltro*(): int =
   if hwndRadNaoLidas != 0 and SendMessageW(hwndRadNaoLidas, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
@@ -316,21 +316,22 @@ proc abaStatusAtiva*(): bool =
   indiceGuia() == ABA_STATUS
 
 proc rotuloBuscaAtual*(): string =
-  if abaStatusAtiva(): "Pesquisar nos status" else: "Pesquisar conversas"
+  if abaStatusAtiva(): t("Pesquisar nos status", "Search status", "Buscar en estados")
+  else: t("Pesquisar conversas", "Search chats", "Buscar chats")
 
 proc textoContagemStatus(): string =
   if statusGruposVisiveis.len == 0:
-    if carregandoStatus: "Carregando status..."
+    if carregandoStatus: t("Carregando status...", "Loading status...", "Cargando estados...")
     elif ultimoErroStatusLista.len > 0: ultimoErroStatusLista
-    else: "Nenhum status disponível."
-  elif statusGruposVisiveis.len == 1: "1 contato com status."
-  else: $statusGruposVisiveis.len & " contatos com status."
+    else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible.")
+  elif statusGruposVisiveis.len == 1: t("1 contato com status.", "1 contact with status.", "1 contacto con estado.")
+  else: $statusGruposVisiveis.len & t(" contatos com status.", " contacts with status.", " contactos con estado.")
 
 proc renderizarStatusNaListaConv(erroVazio: string = "") =
   ## Exibe os Status diretamente na lista principal (no lugar das conversas) quando a aba Status está ativa.
   discard podarStatusExpiradosMemoria()
-  if hwndLblConv != 0: setWinText(hwndLblConv, "Status")
-  definirRotuloBusca("Pesquisar nos status")
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_STATUS])
+  definirRotuloBusca(rotuloBuscaAtual())
   if hwndListConv == 0: return
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
   proc chaveGrupo(g: GrupoStatusUi): string =
@@ -361,8 +362,8 @@ proc renderizarStatusNaListaConv(erroVazio: string = "") =
   let novas =
     if linhas.len == 0:
       @[if erroVazio.len > 0: erroVazio
-        elif carregandoStatus: "Carregando status..."
-        else: "Nenhum status disponível."]
+        elif carregandoStatus: t("Carregando status...", "Loading status...", "Cargando estados...")
+        else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible.")]
     else:
       linhas
 
@@ -413,7 +414,7 @@ proc abrirConversaSelecionada*() =
       let c = buscaContatos[k]
       let nomeC = if c.nomeCompleto.len > 0: c.nomeCompleto else: c.digitos
       abrirChat(c.jid, nomeC)
-      falar("Conversa com " & nomeC & ".")
+      falar(t("Conversa com ", "Chat with ", "Chat con ") & nomeC & ".")
     return
   abrirChat(chatIds[idx], chatNomes[idx])
 
@@ -421,7 +422,7 @@ proc abrirConversaDoAutor(m: MsgUi): bool =
   ## Grupo: abre a conversa particular com quem enviou a mensagem (salvo ou não nos contatos).
   let jid = autorDoId(m.id)
   if jid.len == 0:
-    falar("Não foi possível identificar o autor desta mensagem.")
+    falar(t("Não foi possível identificar o autor desta mensagem.", "Could not identify who sent this message.", "No se pudo identificar quién envió este mensaje."))
     return false
   let num = jid.split('@')[0]
   var id = jid
@@ -432,7 +433,7 @@ proc abrirConversaDoAutor(m: MsgUi): bool =
       if i < chatNomes.len: nome = chatNomes[i]
       break
   abrirChat(id, nome)
-  falar("Conversa com " & nome & ".")
+  falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & ".")
   true
 
 proc abrirNovaConversa*() =
@@ -452,7 +453,7 @@ proc abrirNovaConversa*() =
       abrirChat(jid, nome)
       if chatAbertoId.len > 0 and chatAbertoId != chatAntes:
         retornoNovaConversa = (chatAbertoId, chatAntes, nomeAntes, selAntes, focoAntes)
-      falar("Conversa com " & nome & "."),
+      falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & "."),
     proc (idAnt, jid, nomeCompleto: string) =
       salvarContatoLocalUi(idAnt, jid, nomeCompleto),
     proc (jid: string) =
@@ -496,7 +497,7 @@ proc enviarTexto*() =
     if arq.len == 0:
       estadoVoz = 0
       atualizarBarraVoz()
-      falar("Gravação muito curta. Descartada.")
+      falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
       return
     arqVoz = arq
     estadoVoz = 2
@@ -573,7 +574,7 @@ proc processarAreaDeTransferenciaNoCampo*(): bool =
   let arqs = arquivosDaAreaDeTransferencia()
   if arqs.len == 0:
     if pastasIgnoradas > 0:
-      falar("Pastas não podem ser enviadas. Compacte em um arquivo zip.")
+      falar(t("Pastas não podem ser enviadas. Compacte em um arquivo zip.", "Folders can't be sent. Zip them into one file.", "No se pueden enviar carpetas. Comprímelas en un archivo zip."))
       return true
     return false
   if chatAbertoId.len == 0: return true
@@ -587,35 +588,35 @@ proc processarAreaDeTransferenciaNoCampo*(): bool =
     reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
     sincronizarBotaoEnviar()
   var fala = ""
-  if adicionados == 1: fala = fila[^1].nome & " adicionado."
-  elif adicionados > 1: fala = $adicionados & " arquivos adicionados."
-  if adicionados > 0: fala &= " " & $fila.len & " na fila."
+  if adicionados == 1: fala = fila[^1].nome & t(" adicionado.", " added.", " añadido.")
+  elif adicionados > 1: fala = $adicionados & t(" arquivos adicionados.", " files added.", " archivos añadidos.")
+  if adicionados > 0: fala &= " " & $fila.len & t(" na fila.", " in the queue.", " en la cola.")
   for m in motivos: fala &= " " & m
   falar(fala.strip())
   true
 
 proc abrirSeletorEmojisConversa*() =
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if bloqueadoSomenteLeitura(): return
   abrirSeletorEmojisParaEdit(hwndPai, hFonteChat, hwndEditMsg)
 
 proc escolherAnexoComMenu*() =
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if bloqueadoSomenteLeitura(): return
 
   let hMenu = CreatePopupMenu()
-  AppendMenuW(hMenu, MF_STRING, 2001, "&Foto ou vídeo")
-  AppendMenuW(hMenu, MF_STRING, 2002, "&Documento")
-  AppendMenuW(hMenu, MF_STRING, 2003, "&Áudio")
-  AppendMenuW(hMenu, MF_STRING, 2004, "&Qualquer arquivo")
+  AppendMenuW(hMenu, MF_STRING, 2001, t("&Foto ou vídeo", "&Photo or video", "&Foto o video"))
+  AppendMenuW(hMenu, MF_STRING, 2002, t("&Documento", "&Document", "&Documento"))
+  AppendMenuW(hMenu, MF_STRING, 2003, t("&Áudio", "&Audio", "&Audio"))
+  AppendMenuW(hMenu, MF_STRING, 2004, t("&Qualquer arquivo", "&Any file", "&Cualquier archivo"))
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar("Anexar. Foto ou vídeo, documento, áudio ou qualquer arquivo.")
+  falar(t("Anexar. Foto ou vídeo, documento, áudio ou qualquer arquivo.", "Attach. Photo or video, document, audio, or any file.", "Adjuntar. Foto o video, documento, audio o cualquier archivo."))
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -644,19 +645,19 @@ proc escolherAnexoComMenu*() =
     reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
     sincronizarBotaoEnviar()
   var fala = ""
-  if adicionados == 1: fala = fila[^1].nome & " adicionado."
-  elif adicionados > 1: fala = $adicionados & " arquivos adicionados."
+  if adicionados == 1: fala = fila[^1].nome & t(" adicionado.", " added.", " añadido.")
+  elif adicionados > 1: fala = $adicionados & t(" arquivos adicionados.", " files added.", " archivos añadidos.")
   for m in motivos: fala &= " " & m
   falar(fala.strip())
   discard SetFocus(hwndEditMsg)
 
 proc nomeAbaAtual*(): string =
   let i = indiceGuia()
-  if i >= 0 and i < GUIAS.len: GUIAS[i] else: GUIAS[0]
+  if i >= 0 and i < N_GUIAS: nomesGuias()[i] else: nomesGuias()[0]
 
 proc nomeFiltroAtual*(): string =
   let i = indiceFiltro()
-  if i >= 0 and i < FILTROS.len: FILTROS[i] else: FILTROS[0]
+  if i >= 0 and i < N_FILTROS: nomesFiltros()[i] else: nomesFiltros()[0]
 
 proc listaInserirEm(lista: HWND, i: int, texto: string) =
   var w = utf8ToWchar(texto)
@@ -694,9 +695,9 @@ proc linhaLigacao(id, nome: string): string =
   ## "Maria — 2 ligações perdidas" (perdidas seguidas, como o WhatsApp agrupa) ou a última ligação.
   let r = ligResumo.getOrDefault(id)
   result = nome
-  if r.perdidas == 1: result &= " — 1 ligação perdida"
-  elif r.perdidas > 1: result &= " — " & $r.perdidas & " ligações perdidas"
-  else: result &= " — última: " & r.ultimo.toLowerAscii()
+  if r.perdidas == 1: result &= t(" — 1 ligação perdida", " — 1 missed call", " — 1 llamada perdida")
+  elif r.perdidas > 1: result &= " — " & $r.perdidas & t(" ligações perdidas", " missed calls", " llamadas perdidas")
+  else: result &= t(" — última: ", " — last: ", " — última: ") & r.ultimo.toLowerAscii()
 
 proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
@@ -709,9 +710,9 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     return
-  if hwndLblConv != 0: setWinText(hwndLblConv, GUIAS[aba])
-  definirRotuloBusca("Pesquisar conversas")
-  if aba >= 0 and aba < GUIAS.len:
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[aba])
+  definirRotuloBusca(rotuloBuscaAtual())
+  if aba >= 0 and aba < N_GUIAS:
     ultimaAbaConversas = aba
   statusGruposVisiveis.setLen(0)
   var idSel = manterId
@@ -760,7 +761,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       let c = buscaContatos[i - chatIds.len]
       let nomeC = if c.nomeCompleto.len > 0: c.nomeCompleto else: c.digitos
       novosIds.add c.jid
-      novasLinhas.add nomeC & " — contato, sem conversa"
+      novasLinhas.add nomeC & t(" — contato, sem conversa", " — contact, no chat", " — contacto, sin chat")
       continue
     novosIds.add chatIds[i]
     novasLinhas.add(if aba == ABA_LIGACOES: linhaLigacao(chatIds[i], chatNomes[i]) else: chatLinhas[i])
@@ -798,9 +799,9 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       for l in novasLinhas: listaAdicionar(hwndListConv, l)
       if novasLinhas.len == 0:
         # Nunca vazia (o leitor diria "desconhecido"): linha informativa que não é conversa.
-        listaAdicionar(hwndListConv, if chatIds.len == 0: "Carregando..."
-                                     elif q.len > 0: "Nenhuma conversa encontrada."
-                                     else: "Nenhuma conversa nesta aba.")
+        listaAdicionar(hwndListConv, if chatIds.len == 0: t("Carregando...", "Loading...", "Cargando...")
+                                     elif q.len > 0: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
+                                     else: t("Nenhuma conversa nesta aba.", "No chats on this tab.", "Ningún chat en esta pestaña."))
         discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
     listaConvIds = novosIds
     listaConvLinhas = novasLinhas
@@ -818,8 +819,8 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
 
 proc sufixoDaConversa(i: int): string =
   if i < 0 or i >= chatComTipo.len or i >= chatComNome.len: return ""
-  if chatComTipo[i] == "C": return " — comunidade"
-  if chatComTipo[i] == "S" and chatComNome[i].len > 0: return " — grupo da comunidade " & chatComNome[i]
+  if chatComTipo[i] == "C": return t(" — comunidade", " — community", " — comunidad")
+  if chatComTipo[i] == "S" and chatComNome[i].len > 0: return t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & chatComNome[i]
   ""
 
 proc rodapeUltimaMsg(status: string, hora: string, duracao: int): string =
@@ -841,7 +842,8 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       let status = textoStatus(false, ultimoAck, "", grupo)
       let hora = if ultimoT > 0: horaLocalCurta(ultimoT) else: ""
       let rodape = rodapeUltimaMsg(status, hora, ultimaDuracao)
-      let pref = if ultimaMsg.startsWith("Você mencionou ") or ultimaMsg.startsWith("Você respondeu "): ": " else: ": Você: "
+      let pref = if ultimaMsg.startsWith("Você mencionou ") or ultimaMsg.startsWith("Você respondeu "): ": "
+                 else: t(": Você: ", ": You: ", ": Tú: ")
       result &= pref & ultimaMsg & (if rodape.len > 0: " — " & rodape else: "")
     else:
       let hora = if ultimoT > 0: horaLocalCurta(ultimoT) else: ""
@@ -852,10 +854,10 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       else:
         result &= ": " & ultimaMsg
       if rodape.len > 0: result &= " — " & rodape
-  if fixada: result &= " — fixada"
-  if n == 1: result &= " — 1 mensagem não lida"
-  elif n > 1: result &= " — " & $n & " mensagens não lidas"
-  if silAte == -1 or silAte > int64(epochTime()): result &= " — silenciada"
+  if fixada: result &= t(" — fixada", " — pinned", " — fijada")
+  if n == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
+  elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
+  if silAte == -1 or silAte > int64(epochTime()): result &= t(" — silenciada", " — muted", " — silenciada")
   result = semNumeroOculto(result)   # nome ou autor que é número mascarado ("+55∙∙∙92") vira texto legível
 
 proc atualizarConversasComMeusContatos() =
@@ -884,18 +886,20 @@ proc textoContagemConversas(): string =
   let n = chatVisiveis.len - nContatos
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
   if nContatos > 0:
-    let tConv = if n == 1: "1 conversa" else: $n & " conversas"
-    let tCont = if nContatos == 1: "1 contato sem conversa" else: $nContatos & " contatos sem conversa"
-    return tConv & " e " & tCont & "."
-  if n == 0 and abaAtual == ABA_ARQUIVADAS and semBusca: "Nenhuma conversa arquivada."
-  elif n == 0 and abaAtual == ABA_LIGACOES and semBusca: "Nenhuma ligação registrada."
+    let tConv = if n == 1: t("1 conversa", "1 chat", "1 chat") else: $n & t(" conversas", " chats", " chats")
+    let tCont = if nContatos == 1: t("1 contato sem conversa", "1 contact with no chat", "1 contacto sin chat")
+                else: $nContatos & t(" contatos sem conversa", " contacts with no chat", " contactos sin chat")
+    return tConv & t(" e ", " and ", " y ") & tCont & "."
+  if n == 0 and abaAtual == ABA_ARQUIVADAS and semBusca: t("Nenhuma conversa arquivada.", "No archived chats.", "Ningún chat archivado.")
+  elif n == 0 and abaAtual == ABA_LIGACOES and semBusca: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
   elif abaAtual == ABA_COMUNIDADES:
-    if n == 0: (if semBusca: "Nenhuma comunidade." else: "Nenhuma comunidade encontrada.")
-    elif n == 1: "1 comunidade."
-    else: $n & " comunidades."
-  elif n == 0: "Nenhuma conversa encontrada."
-  elif n == 1: "1 conversa."
-  else: $n & " conversas."
+    if n == 0: (if semBusca: t("Nenhuma comunidade.", "No communities.", "Ninguna comunidad.")
+                else: t("Nenhuma comunidade encontrada.", "No communities found.", "Ninguna comunidad encontrada."))
+    elif n == 1: t("1 comunidade.", "1 community.", "1 comunidad.")
+    else: $n & t(" comunidades.", " communities.", " comunidades.")
+  elif n == 0: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
+  elif n == 1: t("1 conversa.", "1 chat.", "1 chat.")
+  else: $n & t(" conversas.", " chats.", " chats.")
 
 var limpandoBusca = false   ## true enquanto a troca de aba apaga a pesquisa (o EN_CHANGE não refiltra)
 
@@ -919,7 +923,7 @@ proc dispararBuscaConteudo(anunciar: bool) =
     return
   buscaAnunciar = anunciar
   enviarComando(CMD_BUSCAR, q)
-  if anunciar: falar("Pesquisando.")
+  if anunciar: falar(t("Pesquisando.", "Searching.", "Buscando."))
 
 proc aoResultadoBusca*(payload: string) =
   let p = payload.split(SEP_GRUPO, 1)
@@ -996,7 +1000,7 @@ proc concluirAnuncioLista*() =
   let comNome = anuncioListaComNome
   anuncioListaComNome = false
   if indiceGuia() == ABA_STATUS:
-    anunciarGuia("Status", textoContagemStatus(), comNome)
+    anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), comNome)
   elif indiceGuia() == ABA_CONVERSAS:
     anunciarGuia(nomeFiltroAtual(), textoContagemConversas(), comNome)
   else:
@@ -1014,7 +1018,7 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
       carregandoStatus = true
       enviarComando(CMD_LISTAR_STATUS)
     renderizarStatusNaListaConv()
-    anunciarGuia("Status", textoContagemStatus(), anunciarSempre)
+    anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
     return
   aplicarFiltroConversas()
   if indiceGuia() == ABA_CONVERSAS:
@@ -1034,7 +1038,7 @@ proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
   ## Seleciona uma guia (Ctrl+1..Ctrl+5) e anuncia a guia e a contagem.
   ## Com leitor de tela, o foco vai para a guia: o NVDA ou o JAWS dizem o nome, e o app fala só a contagem.
   ## Se o foco já estava na guia, o leitor não ouve a troca, então o nome entra na fala.
-  if hwndTabs == 0 or idx < 0 or idx >= GUIAS.len: return
+  if hwndTabs == 0 or idx < 0 or idx >= N_GUIAS: return
   let jaNaGuia = focoAtual == hwndTabs
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
   if leitorDeTelaAtivo():
@@ -1134,8 +1138,8 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     novosUltimoAutor.add ultimoAutor
     novosUltimoT.add ultimoT
     novosUltimaDuracao.add ultimaDuracao
-    let sufCom = if f.len >= 8 and f[7] == "C": " — comunidade"
-                 elif f.len >= 10 and f[7] == "S" and f[9].len > 0: " — grupo da comunidade " & f[9]
+    let sufCom = if f.len >= 8 and f[7] == "C": t(" — comunidade", " — community", " — comunidad")
+                 elif f.len >= 10 and f[7] == "S" and f[9].len > 0: t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & f[9]
                  else: ""
     if not ehGrupoId(f[0]) and f[1].len > 0 and not pareceTelefone(f[1]):
       adicionarMapaNomes(mapaNomesContatosGlobal, f[0], f[1])

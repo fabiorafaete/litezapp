@@ -1,7 +1,7 @@
 ## LiteZapp — Seletor de emojis nativo Win32 (SysListView32 virtual, 100% teclado e leitor de tela).
 import winim/[lean, inc/commctrl]
 import std/strutils
-import acessibilidade, winutil, registro, emojis
+import acessibilidade, winutil, registro, emojis, i18n
 
 const
   CLASSE_EMOJIS = "LiteZappEmojis"
@@ -28,8 +28,8 @@ proc garantirCommCtrl() =
   )
   discard InitCommonControlsEx(icc.addr)
 
-proc trE(pt, en: string): string {.inline.} =
-  if idiomaEmojis() == ieEn: en else: pt
+proc trE(pt, en, es: string): string {.inline.} =
+  t(pt, en, es)
 
 proc rotuloEmoji(eIdx: int): string =
   EMOJIS[eIdx].simbolo
@@ -58,9 +58,9 @@ proc selecionarItemLista(idx: int, falarItem: bool = false) =
 proc tituloListaAtual(pesquisando: bool): string =
   let n = visuais.len
   if pesquisando:
-    trE("Resultados (", "Results (") & $n & ")"
+    trE("Resultados (", "Results (", "Resultados (") & $n & ")"
   elif catAtual == 0:
-    trE("Mais recentes (", "Recent (") & $n & ")"
+    trE("Mais recentes (", "Recent (", "Recientes (") & $n & ")"
   elif catAtual - 1 < CATEGORIAS.len:
     nomeCategoria(catAtual - 1) & " (" & $n & ")"
   else:
@@ -72,20 +72,20 @@ proc focarBusca() =
   let nTxt = GetWindowTextLengthW(hBusca)
   discard SendMessageW(hBusca, EM_SETSEL, nTxt.WPARAM, nTxt.LPARAM)
   if not leitorDeTelaAtivo():
-    falar(trE("Pesquisar", "Search"))
+    falar(trE("Pesquisar", "Search", "Buscar"))
 
 proc focarCategorias() =
   if hCats == 0: return
   discard SetFocus(hCats)
   if not leitorDeTelaAtivo():
     let sel = SendMessageW(hCats, LB_GETCURSEL, 0, 0).int
-    if sel >= 0: falar(trE("Categorias. ", "Categories. ") & listaTexto(hCats, sel))
+    if sel >= 0: falar(trE("Categorias. ", "Categories. ", "Categorías. ") & listaTexto(hCats, sel))
 
 proc focarListaEmojis(msgVazio: string = "", focarVazio: bool = true) =
   if visuais.len == 0:
     if focarVazio: discard SetFocus(hLista)
     let aviso = if msgVazio.len > 0: msgVazio
-                else: trE("Lista de emojis vazia.", "Emoji list is empty.")
+                else: trE("Lista de emojis vazia.", "Emoji list is empty.", "La lista de emojis está vacía.")
     falar(aviso)
     return
   discard SetFocus(hLista)
@@ -139,17 +139,17 @@ proc aoMudarBusca() =
 proc inserirSelecionado(fecharDepois: bool) =
   let idx = indiceSelecionadoLista()
   if idx < 0 or idx >= visuais.len:
-    falar(trE("Nenhum emoji selecionado.", "No emoji selected."))
+    falar(trE("Nenhum emoji selecionado.", "No emoji selected.", "Ningún emoji seleccionado."))
     return
   let eIdx = visuais[idx]
   if aoInserirAtual != nil:
     aoInserirAtual(EMOJIS[eIdx].simbolo)
   registrarUsoEmoji(eIdx)
   if fecharDepois:
-    falar(nomeFaladoEmoji(eIdx) & trE(" inserido.", " inserted."))
+    falar(nomeFaladoEmoji(eIdx) & trE(" inserido.", " inserted.", " insertado."))
     fim = true
   else:
-    falar(EMOJIS[eIdx].simbolo & trE(" inserido.", " inserted."))
+    falar(EMOJIS[eIdx].simbolo & trE(" inserido.", " inserted.", " insertado."))
 
 proc ativarCategoriaSelecionada() =
   if hCats == 0: return
@@ -163,7 +163,7 @@ proc ativarCategoriaSelecionada() =
     discard SetFocus(hLista)
     selecionarItemLista(0, true)
   else:
-    falar(trE("Nenhum emoji nesta categoria.", "No emojis in this category."))
+    falar(trE("Nenhum emoji nesta categoria.", "No emojis in this category.", "No hay emojis en esta categoría."))
 
 proc escreverTextoDisp(di: LPNMLVDISPINFOW, txt: string) =
   ## Copia o texto UTF-16 para o buffer do chamador (oleacc/MSAA/UIA exige preenchimento in-place em cchTextMax).
@@ -280,12 +280,12 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
   let listX = 12 + catW + 10
   let listW = cw - listX - 12
 
-  let hLblBusca = ctl("STATIC", trE("Pesquisar", "Search"), SS_LEFT, 0, 0, 12, 10, cw - 24, 22)
+  let hLblBusca = ctl("STATIC", trE("Pesquisar", "Search", "Buscar"), SS_LEFT, 0, 0, 12, 10, cw - 24, 22)
   hBusca = ctl("EDIT", "", WS_TABSTOP or ES_AUTOHSCROLL, ID_BUSCA, WS_EX_CLIENTEDGE, 12, 34, cw - 24, 30)
-  let hLblCats = ctl("STATIC", trE("Categorias", "Categories"), SS_LEFT, 0, 0, 12, 72, catW, 22)
+  let hLblCats = ctl("STATIC", trE("Categorias", "Categories", "Categorías"), SS_LEFT, 0, 0, 12, 72, catW, 22)
   hCats = ctl("LISTBOX", "", WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
               ID_CATS, WS_EX_CLIENTEDGE, 12, 96, catW, ch - 108)
-  hLblLista = ctl("STATIC", trE("Mais recentes", "Recent"), SS_LEFT, 0, 0, listX, 72, listW, 22)
+  hLblLista = ctl("STATIC", trE("Mais recentes", "Recent", "Recientes"), SS_LEFT, 0, 0, listX, 72, listW, 22)
   hLista = ctl("SysListView32", "",
                WS_TABSTOP or WS_VSCROLL or LVS_REPORT or LVS_NOCOLUMNHEADER or
                LVS_SINGLESEL or LVS_SHOWSELALWAYS or LVS_OWNERDATA,
@@ -300,7 +300,7 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
     if h != 0: setFont(h, hFont)
 
   discard SendMessageW(hCats, WM_SETREDRAW, 0, 0)
-  listaAdicionar(hCats, trE("Mais recentes", "Recent"))
+  listaAdicionar(hCats, trE("Mais recentes", "Recent", "Recientes"))
   for c in CATEGORIAS:
     listaAdicionar(hCats, nomeCategoria(c))
   discard SendMessageW(hCats, WM_SETREDRAW, 1, 0)
@@ -312,7 +312,8 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
   discard SetFocus(hBusca)
   if not leitorDeTelaAtivo():
     falar(trE("Emojis. Pesquisar, digite para filtrar ou seta para baixo para recentes.",
-              "Emojis. Search, type to filter or press Down Arrow for recent."))
+              "Emojis. Search, type to filter or press Down Arrow for recent.",
+              "Emojis. Buscar, escribe para filtrar o flecha abajo para recientes."))
 
   var m: MSG
   try:
@@ -347,7 +348,8 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
         if foco == hBusca and (m.wParam == VK_DOWN or m.wParam == VK_RETURN):
           if not (m.wParam == VK_RETURN and repetida):
             focarListaEmojis(trE("Nenhum emoji encontrado. Pressione Tab para categorias.",
-                                 "No emojis found. Press Tab for categories."),
+                                 "No emojis found. Press Tab for categories.",
+                                 "No se encontró ningún emoji. Pulsa Tab para las categorías."),
                              focarVazio = false)
           continue
         if foco == hCats and m.wParam == VK_RETURN:

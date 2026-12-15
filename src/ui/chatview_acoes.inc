@@ -11,7 +11,7 @@ proc novoGrupo() =
 proc pedirEntradaNaComunidade(grupo, nome, comunidade, avisos: string) =
   ## Enter num grupo para participar (no painel dos avisos ou na tela Comunidade), como no WhatsApp: grupo
   ## aberto entra na hora; com aprovação, o pedido vai aos admins. O resultado é falado quando o servidor responde.
-  falar("Pedindo para entrar em " & nome & ".")
+  falar(t("Pedindo para entrar em ", "Asking to join ", "Pidiendo entrar en ") & nome & ".")
   enviarComando(CMD_ENTRAR_SUBGRUPO, grupo & SEP_CAMPO & comunidade & SEP_CAMPO & avisos)
 
 proc gruposParaComunidade(): seq[tuple[id, nome: string]] =
@@ -57,19 +57,19 @@ proc abrirTelaComunidade(idx: int) =
       var itens: seq[ItemMarcavel]
       for g in gruposParaComunidade(): itens.add itemMarcavel(g.id, g.nome, "")
       if itens.len == 0:
-        falar("Nenhum grupo para adicionar. Só entram grupos de que você é admin e que não estão em outra comunidade.")
+        falar(t("Nenhum grupo para adicionar. Só entram grupos de que você é admin e que não estão em outra comunidade.", "No group to add. Only groups you admin that are not in another community.", "Ningún grupo para añadir. Solo entran grupos de los que eres admin y que no están en otra comunidad."))
         return
-      let marcados = escolherVarios(dlg, "Adicionar grupos existentes", "Grupos de que você é admin", "Adicionar",
-                                    itens, proc (n: int): string = (if n == 0: "Selecione pelo menos 1 grupo." else: ""))
+      let marcados = escolherVarios(dlg, t("Adicionar grupos existentes", "Add existing groups", "Añadir grupos existentes"), t("Grupos de que você é admin", "Groups you admin", "Grupos de los que eres admin"), t("Adicionar", "Add", "Añadir"),
+                                    itens, proc (n: int): string = (if n == 0: t("Selecione pelo menos 1 grupo.", "Select at least 1 group.", "Selecciona al menos 1 grupo.") else: ""))
       if marcados.len > 0:
-        falar("Adicionando os grupos.")
+        falar(t("Adicionando os grupos.", "Adding the groups.", "Añadiendo los grupos."))
         enviarComando(CMD_VINCULAR_GRUPOS, com & SEP_CAMPO & avisos & SEP_CAMPO & marcados.join(",")),
     sair: proc (dlg: HWND): bool =
-      if MessageBoxW(dlg, "Sair da comunidade " & c.nome & "? Você também sairá de todos os grupos dela.",
-                     "Sair da comunidade", MB_YESNO or MB_ICONQUESTION) != IDYES:
-        falar("Cancelado.")
+      if MessageBoxW(dlg, t("Sair da comunidade ", "Leave the community ", "Salir de la comunidad ") & c.nome & t("? Você também sairá de todos os grupos dela.", "? You will also leave all of its groups.", "? También saldrás de todos sus grupos."),
+                     t("Sair da comunidade", "Leave the community", "Salir de la comunidad"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+        falar(t("Cancelado.", "Canceled.", "Cancelado."))
         return false
-      falar("Saindo da comunidade.")
+      falar(t("Saindo da comunidade.", "Leaving the community.", "Saliendo de la comunidad."))
       enviarComando(CMD_SAIR_COMUNIDADE, com)
       true)
   mostrarComunidade(hwndPai, c, acoes,
@@ -94,10 +94,10 @@ proc aoGrupoCriado*(payload: string) =
   let f = payload.split(SEP_CAMPO)
   if f.len < 3 or f[0].len == 0: return
   if f[2] == "1":
-    falar("Comunidade " & f[1] & " criada.")
+    falar(t("Comunidade ", "Community ", "Comunidad ") & f[1] & t(" criada.", " created.", " creada."))
     return
   abrirChat(f[0], f[1])
-  falar("Grupo " & f[1] & " criado.")
+  falar(t("Grupo ", "Group ", "Grupo ") & f[1] & t(" criado.", " created.", " creado."))
 
 proc abrirMenuLista() =
   ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
@@ -157,7 +157,7 @@ proc conversaAberta(): ConversaAberta =
   ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chatIds, ou -1 (contato sem conversa na
   ## lista). ok = false (e aviso falado) quando não há conversa aberta.
   if chatAbertoId.len == 0:
-    falar("Abra uma conversa primeiro.")
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   result.ok = true
   result.idx = chatIds.find(chatAbertoId)
@@ -220,9 +220,9 @@ proc adicionarMembrosAoGrupo(info: ConversaInfo) =
       let numero = chatIds[j].split('@')[0]
       itens.add itemMarcavel(numero, chatNomes[j], numero)
   if itens.len == 0:
-    falar("Nenhum contato disponível.")
+    falar(t("Nenhum contato disponível.", "No contact available.", "Ningún contacto disponible."))
     return
-  adicionarMembros(info, escolherVarios(hwndPai, "Adicionar membros a " & info.nome, "Contatos", "Adicionar",
+  adicionarMembros(info, escolherVarios(hwndPai, t("Adicionar membros a ", "Add members to ", "Añadir miembros a ") & info.nome, t("Contatos", "Contacts", "Contactos"), t("Adicionar", "Add", "Añadir"),
                                         itens, erroMembrosNovoGrupo))
 
 proc abrirDadosDaLista(info: ConversaInfo, idx: int)   # mais abaixo, depois das telas de dados
@@ -280,30 +280,30 @@ proc mostrarDadosDoContato(pai: HWND, info: ConversaInfo, idx: int, propria: boo
   proc textoDe(it: ItemDadosContato): string =
     let extra = infoContato(info.id)
     case it
-    of idcFoto: "Foto do perfil"
+    of idcFoto: t("Foto do perfil", "Profile photo", "Foto del perfil")
     of idcNome: nome
-    of idcNumero: (if numFmt.len > 0: numFmt else: "Número de telefone indisponível")
+    of idcNumero: (if numFmt.len > 0: numFmt else: t("Número de telefone indisponível", "Phone number unavailable", "Número de teléfono no disponible"))
     of idcRecado:
       let recado = recadoLocal(info.id)
-      if recado.texto.len > 0: "Recado: " & recado.texto & (if recado.data.len > 0: ", " & recado.data else: "")
-      elif propria or robo: "Recado: não disponível"
-      elif not extra.recadoCarregado: "Recado: carregando"
-      else: "Recado: não disponível ou oculto pela privacidade"
-    of idcMidia: "Mídia, links e docs"
+      if recado.texto.len > 0: t("Recado: ", "About: ", "Info: ") & recado.texto & (if recado.data.len > 0: ", " & recado.data else: "")
+      elif propria or robo: t("Recado: não disponível", "About: not available", "Info: no disponible")
+      elif not extra.recadoCarregado: t("Recado: carregando", "About: loading", "Info: cargando")
+      else: t("Recado: não disponível ou oculto pela privacidade", "About: not available or hidden by privacy", "Info: no disponible u oculto por la privacidad")
+    of idcMidia: t("Mídia, links e docs", "Media, links and docs", "Multimedia, enlaces y docs")
     of idcTemporarias:
-      "Mensagens temporárias" & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
-    of idcTrancar: "Trancar conversa"
+      t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
+    of idcTrancar: t("Trancar conversa", "Chat lock", "Bloqueo del chat")
     of idcGruposComum:
-      if not extra.carregada: "Grupos em comum: carregando"
-      elif extra.grupos.len == 0: "Nenhum grupo em comum"
-      else: $extra.grupos.len & (if extra.grupos.len == 1: " grupo em comum" else: " grupos em comum")
-    of idcFavoritos: (if contatoFavorito(info.id): "Remover dos Favoritos" else: "Adicionar aos Favoritos")
-    of idcDenunciar: "Denunciar " & nome
+      if not extra.carregada: t("Grupos em comum: carregando", "Groups in common: loading", "Grupos en común: cargando")
+      elif extra.grupos.len == 0: t("Nenhum grupo em comum", "No groups in common", "Ningún grupo en común")
+      else: $extra.grupos.len & (if extra.grupos.len == 1: t(" grupo em comum", " group in common", " grupo en común") else: t(" grupos em comum", " groups in common", " grupos en común"))
+    of idcFavoritos: (if contatoFavorito(info.id): t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos") else: t("Adicionar aos Favoritos", "Add to Favorites", "Añadir a Favoritos"))
+    of idcDenunciar: t("Denunciar ", "Report ", "Denunciar ") & nome
   var linhas: seq[LinhaDadosContato]
   for it in itensDadosContato(info, propria):
     linhas.add LinhaDadosContato(item: it, texto: textoDe(it))
   var depois: proc () = nil          # abrir um grupo em comum: só depois que a tela fechar
-  mostrarDadosContato(pai, "Dados do contato", linhas, textoAtual = textoDe,
+  mostrarDadosContato(pai, t("Dados do contato", "Contact info", "Datos del contacto"), linhas, textoAtual = textoDe,
     aoAcionar = proc (dlg: HWND, it: ItemDadosContato): tuple[fechar: bool, novoTexto: string] =
       case it
       of idcNome, idcNumero, idcRecado:            # só leitura: Enter repete o texto (o recado pode ter chegado)
@@ -448,7 +448,7 @@ proc abrirDadosDaLista(info: ConversaInfo, idx: int) =
   ## Grupo cujos membros ainda não vieram: pede ao servidor e abre quando chegarem (aoParticipantesGrupo).
   if info.grupo and grupoParticipantesCache.getOrDefault(info.id, @[]).len == 0 and info.id != chatAbertoId:
     dadosGrupoPendente = (id: info.id, desde: epochTime())
-    falar("Carregando os dados do grupo.")
+    falar(t("Carregando os dados do grupo.", "Loading group info.", "Cargando los datos del grupo."))
     enviarComando(CMD_PARTICIPANTES_GRUPO, info.id)
     return
   abrirDados(info, idx, ehConversaPropria(info.id), hwndListConv)
@@ -470,15 +470,15 @@ proc pesquisarNaConversa() =
   ## mais antiga (no thread do WPP: a tela não trava). Repetir com o mesmo texto procura a anterior.
   if chatAbertoId.len == 0: return
   var termo = ""
-  if not pedirTextoCurto(hwndPai, "Pesquisar na conversa",
-                         "Texto a procurar (repita com o mesmo texto para achar a anterior)", buscaConvTermo, 200, termo):
+  if not pedirTextoCurto(hwndPai, t("Pesquisar na conversa", "Search in chat", "Buscar en el chat"),
+                         t("Texto a procurar (repita com o mesmo texto para achar a anterior)", "Text to find (repeat the same text to find the previous one)", "Texto a buscar (repite el mismo texto para encontrar el anterior)"), buscaConvTermo, 200, termo):
     return
   if termo.len == 0:
-    falar("Digite o texto a procurar.")
+    falar(t("Digite o texto a procurar.", "Type the text to find.", "Escribe el texto a buscar."))
     return
   if termo != buscaConvTermo: buscaConvUltimoId = ""
   buscaConvTermo = termo
-  falar("Pesquisando.")
+  falar(t("Pesquisando.", "Searching.", "Buscando."))
   enviarComando(CMD_BUSCAR_NA_CONVERSA, chatAbertoId & SEP_CAMPO & termo & SEP_CAMPO & buscaConvUltimoId)
 
 proc abrirMaisOpcoesConversa(foco: HWND = 0) =
@@ -496,10 +496,10 @@ proc abrirMaisOpcoesConversa(foco: HWND = 0) =
   case acao
   of amoAdicionarMembros: adicionarMembrosAoGrupo(info)
   of amoEditarNome:
-    if pedirTextoCurto(hwndPai, "Editar nome", "Nome do grupo", g.nome, LIMITE_NOME_GRUPO, texto):
+    if pedirTextoCurto(hwndPai, t("Editar nome", "Edit name", "Editar nombre"), t("Nome do grupo", "Group name", "Nombre del grupo"), g.nome, LIMITE_NOME_GRUPO, texto):
       salvarNomeGrupo(info.id, texto)
   of amoEditarDescricao:
-    if podeEditarDescricaoAgora(g) and pedirTextoCurto(hwndPai, "Editar descrição", "Descrição do grupo", g.descricao,
+    if podeEditarDescricaoAgora(g) and pedirTextoCurto(hwndPai, t("Editar descrição", "Edit description", "Editar descripción"), t("Descrição do grupo", "Group description", "Descripción del grupo"), g.descricao,
                                                        LIMITE_DESCRICAO_GRUPO, texto, multilinha = true):
       salvarDescricaoGrupo(info.id, texto)
   of amoTemporarias: definirMensagensTemporarias(info.id, temporaria)
@@ -519,7 +519,7 @@ proc abrirMaisOpcoesConversa(foco: HWND = 0) =
   of amoDenunciar: denunciarGrupo(info.id)
   of amoPesquisar: pesquisarNaConversa()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem
   of amoExportar:
-    falar("Exportando a conversa para a pasta Downloads.")
+    falar(t("Exportando a conversa para a pasta Downloads.", "Exporting the chat to the Downloads folder.", "Exportando el chat a la carpeta Downloads."))
     enviarComando(CMD_EXPORTAR_CONVERSA, info.id & SEP_CAMPO & nomeDaConversa(info))
   of amoMidia, amoAdicionarComunidade: executarMaisOpcoesPendente(acao)
   of amoNenhuma: discard
@@ -571,7 +571,7 @@ proc irParaMsgFixada(id: string) =
   var i = indiceTodas(id)
   if i < 0 and carregarAteMsg(id): i = indiceTodas(id)
   if i < 0:
-    falar("Esta mensagem fixada não está no histórico carregado. Role a conversa para cima para carregar mais mensagens.")
+    falar(t("Esta mensagem fixada não está no histórico carregado. Role a conversa para cima para carregar mais mensagens.", "This pinned message is not in the loaded history. Scroll up in the chat to load more messages.", "Este mensaje fijado no está en el historial cargado. Desplázate hacia arriba en el chat para cargar más mensajes."))
     return
   let ini = indiceTodas(idPrimeiraVisivel)
   var linha = -1
@@ -586,7 +586,7 @@ proc irParaMsgFixada(id: string) =
 proc irParaFixadaSelecionada() =
   let r = fixadaSelecionada()
   if r < 0:
-    falar("Nenhuma mensagem fixada selecionada.")
+    falar(t("Nenhuma mensagem fixada selecionada.", "No pinned message selected.", "Ningún mensaje fijado seleccionado."))
     return
   irParaMsgFixada(fixLinhaIds[r])
 
@@ -605,7 +605,7 @@ proc abrirGrupoDaComunidade() =
   let m = comMapa[r]
   if m == -1:
     discard SetFocus(hwndListMsg)
-    falar("Avisos da comunidade.")
+    falar(t("Avisos da comunidade.", "Community announcements.", "Avisos de la comunidad."))
     return
   if m == -2:
     falar(listaTexto(hwndListCom, r))
@@ -614,9 +614,9 @@ proc abrirGrupoDaComunidade() =
   if i >= comIds.len: return
   if comPart[i]:
     abrirChat(comIds[i], comNomes[i])
-    falar("Grupo " & comNomes[i] & ".")
+    falar(t("Grupo ", "Group ", "Grupo ") & comNomes[i] & ".")
   elif i < comPedido.len and comPedido[i]:
-    falar("Pedido enviado. Aguardando um admin aprovar.")
+    falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin apruebe."))
   else:
     pedirEntradaNaComunidade(comIds[i], comNomes[i], comPaiAberta, chatAbertoId)
 
@@ -625,8 +625,8 @@ proc aoBuscaConversa*(payload: string) =
   let f = payload.split(SEP_CAMPO)
   if f.len < 3 or f[0] != chatAbertoId or f[1] != buscaConvTermo: return
   if f[2].len == 0:
-    falar(if buscaConvUltimoId.len > 0: "Não há mensagens mais antigas com " & f[1] & "."
-          else: "Nenhuma mensagem com " & f[1] & " nesta conversa.")
+    falar(if buscaConvUltimoId.len > 0: t("Não há mensagens mais antigas com ", "No older messages with ", "No hay mensajes más antiguos con ") & f[1] & "."
+          else: t("Nenhuma mensagem com ", "No message with ", "Ningún mensaje con ") & f[1] & t(" nesta conversa.", " in this chat.", " en este chat."))
     buscaConvUltimoId = ""
     return
   buscaConvUltimoId = f[2]

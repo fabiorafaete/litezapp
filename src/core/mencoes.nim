@@ -1,7 +1,7 @@
 ## LiteZapp — Menções (`@`), `@todos` (i18n/admin), estado de edição e formatação acessível
 ## de mensagens e respostas (citações) sem dependência de interface gráfica.
 import std/[strutils, tables, sets, unicode]
-import telefones, nomecontato
+import telefones, nomecontato, i18n
 export telefones   # formatarFoneLimpo / codigoDoPais (padrão de número do WhatsApp)
 export nomecontato # como o nome de um contato aparece em cada lugar (remetenteGrupo, tituloPrivado...)
 
@@ -145,8 +145,9 @@ proc numeroOcultoLegivel*(s: string): string =
     else:
       if t[i] in Digits: (if depois: fim.add t[i] else: ini.add t[i])
       inc i
-  result = (if ini.len > 0: "+" & ini & " número oculto" else: "Número oculto")
-  if fim.len > 0: result.add ", final " & fim
+  result = (if ini.len > 0: "+" & ini & t(" número oculto", " hidden number", " número oculto")
+            else: t("Número oculto", "Hidden number", "Número oculto"))
+  if fim.len > 0: result.add t(", final ", ", ending ", ", final ") & fim
 
 proc semNumeroOculto*(texto: string): string =
   ## Troca no texto cada número mascarado ("+55∙∙∙∙∙∙∙∙92") pela forma legível. Só casa "+dígitos" seguido de
@@ -218,7 +219,7 @@ proc escolherMelhorNome*(nomeSalvo, nomePerfil, numero: string, fallback: string
   if dig.len > 0: return formatarFoneLimpo(dig)
   let f = fallback.strip()
   if f.len > 0: return f
-  "Participante"
+  t("Participante", "Participant", "Participante")
 
 proc chaveBrAlternativa*(dig: string): string =
   ## Para números do Brasil (`55` + DDD), retorna a variante com/sem o 9º dígito para casar agenda x WhatsApp.
@@ -572,12 +573,12 @@ proc buscarNomeNoMapa(chave: string, mapa: Table[string, string]): string =
 proc resolverNomeJid*(jid: string,
                       mapaNomes: Table[string, string],
                       meusIds: HashSet[string]): string =
-  if jidEhMeu(jid, meusIds): return "Você"
+  if jidEhMeu(jid, meusIds): return t("Você", "You", "Tú")
   let jNorm = normalizarJidContato(jid)
   for cand in [jNorm, parteUsuarioJid(jNorm)]:
     let achado = buscarNomeNoMapa(cand, mapaNomes)
     if achado.len > 0: return achado
-  if jNorm.endsWith("@lid"): return "Contato"   # dígitos de @lid não são telefone (o nome real vem em mencoesNomes)
+  if jNorm.endsWith("@lid"): return t("Contato", "Contact", "Contacto")   # dígitos de @lid não são telefone (o nome real vem em mencoesNomes)
   let dig = extrairNumeroJid(jNorm)
   if dig.len > 0:
     let alt = chaveBrAlternativa(dig)
@@ -587,7 +588,7 @@ proc resolverNomeJid*(jid: string,
     return formatarFoneLimpo(dig)
   let u = parteUsuarioJid(jNorm)
   if u.len > 0: return u
-  "Participante"
+  t("Participante", "Participant", "Participante")
 
 proc limparMencoesNoTexto*(texto: string,
                            mapaNomes: Table[string, string],
@@ -610,7 +611,7 @@ proc limparMencoesNoTexto*(texto: string,
         if jidEhMeu(tokenDig & "@c.us", meusIds) or jidEhMeu(tokenDig & "@lid", meusIds) or
            (tokenDig in meusIds) or
            (alt.len > 0 and (jidEhMeu(alt & "@c.us", meusIds) or alt in meusIds)):
-          nome = "Você"
+          nome = t("Você", "You", "Tú")
         else:
           for cand in [tokenDig & "@c.us", tokenDig & "@lid", tokenDig, alt & "@c.us", alt]:
             nome = buscarNomeNoMapa(cand, mapaNomes)
@@ -630,9 +631,10 @@ proc listaFalada*(nomes: openArray[string], limite: int = LIMITE_NOMES_VISIVEIS)
   if n == 0: return ""
   if n <= max(limite, 1):
     if n == 1: return nomes[0]
-    return nomes[0 ..< n - 1].join(", ") & " e " & nomes[n - 1]
+    return nomes[0 ..< n - 1].join(", ") & t(" e ", " and ", " y ") & nomes[n - 1]
   let extras = n - limite
-  nomes[0 ..< limite].join(", ") & " e mais " & $extras & (if extras == 1: " pessoa" else: " pessoas")
+  nomes[0 ..< limite].join(", ") & t(" e mais ", " and ", " y ") & $extras &
+    (if extras == 1: t(" pessoa", " more person", " persona más") else: t(" pessoas", " more people", " personas más"))
 
 proc resumoMencionados*(jids: openArray[string],
                         mapaNomes: Table[string, string],
@@ -654,7 +656,7 @@ proc resumoMencionados*(jids: openArray[string],
       outros.add resolverNomeJid(j, mapaNomes, meusIds)
 
   if incluiEu:
-    result.nomes.add "Você"
+    result.nomes.add t("Você", "You", "Tú")
   for n in outros:
     result.nomes.add n
 
@@ -664,17 +666,17 @@ proc resumoMencionados*(jids: openArray[string],
 proc rotuloPreviaMidia*(tipo: string): string =
   ## Nome do tipo de mídia, sem símbolos (o leitor de tela lê exatamente isto).
   case tipo.strip().toLowerAscii()
-  of "ptt", "audio": "Áudio"
-  of "audio_sticker": "Figurinha de áudio"
-  of "image": "Imagem"
-  of "video", "ptv": "Vídeo"
-  of "document": "Documento"
-  of "sticker": "Figurinha"
-  of "location": "Localização"
-  of "vcard", "multi_vcard": "Contato"
-  of "call_log": "Chamada"
-  of "status", "status_reacao": "Status"
-  else: "Mensagem"
+  of "ptt", "audio": t("Áudio", "Audio", "Audio")
+  of "audio_sticker": t("Figurinha de áudio", "Audio sticker", "Sticker de audio")
+  of "image": t("Imagem", "Image", "Imagen")
+  of "video", "ptv": t("Vídeo", "Video", "Video")
+  of "document": t("Documento", "Document", "Documento")
+  of "sticker": t("Figurinha", "Sticker", "Sticker")
+  of "location": t("Localização", "Location", "Ubicación")
+  of "vcard", "multi_vcard": t("Contato", "Contact", "Contacto")
+  of "call_log": t("Chamada", "Call", "Llamada")
+  of "status", "status_reacao": t("Status", "Status", "Estado")
+  else: t("Mensagem", "Message", "Mensaje")
 
 proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
   result = s.replace("\r", " ").replace("\n", " ").strip()

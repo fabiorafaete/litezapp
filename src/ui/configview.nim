@@ -3,7 +3,7 @@
 ## garantindo ID único (HMENU), hInstance válido e estilo limpo (sem WS_GROUP/OWNERDRAW em caixas).
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, configregras, modelo_transcricao, transcricao
+import acessibilidade, winutil, configregras, modelo_transcricao, transcricao, i18n
 
 const
   ID_CFG_LISTA_SECOES = 9502
@@ -59,7 +59,8 @@ proc focarConfig*() =
 
 proc anunciarEstadoBotao(h: HWND) =
   if leitorDeTelaAtivo() or h == 0: return
-  falar(getWinText(h) & (if isChecked(h): ", marcado" else: ", desmarcado"))
+  falar(getWinText(h) & (if isChecked(h): t(", marcado", ", checked", ", marcado")
+                        else: t(", desmarcado", ", unchecked", ", desmarcado")))
 
 proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[string],
                      idxIni: int, altura = 420): int =
@@ -81,9 +82,9 @@ proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[s
   for nome in nomes:
     listaAdicionar(lst, nome)
 
-  let btnOk = criarControleDlg(dlg, "BUTTON", "Confirmar",
+  let btnOk = criarControleDlg(dlg, "BUTTON", t("Confirmar", "Confirm", "Confirmar"),
     WS_TABSTOP or BS_DEFPUSHBUTTON, cw - 224, ch - 44, 100, 30, ID_IDIOMA_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", "Cancelar",
+  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_TABSTOP or BS_PUSHBUTTON, cw - 114, ch - 44, 100, 30, ID_IDIOMA_CANCELAR, font)
 
   discard SendMessageW(lst, LB_SETCURSEL, idxIni.WPARAM, 0)
@@ -152,7 +153,7 @@ proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[s
 proc abrirIdiomaDialogo(pai: HWND, font: WPARAM) =
   var nomes: seq[string]
   for item in IDIOMAS_TRANSCRICAO: nomes.add item.nome
-  let i = escolherDaLista(pai, font, "Idioma da transcrição", nomes,
+  let i = escolherDaLista(pai, font, t("Idioma da transcrição", "Transcription language", "Idioma de la transcripción"), nomes,
                           indiceIdiomaPorCodigo(cfgAtual.transcricaoIdioma))
   if i >= 0:
     cfgAtual.transcricaoIdioma = IDIOMAS_TRANSCRICAO[i].codigo
@@ -162,7 +163,7 @@ proc abrirQualidadeDialogo(pai, avisoDlg: HWND, font: WPARAM) =
   var nomes: seq[string]
   for item in QUALIDADES_TRANSCRICAO: nomes.add item.nome
   let atual = indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)
-  let i = escolherDaLista(pai, font, "Qualidade da transcrição", nomes, atual, 200)
+  let i = escolherDaLista(pai, font, t("Qualidade da transcrição", "Transcription quality", "Calidad de la transcripción"), nomes, atual, 200)
   if i < 0: return
   if i != atual:
     cfgAtual.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i].codigo
@@ -176,17 +177,21 @@ proc abrirQualidadeDialogo(pai, avisoDlg: HWND, font: WPARAM) =
   block:
     if not leitorDeTelaAtivo(): falar(aviso, false)
     let icone = if aviso.startsWith("Não foi possível"): MB_ICONWARNING else: MB_ICONINFORMATION
-    discard MessageBoxW(avisoDlg, aviso, "Transcrições de mensagens de voz", (MB_OK or icone).UINT)
+    discard MessageBoxW(avisoDlg, aviso, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), (MB_OK or icone).UINT)
 
 proc textoBtnIdioma(): string =
-  "Idioma da transcrição: " & nomeIdiomaPorCodigo(cfgAtual.transcricaoIdioma) &
-    " — Idioma da maioria das mensagens que você recebe"
+  t("Idioma da transcrição: ", "Transcription language: ", "Idioma de la transcripción: ") &
+    nomeIdiomaPorCodigo(cfgAtual.transcricaoIdioma) &
+    t(" — Idioma da maioria das mensagens que você recebe",
+      " — Language of most messages you receive",
+      " — Idioma de la mayoría de los mensajes que recibes")
 
 proc textoBtnQualidade(): string =
-  "Qualidade da transcrição: " & QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)].nome
+  t("Qualidade da transcrição: ", "Transcription quality: ", "Calidad de la transcripción: ") &
+    QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)].nome
 
 proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
-  let dlg = criarDialogoModal(pai, "Transcrições de mensagens de voz", 540, 352)
+  let dlg = criarDialogoModal(pai, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), 540, 352)
   if dlg == 0: return
   instalarFechamentoX(dlg)
   let anterior = janelaTopoCfg
@@ -195,11 +200,11 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
-  let lblModo = criarControleDlg(dlg, "STATIC", "Receber transcrições", SS_LEFT,
+  let lblModo = criarControleDlg(dlg, "STATIC", t("Receber transcrições", "Receive transcripts", "Recibir transcripciones"), SS_LEFT,
     16, 14, cw - 32, 22, ID_TRANS_LBL_MODO, font)
-  let chkManual = mkCheck(dlg, "Manualmente", 28, 42, cw - 56, 26,
+  let chkManual = mkCheck(dlg, t("Manualmente", "Manually", "Manualmente"), 28, 42, cw - 56, 26,
     ID_TRANS_CHK_MANUAL, cfgAtual.transcricaoModo == mtManualmente, font)
-  let chkNunca = mkCheck(dlg, "Nunca", 28, 72, cw - 56, 26,
+  let chkNunca = mkCheck(dlg, t("Nunca", "Never", "Nunca"), 28, 72, cw - 56, 26,
     ID_TRANS_CHK_NUNCA, cfgAtual.transcricaoModo == mtNunca, font)
   let btnIdioma = criarControleDlg(dlg, "BUTTON", textoBtnIdioma(),
     WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
@@ -207,7 +212,7 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   let btnQualidade = criarControleDlg(dlg, "BUTTON", textoBtnQualidade(),
     WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
     16, 176, cw - 32, 54, ID_TRANS_BTN_QUALID, font)
-  let btnVoltar = criarControleDlg(dlg, "BUTTON", "Voltar para Conversas",
+  let btnVoltar = criarControleDlg(dlg, "BUTTON", t("Voltar para Conversas", "Back to Chats", "Volver a Chats"),
     WS_TABSTOP or BS_PUSHBUTTON, 16, 248, 200, 32, ID_TRANS_BTN_VOLTAR, font)
   discard lblModo
 
@@ -215,7 +220,7 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   discard SetForegroundWindow(dlg)
   discard SetFocus(chkManual)
   if not leitorDeTelaAtivo():
-    falar("Transcrições de mensagens de voz. ")
+    falar(t("Transcrições de mensagens de voz. ", "Voice message transcripts. ", "Transcripciones de mensajes de voz. "))
     anunciarEstadoBotao(chkManual)
 
   proc sincronizarModoPorControle(alvo: HWND, falarAlteracao: bool) =
@@ -313,10 +318,11 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   discard SetForegroundWindow(pai)
 
 proc textoBtnTranscricoes(): string =
-  "Transcrições de mensagens de voz — " & resumoTranscricao(cfgAtual) & "  >"
+  t("Transcrições de mensagens de voz — ", "Voice message transcripts — ", "Transcripciones de mensajes de voz — ") &
+    resumoTranscricao(cfgAtual) & "  >"
 
 proc abrirConversasDialogo(pai: HWND, font: WPARAM) =
-  let dlg = criarDialogoModal(pai, "Conversas", 520, 200)
+  let dlg = criarDialogoModal(pai, t("Conversas", "Chats", "Chats"), 520, 200)
   if dlg == 0: return
   instalarFechamentoX(dlg)
   let anterior = janelaTopoCfg
@@ -328,14 +334,14 @@ proc abrirConversasDialogo(pai: HWND, font: WPARAM) =
   let btnTrans = criarControleDlg(dlg, "BUTTON", textoBtnTranscricoes(),
     WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
     16, 18, cw - 32, 56, ID_CONV_BTN_TRANS, font)
-  let btnVoltar = criarControleDlg(dlg, "BUTTON", "Voltar",
+  let btnVoltar = criarControleDlg(dlg, "BUTTON", t("Voltar", "Back", "Volver"),
     WS_TABSTOP or BS_PUSHBUTTON, 16, 94, 140, 32, ID_CONV_BTN_VOLTAR, font)
 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
   discard SetFocus(btnTrans)
   if not leitorDeTelaAtivo():
-    falar("Conversas. " & textoBtnTranscricoes())
+    falar(t("Conversas. ", "Chats. ", "Chats. ") & textoBtnTranscricoes())
 
   var msg: MSG
   while IsWindow(dlg) != 0 and not fechadoPeloX(dlg) and GetMessage(msg.addr, 0, 0, 0) > 0:
@@ -383,7 +389,7 @@ proc abrirConfiguracoes*(pai: HWND, hFont: HFONT = 0) =
   cfgAtual = carregarConfigApp(forcarDisco = true)
   hwndRaizCfg = pai
   let font = fontePadraoDialogo(hFont)
-  let dlg = criarDialogoModal(pai, "Configurações do WhatsApp", 380, 220)
+  let dlg = criarDialogoModal(pai, t("Configurações do WhatsApp", "WhatsApp settings", "Ajustes de WhatsApp"), 380, 220)
   if dlg == 0: return
   instalarFechamentoX(dlg)
   janelaTopoCfg = dlg
@@ -395,10 +401,10 @@ proc abrirConfiguracoes*(pai: HWND, hFont: HFONT = 0) =
   let lstSec = criarControleDlg(dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT,
     16, 16, cw - 32, ch - 76, ID_CFG_LISTA_SECOES, font, WS_EX_CLIENTEDGE)
-  listaAdicionar(lstSec, "Conversas")
+  listaAdicionar(lstSec, t("Conversas", "Chats", "Chats"))
   discard SendMessageW(lstSec, LB_SETCURSEL, 0, 0)
 
-  let btnFechar = criarControleDlg(dlg, "BUTTON", "Fechar",
+  let btnFechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_TABSTOP or BS_PUSHBUTTON, cw - 136, ch - 46, 120, 32, ID_CFG_BTN_FECHAR, font)
 
   proc abrirSecaoSelecionada() =
@@ -411,7 +417,7 @@ proc abrirConfiguracoes*(pai: HWND, hFont: HFONT = 0) =
   discard SetForegroundWindow(dlg)
   discard SetFocus(lstSec)
   if not leitorDeTelaAtivo():
-    falar("Configurações do WhatsApp. Conversas.")
+    falar(t("Configurações do WhatsApp. Conversas.", "WhatsApp settings. Chats.", "Ajustes de WhatsApp. Chats."))
 
   var msg: MSG
   while IsWindow(dlg) != 0 and not fechadoPeloX(dlg) and GetMessage(msg.addr, 0, 0, 0) > 0:
@@ -435,8 +441,8 @@ proc abrirConfiguracoes*(pai: HWND, hFont: HFONT = 0) =
     if IsDialogMessage(dlg, msg.addr) != 0:
       if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and not leitorDeTelaAtivo():
         let nf = GetFocus()
-        if nf == lstSec: falar("Conversas")
-        elif nf == btnFechar: falar("Fechar")
+        if nf == lstSec: falar(t("Conversas", "Chats", "Chats"))
+        elif nf == btnFechar: falar(t("Fechar", "Close", "Cerrar"))
       continue
     discard TranslateMessage(msg.addr)
     discard DispatchMessage(msg.addr)

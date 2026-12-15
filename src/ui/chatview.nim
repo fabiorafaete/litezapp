@@ -9,6 +9,7 @@ from std/times import epochTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO
 from registro import registrarExcecao
+import i18n
 from dados import dirDados, StatusMetaInfo, alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
 from banco import lerTranscricaoBanco, DURACAO_STATUS_SEG
 export msgacoes
@@ -42,13 +43,13 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  GUIAS = ["Conversas", "Arquivadas", "Status", "Comunidades", "Ligações"]
   ABA_CONVERSAS = 0
   ABA_ARQUIVADAS = 1
   ABA_STATUS = 2
   ABA_COMUNIDADES = 3
   ABA_LIGACOES = 4
-  FILTROS = ["Todas", "Não lidas", "Grupos"]
+  N_GUIAS = 5
+  N_FILTROS = 3
   FILTRO_TODAS = 0
   FILTRO_NAO_LIDAS = 1
   FILTRO_GRUPOS = 2
@@ -94,18 +95,18 @@ proc textoLinhaGrupoStatus(g: GrupoStatusUi, itens: seq[ItemStatusUi]): string =
         if itens[ix].viewCount > maxViews: maxViews = itens[ix].viewCount
         if itens[ix].curtidasCount > maxCurt: maxCurt = itens[ix].curtidasCount
     let hora = if n > 0 and g.indices[^1] >= 0 and g.indices[^1] < itens.len: itens[g.indices[^1]].horario else: ""
-    result = "Meu status — " & (if n == 1: "1 atualização" else: $n & " atualizações")
+    result = t("Meu status — ", "My status — ", "Mi estado — ") & (if n == 1: t("1 atualização", "1 update", "1 actualización") else: $n & t(" atualizações", " updates", " actualizaciones"))
     if hora.len > 0: result &= " — " & hora
-    if maxViews == 1: result &= " — 1 visualização"
-    elif maxViews > 1: result &= " — " & $maxViews & " visualizações"
-    if maxCurt == 1: result &= " — ❤️ 1 curtida"
-    elif maxCurt > 1: result &= " — ❤️ " & $maxCurt & " curtidas"
+    if maxViews == 1: result &= t(" — 1 visualização", " — 1 view", " — 1 visualización")
+    elif maxViews > 1: result &= " — " & $maxViews & t(" visualizações", " views", " visualizaciones")
+    if maxCurt == 1: result &= t(" — ❤️ 1 curtida", " — ❤️ 1 like", " — ❤️ 1 me gusta")
+    elif maxCurt > 1: result &= " — ❤️ " & $maxCurt & t(" curtidas", " likes", " me gusta")
     return
   let naoVistos = naoVistosDoGrupo(g, itens)
   if naoVistos > 0:
-    g.contato & " — " & $naoVistos & (if naoVistos == 1: " não lida" else: " não lidas")
+    g.contato & " — " & $naoVistos & (if naoVistos == 1: t(" não lida", " unread", " no leída") else: t(" não lidas", " unread", " no leídas"))
   else:
-    g.contato & " — " & $g.indices.len & (if g.indices.len == 1: " lida" else: " lidas")
+    g.contato & " — " & $g.indices.len & (if g.indices.len == 1: t(" lida", " read", " leída") else: t(" lidas", " read", " leídas"))
 
 var
   hwndPai: HWND
@@ -212,6 +213,18 @@ var
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
   aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever
+proc nomesGuias*(): array[N_GUIAS, string] =
+  [t("Conversas", "Chats", "Chats"),
+   t("Arquivadas", "Archived", "Archivadas"),
+   t("Status", "Status", "Estados"),
+   t("Comunidades", "Communities", "Comunidades"),
+   t("Ligações", "Calls", "Llamadas")]
+
+proc nomesFiltros*(): array[N_FILTROS, string] =
+  [t("Todas", "All", "Todas"),
+   t("Não lidas", "Unread", "No leídas"),
+   t("Grupos", "Groups", "Grupos")]
+
 # Partes da tela (na ordem em que o código depende uma da outra):
 include "chatview_status.inc"
 include "chatview_tela.inc"
@@ -220,3 +233,50 @@ include "chatview_conversas.inc"
 include "chatview_mensagens.inc"
 include "chatview_acoes.inc"
 include "chatview_teclado.inc"
+
+proc aplicarTextosChat*() =
+  ## Troca só o texto visível. Não recria janela, não mexe na ordem do Tab nem nos ids.
+  if hwndTabs == 0: return
+  let guias = nomesGuias()
+  for i, nome in guias:
+    var w = utf8ToWchar(nome)
+    var item: ItemAba
+    item.mask = 0x0001
+    item.pszText = cast[pointer](w[0].addr)
+    discard SendMessageW(hwndTabs, 0x133F, i.WPARAM, cast[LPARAM](item.addr))
+  let filtros = nomesFiltros()
+  if hwndQuadroFiltros != 0: setWinText(hwndQuadroFiltros, t("Filtros", "Filters", "Filtros"))
+  if hwndRadTodas != 0: setWinText(hwndRadTodas, filtros[0])
+  if hwndRadNaoLidas != 0: setWinText(hwndRadNaoLidas, filtros[1])
+  if hwndRadGrupos != 0: setWinText(hwndRadGrupos, filtros[2])
+  if hwndBtnNovoStatus != 0: setWinText(hwndBtnNovoStatus, t("Novo status", "New status", "Nuevo estado"))
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomeAbaAtual())
+  definirRotuloBusca(rotuloBuscaAtual())
+  if hwndBtnOpcoesLista != 0: setWinText(hwndBtnOpcoesLista, t("Mais opções", "More options", "Más opciones"))
+  if hwndLblMsg != 0: setWinText(hwndLblMsg, t("Histórico de mensagens", "Message history", "Historial de mensajes"))
+  if hwndLblFix != 0: setWinText(hwndLblFix, t("Mensagens fixadas", "Pinned messages", "Mensajes fijados"))
+  if hwndLblCom != 0: setWinText(hwndLblCom, t("Grupos da comunidade", "Community groups", "Grupos de la comunidad"))
+  if hwndBtnMaisOpcoes != 0: setWinText(hwndBtnMaisOpcoes, t("Mais opções", "More options", "Más opciones"))
+  if hwndLblEdit != 0:
+    if modoEnvio == meEditar:
+      setWinText(hwndLblEdit, t("Editando mensagem", "Editing message", "Editando mensaje"))
+    elif modoEnvio == meResponder:
+      let quem = if alvoCitMeta.eu: t("você", "you", "tú") else: semNumeroOculto(alvoCitMeta.autor)
+      let trecho = alvoCitMeta.texto.replace("\n", " ").strip()
+      var n = min(40, trecho.len)
+      while n > 0 and n < trecho.len and (ord(trecho[n]) and 0xC0) == 0x80: dec n
+      let curto = if n >= trecho.len: trecho else: trecho[0 ..< n] & "..."
+      setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & ": " & curto)
+    else:
+      setWinText(hwndLblEdit, t("Escrever mensagem", "Write a message", "Escribir mensaje"))
+  if hwndBtnEmojis != 0: setWinText(hwndBtnEmojis, t("Emojis", "Emojis", "Emojis"))
+  if hwndBtnAnexar != 0: setWinText(hwndBtnAnexar, t("Anexar", "Attach", "Adjuntar"))
+  if hwndBtnEnviar != 0: setWinText(hwndBtnEnviar, t("Enviar", "Send", "Enviar"))
+  if hwndBtnAudioPc != 0:
+    setWinText(hwndBtnAudioPc, t("Gravar áudio do sistema", "Record system audio", "Grabar audio del sistema"))
+    nomeBotaoAudioPc(false)
+  if hwndBtnDescartar != 0: setWinText(hwndBtnDescartar, t("Descartar", "Discard", "Descartar"))
+  atualizarBarraVoz()
+  atualizarBotaoReproduzir()
+
+aoMudarIdioma(aplicarTextosChat)

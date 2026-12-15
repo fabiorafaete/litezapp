@@ -3,6 +3,7 @@
 import std/os
 import winim/lean
 import registro
+import i18n
 
 const
   NOME_MARCADOR = "atualizacao_pendente.flag"
@@ -86,7 +87,9 @@ proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, 
     registrarExcecao("Atualização: falha ao trocar o executável")
     try: moveFile(antigo, atual)   # desfaz o que já tiver sido movido
     except Exception: discard
-    return (false, "Não foi possível substituir o programa (" & e.msg & "). Nada foi alterado.")
+    return (false, t("Não foi possível substituir o programa (",
+      "Couldn't replace the program (", "No se pudo reemplazar el programa (") & e.msg &
+      t("). Nada foi alterado.", "). Nothing was changed.", "). No se cambió nada."))
 
   gravarMarcadorPendente(versaoAntiga)
 
@@ -104,7 +107,9 @@ proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, 
   if iniciou == 0:
     if hEvento != 0: discard CloseHandle(hEvento)
     restaurarVersaoAntiga("o novo programa não conseguiu iniciar")
-    return (false, "A atualização não conseguiu iniciar; a versão anterior foi restaurada.")
+    return (false, t("A atualização não conseguiu iniciar; a versão anterior foi restaurada.",
+      "The update couldn't start; the earlier version was restored.",
+      "La actualización no pudo iniciar; se restauró la versión anterior."))
 
   discard CloseHandle(pi.hThread)
 
@@ -125,7 +130,9 @@ proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, 
     except Exception: discard
     discard CloseHandle(pi.hProcess)
     restaurarVersaoAntiga("a nova versão não respondeu a tempo ao iniciar")
-    return (false, "A nova versão não conseguiu iniciar; a versão anterior foi restaurada.")
+    return (false, t("A nova versão não conseguiu iniciar; a versão anterior foi restaurada.",
+      "The new version couldn't start; the earlier version was restored.",
+      "La versión nueva no pudo iniciar; se restauró la versión anterior."))
 
   discard CloseHandle(pi.hProcess)
   (true, "")

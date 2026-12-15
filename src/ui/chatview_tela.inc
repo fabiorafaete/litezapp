@@ -43,14 +43,14 @@ proc avisarSomenteLeitura() =
   ## Uma vez por conversa aberta: por que não há campo de escrever.
   if comAvisouLeitura or comAdmin != "0": return
   comAvisouLeitura = true
-  falar(if comAvisos: "Apenas administradores podem enviar mensagens neste grupo de avisos."
-        else: "Apenas administradores podem enviar mensagens neste grupo.")
+  falar(if comAvisos: t("Apenas administradores podem enviar mensagens neste grupo de avisos.", "Only admins can send messages in this announcement group.", "Solo los administradores pueden enviar mensajes en este grupo de avisos.")
+        else: t("Apenas administradores podem enviar mensagens neste grupo.", "Only admins can send messages in this group.", "Solo los administradores pueden enviar mensajes en este grupo."))
 
 proc bloqueadoSomenteLeitura(): bool =
   if not somenteLeituraCom(): return false
-  falar(if comAdmin == "0": (if comAvisos: "Apenas administradores podem enviar mensagens neste grupo de avisos."
-                             else: "Apenas administradores podem enviar mensagens neste grupo.")
-        else: "Carregando. Tente de novo em instantes.")
+  falar(if comAdmin == "0": (if comAvisos: t("Apenas administradores podem enviar mensagens neste grupo de avisos.", "Only admins can send messages in this announcement group.", "Solo los administradores pueden enviar mensajes en este grupo de avisos.")
+                             else: t("Apenas administradores podem enviar mensagens neste grupo.", "Only admins can send messages in this group.", "Solo los administradores pueden enviar mensajes en este grupo."))
+        else: t("Carregando. Tente de novo em instantes.", "Loading. Try again in a moment.", "Cargando. Inténtalo de nuevo en un momento."))
   true
 
 proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string =
@@ -350,9 +350,9 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
 
   # ordem de criação = ordem do Tab: guias -> filtros -> lista -> pesquisa -> Mais opções
   initCommonControls()
-  hwndTabs = CreateWindowExW(0, "SysTabControl32", "Guias", WS_CHILD or WS_TABSTOP,
+  hwndTabs = CreateWindowExW(0, "SysTabControl32", t("Guias", "Tabs", "Pestañas"), WS_CHILD or WS_TABSTOP,
     0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
-  for i, nomeAba in GUIAS:
+  for i, nomeAba in nomesGuias():
     var w = utf8ToWchar(nomeAba)
     var item: ItemAba
     item.mask = 0x0001   # TCIF_TEXT
@@ -390,7 +390,7 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndListMsg   = lista(ID_LIST_MSG)
   # Listas nascem com uma linha "Carregando..." (vazias, o leitor de tela anunciaria "desconhecido").
   for h in [hwndListConv, hwndListMsg]:
-    listaAdicionar(h, "Carregando...")
+    listaAdicionar(h, t("Carregando...", "Loading...", "Cargando..."))
     discard SendMessageW(h, LB_SETCURSEL, 0, 0)
   hwndListMencoes = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_BORDER or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
@@ -509,7 +509,8 @@ proc alternarCtrl(h: HWND, visivel: bool) =
   discard EnableWindow(h, if visivel: TRUE else: FALSE)
 
 proc atualizarBarraVoz() =
-  let rotulo = if estadoVoz == 1: "Parar gravação" else: "Mensagem de voz"
+  let rotulo = if estadoVoz == 1: t("Parar gravação", "Stop recording", "Detener grabación")
+               else: t("Mensagem de voz", "Voice message", "Mensaje de voz")
   if getWinText(hwndBtnGravar) != rotulo: setWinText(hwndBtnGravar, rotulo)
   if painelMsgAberto:
     let enviava = hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0 and IsWindowEnabled(hwndBtnEnviar) != 0
@@ -521,7 +522,7 @@ proc atualizarBarraVoz() =
        f in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc]:
       discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
     if hwndBtnEnviar in ativos and not enviava:
-      falar("Enviar disponível.", false)
+      falar(t("Enviar disponível.", "Send is available.", "Enviar está disponible."), false)
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
 
 proc sincronizarBotaoEnviar() =
@@ -630,35 +631,35 @@ proc atualizarComunidadeUI*() =
     try:
       discard SendMessageW(hwndListCom, LB_RESETCONTENT, 0, 0)
       comMapa.setLen(0)
-      listaAdicionar(hwndListCom, "Avisos da comunidade — você está aqui")
+      listaAdicionar(hwndListCom, t("Avisos da comunidade — você está aqui", "Community announcements — you are here", "Avisos de la comunidad — estás aquí"))
       comMapa.add(-1)
       var nPart = 0
       for i in 0 ..< comIds.len:
         if comPart[i]: inc nPart
       let nDisp = comIds.len - nPart
       if nPart > 0:
-        listaAdicionar(hwndListCom, "Grupos que você participa (" & $nPart & ")")
+        listaAdicionar(hwndListCom, t("Grupos que você participa (", "Groups you are in (", "Grupos en los que participas (") & $nPart & ")")
         comMapa.add(-2)
         for i in 0 ..< comIds.len:
           if comPart[i]:
             listaAdicionar(hwndListCom, comNomes[i])
             comMapa.add i
       if nDisp > 0:
-        listaAdicionar(hwndListCom, "Outros grupos para participar (" & $nDisp & ")")
+        listaAdicionar(hwndListCom, t("Outros grupos para participar (", "Other groups you can join (", "Otros grupos para unirte (") & $nDisp & ")")
         comMapa.add(-2)
         for i in 0 ..< comIds.len:
           if not comPart[i]:
-            listaAdicionar(hwndListCom, comNomes[i] & (if i < comPedido.len and comPedido[i]: " — pedido enviado"
-                                                       else: " — disponível para entrar"))
+            listaAdicionar(hwndListCom, comNomes[i] & (if i < comPedido.len and comPedido[i]: t(" — pedido enviado", " — request sent", " — solicitud enviada")
+                                                       else: t(" — disponível para entrar", " — open to join", " — puedes unirte")))
             comMapa.add i
       discard SendMessageW(hwndListCom, LB_SETCURSEL, min(max(linhaAntes, 0), comMapa.len - 1).WPARAM, 0)
     finally:
       discard SendMessageW(hwndListCom, WM_SETREDRAW, 1, 0)
       discard InvalidateRect(hwndListCom, nil, TRUE)
-    let t = if comIds.len == 0: "Grupos da comunidade: nenhum além dos avisos"
-            elif comIds.len == 1: "Grupos da comunidade: 1 grupo"
-            else: "Grupos da comunidade: " & $comIds.len & " grupos"
-    if getWinText(hwndLblCom) != t: setWinText(hwndLblCom, t)
+    let rotCom = if comIds.len == 0: t("Grupos da comunidade: nenhum além dos avisos", "Community groups: none besides announcements", "Grupos de la comunidad: ninguno aparte de los avisos")
+            elif comIds.len == 1: t("Grupos da comunidade: 1 grupo", "Community groups: 1 group", "Grupos de la comunidad: 1 grupo")
+            else: t("Grupos da comunidade: ", "Community groups: ", "Grupos de la comunidad: ") & $comIds.len & t(" grupos", " groups", " grupos")
+    if getWinText(hwndLblCom) != rotCom: setWinText(hwndLblCom, rotCom)
   alternarCtrl(hwndLblCom, mostrar)
   alternarCtrl(hwndListCom, mostrar)
   if not mostrar and GetFocus() == hwndListCom:
@@ -690,7 +691,7 @@ proc fecharSeletorMencoes*(anunciar: bool = false) =
     discard ShowWindow(hwndListMencoes, SW_HIDE)
     discard EnableWindow(hwndListMencoes, FALSE)
   if anunciar and estavaAberto:
-    falar("Menção cancelada.")
+    falar(t("Menção cancelada.", "Mention canceled.", "Mención cancelada."))
 
 proc atualizarListaMencoesUI(abrirVisivel: bool) =
   if hwndListMencoes == 0: return
@@ -698,7 +699,7 @@ proc atualizarListaMencoesUI(abrirVisivel: bool) =
   try:
     discard SendMessageW(hwndListMencoes, LB_RESETCONTENT, 0, 0)
     for c in candidatosMencao:
-      let rot = if c.jid == JID_MENTION_ALL: "@" & c.nomeExibicao & " (todos do grupo)"
+      let rot = if c.jid == JID_MENTION_ALL: "@" & c.nomeExibicao & t(" (todos do grupo)", " (everyone in the group)", " (todos del grupo)")
                 else: c.nomeExibicao
       listaAdicionar(hwndListMencoes, rot)
     if candidatosMencao.len > 0:
@@ -781,7 +782,7 @@ proc confirmarMencaoSelecionada(encadear: bool) =
       return
   fecharSeletorMencoes(false)
   if encadear and escolhido.jid != JID_MENTION_ALL:
-    falar("Todos mencionados.")
+    falar(t("Todos mencionados.", "Everyone mentioned.", "Todos mencionados."))
   else:
     falar(escolhido.nomeExibicao)
 
@@ -790,7 +791,7 @@ proc navegarSeletorMencoes(delta: int) =
   let n = candidatosMencao.len
   indiceMencao = (indiceMencao + delta + n) mod n
   discard SendMessageW(hwndListMencoes, LB_SETCURSEL, indiceMencao.WPARAM, 0)
-  falar(candidatosMencao[indiceMencao].nomeExibicao & ", " & $(indiceMencao + 1) & " de " & $n)
+  falar(candidatosMencao[indiceMencao].nomeExibicao & ", " & $(indiceMencao + 1) & t(" de ", " of ", " de ") & $n)
 
 proc aoDigitarMsg() =
   if ignorarMudancaEdit: return
@@ -841,10 +842,10 @@ proc sairModoEnvio(avisar: bool = true) =
   cancelarModoEnvio()
   if not eraEdicao:
     alvoCitMeta = ("", "", "", false)
-  setWinText(hwndLblEdit, "Escrever mensagem")
+  setWinText(hwndLblEdit, t("Escrever mensagem", "Write a message", "Escribir mensaje"))
   if eraEdicao:
     mencoesAtivas = rascunhoMencoesPreEdicao
     rascunhoMencoesPreEdicao.setLen(0)
     definirTextoEditSilencioso(rascunhoPreEdicao)
     sincronizarMencoesNoTexto(mencoesAtivas, rascunhoPreEdicao)
-  if avisar: falar(if eraEdicao: "Edição cancelada." else: "Resposta cancelada.")
+  if avisar: falar(if eraEdicao: t("Edição cancelada.", "Edit canceled.", "Edición cancelada.") else: t("Resposta cancelada.", "Reply canceled.", "Respuesta cancelada."))
