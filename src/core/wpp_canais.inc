@@ -2,16 +2,31 @@
 # silenciar e reagir. Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho.
 # Tudo pela DLL Neonize (neonize_ffi.nim); a tela recebe EV_CANAIS, EV_CANAL_ATUALIZACOES e EV_CANAL_ACAO.
 
-const ATUALIZACOES_POR_VEZ = 40
+const
+  ATUALIZACOES_POR_VEZ = 40
+  CANAIS_COM_PREVIA = 60       ## a prévia pede a última atualização de cada canal: um pedido por canal
+
+proc ultimaDoCanal(canal: string): tuple[tipo, texto, arquivo: string] =
+  ## A atualização mais recente do canal, para a prévia da lista.
+  let r = neonizeAtualizacoesDoCanal(canal, 1)
+  var maior = -1'i64
+  for it in r.itens:
+    if it.temMsg and it.serverId > maior:
+      maior = it.serverId
+      result = (it.msg.kind, primeiroNaoVazio(it.msg.text, it.msg.caption), it.msg.filename)
 
 proc enviarCanais(e: var Estado) =
   let r = neonizeCanaisSeguidos()
   if r.erro.len > 0: escreverLog("CANAIS listar: " & r.erro)
   var regs: seq[string]
+  var n = 0
   for c in r.canais:
     if c.id.len == 0: continue
+    inc n
+    let u = if n <= CANAIS_COM_PREVIA: ultimaDoCanal(c.id) else: ("", "", "")
     regs.add [c.id, limpar(c.nome), limpar(c.descricao), $c.seguidores, (if c.verificado: "1" else: "0"),
-              (if c.silenciado: "1" else: "0"), $c.papel, limpar(c.convite)].join($SEP_CAMPO)
+              (if c.silenciado: "1" else: "0"), $c.papel, limpar(c.convite),
+              limpar(u.tipo), limpar(u.texto), limpar(u.arquivo)].join($SEP_CAMPO)
   enviarEvento(EV_CANAIS, limpar(r.erro) & SEP_GRUPO & regs.join($SEP_REG))
 
 proc cmdListarCanais(e: var Estado) =

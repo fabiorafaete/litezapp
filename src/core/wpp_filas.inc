@@ -129,7 +129,7 @@ const
   EV_FOTO_PERFIL*      = 52 ## jid SEP_CAMPO url (vazio = sem foto visível) SEP_CAMPO erro
   EV_BUSCA_CONVERSA*   = 53 ## chatId SEP_CAMPO termo SEP_CAMPO msgId achada (vazio = nenhuma mais antiga)
   EV_GRUPO_CRIADO*     = 54 ## id SEP_CAMPO nome SEP_CAMPO comunidade(1/0): a tela abre a conversa nova
-  EV_CANAIS* = 55          ## erro SEP_GRUPO regs (SEP_REG); reg = id, nome, descrição, seguidores, verificado, silenciado, papel, convite
+  EV_CANAIS* = 55          ## erro SEP_GRUPO regs (SEP_REG); reg = id, nome, descrição, seguidores, verificado, silenciado, papel, convite, tipo, texto e arquivo da última atualização
   EV_CANAL_ATUALIZACOES* = 56 ## idCanal SEP_GRUPO erro SEP_GRUPO regs; reg = serverId, tipo, texto, arquivo, visualizações, reações (emoji:n,...)
   EV_CANAL_ACAO* = 57      ## idCanal SEP_CAMPO acao SEP_CAMPO ok(1/0) SEP_CAMPO detalhe (nome do canal, emoji ou erro)
 

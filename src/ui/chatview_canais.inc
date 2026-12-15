@@ -2,12 +2,15 @@
 # canal, com as atualizações. Parte do chatview.nim: é incluído por ele (include) e não compila sozinho.
 # Os dados vêm do thread do WPP (wpp_canais.inc) pelos eventos EV_CANAIS, EV_CANAL_ATUALIZACOES e EV_CANAL_ACAO.
 
+from std/unicode import runeOffset
+
 type
   CanalUi = object
     id, nome, descricao, convite: string
     seguidores: int64
     verificado, silenciado: bool
     papel: int                      ## 3 admin, 4 dono
+    ultTipo, ultTexto, ultArquivo: string   ## a atualização mais recente (prévia da lista)
 
   AtualizacaoCanalUi = object
     serverId: int64
@@ -45,6 +48,13 @@ proc textoSeguidores(n: int64): string =
   if n == 1: t("1 seguidor", "1 follower", "1 seguidor")
   else: numeroFalado(n) & t(" seguidores", " followers", " seguidores")
 
+proc textoAtualizacaoCurta(tipo, texto, arquivo: string): string
+proc previaCanal(c: CanalUi): string =
+  if c.ultTipo.len == 0 and c.ultTexto.len == 0: return ""
+  result = textoAtualizacaoCurta(c.ultTipo, c.ultTexto, c.ultArquivo)
+  let corte = result.runeOffset(110)   # prévia curta: o resto se lê abrindo o canal
+  if corte > 0: result = result[0 ..< corte] & "…"
+
 proc textoLinhaCanal(c: CanalUi): string =
   result = c.nome
   if c.verificado: result &= t(", verificado", ", verified", ", verificado")
@@ -52,6 +62,8 @@ proc textoLinhaCanal(c: CanalUi): string =
   if c.silenciado: result &= t(", silenciado", ", muted", ", silenciado")
   if c.papel == 4: result &= t(", você é o dono", ", you are the owner", ", eres el dueño")
   elif c.papel == 3: result &= t(", você é admin", ", you are an admin", ", eres admin")
+  let p = previaCanal(c)
+  if p.len > 0: result &= ". " & p
 
 proc textoContagemCanais(): string =
   var n = 0
@@ -120,11 +132,12 @@ proc aoCanais*(payload: string) =
   if p.len > 1 and p[1].len > 0:
     for reg in p[1].split(SEP_REG):
       let f = reg.split(SEP_CAMPO)
-      if f.len < 8 or f[0].len == 0: continue
+      if f.len < 11 or f[0].len == 0: continue
       canaisLista.add CanalUi(id: f[0], nome: (if f[1].len > 0: f[1] else: t("Canal sem nome", "Unnamed channel", "Canal sin nombre")),
                               descricao: f[2], seguidores: (try: parseBiggestInt(f[3]) except ValueError: 0'i64),
                               verificado: f[4] == "1", silenciado: f[5] == "1",
-                              papel: (try: parseInt(f[6]) except ValueError: 0), convite: f[7])
+                              papel: (try: parseInt(f[6]) except ValueError: 0), convite: f[7],
+                              ultTipo: f[8], ultTexto: f[9], ultArquivo: f[10])
   canaisLista.sort(proc (a, b: CanalUi): int = cmp(normalizarBusca(a.nome), normalizarBusca(b.nome)))
   inc canaisVersao
   if abaCanaisAtiva():
@@ -140,18 +153,20 @@ proc canalPorId(id: string): int =
 # Tela do canal
 # ---------------------------------------------------------------------------------------------
 
+proc textoAtualizacaoCurta(tipo, texto, arquivo: string): string =
+  ## O conteúdo da atualização em palavras: o texto, ou o tipo (foto, vídeo...) e a legenda.
+  case tipo
+  of "image": t("Foto", "Photo", "Foto") & (if texto.len > 0: ". " & texto else: "")
+  of "video": t("Vídeo", "Video", "Video") & (if texto.len > 0: ". " & texto else: "")
+  of "ptt", "audio": t("Áudio", "Audio", "Audio") & (if texto.len > 0: ". " & texto else: "")
+  of "document": t("Documento", "Document", "Documento") & (if arquivo.len > 0: " " & arquivo else: "") &
+                 (if texto.len > 0: ". " & texto else: "")
+  of "sticker": t("Figurinha", "Sticker", "Sticker")
+  of "poll": t("Enquete", "Poll", "Encuesta") & (if texto.len > 0: ": " & texto else: "")
+  else: (if texto.len > 0: texto else: t("Atualização sem texto", "Update with no text", "Actualización sin texto"))
+
 proc textoAtualizacao(a: AtualizacaoCanalUi): string =
-  let corpo =
-    case a.tipo
-    of "image": t("Foto", "Photo", "Foto") & (if a.texto.len > 0: ". " & a.texto else: "")
-    of "video": t("Vídeo", "Video", "Video") & (if a.texto.len > 0: ". " & a.texto else: "")
-    of "ptt", "audio": t("Áudio", "Audio", "Audio") & (if a.texto.len > 0: ". " & a.texto else: "")
-    of "document": t("Documento", "Document", "Documento") & (if a.arquivo.len > 0: " " & a.arquivo else: "") &
-                   (if a.texto.len > 0: ". " & a.texto else: "")
-    of "sticker": t("Figurinha", "Sticker", "Sticker")
-    of "poll": t("Enquete", "Poll", "Encuesta") & (if a.texto.len > 0: ": " & a.texto else: "")
-    else: (if a.texto.len > 0: a.texto else: t("Atualização sem texto", "Update with no text", "Actualización sin texto"))
-  result = corpo
+  result = textoAtualizacaoCurta(a.tipo, a.texto, a.arquivo)
   if a.visualizacoes > 0:
     result &= ". " & (if a.visualizacoes == 1: t("1 visualização", "1 view", "1 visualización")
                       else: numeroFalado(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
