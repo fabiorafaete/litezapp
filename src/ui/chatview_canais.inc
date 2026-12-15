@@ -175,6 +175,9 @@ proc textoAtualizacao(a: AtualizacaoCanalUi): string =
     for r in a.reacoes: rs.add r.emoji & " " & numeroFalado(r.quantos)
     result &= ". " & t("Reações: ", "Reactions: ", "Reacciones: ") & rs.join(", ")
 
+proc mostrarAtualizacoesDoCanalAberto()   # em chatview_mensagens.inc
+proc abrirCanalComoConversa(ix: int)        # em chatview_mensagens.inc
+
 proc aoCanalAtualizacoes*(payload: string) =
   ## EV_CANAL_ATUALIZACOES: idCanal SEP_GRUPO erro SEP_GRUPO regs. A mais recente fica em cima.
   let p = payload.split(SEP_GRUPO, 2)
@@ -195,6 +198,7 @@ proc aoCanalAtualizacoes*(payload: string) =
   atualizacoesCanal[p[0]] = itens
   erroAtualizacoesCanal[p[0]] = p[1]
   versaoAtualizacoesCanal[p[0]] = versaoAtualizacoesCanal.getOrDefault(p[0], 0) + 1
+  if p[0] == chatAbertoId: mostrarAtualizacoesDoCanalAberto()
 
 proc aoCanalAcao*(payload: string) =
   ## EV_CANAL_ACAO: idCanal SEP_CAMPO acao SEP_CAMPO ok SEP_CAMPO detalhe.
@@ -332,5 +336,5 @@ proc abrirCanalSelecionado*() =
     return
   let ix = canaisVisiveis[linha]
   if ix == LINHA_SEGUIR_LINK: seguirCanalPeloLink()
-  elif ix >= 0: abrirTelaCanal(ix)
+  elif ix >= 0: abrirCanalComoConversa(ix)
   else: falar(textoContagemCanais())

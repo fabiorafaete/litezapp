@@ -212,10 +212,17 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
     hookTabMenu = 0
   discard DestroyMenu(hMenu)
 
+var soAcoesDeCanal* = false   ## postagem de canal aberta como conversa: só copiar, abrir link e reagir
+
 proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string): AcaoMsg =
   ## Menu da tecla Aplicação. Se escolher uma reação, `emoji` volta preenchido (vazio = remover).
   emoji = ""
-  let acoes = acoesDisponiveis(alvos, grupo)
+  var acoes = acoesDisponiveis(alvos, grupo)
+  if soAcoesDeCanal:
+    var so: seq[AcaoMsg]
+    for a in acoes:
+      if a in [amCopiar, amAbrirLink, amConfirmarLinks, amReagir]: so.add a
+    acoes = so
   if acoes.len == 0: return amNenhuma
   let fixada = alvos.len == 1 and estaFixada(alvos[0].id)
   let favorita = todasFavoritadas(alvos)

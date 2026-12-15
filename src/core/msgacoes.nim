@@ -311,7 +311,10 @@ proc enviarEdicao*(chatId, msgId, texto: string) =
   enviarComando(CMD_EDITAR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & texto)
 
 proc reagirMsg*(chatId, msgId, emoji: string, anunciarPadrao = true) =
-  ## emoji vazio = remover a reação.
+  ## emoji vazio = remover a reação. Num canal, msgId é o número da postagem no servidor.
+  if chatId.endsWith("@newsletter"):
+    enviarComando(CMD_CANAL_ACAO, chatId & SEP_CAMPO & "reagir" & SEP_CAMPO & msgId & SEP_CAMPO & emoji)
+    return
   enviarComando(CMD_REAGIR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & emoji)
   if anunciarPadrao:
     falar(if emoji.len > 0: t("Reagiu ", "Reacted ", "Reaccionaste ") & emoji

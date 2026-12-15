@@ -157,6 +157,7 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
     escreverLog("ENQUETE: voto não enviado: " & ret.erro)
     enviarEvento(EV_ERRO, "Não foi possível enviar o voto. " & ret.erro)
     return
+  escreverLog("ENQUETE: voto enviado " & ret.id & " na enquete " & en.msgId & " (" & $nomes.len & " opções)")
   try: registrarVotoEnquete(en.msgId, VotoGuardado(eleitor: "eu", opcoes: nomes, eu: true))
   except Exception: discard
   enviarEvento(EV_ENQUETE, jsonDaEnquete(en))

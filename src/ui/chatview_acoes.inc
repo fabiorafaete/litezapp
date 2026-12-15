@@ -484,6 +484,11 @@ proc pesquisarNaConversa() =
 proc abrirMaisOpcoesConversa(foco: HWND = 0) =
   ## Botão "Mais opções" (⋮) no canto direito do cabeçalho: Enter, Espaço, clique ou Alt+M de qualquer ponto
   ## da conversa. Esc fecha o menu e devolve o foco a `foco` (ou ao botão).
+  if chatAbertoId.endsWith("@newsletter"):
+    # Canal: os dados e as opções (notificações, deixar de seguir, copiar o link, atualizar).
+    let k = canalPorId(chatAbertoId)
+    if k >= 0: abrirTelaCanal(k)
+    return
   let (ok, info, idx, propria) = conversaAberta()
   if not ok: return
   # Conversa individual: só a temporária em vigor (marcada no submenu, como no grupo)
