@@ -6,7 +6,11 @@ src/utils/manifesto_app.res
 
 # Gerados ao rodar o app
 log/
+log_run.txt
 aceite.ok
+
+# Node portátil local (não faz parte do app)
+node/
 *.tmp
 *.part
 *.bak
