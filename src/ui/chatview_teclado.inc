@@ -241,19 +241,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListConv and msg.wParam == VK_APPS and not ctrlOn and not altOn:
     if not repetidaTecla: abrirMenuConversa()
     return true
-  # seta para cima na primeira conversa -> pesquisar (ou botão Novo status na guia Status)
-  if foco == hwndListConv and msg.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn:
-    if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
-      if naGuiaConversas() and IsWindowEnabled(hwndRadTodas) != 0:
-        focarFiltroMarcado()
-        if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
-      elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-        discard SetFocus(hwndBtnNovoStatus)
-        if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
-      else:
-        discard SetFocus(hwndTabs)
-        falar(nomeAbaAtual() & ".")
-      return true
+  # Seta para cima na primeira conversa não sai da lista (como toda lista do Windows): a lista se reordena
+  # sozinha quando chega mensagem, e sair dela sem querer confundia. Filtros e guias: Shift+Tab.
   if ctrlOn and not altOn and msg.wParam == ord('F').WPARAM and foco != hwndEditMsg:
     discard SetFocus(hwndEditBusca)
     falar(rotuloBuscaAtual() & ".")

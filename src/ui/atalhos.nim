@@ -80,7 +80,7 @@ Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc 
 
 STATUS (GUIA STATUS — CTRL+3)
 Tab a partir das guias — Vai para o botão Novo status; outro Tab vai para a lista. A pesquisa fica depois da lista.
-Seta para cima na primeira linha da lista — Volta para Novo status.
+Shift+Tab na lista — Volta para Novo status (a seta para cima não sai da lista).
 Enter ou Espaço em Novo status — Abre Texto, Foto ou vídeo, ou Voz.
 Na voz do status — Mensagem de voz grava o microfone. Gravar áudio do sistema abre o mesmo menu da conversa (Enter, Espaço ou Ctrl+Shift+R; não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. Incluir minha voz vem marcada.
 Ctrl+V (ou arrastar e soltar) — Cola imagem ou vídeo no diálogo Novo status (MP4/3GP até 90s; JPG/PNG/WebP).
@@ -167,7 +167,7 @@ In the call window, use Tab to move between buttons, Enter to activate, and Esc 
 
 STATUS (STATUS TAB — CTRL+3)
 Tab from the tabs — Goes to the New status button; another Tab goes to the list. Search comes after the list.
-Up arrow on the first row of the list — Goes back to New status.
+Shift+Tab in the list — Goes back to New status (the up arrow does not leave the list).
 Enter or Space on New status — Opens Text, Photo or video, or Voice.
 In status voice — Voice message records the microphone. Record system audio opens the same menu as in a chat (Enter, Space, or Ctrl+Shift+R; it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked.
 Ctrl+V (or drag and drop) — Pastes an image or video in the New status dialog (MP4/3GP up to 90s; JPG/PNG/WebP).
@@ -254,7 +254,7 @@ En la ventana de llamada, usa Tab para cambiar de botón, Enter para activar y E
 
 ESTADOS (PESTAÑA ESTADOS — CTRL+3)
 Tab desde las pestañas — Va al botón Nuevo estado; otro Tab va a la lista. La búsqueda queda después de la lista.
-Flecha arriba en la primera línea de la lista — Vuelve a Nuevo estado.
+Shift+Tab en la lista — Vuelve a Nuevo estado (la flecha arriba no sale de la lista).
 Enter o Espacio en Nuevo estado — Abre Texto, Foto o video, o Voz.
 En la voz del estado — Mensaje de voz graba el micrófono. Grabar audio del sistema abre el mismo menú del chat (Enter, Espacio o Ctrl+Shift+R; no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada.
 Ctrl+V (o arrastrar y soltar) — Pega imagen o video en el diálogo Nuevo estado (MP4/3GP hasta 90 s; JPG/PNG/WebP).
