@@ -66,7 +66,7 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
       let ultAutor = if (not ult.euMesmo) and ehGrupo(chatNorm): ult.remetente else: ""
       e.ultimasHist[chatNorm] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
                                  ult.euMesmo, ult.ack, ult.t, ultAutor,
-                                 (if ult.euMesmo: "" else: e.msgRemetentes.getOrDefault(ult.id, "")))
+                                 (if ult.euMesmo: "" else: e.msgRemetentes.getOrDefault(ult.id, "")), ult.duracao)
     else:
       e.ultimasHist.del(chatNorm)
     atualizarChats(e)

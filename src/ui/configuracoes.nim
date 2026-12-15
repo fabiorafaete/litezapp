@@ -55,7 +55,7 @@ const
   # Controles da aba Sons do Aplicativo
   ID_TRACK_VOL_GERAL   = 300
   ID_TRACK_VOL_LIGACAO = 301
-  ID_LISTA_SONS        = 340   ## lista única com os 7 sons: setas navega e toca cada um; Tab sai dela
+  ID_LISTA_SONS        = 340   ## lista única com os sons: setas navega e toca cada um; Tab sai dela
   ID_CHK_SOM_SEL       = 341   ## ativa/desativa o som atualmente selecionado na lista
   ID_CB_ARQUIVO_SEL    = 342   ## combo com os arquivos do som selecionado — fica escondido; só aparece
                                 ## (já aberto) quando o botão "Alterar som" é acionado
@@ -64,7 +64,8 @@ const
   NOMES_SOM: array[Som, string] = [
     "Mensagem", "Grupo", "Ligação recebida", "Mensagem enviada",
     "Início da gravação", "Envio da gravação", "Nova mensagem na conversa aberta",
-    "Chamando (ligação feita)", "Ligação encerrada"]
+    "Chamando (ligação feita)", "Ligação encerrada",
+    "Carregando conversas", "Conversas carregadas"]
   # Controles da aba Dispositivos de Som
   ID_CB_SAIDA           = 400
   ID_CB_ENTRADA         = 401
@@ -82,6 +83,7 @@ const
   # Controles da aba Armazenamento de mídia
   ID_BTN_ABRIR_PASTA_MIDIA = 500
   ID_BTN_LIMPAR_MIDIA      = 501
+  ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
   # Controles da aba Sobre
   ID_BTN_VERIFICAR_AGORA = 600
   ID_BTN_DEV_BASE        = 610   ## + índice em DESENVOLVEDORES
@@ -131,11 +133,12 @@ var
   testandoMic = false
   # Rodapé
   hwndBtnOk, hwndBtnCancelar: HWND
+  hwndChkBaixarMidias: HWND
 
 type
   SnapshotConfig = object
     idioma: config.Idioma
-    autostart, minimizar, confirmar, autoUpdate, notificacao: bool
+    autostart, minimizar, confirmar, autoUpdate, notificacao, baixarMidias: bool
     tema: config.Tema
     dispositivoSaida, dispositivoEntrada: string
     volumeGeral, volumeLigacao: int
@@ -371,6 +374,9 @@ proc tratarComandoMidia(id, code: int) =
           "Continuar?", "Limpar mídia baixada", MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
         limparMidiaBaixada()
         falar("Mídia baixada removida.")
+  of ID_CHK_BAIXAR_MIDIAS:
+    if code == BN_CLICKED:
+      config.definirBaixarMidiasAuto(checkboxMarcado(hwndChkBaixarMidias))
   else: discard
 
 proc tratarComandoSobre(id, code: int) =
@@ -433,6 +439,7 @@ proc capturarSnapshot(): SnapshotConfig =
   result.tema = config.tema()
   result.autoUpdate = config.verificarAtualizacoesAuto()
   result.notificacao = config.mostrarNotificacaoMensagem()
+  result.baixarMidias = config.baixarMidiasAuto()
   result.dispositivoSaida = config.dispositivoSaidaId()
   result.dispositivoEntrada = config.dispositivoEntradaId()
   result.volumeGeral = sons.volumeSons()
@@ -454,6 +461,8 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   tema.recarregar()
   config.definirVerificarAtualizacoesAuto(s.autoUpdate)
   config.definirMostrarNotificacaoMensagem(s.notificacao)
+  config.definirBaixarMidiasAuto(s.baixarMidias)
+  marcarCheckbox(hwndChkBaixarMidias, s.baixarMidias)
   if audio.definirDispositivoSaida(s.dispositivoSaida):
     config.definirDispositivoSaidaId(s.dispositivoSaida)
   audio.definirDispositivoEntrada(s.dispositivoEntrada)
@@ -641,15 +650,17 @@ proc criarAbaDispositivos(hInst: HINSTANCE, pai: HWND): seq[HWND] =
 
 proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
+  hwndChkBaixarMidias = checkbox(hInst, pai, "Baixar mídias automaticamente", ID_CHK_BAIXAR_MIDIAS, 16, y0, 440)
+  marcarCheckbox(hwndChkBaixarMidias, config.baixarMidiasAuto())
   let lblTitulo = rotulo(hInst, pai, "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
-    16, y0, 500, 20)
-  let lblCaminho = rotulo(hInst, pai, midia.pastaMidia(), 16, y0 + 24, 500, 20)
+    16, y0 + 36, 500, 20)
+  let lblCaminho = rotulo(hInst, pai, midia.pastaMidia(), 16, y0 + 60, 500, 20)
   let btnAbrir = CreateWindowW("BUTTON", "Abrir pasta", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
-    16, (y0 + 56).int32, 150, 28, pai, cast[HMENU](ID_BTN_ABRIR_PASTA_MIDIA), hInst, nil)
+    16, (y0 + 92).int32, 150, 28, pai, cast[HMENU](ID_BTN_ABRIR_PASTA_MIDIA), hInst, nil)
   let btnLimpar = CreateWindowW("BUTTON", "Limpar mídia baixada",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 176, (y0 + 56).int32, 190, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 176, (y0 + 92).int32, 190, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
-  result = @[lblTitulo, lblCaminho, btnAbrir, btnLimpar]
+  result = @[hwndChkBaixarMidias, lblTitulo, lblCaminho, btnAbrir, btnLimpar]
 
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO

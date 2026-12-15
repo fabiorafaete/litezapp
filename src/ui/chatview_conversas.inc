@@ -791,20 +791,36 @@ proc sufixoDaConversa(i: int): string =
   if chatComTipo[i] == "S" and chatComNome[i].len > 0: return " — grupo da comunidade " & chatComNome[i]
   ""
 
+proc rodapeUltimaMsg(status: string, hora: string, duracao: int): string =
+  ## "0:04 16:21 Entregue": duração (se houver), horário e status, como aparece na lista de conversas.
+  var partes: seq[string]
+  let dur = duracaoCurta(duracao)
+  if dur.len > 0: partes.add dur
+  if hora.len > 0: partes.add hora
+  if status.len > 0: partes.add status[0].toUpperAscii & status[1 .. ^1]
+  partes.join(" ")
+
 proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: string = "",
                       ultimaMsg: string = "", ultimaDeMim: bool = false, ultimoAck: int = ACK_DESCONHECIDO,
-                      ultimoAutor: string = "", grupo: bool = false): string =
+                      ultimoAutor: string = "", grupo: bool = false, ultimoT: int64 = 0,
+                      ultimaDuracao: int = 0): string =
   result = nome & com
   if ultimaMsg.len > 0:
     if ultimaDeMim:
       let status = textoStatus(false, ultimoAck, "", grupo)
+      let hora = if ultimoT > 0: horaLocalCurta(ultimoT) else: ""
+      let rodape = rodapeUltimaMsg(status, hora, ultimaDuracao)
       let pref = if ultimaMsg.startsWith("Você mencionou ") or ultimaMsg.startsWith("Você respondeu "): ": " else: ": Você: "
-      result &= pref & ultimaMsg & (if status.len > 0: " — " & status else: "")
-    elif ultimoAutor.len > 0:
-      # Prévia do grupo: "~Perfil: mensagem" de quem não está salvo (o número só sem perfil). nomecontato.nim
-      result &= ": " & autorPreviaGrupo(ultimoAutor) & ": " & ultimaMsg
+      result &= pref & ultimaMsg & (if rodape.len > 0: " — " & rodape else: "")
     else:
-      result &= ": " & ultimaMsg
+      let hora = if ultimoT > 0: horaLocalCurta(ultimoT) else: ""
+      let rodape = rodapeUltimaMsg("", hora, ultimaDuracao)
+      if ultimoAutor.len > 0:
+        # Prévia do grupo: "~Perfil: mensagem" de quem não está salvo (o número só sem perfil). nomecontato.nim
+        result &= ": " & autorPreviaGrupo(ultimoAutor) & ": " & ultimaMsg
+      else:
+        result &= ": " & ultimaMsg
+      if rodape.len > 0: result &= " — " & rodape
   if fixada: result &= " — fixada"
   if n == 1: result &= " — 1 mensagem não lida"
   elif n > 1: result &= " — " & $n & " mensagens não lidas"
@@ -823,9 +839,11 @@ proc atualizarConversasComMeusContatos() =
       break
     let previaLimpa = limparMencoesNoTexto(chatUltimaMsg[i], mapaNomesContatosGlobal, meusContatos)
     if i < chatLinhas.len:
+      let t = if i < chatUltimoT.len: chatUltimoT[i] else: 0'i64
+      let dur = if i < chatUltimaDuracao.len: chatUltimaDuracao[i] else: 0
       chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i],
         sufixoDaConversa(i), previaLimpa, chatUltimaDeMim[i], chatUltimoAck[i],
-        chatUltimoAutor[i], ehGrupoId(chatIds[i]))
+        chatUltimoAutor[i], ehGrupoId(chatIds[i]), t, dur)
   aplicarFiltroConversas(idSel)
 
 proc textoContagemConversas(): string =
@@ -975,6 +993,8 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   var novosUltimaDeMim: seq[bool]
   var novosUltimoAck: seq[int]
   var novosUltimoAutor: seq[string]
+  var novosUltimoT: seq[int64]
+  var novosUltimaDuracao: seq[int]
   for reg in payload.split(SEP_REG):
     if reg.len == 0: continue
     let f = reg.split(SEP_CAMPO)
@@ -1012,6 +1032,14 @@ proc preencherChats*(payload: string, doCache: bool = false) =
       except ValueError: discard
     let ultimoAutor = if f.len >= 16: f[15] else: ""
     let foneChat = if f.len >= 17: f[16] else: ""
+    var ultimoT = 0'i64
+    if f.len >= 19:
+      try: ultimoT = parseBiggestInt(f[18])
+      except ValueError: discard
+    var ultimaDuracao = 0
+    if f.len >= 20:
+      try: ultimaDuracao = parseInt(f[19])
+      except ValueError: discard
     if f[0].endsWith("@lid") and foneChat.len >= 8:
       let jLid = normalizarJidContato(f[0])
       if jLid.len > 0: mapaLidFoneUi[jLid] = foneChat
@@ -1020,6 +1048,8 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     novosUltimaDeMim.add ultimaDeMim
     novosUltimoAck.add ultimoAck
     novosUltimoAutor.add ultimoAutor
+    novosUltimoT.add ultimoT
+    novosUltimaDuracao.add ultimaDuracao
     let sufCom = if f.len >= 8 and f[7] == "C": " — comunidade"
                  elif f.len >= 10 and f[7] == "S" and f[9].len > 0: " — grupo da comunidade " & f[9]
                  else: ""
@@ -1029,7 +1059,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
       adicionarMapaNomes(mapaNomesContatosGlobal, f[0], "~" & perfil)
     let previaLimpa = limparMencoesNoTexto(ultimaMsg, mapaNomesContatosGlobal, meusContatos)
     novasLinhas.add linhaDaConversa(f[1], n, sil, fix, sufCom, previaLimpa, ultimaDeMim, ultimoAck,
-                                     ultimoAutor, ehGrupoId(f[0]))
+                                     ultimoAutor, ehGrupoId(f[0]), ultimoT, ultimaDuracao)
 
   # Lista salva (cache) é só uma prévia: quando a lista real chega pela primeira vez, a seleção volta
   # ao topo (conversa mais recente) em vez de ficar presa na que estava no topo do cache antigo.
@@ -1078,6 +1108,8 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   chatUltimaDeMim = novosUltimaDeMim
   chatUltimoAck = novosUltimoAck
   chatUltimoAutor = novosUltimoAutor
+  chatUltimoT = novosUltimoT
+  chatUltimaDuracao = novosUltimaDuracao
   atualizarEstadoProprioAberto()
   aplicarFiltroConversas(idSel, irParaTopo = idSel.len == 0)
   atualizarNomeChamada()

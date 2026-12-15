@@ -1,6 +1,7 @@
 import std/[json, os, strutils, locks, times, tables, algorithm, sets]
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
+from config import baixarMidiasAuto
 import neonize_ffi, protobuf_mini, ../utils/qrcodegen
 import std/math, ../utils/opusdec
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo

@@ -101,8 +101,10 @@ proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: 
   var conv = if e.chatsHist.hasKey(chatNorm): e.chatsHist[chatNorm] else: PbConversation(id: chatNorm)
   conv.lastMsgTimestamp = uint64(ts)
   conv.conversationTimestamp = max(conv.conversationTimestamp, uint64(ts))
+  conv.unreadCount = 0'u32
+  conv.markedAsUnread = false
   e.chatsHist[chatNorm] = conv
-  e.ultimasHist[chatNorm] = (limpar(novaMsg.texto), true, ACK_ENVIADA, ts, "", "")
+  e.ultimasHist[chatNorm] = (limpar(novaMsg.texto), true, ACK_ENVIADA, ts, "", "", novaMsg.duracao)
   # "Enviada" sai já; a lista de conversas é refeita logo depois (até 0,2 s), junto com outras mudanças,
   # em vez de segurar o aviso e o próximo envio da fila enquanto ela é montada.
   if msgOk.len > 0: enviarEvento(EV_ENVIADO, msgOk)

@@ -19,6 +19,7 @@ proc tickHistorico(e: var Estado) {.gcsafe.}
 proc tickSaidas(e: var Estado) {.gcsafe.}
 proc tickStatus(e: var Estado) {.gcsafe.}
 proc tickMidias(e: var Estado) {.gcsafe.}
+proc avisarEtapaDownload(e: var Estado) {.gcsafe.}
 
 const
   HIST_ESPERA_RECONECTAR = 60.0   ## segundos de conexão sem o histórico principal antes de reconectar
@@ -105,6 +106,7 @@ proc tickConectado(e: var Estado) =
     if agora - histPushEm > 20.0:
       tickHistorico(e)
     tickMidias(e)
+    avisarEtapaDownload(e)
 
 var proxBandejaEm {.threadvar.}: float
 

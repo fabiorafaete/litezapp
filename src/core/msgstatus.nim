@@ -1,6 +1,8 @@
 ## Status de mensagens (enviada / entregue / lida / vista / reproduzida) e duração de áudio.
 ## Módulo puro (sem Windows): só formata texto. Usado por wppapi.nim e chatview.nim.
 
+import std/strutils
+
 const
   ACK_DESCONHECIDO* = -99   ## o servidor não informou (ex.: cache antigo)
   ACK_PENDENTE*     = -2    ## ainda não saiu do computador (sem conexão): só existe na tela
@@ -21,6 +23,11 @@ proc normalizarAck*(a: int): int =
 
 proc unidade(n: int, singular, plural: string): string =
   $n & " " & (if n == 1: singular else: plural)
+
+proc duracaoCurta*(seg: int): string =
+  ## "m:ss", como o relógio do áudio ("0:04", "1:32"). Para a prévia da lista de conversas.
+  if seg <= 0: return ""
+  $(seg div 60) & ":" & align($(seg mod 60), 2, '0')
 
 proc textoDuracao*(seg: int): string =
   if seg <= 0: return ""

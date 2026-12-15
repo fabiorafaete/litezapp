@@ -123,8 +123,10 @@ proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
     let deMim = i < chatUltimaDeMim.len and chatUltimaDeMim[i]
     let ack = if i < chatUltimoAck.len: chatUltimoAck[i] else: ACK_DESCONHECIDO
     let autor = if i < chatUltimoAutor.len: chatUltimoAutor[i] else: ""
+    let t = if i < chatUltimoT.len: chatUltimoT[i] else: 0'i64
+    let dur = if i < chatUltimaDuracao.len: chatUltimaDuracao[i] else: 0
     chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i], sufixoDaConversa(i),
-                                     ultima, deMim, ack, autor, ehGrupoId(info.id))
+                                     ultima, deMim, ack, autor, ehGrupoId(info.id), t, dur)
   aplicarFiltroConversas(info.id)
   if ef.mudouArq and chatVisiveis.len > 0:       # a conversa saiu desta aba: o foco fica na vizinha
     let nova = min(max(linhaAntes, 0), chatVisiveis.len - 1)

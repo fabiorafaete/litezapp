@@ -114,7 +114,7 @@ type
     chatsHist: Table[string, PbConversation]     ## conversas de contatos vindas de HistorySyncEv / ao vivo
     histPushnames: Table[string, string]         ## pushnames vindos de HistorySyncEv / mensagens
     histContatos: Table[string, PbInlineContact] ## contatos inline vindos de HistorySyncEv
-    ultimasHist: Table[string, tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string]]
+    ultimasHist: Table[string, tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string, duracao: int]]
     chatsDirty: bool
     chatsFlushEm: float
     offlineSyncConcluido: bool

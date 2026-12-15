@@ -9,7 +9,7 @@ proc esquecerMemoriaChat() =
   chatEmMemoria = ""
   msgsEmMemoria = @[]
 
-proc horaLocalCurta(t: int64): string =
+proc horaLocalCurta*(t: int64): string =
   ## "HH:mm" local. A formatação de data do Nim é lenta e era feita para cada mensagem a cada
   ## montagem da lista; o resultado só depende do minuto, então fica memoizado por minuto.
   let k = t div 60
@@ -651,10 +651,19 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
     comMensagens.incl n
     if n.endsWith("@lid") and e.lidFone.hasKey(n): comMensagens.incl normalizarJid(e.lidFone[n])
 
+  proc zerarNaoLidasSeEnviei(e: Estado, ci: var ChatInfo) =
+    ## A última mensagem é minha: ao enviar, o WhatsApp marca a conversa como lida.
+    ## Se foi marcada como não lida de propósito, fica 1.
+    if not ci.ultimaDeMim: return
+    if e.chatsHist.hasKey(ci.id) and e.chatsHist[ci.id].markedAsUnread:
+      if ci.naoLidas == 0: ci.naoLidas = 1
+    else:
+      ci.naoLidas = 0
+
   proc preencherUltimaChat(e: Estado, ci: var ChatInfo, aliases: seq[string] = @[]) =
     let grp = ehGrupo(ci.id)
     var achouUlt = false
-    var u: tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string]
+    var u: tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string, duracao: int]
     if e.ultimasHist.hasKey(ci.id):
       u = e.ultimasHist[ci.id]
       achouUlt = true
@@ -668,12 +677,14 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       ci.ultimaMsg = limpar(limparMencoesNoTexto(u.texto, nomesJidsGlobal, e.meusIds))
       ci.ultimaDeMim = u.euMesmo
       ci.ultimoAck = u.ack
+      ci.ultimaDuracao = u.duracao
       if (not u.euMesmo) and grp:
         ci.ultimoAutor = if u.senderJid.len > 0: resolverNomeContatoMsg(e, u.senderJid, u.autor)
                          else: u.autor
       else:
         ci.ultimoAutor = ""
       if u.t > ci.t: ci.t = u.t
+      zerarNaoLidasSeEnviei(e, ci)
     else:
       try:
         var rec = carregarMsgsRecentes(ci.id, 1)
@@ -686,6 +697,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
           ci.ultimaMsg = limpar(limparMencoesNoTexto(m.texto, nomesJidsGlobal, e.meusIds))
           ci.ultimaDeMim = m.euMesmo
           ci.ultimoAck = m.ack
+          ci.ultimaDuracao = m.duracao
           ci.ultimoAutor = ""
           if (not m.euMesmo) and grp:
             # Nome de agora pelo jid (o gravado pode ter vindo do histórico antes do perfil chegar).
@@ -693,6 +705,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
                         else: ""
             ci.ultimoAutor = if agora.len > 0 and agora != NOME_LID_DESCONHECIDO: agora else: m.remetente
           if m.t > ci.t: ci.t = m.t
+          zerarNaoLidasSeEnviei(e, ci)
       except Exception: discard
 
   # 0) Pré-popula grupos e comunidades (grupos-pai em comOculta + nome em comNomePai antes dos subgrupos)
@@ -942,6 +955,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
       let ultimaDeMim = f.len >= 14 and f[13] == "1"
       let ultimoAck = if f.len >= 15: (try: parseInt(f[14]) except ValueError: ACK_DESCONHECIDO) else: ACK_DESCONHECIDO
       let ultimoAutor = if f.len >= 16: f[15] else: ""
+      let ultimaDur = if f.len >= 20: (try: parseInt(f[19]) except ValueError: 0) else: 0
       # Sem horário salvo: 0 (fica no fim). A última mensagem do banco corrige ao montar a lista.
       let ts = tempos.getOrDefault(idCanon, 0'i64)
       inc idx
@@ -970,7 +984,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
           locked: (srvGrp == "2")
         )
       if ultimaMsg.len > 0 and not e.ultimasHist.hasKey(idCanon):
-        e.ultimasHist[idCanon] = (ultimaMsg, ultimaDeMim, ultimoAck, ts, ultimoAutor, "")
+        e.ultimasHist[idCanon] = (ultimaMsg, ultimaDeMim, ultimoAck, ts, ultimoAutor, "", ultimaDur)
       if f[1].len > 0 and not ehGrupo(idCanon) and not pareceNumero(f[1]):
         adicionarMapaNomes(nomesJidsGlobal, idCanon, f[1])
       e.tVisto[idCanon] = ts

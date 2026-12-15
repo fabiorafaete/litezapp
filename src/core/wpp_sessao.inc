@@ -215,7 +215,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
       let ultAutor = if (not ult.euMesmo) and ehGrupo(idCanon): ult.remetente else: ""
       if (not e.ultimasHist.hasKey(idCanon)) or ult.t >= e.ultimasHist[idCanon].t:
         e.ultimasHist[idCanon] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
-                                  ult.euMesmo, ult.ack, ult.t, ultAutor, ultPar.remJid)
+                                  ult.euMesmo, ult.ack, ult.t, ultAutor, ultPar.remJid, ult.duracao)
       var convAtual = e.chatsHist[idCanon]
       if uint64(ult.t) > convAtual.lastMsgTimestamp:
         convAtual.lastMsgTimestamp = uint64(ult.t)
@@ -289,7 +289,7 @@ proc aplicarEdicaoLocal(e: var Estado, chatCanon, alvoId, texto: string) =
       let ult = novo[^1]
       let ultAutor = if (not ult.euMesmo) and ehGrupo(chatCanon): ult.remetente else: ""
       e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
-                                  ult.euMesmo, ult.ack, ult.t, ultAutor, "")
+                                  ult.euMesmo, ult.ack, ult.t, ultAutor, "", ult.duracao)
     if e.modo == mConectado: marcarChatsDirty(e)
 
 proc tratarMensagemNeonize(e: var Estado, payload: string) =
@@ -356,7 +356,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
         let ult = novo[^1]
         let ultAutor = if (not ult.euMesmo) and ehGrupo(chatCanon): ult.remetente else: ""
         e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
-                                    ult.euMesmo, ult.ack, ult.t, ultAutor, "")
+                                    ult.euMesmo, ult.ack, ult.t, ultAutor, "", ult.duracao)
       if e.modo == mConectado: marcarChatsDirty(e)
     return
 
@@ -474,14 +474,17 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if uint64(mi.t) >= conv.lastMsgTimestamp:
     conv.lastMsgTimestamp = uint64(mi.t)
     conv.conversationTimestamp = max(conv.conversationTimestamp, uint64(mi.t))
-  if not mi.euMesmo and chatCanon != e.chatId:
+  if mi.euMesmo:
+    conv.unreadCount = 0'u32
+    conv.markedAsUnread = false
+  elif chatCanon != e.chatId:
     inc conv.unreadCount
   e.chatsHist[chatCanon] = conv
   let grp = ehGrupo(chatCanon)
   e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(mi.texto, nomesJidsGlobal, e.meusIds)),
                               mi.euMesmo, mi.ack, mi.t,
                               (if (not mi.euMesmo) and grp: mi.remetente else: ""),
-                              (if mi.euMesmo: "" else: senderCanon))
+                              (if mi.euMesmo: "" else: senderCanon), mi.duracao)
 
   if not mi.euMesmo and silencioEf(e, chatCanon) == 0 and not arquivadaEf(e, chatCanon):
     let nomeExib = if grp:

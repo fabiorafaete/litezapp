@@ -29,6 +29,8 @@ type
     sNovaNaConversa  ## nativo new-message-1: mensagem nova na conversa aberta
     sChamando        ## nativo ringback_tone: ligação feita, esperando atender (loop)
     sChamadaFim      ## nativo k4q: ligação encerrada por qualquer motivo (uma vez)
+    sCarregando      ## nativo loading: uma vez, ao começar a sincronizar as conversas
+    sConversasProntas ## nativo loaded_conversations: uma vez, quando o download das conversas termina
 
   RegraSom = object
     chave: string      ## nome da linha no sons.cfg
@@ -51,7 +53,9 @@ const
     sGravacaoEnvio:  RegraSom(chave: "gravacao_envio",  padrao: "k67.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
     sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true),
     sChamando:       RegraSom(chave: "chamando",        padrao: "ringback_tone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
-    sChamadaFim:     RegraSom(chave: "chamada_fim",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true)]
+    sChamadaFim:     RegraSom(chave: "chamada_fim",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
+    sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),
+    sConversasProntas: RegraSom(chave: "conversas_prontas", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true)]
   SONS_LIGACAO = {sLigacao, sChamando, sChamadaFim}   ## usam o volume da ligação
   # Arquivos embutidos no executável (caminho relativo a este .nim).
   DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "sons_sistema"   # sempre ao lado deste .nim, em qualquer PC
@@ -61,6 +65,8 @@ const
   BYTES_NEW1 = staticRead(DIR_SONS_SISTEMA / "new-message-1.wav")
   BYTES_RINGBACK = staticRead(DIR_SONS_SISTEMA / "ringback_tone.ogg")
   BYTES_K4Q = staticRead(DIR_SONS_SISTEMA / "k4q.ogg")
+  BYTES_LOADING = staticRead(DIR_SONS_SISTEMA / "loading.mp3")
+  BYTES_CONVERSAS = staticRead(DIR_SONS_SISTEMA / "loaded_conversations.mp3")
   EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
   ALIAS_MCI = "lzsom"
 
@@ -118,6 +124,8 @@ proc bytesEmbutidos(nome: string): string =
   of "new-message-1.wav": BYTES_NEW1
   of "ringback_tone.ogg": BYTES_RINGBACK
   of "k4q.ogg": BYTES_K4Q
+  of "loading.mp3": BYTES_LOADING
+  of "loaded_conversations.mp3": BYTES_CONVERSAS
   else: ""
 
 proc caminhoNativo(nome: string): string =

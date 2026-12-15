@@ -44,6 +44,8 @@ var
   bootUltimoPct = 0
   progUltimoMarco = 0          ## idem, para o download em segundo plano ("Baixando conversas 40%")
   progUltimoPct = 0
+  somCarregandoTocado = false
+  somConversasTocado = false
   servicosIniciados = false
   ultimoControleFocado: HWND = 0
   ultimoFoco: HWND = 0
@@ -245,11 +247,34 @@ proc passouMarco(pct: int, ultimoMarco, ultimoPct: var int): bool =
   ultimoMarco = m
   true
 
+type
+  EtapaJanela = enum ejNormal, ejSync, ejMidias
+
+var etapaJanela = ejNormal
+
 proc janelaAtiva(): bool =
   ## O LiteZapp (ou uma caixa de diálogo dele) está em primeiro plano? O progresso de sincronização
   ## só é falado com a janela em uso: em outro programa o leitor de tela não deve ser interrompido.
   let fg = GetForegroundWindow()
   fg != 0 and (fg == hwndMain or GetAncestor(fg, 3) == hwndMain)   # 3 = GA_ROOTOWNER
+
+proc aplicarEtapaJanela(etapa: EtapaJanela) =
+  ## Título da janela (Insert+T) e anúncio da etapa. O som de carregamento toca uma vez ao entrar
+  ## na sincronização; o de conversas prontas, uma vez ao voltar ao título normal depois disso.
+  if etapaJanela == etapa: return
+  etapaJanela = etapa
+  let titulo = case etapa
+    of ejSync: "LiteZapp, Sincronizando conversas"
+    of ejMidias: "LiteZapp, baixando mídias"
+    of ejNormal: "LiteZapp"
+  setWinText(hwndMain, titulo)
+  if etapa != ejNormal and janelaAtiva(): falar(titulo, false)
+  if etapa == ejSync and not somCarregandoTocado:
+    somCarregandoTocado = true
+    tocarSom(sCarregando)
+  elif etapa == ejNormal and somCarregandoTocado and not somConversasTocado:
+    somConversasTocado = true
+    tocarSom(sConversasProntas)
 
 proc reaparecer() =
   ## Traz a janela de volta da bandeja. Atualiza a lista mesmo se a janela foi minimizada
@@ -339,7 +364,8 @@ proc tratarEvento(k: int, s: string) =
       listaConvProvisoria("Carregando...")
 
       setWinText(hwndLblStatus, "Aguarde...")
-      mostrarTela(tCarregando, hwndLblStatus, if s == "1": "Conectado." else: "Aguarde.")
+      mostrarTela(tCarregando, hwndLblStatus, if s == "1": "Conectado." else: "")
+      aplicarEtapaJanela(ejSync)
     elif s == "1":
       falar("Conectado.", false)   # lista salva já aberta
     if s == "1":
@@ -362,6 +388,15 @@ proc tratarEvento(k: int, s: string) =
         mostrarTela(tChat, hwndListConv)
   of EV_BUSCA: aoResultadoBusca(s)
   of EV_PROGRESSO:
+    # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
+    if s == "Baixando mídias.":
+      if config.baixarMidiasAuto(): aplicarEtapaJanela(ejMidias)
+      return
+    if s == "Download de mídias concluído.":
+      if etapaJanela == ejMidias: aplicarEtapaJanela(ejNormal)
+      return
+    elif s.startsWith("Download das conversas concluído") and etapaJanela != ejMidias:
+      aplicarEtapaJanela(ejNormal)
     # Marcos 1%, 2%, 3%, 4%, 5%, 10%... (o servidor manda cada porcentagem nova; aqui só se fala o marco)
     # Fora da janela não se fala nada (e o marco não é gasto: ao voltar, o próximo é anunciado).
     let ativa = janelaAtiva()
@@ -424,7 +459,8 @@ proc tratarEvento(k: int, s: string) =
         setWinText(hwndProg, f[1])
         discard SendMessageW(hwndProg, 0x0402, pct, 0)   # PBM_SETPOS antes de mostrar: nunca aparece vazia
       if telaAtual == tCarregando:
-        mostrarTela(tSync, hwndProg, (if janelaAtiva(): "Aguarde." else: ""))
+        mostrarTela(tSync, hwndProg, "")
+      aplicarEtapaJanela(ejSync)
       if janelaAtiva() and passouMarco(pct, bootUltimaFala, bootUltimoPct):
         falar(f[1], false)
   of EV_BANDEJA:
@@ -432,9 +468,13 @@ proc tratarEvento(k: int, s: string) =
                        of "2": "liteZapp Conectado"
                        of "1": "liteZapp sincronizando as conversas"
                        else: "liteZapp")
+    # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
+    # em segundo plano não segura o título.
+    if s == "2" and etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
   of EV_BOOT_FIM:
     bootUltimaFala = 0
     bootUltimoPct = 0
+    if etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
     let ativa = janelaAtiva()
     if telaAtual == tSync:
       setWinText(hwndLblStatus, "Conectado. Abrindo as conversas...")
@@ -632,6 +672,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       of ID_BTN_ACEITAR:
         try: writeFile(arquivoAceite(), "aceito")
         except Exception: discard
+        aplicarEtapaJanela(ejSync)
         iniciarServicos(true)
       of ID_BTN_VOLTAR:
         enviarComando(CMD_CANCELAR)
@@ -777,6 +818,7 @@ proc main() =
     discard ShowWindow(hwndMain, SW_SHOW)
     
     if fileExists(arquivoAceite()):
+      aplicarEtapaJanela(ejSync)
       iniciarServicos(false)
     else:
       setWinText(hwndEditAviso, TEXTO_AVISO)

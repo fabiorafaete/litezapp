@@ -168,6 +168,8 @@ var
   chatUltimaDeMim: seq[bool]     ## a última mensagem foi enviada por mim
   chatUltimoAck: seq[int]        ## estado de entrega da última mensagem (só quando é minha)
   chatUltimoAutor: seq[string]   ## em grupo, quem enviou a última mensagem (vazio se fui eu)
+  chatUltimoT: seq[int64]        ## horário (segundos Unix) da última mensagem
+  chatUltimaDuracao: seq[int]    ## duração em segundos da última mensagem (áudio/vídeo/voz); 0 se não for mídia com duração
   chatNomesNorm: seq[string]     ## nomes sem acento/minúsculos, para a pesquisa
   chatTelefones: seq[string]     ## dígitos com DDI de chats 1:1 (inclui resolvidos de @lid)
   chatPerfis: seq[string]        ## chat 1:1 com quem não está salvo: nome de perfil (PushName), sem "~"

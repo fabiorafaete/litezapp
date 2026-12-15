@@ -600,6 +600,8 @@ proc limparEstadoChat*() =
   chatUltimaDeMim.setLen(0)
   chatUltimoAck.setLen(0)
   chatUltimoAutor.setLen(0)
+  chatUltimoT.setLen(0)
+  chatUltimaDuracao.setLen(0)
   chatNomesNorm.setLen(0)
   chatTelefones.setLen(0)
   chatPerfis.setLen(0)

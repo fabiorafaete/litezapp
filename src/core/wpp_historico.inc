@@ -48,7 +48,9 @@ proc tickHistorico(e: var Estado) =
     if e.histProgIniciado and not e.histProgConcluidos:
       e.histProgConcluidos = true
       if e.histAnunciar: enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
-    if agora < e.histProx: return
+    # Nada pendente depois da sincronização inicial: avisa na hora, sem esperar os 120 s da próxima varredura.
+    let concluirVazio = not e.syncPrimeira and e.histAnunciar and not e.histProgConcluidos and not e.histProgIniciado
+    if agora < e.histProx and not concluirVazio: return
     e.histProx = agora + 120.0
     if e.chatId.len > 0 and not e.histConcluidos.hasKey(e.chatId) and
        e.histPassadas.getOrDefault(e.chatId, 0) < HIST_MAX_PASSADAS:
@@ -58,7 +60,11 @@ proc tickHistorico(e: var Estado) =
       if e.histConcluidos.hasKey(c.id): continue
       if e.histPassadas.getOrDefault(c.id, 0) >= HIST_MAX_PASSADAS: continue
       e.histFila.add c.id
-    if e.histFila.len == 0: return
+    if e.histFila.len == 0:
+      if e.histAnunciar and not e.syncPrimeira and not e.histProgConcluidos:
+        e.histProgConcluidos = true
+        enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+      return
     if not e.histProgIniciado:
       e.histProgIniciado = true
       e.histProgConcluidos = false
@@ -176,6 +182,10 @@ proc montarFilaMidias(e: var Estado) =
 
 proc tickMidias(e: var Estado) =
   ## Um download por vez, com pausa, para não atrasar envio e recebimento.
+  ## Desligado nas Configurações (padrão): nada baixa sozinho; abrir a mídia continua baixando.
+  if not baixarMidiasAuto():
+    midiaFila.setLen(0)
+    return
   if e.modo != mConectado or e.syncPrimeira or not temInternet() or haComandoPendente(): return
   let agora = epochTime()
   if e.conexaoSeq != midiaConexaoVista:
@@ -217,3 +227,22 @@ proc tickMidias(e: var Estado) =
   if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
     midiaFila.setLen(0)                 # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
     midiaPasso = epochTime() + 30.0
+
+var
+  etapaMidiaAtiva {.threadvar.}: bool
+  etapaDownloadAvisada {.threadvar.}: bool
+
+proc avisarEtapaDownload(e: var Estado) =
+  ## O título "baixando mídias" só existe com o download automático ligado e com fila de mídia.
+  ## O fim das conversas, nas aberturas seguintes, continua avisando sem porcentagem.
+  if e.modo != mConectado or e.syncPrimeira: return
+  if not e.histAnunciar and not (e.histFila.len > 0) and e.histIniciado and not etapaDownloadAvisada:
+    etapaDownloadAvisada = true
+    enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+  let midiaAtiva = baixarMidiasAuto() and midiaFila.len > 0
+  if midiaAtiva and not etapaMidiaAtiva:
+    etapaMidiaAtiva = true
+    enviarEvento(EV_PROGRESSO, "Baixando mídias.")
+  elif not midiaAtiva and etapaMidiaAtiva:
+    etapaMidiaAtiva = false
+    enviarEvento(EV_PROGRESSO, "Download de mídias concluído.")

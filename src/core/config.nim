@@ -25,12 +25,14 @@ type
     tema: Tema
     verificarAtualizacoesAuto: bool
     mostrarNotificacaoMensagem: bool
+    baixarMidiasAuto: bool
     dispositivoSaidaId: string
     dispositivoEntradaId: string
 
 var
   cfg: Config
   carregada = false
+  baixarMidiasAutoLigado = false   ## cópia sem memória do GC: a thread do WhatsApp só lê este bool
 
 proc arquivoConfig(): string = dirDados() / "config.cfg"
 
@@ -42,6 +44,7 @@ proc padroes(): Config =
     tema: temSistema,
     verificarAtualizacoesAuto: true,
     mostrarNotificacaoMensagem: true,
+    baixarMidiasAuto: false,
     dispositivoSaidaId: "",
     dispositivoEntradaId: "")
 
@@ -56,9 +59,11 @@ proc salvarConfig*() =
     t.add "tema=" & TEMA_CHAVES[cfg.tema] & "\n"
     t.add "verificar_atualizacoes_auto=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
+    t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
     writeFile(arquivoConfig(), t)
+    baixarMidiasAutoLigado = cfg.baixarMidiasAuto
   except Exception:
     registrarExcecao("Erro ao salvar config.cfg")
 
@@ -89,9 +94,11 @@ proc carregarConfig*() =
           if TEMA_CHAVES[i] == valor: cfg.tema = i
       of "verificar_atualizacoes_auto": cfg.verificarAtualizacoesAuto = valor != "0"
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
+      of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
       else: discard
+    baixarMidiasAutoLigado = cfg.baixarMidiasAuto
   except Exception:
     registrarExcecao("Erro ao ler config.cfg")
 
@@ -100,6 +107,7 @@ proc garantirConfig() =
 
 proc restaurarPadroes*() =
   cfg = padroes()
+  baixarMidiasAutoLigado = cfg.baixarMidiasAuto
   salvarConfig()
 
 # ---- Leitura --------------------------------------------------------------------------------------
@@ -127,6 +135,10 @@ proc verificarAtualizacoesAuto*(): bool =
 proc mostrarNotificacaoMensagem*(): bool =
   garantirConfig()
   cfg.mostrarNotificacaoMensagem
+
+proc baixarMidiasAuto*(): bool {.gcsafe.} =
+  ## Não lê `cfg`: a thread do WhatsApp chama isto dentro de tickMidias.
+  baixarMidiasAutoLigado
 
 proc dispositivoSaidaId*(): string =
   garantirConfig()
@@ -166,6 +178,11 @@ proc definirVerificarAtualizacoesAuto*(v: bool) =
 proc definirMostrarNotificacaoMensagem*(v: bool) =
   garantirConfig()
   cfg.mostrarNotificacaoMensagem = v
+  salvarConfig()
+
+proc definirBaixarMidiasAuto*(v: bool) =
+  garantirConfig()
+  cfg.baixarMidiasAuto = v
   salvarConfig()
 
 proc definirDispositivoSaidaId*(v: string) =
