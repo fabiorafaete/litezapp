@@ -119,6 +119,10 @@ proc visibilidade() =
     discard EnableWindow(h, if vis: TRUE else: FALSE)
   if telaAtual == tChat: atualizarBotaoReproduzir()
 
+proc focoInicialConversas(): HWND =
+  ## Ao entrar no aplicativo o foco vai direto para a lista de conversas, não para as guias e filtros.
+  if hwndListConv != 0: hwndListConv else: hwndTabs
+
 proc controlePadraoDaTela(): HWND =
   case telaAtual
   of tCarregando: hwndLblStatus
@@ -128,7 +132,7 @@ proc controlePadraoDaTela(): HWND =
   of tNumero: hwndEditNum
   of tChat:
     if chatAbertoId.len > 0: hwndEditMsg
-    else: hwndTabs
+    else: focoInicialConversas()
   of tAviso: hwndEditAviso
 
 proc mostrarTela(t: Tela, foco: HWND, fala: string = "") =
@@ -250,7 +254,7 @@ proc iniciarServicos(aposAceite: bool) =
     preencherChats(cacheLocal, true)
     if chatIds.len > 0:
       offlineCache = true
-      mostrarTela(tChat, hwndTabs)
+      mostrarTela(tChat, focoInicialConversas())
   createThread(thrWpp, threadWpp)
   enviarComando(CMD_INICIAR)
   atualizadorapp.definirPerguntaUsuario(dialogoatualizacao.perguntarAtualizacaoDialogo)
@@ -411,13 +415,13 @@ proc tratarEvento(k: int, s: string) =
     # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
     if aguardandoConversas or telaAtual in {tCarregando, tSync}:
       aguardandoConversas = false
-      mostrarTela(tChat, hwndTabs)
+      mostrarTela(tChat, focoInicialConversas())
   of EV_CHATS_CACHE:
     if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
       preencherChats(s, true)
       if chatIds.len > 0:
         offlineCache = true
-        mostrarTela(tChat, hwndTabs)
+        mostrarTela(tChat, focoInicialConversas())
   of EV_BUSCA: aoResultadoBusca(s)
   of EV_PROGRESSO:
     # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
