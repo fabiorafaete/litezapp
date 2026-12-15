@@ -21,6 +21,7 @@ type
     transcricaoModo*: ModoTranscricao
     transcricaoIdioma*: string
     transcricaoQualidade*: string   ## "nenhuma", "media" (small) ou "alta" (large-v3-turbo)
+    transcricaoMotor*: string       ## "local" (Whisper no computador), "gemini", "openai" ou "grok"
     notifMensagens*: ConfigNotifGrupo
     notifGrupos*: ConfigNotifGrupo
 
@@ -51,6 +52,14 @@ const
     IdiomaTranscricao(nome: "Alta — pesada", codigo: "alta")
   ]
 
+const
+  MOTORES_TRANSCRICAO*: array[4, IdiomaTranscricao] = [
+    IdiomaTranscricao(nome: "No computador (Whisper, sem internet)", codigo: "local"),
+    IdiomaTranscricao(nome: "Gemini (Google, online)", codigo: "gemini"),
+    IdiomaTranscricao(nome: "OpenAI (online)", codigo: "openai"),
+    IdiomaTranscricao(nome: "Grok (xAI, online)", codigo: "grok")
+  ]
+
 var
   caminhoConfigPersonalizado*: string = ""   ## usado por testes automatizados
   configCache: ConfigLiteZapp
@@ -61,6 +70,7 @@ proc configPadrao*(): ConfigLiteZapp =
     transcricaoModo: mtNunca,
     transcricaoIdioma: "pt",
     transcricaoQualidade: "nenhuma",
+    transcricaoMotor: "local",
     notifMensagens: ConfigNotifGrupo(sons: true, alertas: true, previas: true),
     notifGrupos: ConfigNotifGrupo(sons: true, alertas: true, previas: true)
   )
@@ -87,6 +97,18 @@ proc indiceQualidadePorCodigo*(codigo: string): int =
     if item.codigo == c: return i
   0
 
+proc indiceMotorPorCodigo*(codigo: string): int =
+  let c = codigo.strip().toLowerAscii()
+  for i, item in MOTORES_TRANSCRICAO:
+    if item.codigo == c: return i
+  0
+
+proc motorOnline*(codigo: string): bool =
+  indiceMotorPorCodigo(codigo) > 0
+
+proc nomeMotorCurto*(codigo: string): string =
+  MOTORES_TRANSCRICAO[indiceMotorPorCodigo(codigo)].nome.split(" (")[0]
+
 proc nomeQualidadeCurto*(codigo: string): string =
   QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(codigo)].nome.split(" — ")[0]
 
@@ -96,8 +118,9 @@ proc rotuloModoTranscricao*(modo: ModoTranscricao): string =
   of mtManualmente: "Manualmente"
 
 proc resumoTranscricao*(cfg: ConfigLiteZapp): string =
-  rotuloModoTranscricao(cfg.transcricaoModo) & " · " & nomeIdiomaPorCodigo(cfg.transcricaoIdioma) &
-    " · Qualidade " & nomeQualidadeCurto(cfg.transcricaoQualidade).toLowerAscii()
+  result = rotuloModoTranscricao(cfg.transcricaoModo) & " · " & nomeIdiomaPorCodigo(cfg.transcricaoIdioma) & " · "
+  if motorOnline(cfg.transcricaoMotor): result.add nomeMotorCurto(cfg.transcricaoMotor)
+  else: result.add "Qualidade " & nomeQualidadeCurto(cfg.transcricaoQualidade).toLowerAscii()
 
 proc parseBoolCfg(val: string, padrao: bool): bool =
   let v = val.strip().toLowerAscii()
@@ -129,6 +152,8 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
       of "transcricao.idioma": configCache.transcricaoIdioma = codigoIdiomaValido(v)
       of "transcricao.qualidade":
         configCache.transcricaoQualidade = QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(v)].codigo
+      of "transcricao.motor":
+        configCache.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(v)].codigo
       of "notif.mensagens.sons": configCache.notifMensagens.sons = parseBoolCfg(v, true)
       of "notif.mensagens.alertas": configCache.notifMensagens.alertas = parseBoolCfg(v, true)
       of "notif.mensagens.previas": configCache.notifMensagens.previas = parseBoolCfg(v, true)
@@ -147,6 +172,7 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
   var normalizada = cfg
   normalizada.transcricaoIdioma = codigoIdiomaValido(cfg.transcricaoIdioma)
   normalizada.transcricaoQualidade = QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(cfg.transcricaoQualidade)].codigo
+  normalizada.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(cfg.transcricaoMotor)].codigo
   configCache = normalizada
   configCarregada = true
   try:
@@ -158,6 +184,7 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
       "transcricao.modo=" & $normalizada.transcricaoModo & "\n" &
       "transcricao.idioma=" & normalizada.transcricaoIdioma & "\n" &
       "transcricao.qualidade=" & normalizada.transcricaoQualidade & "\n" &
+      "transcricao.motor=" & normalizada.transcricaoMotor & "\n" &
       "notif.mensagens.sons=" & bStr(normalizada.notifMensagens.sons) & "\n" &
       "notif.mensagens.alertas=" & bStr(normalizada.notifMensagens.alertas) & "\n" &
       "notif.mensagens.previas=" & bStr(normalizada.notifMensagens.previas) & "\n" &

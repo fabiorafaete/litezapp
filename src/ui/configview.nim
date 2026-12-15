@@ -3,7 +3,7 @@
 ## garantindo ID único (HMENU), hInstance válido e estilo limpo (sem WS_GROUP/OWNERDRAW em caixas).
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, configregras, modelo_transcricao, transcricao, i18n
+import acessibilidade, winutil, configregras, modelo_transcricao, transcricao, i18n, transcricao_online, dadoscontato
 
 const
   ID_CFG_LISTA_SECOES = 9502
@@ -18,6 +18,12 @@ const
   ID_TRANS_BTN_IDIOMA = 9524
   ID_TRANS_BTN_VOLTAR = 9525
   ID_TRANS_BTN_QUALID = 9526
+  ID_TRANS_BTN_MOTOR  = 9527
+  ID_TRANS_BTN_CHAVE  = 9528
+  ID_CHAVE_EDIT       = 9541
+  ID_CHAVE_SALVAR     = 9542
+  ID_CHAVE_APAGAR     = 9543
+  ID_CHAVE_CANCELAR   = 9544
 
   ID_IDIOMA_LISTA     = 9531
   ID_IDIOMA_OK        = 9532
@@ -59,8 +65,9 @@ proc focarConfig*() =
 
 proc anunciarEstadoBotao(h: HWND) =
   if leitorDeTelaAtivo() or h == 0: return
-  falar(getWinText(h) & (if isChecked(h): t(", marcado", ", checked", ", marcado")
-                        else: t(", desmarcado", ", unchecked", ", desmarcado")))
+  falar(getWinText(h) & t(", botão de opção", ", radio button", ", botón de opción") &
+        (if isChecked(h): t(", selecionado", ", selected", ", seleccionado")
+         else: t(", não selecionado", ", not selected", ", no seleccionado")))
 
 proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[string],
                      idxIni: int, altura = 420): int =
@@ -150,6 +157,31 @@ proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[s
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
   discard SetForegroundWindow(pai)
 
+proc traduzirAvisoModelo(aviso: string): string =
+  ## Os avisos do download vêm em português de modelo_transcricao.nim; aqui viram o idioma da tela.
+  if aviso == AVISO_BAIXANDO:
+    t("Os componentes da transcrição serão baixados em segundo plano. Logo estará pronto.",
+      "Transcription components will be downloaded in the background. It will be ready soon.",
+      "Los componentes de transcripción se descargarán en segundo plano. Pronto estará listo.")
+  elif aviso == AVISO_JA_BAIXANDO:
+    t("Os componentes da transcrição já estão sendo baixados em segundo plano. Logo estará pronto.",
+      "Transcription components are already downloading in the background. It will be ready soon.",
+      "Los componentes de transcripción ya se están descargando en segundo plano. Pronto estará listo.")
+  elif aviso == AVISO_PRONTO or aviso.len == 0:
+    t("Os componentes da transcrição já estão prontos.", "Transcription components are ready.",
+      "Los componentes de transcripción están listos.")
+  else:
+    t("Não foi possível iniciar o download dos componentes da transcrição.",
+      "Could not start downloading the transcription components.",
+      "No se pudo iniciar la descarga de los componentes de transcripción.")
+
+proc nomeQualidadeComEstado(i: int): string =
+  ## "Média — leve, já baixado" para quem não vê a pasta de modelos.
+  result = QUALIDADES_TRANSCRICAO[i].nome
+  if i > 0:
+    if modeloValido(i - 1): result.add t(", já baixado", ", already downloaded", ", ya descargado")
+    else: result.add t(", precisa baixar", ", needs download", ", hay que descargar")
+
 proc abrirIdiomaDialogo(pai: HWND, font: WPARAM) =
   var nomes: seq[string]
   for item in IDIOMAS_TRANSCRICAO: nomes.add item.nome
@@ -161,23 +193,100 @@ proc abrirIdiomaDialogo(pai: HWND, font: WPARAM) =
 
 proc abrirQualidadeDialogo(pai, avisoDlg: HWND, font: WPARAM) =
   var nomes: seq[string]
-  for item in QUALIDADES_TRANSCRICAO: nomes.add item.nome
+  for i in 0 .. QUALIDADES_TRANSCRICAO.high: nomes.add nomeQualidadeComEstado(i)
   let atual = indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)
-  let i = escolherDaLista(pai, font, t("Qualidade da transcrição", "Transcription quality", "Calidad de la transcripción"), nomes, atual, 200)
+  let i = escolherDaLista(pai, font, t("Qualidade da transcrição no computador", "On-computer transcription quality",
+                          "Calidad de la transcripción en el equipo"), nomes, atual, 200)
   if i < 0: return
   if i != atual:
     cfgAtual.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i].codigo
     discard salvarConfigApp(cfgAtual)
     liberarContextoTranscricao()        # a próxima transcrição já carrega o modelo escolhido
   sincronizarQualidadeComConfig()       # "Nenhuma" = sem modelo
-  if i == 0: return
+  if i == 0:
+    cancelarDownloadEmAndamento()
+    return
   # O download começa aqui, ao confirmar a qualidade (também ao confirmar de novo a mesma, se faltar o arquivo).
-  var aviso = garantirModeloTranscricao(hwndRaizCfg)
-  if aviso.len == 0: aviso = AVISO_PRONTO
-  block:
-    if not leitorDeTelaAtivo(): falar(aviso, false)
-    let icone = if aviso.startsWith("Não foi possível"): MB_ICONWARNING else: MB_ICONINFORMATION
-    discard MessageBoxW(avisoDlg, aviso, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), (MB_OK or icone).UINT)
+  let bruto = garantirModeloTranscricao(hwndRaizCfg)
+  let aviso = traduzirAvisoModelo(bruto)
+  if not leitorDeTelaAtivo(): falar(aviso, false)
+  let icone = if bruto.len > 0 and bruto notin [AVISO_BAIXANDO, AVISO_JA_BAIXANDO, AVISO_PRONTO]: MB_ICONWARNING
+              else: MB_ICONINFORMATION
+  discard MessageBoxW(avisoDlg, aviso, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), (MB_OK or icone).UINT)
+
+proc pedirChaveDialogo(pai: HWND, motor: string): bool =
+  ## Campo de senha (o leitor de telas não lê a chave), Salvar, Apagar chave e Cancelar.
+  ## Devolve true se a chave mudou.
+  let nome = nomeMotorCurto(motor)
+  let titulo = t("Chave de API do ", "API key for ", "Clave de API de ") & nome
+  let rotulo = t("Cole a chave de API do ", "Paste the API key for ", "Pega la clave de API de ") & nome &
+    t(". Crie a sua em ", ". Create yours at ", ". Crea la tuya en ") & siteDaChave(motor) & "."
+  let dlg = criarDialogoModal(pai, titulo, 520, 200)
+  if dlg == 0: return false
+  instalarFechamentoX(dlg)
+  let anterior = janelaTopoCfg
+  janelaTopoCfg = dlg
+  var rc: RECT
+  discard GetClientRect(dlg, rc.addr)
+  let cw = rc.right.int
+  let font = fontePadraoDialogo()
+  discard criarControleDlg(dlg, "STATIC", rotulo, 0, 12, 10, cw - 24, 40, 0, font)
+  let ed = criarControleDlg(dlg, "EDIT", "", WS_TABSTOP or (ES_AUTOHSCROLL or ES_PASSWORD).DWORD,
+                            12, 56, cw - 24, 28, ID_CHAVE_EDIT, font, WS_EX_CLIENTEDGE)
+  discard SendMessageW(ed, EM_LIMITTEXT, 400, 0)
+  let larg = (cw - 48) div 3
+  let btnSalvar = criarControleDlg(dlg, "BUTTON", t("Salvar", "Save", "Guardar"), WS_TABSTOP or BS_PUSHBUTTON,
+                                   12, 100, larg, 34, ID_CHAVE_SALVAR, font)
+  let btnApagar = criarControleDlg(dlg, "BUTTON", t("Apagar chave", "Delete key", "Borrar clave"), WS_TABSTOP or BS_PUSHBUTTON,
+                                   24 + larg, 100, larg, 34, ID_CHAVE_APAGAR, font)
+  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
+                                   36 + 2 * larg, 100, larg, 34, ID_CHAVE_CANCELAR, font)
+  discard SetFocus(ed)
+  let temAntes = temChaveIa(motor)
+  if not leitorDeTelaAtivo():
+    falar(titulo & ". " & rotulo & (if temAntes: t(" Já existe uma chave salva.", " A key is already saved.", " Ya hay una clave guardada.") else: ""))
+
+  var acao = 0                         # 0 cancelar, 1 salvar, 2 apagar
+  var lido = ""
+  proc fechar(a: int): ResultadoTecla =
+    acao = a
+    if a == 1: lido = getWinText(ed).strip()
+    rtFechar
+  rodarModal(pai, dlg, @[ed, btnSalvar, btnApagar, btnCancel], proc (m: MSG, foco: HWND): ResultadoTecla =
+    if fechadoPeloX(dlg): return rtFechar
+    if m.message == WM_CHAR and m.wParam == VK_RETURN.WPARAM: return rtConsumida
+    if m.message == WM_KEYDOWN and (m.wParam == VK_RETURN or (m.wParam == VK_SPACE and foco != ed)):
+      if not teclaNova(m): return rtConsumida
+      if foco == btnCancel: return fechar(0)
+      if foco == btnApagar: return fechar(2)
+      return fechar(1)                 # Enter no campo ou em Salvar
+    if m.message == WM_LBUTTONUP:
+      if m.hwnd == btnSalvar: return fechar(1)
+      if m.hwnd == btnApagar: return fechar(2)
+      if m.hwnd == btnCancel: return fechar(0)
+    rtSeguir)
+  janelaTopoCfg = anterior
+
+  case acao
+  of 1:
+    if lido.len == 0:
+      falar(t("Nenhuma chave digitada. Nada mudou.", "No key typed. Nothing changed.", "No se escribió ninguna clave. Nada cambió."))
+      return false
+    if salvarChaveIa(motor, lido):
+      falar(t("Chave salva.", "Key saved.", "Clave guardada."))
+      return true
+    falar(t("Não foi possível salvar a chave.", "Could not save the key.", "No se pudo guardar la clave."))
+    false
+  of 2:
+    if not temAntes:
+      falar(t("Não havia chave salva.", "There was no saved key.", "No había clave guardada."))
+      return false
+    discard salvarChaveIa(motor, "")
+    falar(t("Chave apagada.", "Key deleted.", "Clave borrada."))
+    true
+  else:
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
+    false
 
 proc textoBtnIdioma(): string =
   t("Idioma da transcrição: ", "Transcription language: ", "Idioma de la transcripción: ") &
@@ -186,12 +295,42 @@ proc textoBtnIdioma(): string =
       " — Language of most messages you receive",
       " — Idioma de la mayoría de los mensajes que recibes")
 
+proc textoBtnMotor(): string =
+  t("Onde transcrever: ", "Where to transcribe: ", "Dónde transcribir: ") &
+    MOTORES_TRANSCRICAO[indiceMotorPorCodigo(cfgAtual.transcricaoMotor)].nome
+
 proc textoBtnQualidade(): string =
-  t("Qualidade da transcrição: ", "Transcription quality: ", "Calidad de la transcripción: ") &
-    QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)].nome
+  t("Qualidade no computador: ", "On-computer quality: ", "Calidad en el equipo: ") &
+    nomeQualidadeComEstado(indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade))
+
+proc textoBtnChave(): string =
+  let motor = cfgAtual.transcricaoMotor
+  t("Chave de API do ", "API key for ", "Clave de API de ") & nomeMotorCurto(motor) & ": " &
+    (if temChaveIa(motor): t("salva", "saved", "guardada") else: t("não configurada", "not set", "sin configurar"))
+
+proc abrirMotorDialogo(pai: HWND, font: WPARAM): bool =
+  ## Devolve true se o motor mudou.
+  var nomes: seq[string]
+  for item in MOTORES_TRANSCRICAO:
+    var n = item.nome
+    if motorOnline(item.codigo):
+      n.add(if temChaveIa(item.codigo): t(", chave salva", ", key saved", ", clave guardada")
+            else: t(", sem chave", ", no key", ", sin clave"))
+    nomes.add n
+  let atual = indiceMotorPorCodigo(cfgAtual.transcricaoMotor)
+  let i = escolherDaLista(pai, font, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"), nomes, atual, 260)
+  if i < 0 or i == atual: return false
+  cfgAtual.transcricaoMotor = MOTORES_TRANSCRICAO[i].codigo
+  discard salvarConfigApp(cfgAtual)
+  if motorOnline(cfgAtual.transcricaoMotor):
+    cancelarDownloadEmAndamento()       # online não usa o modelo do computador
+    liberarContextoTranscricao()
+  true
 
 proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
-  let dlg = criarDialogoModal(pai, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), 540, 352)
+  discard adotarModeloJaBaixado()
+  cfgAtual = carregarConfigApp()
+  let dlg = criarDialogoModal(pai, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), 560, 396)
   if dlg == 0: return
   instalarFechamentoX(dlg)
   let anterior = janelaTopoCfg
@@ -200,56 +339,83 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
-  let lblModo = criarControleDlg(dlg, "STATIC", t("Receber transcrições", "Receive transcripts", "Recibir transcripciones"), SS_LEFT,
+  discard criarControleDlg(dlg, "STATIC", t("Receber transcrições", "Receive transcripts", "Recibir transcripciones"), SS_LEFT,
     16, 14, cw - 32, 22, ID_TRANS_LBL_MODO, font)
-  let chkManual = mkCheck(dlg, t("Manualmente", "Manually", "Manualmente"), 28, 42, cw - 56, 26,
-    ID_TRANS_CHK_MANUAL, cfgAtual.transcricaoModo == mtManualmente, font)
-  let chkNunca = mkCheck(dlg, t("Nunca", "Never", "Nunca"), 28, 72, cw - 56, 26,
-    ID_TRANS_CHK_NUNCA, cfgAtual.transcricaoModo == mtNunca, font)
-  let btnIdioma = criarControleDlg(dlg, "BUTTON", textoBtnIdioma(),
-    WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
-    16, 114, cw - 32, 54, ID_TRANS_BTN_IDIOMA, font)
+  # Botões de opção (só uma escolha): o leitor de telas anuncia "botão de opção".
+  let chkManual = criarControleDlg(dlg, "BUTTON", t("Manualmente", "Manually", "Manualmente"),
+    WS_TABSTOP or WS_GROUP or BS_RADIOBUTTON, 28, 40, cw - 56, 26, ID_TRANS_CHK_MANUAL, font)
+  let chkNunca = criarControleDlg(dlg, "BUTTON", t("Nunca", "Never", "Nunca"),
+    BS_RADIOBUTTON, 28, 68, cw - 56, 26, ID_TRANS_CHK_NUNCA, font)
+  setChecked(chkManual, cfgAtual.transcricaoModo == mtManualmente)
+  setChecked(chkNunca, cfgAtual.transcricaoModo == mtNunca)
+  let btnMotor = criarControleDlg(dlg, "BUTTON", textoBtnMotor(),
+    WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 104, cw - 32, 44, ID_TRANS_BTN_MOTOR, font)
+  # Qualidade (no computador) e Chave (online) ocupam o mesmo lugar: só um aparece de cada vez.
   let btnQualidade = criarControleDlg(dlg, "BUTTON", textoBtnQualidade(),
-    WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
-    16, 176, cw - 32, 54, ID_TRANS_BTN_QUALID, font)
+    WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 156, cw - 32, 44, ID_TRANS_BTN_QUALID, font)
+  let btnChave = criarControleDlg(dlg, "BUTTON", textoBtnChave(),
+    WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 156, cw - 32, 44, ID_TRANS_BTN_CHAVE, font)
+  let btnIdioma = criarControleDlg(dlg, "BUTTON", textoBtnIdioma(),
+    WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE, 16, 208, cw - 32, 54, ID_TRANS_BTN_IDIOMA, font)
   let btnVoltar = criarControleDlg(dlg, "BUTTON", t("Voltar para Conversas", "Back to Chats", "Volver a Chats"),
-    WS_TABSTOP or BS_PUSHBUTTON, 16, 248, 200, 32, ID_TRANS_BTN_VOLTAR, font)
-  discard lblModo
+    WS_TABSTOP or BS_PUSHBUTTON, 16, 280, 220, 34, ID_TRANS_BTN_VOLTAR, font)
+
+  proc mostrarConformeMotor() =
+    let online = motorOnline(cfgAtual.transcricaoMotor)
+    discard ShowWindow(btnQualidade, if online: SW_HIDE else: SW_SHOW)
+    discard ShowWindow(btnChave, if online: SW_SHOW else: SW_HIDE)
+    setWinText(btnChave, textoBtnChave())
+    setWinText(btnQualidade, textoBtnQualidade())
+    setWinText(btnMotor, textoBtnMotor())
+  mostrarConformeMotor()
 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
-  discard SetFocus(chkManual)
+  let focoIni = if cfgAtual.transcricaoModo == mtNunca: chkNunca else: chkManual
+  discard SetFocus(focoIni)
   if not leitorDeTelaAtivo():
     falar(t("Transcrições de mensagens de voz. ", "Voice message transcripts. ", "Transcripciones de mensajes de voz. "))
-    anunciarEstadoBotao(chkManual)
+    anunciarEstadoBotao(focoIni)
 
-  proc sincronizarModoPorControle(alvo: HWND, falarAlteracao: bool) =
-    if not isChecked(alvo):
-      setChecked(alvo, true)
-      if falarAlteracao: anunciarEstadoBotao(alvo)
-      return
-    var novo = cfgAtual.transcricaoModo
-    if alvo == chkManual:
-      setChecked(chkNunca, false)
-      novo = mtManualmente
-    elif alvo == chkNunca:
-      setChecked(chkManual, false)
-      novo = mtNunca
-    if novo != cfgAtual.transcricaoModo:
-      cfgAtual.transcricaoModo = novo
-      discard salvarConfigApp(cfgAtual)
-      if novo == mtManualmente:
-        # Não baixa aqui: o modelo é baixado ao confirmar a qualidade da transcrição.
-        if falarAlteracao: anunciarEstadoBotao(alvo)
-      else:
-        if falarAlteracao: anunciarEstadoBotao(alvo)
-        liberarContextoTranscricao()
+  proc escolherModo(alvo: HWND) =
+    ## Os botões de opção não se marcam sozinhos: marca o escolhido, desmarca o outro e salva.
+    let novo = if alvo == chkNunca: mtNunca else: mtManualmente
+    setChecked(chkManual, novo == mtManualmente)
+    setChecked(chkNunca, novo == mtNunca)
+    anunciarEstadoBotao(alvo)
+    if novo == cfgAtual.transcricaoModo: return
+    cfgAtual.transcricaoModo = novo
+    discard salvarConfigApp(cfgAtual)
+    if novo == mtNunca:
+      cancelarDownloadEmAndamento()
+      liberarContextoTranscricao()
 
   template tratarCaixaClicada() =
     if caixaClicada != 0:
       let alvo = if caixaClicada == ID_TRANS_CHK_MANUAL: chkManual else: chkNunca
       caixaClicada = 0
-      sincronizarModoPorControle(alvo, true)
+      escolherModo(alvo)
+
+  proc acionar(h: HWND) =
+    if h == btnMotor:
+      if abrirMotorDialogo(dlg, font):
+        mostrarConformeMotor()
+        # Online sem chave: já pergunta a chave, para não ficar uma escolha que não funciona.
+        if motorOnline(cfgAtual.transcricaoMotor) and not temChaveIa(cfgAtual.transcricaoMotor):
+          discard pedirChaveDialogo(dlg, cfgAtual.transcricaoMotor)
+          mostrarConformeMotor()
+      mostrarConformeMotor()
+    elif h == btnQualidade:
+      abrirQualidadeDialogo(dlg, dlg, font)
+      mostrarConformeMotor()
+    elif h == btnChave:
+      discard pedirChaveDialogo(dlg, cfgAtual.transcricaoMotor)
+      mostrarConformeMotor()
+    elif h == btnIdioma:
+      abrirIdiomaDialogo(dlg, font)
+      setWinText(btnIdioma, textoBtnIdioma())
+    discard SetFocus(h)
+    if not leitorDeTelaAtivo(): falar(getWinText(h))
 
   caixaClicada = 0
   var msg: MSG
@@ -259,52 +425,28 @@ proc abrirTranscricoesDialogo(pai: HWND, font: WPARAM) =
       if (msg.wParam == VK_ESCAPE and (msg.lParam and (1 shl 30)) == 0) or
          (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
         break
-      if msg.wParam == VK_DOWN and foco == chkManual:
-        discard SetFocus(chkNunca)
-        if not leitorDeTelaAtivo(): anunciarEstadoBotao(chkNunca)
+      if msg.wParam in [VK_DOWN.WPARAM, VK_UP.WPARAM] and (foco == chkManual or foco == chkNunca):
+        let outro = if foco == chkManual: chkNunca else: chkManual
+        discard SetFocus(outro)
+        escolherModo(outro)           # como todo grupo de opções: a seta já escolhe
         continue
-      if msg.wParam == VK_UP and foco == chkNunca:
-        discard SetFocus(chkManual)
-        if not leitorDeTelaAtivo(): anunciarEstadoBotao(chkManual)
-        continue
-      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and (foco == btnVoltar or foco == btnIdioma or foco == btnQualidade)):
+      if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco in [btnVoltar, btnMotor, btnQualidade, btnChave, btnIdioma]):
         if (msg.lParam and (1 shl 30)) != 0: continue
-        if foco == btnVoltar:
-          break
-        if foco == btnQualidade:
-          abrirQualidadeDialogo(dlg, dlg, font)
-          setWinText(btnQualidade, textoBtnQualidade())
-          discard SetFocus(btnQualidade)
-          if not leitorDeTelaAtivo(): falar(getWinText(btnQualidade))
+        if foco == btnVoltar: break
+        if foco in [btnMotor, btnQualidade, btnChave, btnIdioma]:
+          acionar(foco)
           continue
-        if foco == btnIdioma:
-          abrirIdiomaDialogo(dlg, font)
-          setWinText(btnIdioma, textoBtnIdioma())
-          discard SetFocus(btnIdioma)
-          if not leitorDeTelaAtivo(): falar(getWinText(btnIdioma))
-          continue
-        if msg.wParam == VK_RETURN:
-          continue
+        if msg.wParam == VK_RETURN: continue
     if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnVoltar:
-        break
-      if msg.hwnd == btnQualidade:
-        abrirQualidadeDialogo(dlg, dlg, font)
-        setWinText(btnQualidade, textoBtnQualidade())
-        discard SetFocus(btnQualidade)
-        if not leitorDeTelaAtivo(): falar(getWinText(btnQualidade))
-        continue
-      if msg.hwnd == btnIdioma:
-        abrirIdiomaDialogo(dlg, font)
-        setWinText(btnIdioma, textoBtnIdioma())
-        discard SetFocus(btnIdioma)
-        if not leitorDeTelaAtivo(): falar(getWinText(btnIdioma))
+      if msg.hwnd == btnVoltar: break
+      if msg.hwnd in [btnMotor, btnQualidade, btnChave, btnIdioma]:
+        acionar(msg.hwnd)
         continue
     if IsDialogMessage(dlg, msg.addr) != 0:
       if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and not leitorDeTelaAtivo():
         let nf = GetFocus()
         if nf == chkManual or nf == chkNunca: anunciarEstadoBotao(nf)
-        elif nf in [btnIdioma, btnQualidade, btnVoltar]: falar(getWinText(nf))
+        elif nf in [btnMotor, btnQualidade, btnChave, btnIdioma, btnVoltar]: falar(getWinText(nf))
       tratarCaixaClicada()
       continue
     discard TranslateMessage(msg.addr)

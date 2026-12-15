@@ -6,8 +6,8 @@ suite "configregras":
     let cfg = configPadrao()
     check cfg.transcricaoModo == mtNunca
     check cfg.transcricaoIdioma == "pt"
-    check resumoTranscricao(cfg) == "Nunca · Português · Offline, no computador (Whisper)"
-    check cfg.transcricaoMotor == moLocal
+    check resumoTranscricao(cfg) == "Nunca · Português · Qualidade nenhuma"
+    check cfg.transcricaoMotor == "local"
     check cfg.notifMensagens.sons
     check cfg.notifMensagens.alertas
     check cfg.notifMensagens.previas
@@ -35,7 +35,7 @@ suite "configregras":
       var cfg = configPadrao()
       cfg.transcricaoModo = mtManualmente
       cfg.transcricaoIdioma = "es"
-      cfg.transcricaoMotor = moGroq
+      cfg.transcricaoMotor = "grok"
       cfg.notifMensagens.sons = false
       cfg.notifGrupos.previas = false
       check salvarConfigApp(cfg)
@@ -43,8 +43,8 @@ suite "configregras":
       let lida = carregarConfigApp(forcarDisco = true)
       check lida.transcricaoModo == mtManualmente
       check lida.transcricaoIdioma == "es"
-      check lida.transcricaoMotor == moGroq
-      check resumoTranscricao(lida) == "Manualmente · Español · Online: Groq"
+      check lida.transcricaoMotor == "grok"
+      check resumoTranscricao(lida) == "Manualmente · Español · Grok"
       check not lida.notifMensagens.sons
       check lida.notifMensagens.alertas
       check lida.notifMensagens.previas

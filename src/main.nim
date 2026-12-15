@@ -894,7 +894,8 @@ proc main() =
     discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
     discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
     discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
-    if transcricaoAtivaNasConfigs() and not temModeloTranscricao():
+    discard adotarModeloJaBaixado()
+    if transcricaoAtivaNasConfigs() and not transcricaoOnlineEscolhida() and not temModeloTranscricao():
       discard garantirModeloTranscricao(hwndMain)
 
     definirJanela(hwndMain)

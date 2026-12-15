@@ -1,48 +1,48 @@
-# Transcrição online: WAV gerado em memória, chaves de API cifradas e respostas de erro dos serviços.
+# Transcrição online: chaves de API cifradas e respostas de erro dos serviços.
 #   nim c --app:console -r tests/test_transcricao_online.nim
 # O teste de rede só roda com LITEZAPP_TESTE_REDE=1 e usa uma chave inválida de propósito (nenhum áudio real).
 import std/[unittest, os, strutils]
-import configregras, chavesapi, transcricao_online
+import configregras, transcricao_online
 
 suite "transcricao_online":
-  test "WAV 16 kHz mono 16 bits":
-    let wav = wavDe16kMono([0.0'f32, 1.0, -1.0, 0.5])
-    check wav.len == 44 + 8
-    check wav[0 .. 3] == "RIFF"
-    check wav[8 .. 15] == "WAVEfmt "
-    check wav[36 .. 39] == "data"
-    check ord(wav[44 + 2]) == 0xFF and ord(wav[44 + 3]) == 0x7F   # 32767
+  test "motores e nomes":
+    check not motorOnline("local")
+    check motorOnline("gemini") and motorOnline("openai") and motorOnline("grok")
+    check nomeMotorCurto("grok") == "Grok"
+    check indiceMotorPorCodigo("inexistente") == 0
 
   test "chave de API cifrada e apagada":
     let arq = getTempDir() / "litezapp_test_chaves.dat"
     if fileExists(arq): removeFile(arq)
     caminhoChavesPersonalizado = arq
     try:
-      check not temChaveApi(moGemini)
-      check salvarChaveApi(moGemini, "  AIza-teste-123  ")
-      check salvarChaveApi(moGroq, "gsk_teste")
-      check chaveApi(moGemini) == "AIza-teste-123"
-      check chaveApi(moGroq) == "gsk_teste"
+      check not temChaveIa("gemini")
+      check salvarChaveIa("gemini", "  AIza-teste-123  ")
+      check salvarChaveIa("grok", "xai-teste")
+      check lerChaveIa("gemini") == "AIza-teste-123"
+      check lerChaveIa("grok") == "xai-teste"
       check "AIza-teste-123" notin readFile(arq)     # nunca em texto puro
-      check salvarChaveApi(moGemini, "")
-      check not temChaveApi(moGemini)
-      check chaveApi(moGroq) == "gsk_teste"
-      check chaveApi(moLocal) == ""
+      check salvarChaveIa("gemini", "")
+      check not temChaveIa("gemini")
+      check lerChaveIa("grok") == "xai-teste"
+      check lerChaveIa("local") == ""
     finally:
       caminhoChavesPersonalizado = ""
       if fileExists(arq): removeFile(arq)
 
   test "sem chave avisa sem ir à rede":
     var texto, erro: string
-    check not transcreverOnline(moOpenAI, "", [0.1'f32], "pt", texto, erro)
+    check not transcreverOnline("openai", "", "nao-existe.ogg", "pt", texto, erro)
     check "chave de API" in erro
 
   test "chave inválida vira mensagem falável (rede)":
     if getEnv("LITEZAPP_TESTE_REDE") != "1": skip()
     else:
-      var silencio = newSeq[float32](16000)
-      for m in [moGemini, moOpenAI, moGroq]:
+      let arq = getTempDir() / "litezapp_teste_audio.ogg"
+      writeFile(arq, "OggS" & repeat('\0', 200))
+      for m in ["gemini", "openai", "grok"]:
         var texto, erro: string
-        check not transcreverOnline(m, "chave-invalida-de-teste", silencio, "pt", texto, erro)
-        echo "  ", nomeServico(m), ": ", erro
+        check not transcreverOnline(m, "chave-invalida-de-teste", arq, "pt", texto, erro)
+        echo "  ", m, ": ", erro
         check erro.len > 0
+      removeFile(arq)

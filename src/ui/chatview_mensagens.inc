@@ -351,6 +351,10 @@ proc transcreverMensagemSelecionada*() =
   if not transcricaoDisponivel():
     if not transcricaoAtivaNasConfigs():
       falar(t("Ative a transcrição nas configurações de Conversas.", "Turn on transcription in Chat settings.", "Activa la transcripción en los ajustes de Chats."))
+    elif transcricaoOnlineEscolhida():
+      falar(t("Falta a chave de API do serviço de transcrição. Coloque nas configurações de transcrição.",
+              "The transcription service API key is missing. Add it in transcription settings.",
+              "Falta la clave de API del servicio de transcripción. Agrégala en los ajustes de transcripción."))
     else:
       falar(t("O modelo de transcrição ainda não está disponível.", "The transcription model is not available yet.", "El modelo de transcripción todavía no está disponible."))
     return

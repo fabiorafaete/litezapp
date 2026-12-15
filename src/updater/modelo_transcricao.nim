@@ -46,11 +46,14 @@ var
   threadModelo: Thread[HWND]
   lockEstadoModelo: Lock
   lockErroModelo: Lock    ## só o texto do último erro (o worker grava sem depender de lockEstadoModelo)
+  lockFimDownload: Lock   ## o worker decide parar e a tela decide começar outro download sem se cruzar
+  baixadoVerificado = false
   pastaPersonalizadaBuf: TextoFixo
   ultimoErroBuf: TextoFixo
 
 initLock(lockEstadoModelo)
 initLock(lockErroModelo)
+initLock(lockFimDownload)
 
 proc gravarTextoFixo(dst: var TextoFixo, s: string) {.inline.} =
   dst.tam = min(s.len, TAM_BUF_TEXTO)
@@ -157,6 +160,27 @@ proc modeloValido*(indice: int, pasta = ""): bool {.gcsafe.} =
 proc temModeloTranscricao*(pasta = ""): bool =
   ## True somente quando o modelo da qualidade escolhida está íntegro no disco.
   qualidadeModelo() >= 0 and modeloValido(qualidadeModelo(), pasta)
+
+proc modeloBaixadoMelhor*(): int =
+  ## O melhor modelo já baixado e íntegro (1 = alto, 0 = médio); -1 se nenhum.
+  for i in countdown(MODELOS_TRANSCRICAO.high, 0):
+    if modeloValido(i): return i
+  -1
+
+proc adotarModeloJaBaixado*(): bool =
+  ## Qualidade "Nenhuma" mas já existe um modelo no computador (baixado antes ou copiado):
+  ## passa a usá-lo sem baixar nada. Confere só uma vez por execução.
+  if baixadoVerificado: return false
+  baixadoVerificado = true
+  var cfg = carregarConfigApp()
+  if indiceQualidadePorCodigo(cfg.transcricaoQualidade) != 0: return false
+  let i = modeloBaixadoMelhor()
+  if i < 0: return false
+  cfg.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i + 1].codigo
+  discard salvarConfigApp(cfg)
+  definirQualidadeModelo(i)
+  escreverLog("TRANSCRIÇÃO: modelo " & MODELOS_TRANSCRICAO[i].arquivo & " já estava no computador; passou a ser usado.")
+  true
 
 proc caminhoModeloAtivo*(): string {.gcsafe.} =
   ## O escolhido; enquanto ele baixa, o outro (se já estiver no disco) para não parar a transcrição.
@@ -434,12 +458,18 @@ proc workerDownloadModelo(hwndNotif: HWND) {.thread.} =
       let res = baixarModeloSincrono(idx)
       ok = res.ok
       definirUltimoErro(if res.ok: "" else: res.erro)
-      if not res.ok or cancelarDownloadModelo.load or qualidadeModelo() == idx: break
+      # Decide parar junto com a tela: se a qualidade mudar agora, ou o download continua aqui,
+      # ou a tela já vê o download como terminado e começa outro (nunca os dois, nunca nenhum).
+      acquire(lockFimDownload)
+      let parar = not res.ok or cancelarDownloadModelo.load or qualidadeModelo() == idx
+      if parar: baixandoModelo.store(false)
+      release(lockFimDownload)
+      if parar: break
   except CatchableError as e:
     definirUltimoErro(e.msg)
     registrarExcecao("TRANSCRIÇÃO: erro inesperado ao baixar modelo")
   finally:
-    baixandoModelo.store(false)
+    baixandoModelo.store(false)   # já falso se parou pelo caminho normal; aqui cobre exceções
     if hwndNotif != 0 and IsWindow(hwndNotif) != 0:
       discard PostMessageW(hwndNotif, WM_MODELO_TRANSCRICAO,
                            (if ok: 1.WPARAM else: 0.WPARAM), 0)
@@ -454,7 +484,11 @@ proc garantirModeloTranscricao*(hwndNotif: HWND = 0): string =
   ## e devolve mensagem curta para anunciar ao usuário; se já existir, devolve "".
   if qualidadeModelo() < 0 or temModeloTranscricao():
     return ""
-  if baixandoModelo.exchange(true):
+  acquire(lockFimDownload)
+  let jaBaixando = baixandoModelo.exchange(true)
+  if jaBaixando: cancelarDownloadModelo.store(false)   # desfaz um cancelamento que ainda não parou a thread
+  release(lockFimDownload)
+  if jaBaixando:
     return AVISO_JA_BAIXANDO
 
   definirUltimoErro("")
@@ -474,6 +508,11 @@ proc garantirModeloTranscricao*(hwndNotif: HWND = 0): string =
     "Não foi possível iniciar o download dos componentes da transcrição."
   finally:
     release(lockEstadoModelo)
+
+proc cancelarDownloadEmAndamento*() =
+  ## Transcrição desligada ou trocada para "Nenhuma"/online: para o download sem esperar a thread.
+  ## O que já baixou fica guardado; ao escolher de novo, continua de onde parou.
+  if baixandoModelo.load: cancelarDownloadModelo.store(true)
 
 proc encerrarDownloadModelo*() =
   ## Cancela eventual download do modelo e aguarda a thread encerrar com segurança.

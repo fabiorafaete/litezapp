@@ -2,7 +2,7 @@
 ## Worker thread única sequencial (Channel + PostMessage), decodificação PCM 16 kHz em RAM e SQLCipher.
 import winim/lean
 import std/[os, osproc, strutils, unicode, sets, math, atomics]
-import audio, banco, configregras, modelo_transcricao, opusdec, registro
+import audio, banco, configregras, modelo_transcricao, opusdec, registro, i18n, transcricao_online
 
 when not defined(cpu64):
   {.error: "Os deslocamentos binários da whisper.dll exigem compilação 64 bits.".}
@@ -75,6 +75,8 @@ type
     chatId: string
     caminhoAudio: string
     idioma: string
+    motor: string                ## "local" ou um serviço online (transcricao_online.nim)
+    chave: string                ## chave de API do serviço online (lida na thread da interface)
     hwndAlvo: HWND
 
   ResultadoTranscricao* = object
@@ -175,9 +177,15 @@ proc transcricaoAtivaNasConfigs*(): bool =
 proc modeloTranscricaoExiste*(): bool =
   caminhoModeloAtivo().len > 0
 
+proc transcricaoOnlineEscolhida*(): bool =
+  motorOnline(carregarConfigApp().transcricaoMotor)
+
 proc transcricaoDisponivel*(): bool =
-  ## Habilita transcrição somente com configuração ativada e o modelo (médio ou alto) no disco.
-  transcricaoAtivaNasConfigs() and modeloTranscricaoExiste()
+  ## Habilita transcrição com a configuração ativada e: no computador, o modelo (médio ou alto) no disco;
+  ## online, a chave de API do serviço escolhido.
+  if not transcricaoAtivaNasConfigs(): return false
+  let motor = carregarConfigApp().transcricaoMotor
+  if motorOnline(motor): temChaveIa(motor) else: modeloTranscricaoExiste()
 
 proc transcricaoEmAndamento*(msgId: string): bool =
   msgId.len > 0 and (msgId in ativosIds)
@@ -190,6 +198,9 @@ proc proximoResultadoTranscricao*(res: var ResultadoTranscricao): bool =
   ativosIds.excl(res.msgId)
   ultimaAtividadeUiMs = uint64(GetTickCount64())
   true
+
+proc semFala(): string {.gcsafe.} =
+  t("Nenhuma fala reconhecida neste áudio.", "No speech recognized in this audio.", "No se reconoció habla en este audio.")
 
 proc escreverByte(p: pointer, off: int, val: uint8) {.inline.} =
   cast[ptr uint8](cast[int](p) + off)[] = val
@@ -223,7 +234,7 @@ proc garantirApiWhisper(api: var WhisperApi, erro: var string): bool =
   let arqGgml = dirLib / "ggml.dll"
   let arqWhisp = dirLib / "whisper.dll"
   if not fileExists(arqWhisp) or not fileExists(arqGgml) or not fileExists(arqBase):
-    erro = "Bibliotecas da transcrição não encontradas em services/lib."
+    erro = t("Os arquivos da transcrição no computador estão faltando. Reinstale o LiteZapp.", "Local transcription files are missing. Reinstall LiteZapp.", "Faltan los archivos de transcripción local. Reinstala LiteZapp.")
     return false
 
   var wDir = newWideCString(dirLib)
@@ -236,7 +247,7 @@ proc garantirApiWhisper(api: var WhisperApi, erro: var string): bool =
   if api.hBase == 0 or api.hGgml == 0:
     if api.hGgml != 0: discard FreeLibrary(api.hGgml); api.hGgml = 0
     if api.hBase != 0: discard FreeLibrary(api.hBase); api.hBase = 0
-    erro = "Não foi possível carregar as bibliotecas GGML de services/lib."
+    erro = t("Não foi possível iniciar a transcrição no computador.", "Could not start local transcription.", "No se pudo iniciar la transcripción local.")
     return false
 
   if symWhisper(api.hBase, "ggml_log_set", api.gLogSet) and api.gLogSet != nil:
@@ -250,7 +261,7 @@ proc garantirApiWhisper(api: var WhisperApi, erro: var string): bool =
   if api.hWhisper == 0:
     discard FreeLibrary(api.hGgml); api.hGgml = 0
     discard FreeLibrary(api.hBase); api.hBase = 0
-    erro = "Não foi possível carregar whisper.dll de services/lib."
+    erro = t("Não foi possível iniciar a transcrição no computador.", "Could not start local transcription.", "No se pudo iniciar la transcripción local.")
     return false
 
   let okSimb =
@@ -268,7 +279,7 @@ proc garantirApiWhisper(api: var WhisperApi, erro: var string): bool =
     discard FreeLibrary(api.hWhisper); api.hWhisper = 0
     discard FreeLibrary(api.hGgml); api.hGgml = 0
     discard FreeLibrary(api.hBase); api.hBase = 0
-    erro = "Versão incompatível da whisper.dll (funções esperadas ausentes)."
+    erro = t("Os arquivos da transcrição no computador são de outra versão. Reinstale o LiteZapp.", "Local transcription files are from another version. Reinstall LiteZapp.", "Los archivos de transcripción local son de otra versión. Reinstala LiteZapp.")
     return false
 
   discard symWhisper(api.hWhisper, "whisper_full_get_segment_no_speech_prob", api.wSegNoSpeechProb)
@@ -299,12 +310,12 @@ proc garantirContextoWhisper*(api: var WhisperApi, ctx: var pointer, erro: var s
     ctx = nil
   if not garantirApiWhisper(api, erro): return false
   if arqModelo.len == 0:
-    erro = "Modelo de transcrição não encontrado em services/models."
+    erro = t("O modelo de transcrição ainda não foi baixado.", "The transcription model has not been downloaded yet.", "El modelo de transcripción aún no se ha descargado.")
     return false
 
   let cp = api.wCtxDefParams()
   if cp == nil:
-    erro = "Falha ao inicializar parâmetros de contexto do Whisper."
+    erro = t("Falha ao preparar a transcrição.", "Failed to prepare the transcription.", "Error al preparar la transcripción.")
     return false
   defer:
     api.wFreeCtxParams(cp)
@@ -313,7 +324,7 @@ proc garantirContextoWhisper*(api: var WhisperApi, ctx: var pointer, erro: var s
   escreverByte(cp, OFF_CTX_FLASH_ATTN, 1)
   ctx = api.wInitFromFile(arqModelo.cstring, cp)
   if ctx == nil:
-    erro = "Não foi possível carregar o modelo Whisper na memória."
+    erro = t("Memória insuficiente para carregar o modelo de transcrição.", "Not enough memory to load the transcription model.", "Memoria insuficiente para cargar el modelo de transcripción.")
     return false
   arqContexto = arqModelo
   perfilContexto = 0
@@ -488,13 +499,13 @@ proc executarWhisper*(api: var WhisperApi, ctx: pointer, amostras: var seq[float
   textoOut = ""
   erroOut = ""
   if ctx == nil:
-    erroOut = "Contexto Whisper não carregado."
+    erroOut = t("Modelo de transcrição não carregado.", "Transcription model not loaded.", "Modelo de transcripción no cargado.")
     return false
   if amostras.len == 0:
-    erroOut = "Áudio sem amostras válidas."
+    erroOut = t("O áudio está vazio.", "The audio is empty.", "El audio está vacío.")
     return false
   if verificarFala and not audioTemFala(amostras):
-    erroOut = "Nenhuma fala reconhecida neste áudio."
+    erroOut = semFala()
     return false
 
   var preparadas = apararSilencioBordas(amostras)
@@ -503,7 +514,7 @@ proc executarWhisper*(api: var WhisperApi, ctx: pointer, amostras: var seq[float
 
   let fp = api.wFullDefParams(0)
   if fp == nil:
-    erroOut = "Falha ao configurar parâmetros do Whisper."
+    erroOut = t("Falha ao preparar a transcrição.", "Failed to prepare the transcription.", "Error al preparar la transcripción.")
     return false
   defer:
     api.wFreeFullParams(fp)
@@ -515,12 +526,12 @@ proc executarWhisper*(api: var WhisperApi, ctx: pointer, amostras: var seq[float
 
   let rc = api.wFull(ctx, fp, unsafeAddr preparadas[0], cint(preparadas.len))
   if rc != 0:
-    erroOut = "Falha na transcrição (código " & $rc & ")."
+    erroOut = t("Falha na transcrição (código ", "Transcription failed (code ", "Error en la transcripción (código ") & $rc & ")."
     return false
 
   textoOut = coletarSegmentosWhisper(api, ctx)
   if textoOut.len == 0:
-    erroOut = "Nenhuma fala reconhecida neste áudio."
+    erroOut = semFala()
     return false
   true
 
@@ -536,9 +547,18 @@ proc processarPedidoTranscricao(api: var WhisperApi, ctx: var pointer,
     var erro = ""
     var amostras: seq[float32]
     if not decodificarAudioPara16kMono(pedido.caminhoAudio, amostras, erro):
-      result.erro = if erro.len > 0: erro else: "Não foi possível decodificar o áudio."
+      result.erro = t("Não foi possível abrir o áudio para transcrever.", "Could not open the audio to transcribe.", "No se pudo abrir el audio para transcribir.")
     elif not audioTemFala(amostras):
-      result.erro = "Nenhuma fala reconhecida neste áudio."
+      result.erro = semFala()
+    elif motorOnline(pedido.motor):
+      var texto = ""
+      if transcreverOnline(pedido.motor, pedido.chave, pedido.caminhoAudio, pedido.idioma, texto, erro):
+        result.ok = true
+        result.texto = limparTextoTranscricao(texto)
+        if not salvarTranscricaoBanco(pedido.msgId, result.texto):
+          escreverLog("TRANSCRIÇÃO: não foi possível persistir no SQLite a mensagem " & pedido.msgId)
+      else:
+        result.erro = erro
     elif not garantirContextoWhisper(api, ctx, erro):
       result.erro = erro
     else:
@@ -551,7 +571,7 @@ proc processarPedidoTranscricao(api: var WhisperApi, ctx: var pointer,
       else:
         result.erro = erro
   except CatchableError as e:
-    result.erro = "Erro inesperado ao transcrever: " & e.msg
+    result.erro = t("Erro inesperado ao transcrever: ", "Unexpected error while transcribing: ", "Error inesperado al transcribir: ") & e.msg
     registrarExcecao("TRANSCRIÇÃO: falha no worker")
 
 proc workerTranscricao() {.thread.} =
@@ -595,7 +615,10 @@ proc solicitarTranscricao*(msgId, chatId, caminhoAudio: string, hwndAlvo: HWND):
   if msgId.len == 0 or caminhoAudio.len == 0: return false
   if msgId in ativosIds: return false
   ativosIds.incl(msgId)
-  let idiomaCfg = codigoIdiomaValido(carregarConfigApp().transcricaoIdioma)
+  let cfg = carregarConfigApp()
+  let idiomaCfg = codigoIdiomaValido(cfg.transcricaoIdioma)
+  let motor = cfg.transcricaoMotor
+  let chave = if motorOnline(motor): lerChaveIa(motor) else: ""
 
   try:
     garantirWorker()
@@ -605,9 +628,11 @@ proc solicitarTranscricao*(msgId, chatId, caminhoAudio: string, hwndAlvo: HWND):
       chatId: chatId,
       caminhoAudio: caminhoAudio,
       idioma: idiomaCfg,
+      motor: motor,
+      chave: chave,
       hwndAlvo: hwndAlvo
     ))
-    contextoPodeEstarAtivo = true
+    if not motorOnline(motor): contextoPodeEstarAtivo = true
     ultimaAtividadeUiMs = uint64(GetTickCount64())
     true
   except CatchableError as e:
