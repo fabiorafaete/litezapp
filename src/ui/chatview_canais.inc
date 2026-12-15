@@ -116,7 +116,7 @@ proc renderizarCanaisNaListaConv() =
 
 proc pedirCanais*(forcar = false) =
   ## Primeira vez que a guia abre (ou F5): pede a lista ao servidor.
-  if carregandoCanais: return
+  if carregandoCanais and not forcar: return
   if canaisCarregados and not forcar: return
   carregandoCanais = true
   enviarComando(CMD_LISTAR_CANAIS)

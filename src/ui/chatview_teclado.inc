@@ -93,6 +93,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
 
   if msg.message == WM_SYSKEYDOWN: return false
 
+  # Canal aberto como conversa: só ler, copiar, abrir link e reagir.
+  if foco == hwndListMsg and chatAbertoId.endsWith("@newsletter") and not altOn and
+     (msg.wParam == VK_DELETE or (ctrlOn and msg.wParam in [ord('E').WPARAM, ord('T').WPARAM]) or
+      (not ctrlOn and msg.wParam in [ord('R').WPARAM, ord('M').WPARAM, ord('E').WPARAM])):
+    if (msg.lParam and (1 shl 30)) == 0:
+      falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
+    return true
+
   if foco == hwndListMsg and not ctrlOn and not altOn and not shiftOn:
     let k = msg.wParam.int
     let dig =
@@ -539,7 +547,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if (msg.lParam and (1 shl 30)) == 0:
       let idx = indiceMsgSelecionada()
       if idx >= 0 and idx < msgsAtuais.len:
-        if msg.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
+        if msg.wParam == VK_RETURN and msgEhEnquete(msgsAtuais[idx]):
+          abrirEnquete(msgsAtuais[idx].id, chatAbertoId)
+        elif msg.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
           visualizarMidia(msgsAtuais[idx])
         elif msgEhReproduzivel(msgsAtuais[idx]):
           reproduzirMensagemSelecionada()

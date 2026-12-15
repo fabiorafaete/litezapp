@@ -310,9 +310,13 @@ proc enviarResposta*(chatId, msgId, texto: string, mencoesCsv: string = "") =
 proc enviarEdicao*(chatId, msgId, texto: string) =
   enviarComando(CMD_EDITAR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & texto)
 
+var minhaReacaoCanal*: Table[string, string]   ## "canal/postagem" -> meu emoji (o servidor não diz qual é o meu)
+
 proc reagirMsg*(chatId, msgId, emoji: string, anunciarPadrao = true) =
   ## emoji vazio = remover a reação. Num canal, msgId é o número da postagem no servidor.
   if chatId.endsWith("@newsletter"):
+    if emoji.len > 0: minhaReacaoCanal[chatId & "/" & msgId] = emoji
+    else: minhaReacaoCanal.del(chatId & "/" & msgId)
     enviarComando(CMD_CANAL_ACAO, chatId & SEP_CAMPO & "reagir" & SEP_CAMPO & msgId & SEP_CAMPO & emoji)
     return
   enviarComando(CMD_REAGIR, chatId & SEP_CAMPO & msgId & SEP_CAMPO & emoji)

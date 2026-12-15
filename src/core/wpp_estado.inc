@@ -19,8 +19,14 @@ type
     tentativaT: int64                ## unix da última tentativa (janela da conferência)
     incerta: bool                    ## a tentativa pode ter saído: conferir no servidor antes de reenviar
 
+  VotoEsperando = object       ## voto que chegou antes da enquete estar guardada
+    alvo, payload, chat, sender: string
+    nm: PbNeonizeMessage
+
   Estado = object
     cfg: Config
+    previasCanais: Table[string, tuple[tipo, texto, arquivo: string]]   ## última postagem de cada canal
+    votosEsperando: seq[VotoEsperando]
     modo: Modo
     viaFone: bool
     iniciouEm, ultimoPoll, ultimoChats, ultimoMsgs, ultimoCheck, ultimoPresenca, ultimoFixadas: float

@@ -4,7 +4,7 @@
 
 const
   ATUALIZACOES_POR_VEZ = 40
-  CANAIS_COM_PREVIA = 60       ## a prévia pede a última atualização de cada canal: um pedido por canal
+  CANAIS_COM_PREVIA = 30       ## a prévia pede a última atualização de cada canal: um pedido por canal
 
 proc ultimaDoCanal(canal: string): tuple[tipo, texto, arquivo: string] =
   ## A atualização mais recente do canal, para a prévia da lista.
@@ -15,23 +15,35 @@ proc ultimaDoCanal(canal: string): tuple[tipo, texto, arquivo: string] =
       maior = it.serverId
       result = (it.msg.kind, primeiroNaoVazio(it.msg.text, it.msg.caption), it.msg.filename)
 
-proc enviarCanais(e: var Estado) =
+proc enviarCanais(e: var Estado, buscarPrevias = false) =
+  ## Manda a lista na hora, com as prévias guardadas. Com buscarPrevias (abrir a guia, F5), busca as que
+  ## faltam ou estão velhas, uma por canal, e manda a lista de novo; depois de seguir ou silenciar, não busca.
   let r = neonizeCanaisSeguidos()
   if r.erro.len > 0: escreverLog("CANAIS listar: " & r.erro)
-  var regs: seq[string]
+  proc montar(e: Estado): string =
+    var regs: seq[string]
+    for c in r.canais:
+      if c.id.len == 0: continue
+      let u = e.previasCanais.getOrDefault(c.id, ("", "", ""))
+      regs.add [c.id, limpar(c.nome), limpar(c.descricao), $c.seguidores, (if c.verificado: "1" else: "0"),
+                (if c.silenciado: "1" else: "0"), $c.papel, limpar(c.convite),
+                limpar(u.tipo), limpar(u.texto), limpar(u.arquivo)].join($SEP_CAMPO)
+    limpar(r.erro) & SEP_GRUPO & regs.join($SEP_REG)
+  enviarEvento(EV_CANAIS, montar(e))
+  if not buscarPrevias or r.erro.len > 0: return
   var n = 0
   for c in r.canais:
     if c.id.len == 0: continue
     inc n
-    let u = if n <= CANAIS_COM_PREVIA: ultimaDoCanal(c.id) else: ("", "", "")
-    regs.add [c.id, limpar(c.nome), limpar(c.descricao), $c.seguidores, (if c.verificado: "1" else: "0"),
-              (if c.silenciado: "1" else: "0"), $c.papel, limpar(c.convite),
-              limpar(u.tipo), limpar(u.texto), limpar(u.arquivo)].join($SEP_CAMPO)
-  enviarEvento(EV_CANAIS, limpar(r.erro) & SEP_GRUPO & regs.join($SEP_REG))
+    if n > CANAIS_COM_PREVIA: break
+    e.previasCanais[c.id] = ultimaDoCanal(c.id)
+  if n > 0: enviarEvento(EV_CANAIS, montar(e))
 
 proc cmdListarCanais(e: var Estado) =
-  if e.modo != mConectado: return
-  enviarCanais(e)
+  if e.modo != mConectado:
+    enviarEvento(EV_CANAIS, "Sem conexão." & SEP_GRUPO)
+    return
+  enviarCanais(e, true)
 
 proc cmdCanalAtualizacoes(e: var Estado, payload: string) =
   let canal = payload.strip()

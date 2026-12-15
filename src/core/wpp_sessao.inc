@@ -6,6 +6,7 @@ proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp
 proc meuJidParaEnquete(): string {.gcsafe.}   # em wpp_enquetes.inc
 proc registrarEnqueteRecebida(chatCanon, msgId: string, m: PbE2EMessage, info: string, substituir: bool) {.gcsafe.}   # em wpp_enquetes.inc
 proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, chatCanon, senderCanon: string) {.gcsafe.}   # em wpp_enquetes.inc
+proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.}   # em wpp_enquetes.inc
 proc registrarVotosDoHistorico(e: Estado, chatCanon, msgId: string, opcoes: seq[string], votos: seq[PbVotoHistorico]) {.gcsafe.}   # em wpp_enquetes.inc
 
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false) {.gcsafe.}   # em wpp_conversas_cmd.inc
@@ -220,6 +221,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
           registrarEnqueteRecebida(idCanon, mi.id, wm.msg,
             codificarMessageInfoMinima(chatRaw, autorRaw, wm.fromMe, ehGrupo(idCanon), mi.id), false)
           registrarVotosDoHistorico(e, idCanon, mi.id, wm.msg.pollOpcoes, wm.pollVotos)
+          votosQueEsperavam(e, mi.id)
     if msgsHist.len > 0:
       msgsHist.sort(proc (a, b: MsgInfo): int = cmp(a.t, b.t))
       paresHist.sort(proc (a, b: tuple[m: MsgInfo, remJid: string]): int = cmp(a.m.t, b.m.t))
@@ -440,6 +442,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if mi.texto.len == 0: return
   if nm.msg.kind == "poll":
     registrarEnqueteRecebida(chatCanon, mi.id, nm.msg, campoBytes(payload, 1), true)
+    votosQueEsperavam(e, mi.id)
   # Meta IA responde aos pedaços (streaming), cada um com o texto acumulado: o pedaço novo substitui a
   # resposta anterior em vez de virar outra mensagem.
   if doRobo:

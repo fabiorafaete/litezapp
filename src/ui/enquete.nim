@@ -34,7 +34,7 @@ type
 
   DadosEnq = object
     msgId, pergunta: string
-    maximo: int                 ## 1 = uma resposta; 0 = várias
+    maximo: int                 ## 1 = uma resposta; 0 = várias sem limite; 2 ou mais = até N
     opcoes: seq[OpcaoEnq]
     votos: seq[VotoEnq]
 
@@ -143,6 +143,10 @@ proc votarNaSelecionada() =
     sel.delete(sel.find(alvo))
   elif dadosEnq.maximo == 1:
     sel = @[alvo]
+  elif dadosEnq.maximo > 1 and sel.len >= dadosEnq.maximo:
+    falar(t("Esta enquete permite até ", "This poll allows up to ", "Esta encuesta permite hasta ") & $dadosEnq.maximo &
+          t(" respostas. Desmarque uma antes.", " answers. Unselect one first.", " respuestas. Desmarca una antes."))
+    return
   else:
     sel.add alvo
   var ids: seq[string]

@@ -914,7 +914,8 @@ proc payloadDoCanal(canal: string): string =
       texto &= ". " & (if a.visualizacoes == 1: t("1 visualização", "1 view", "1 visualización")
                        else: numeroFalado(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
     var reac: seq[string]
-    for r in a.reacoes: reac.add r.emoji & ":" & $r.quantos & ":0"
+    let meu = minhaReacaoCanal.getOrDefault(canal & "/" & $a.serverId, "")
+    for r in a.reacoes: reac.add r.emoji & ":" & $r.quantos & ":" & (if r.emoji == meu: "1" else: "0")
     let f = @[$a.serverId, "0", limparCampoCanal(nome), limparCampoCanal(texto), "", "0", "", "", "",
               "", "", "", "", "", "", "", reac.join("|")]
     regs.add f.join($SEP_CAMPO)
@@ -940,6 +941,8 @@ proc abrirCanalComoConversa(ix: int) =
   ## escrever. Tecla Aplicação numa postagem: copiar, abrir link e reagir. Mais opções: dados do canal.
   if ix < 0 or ix >= canaisLista.len: return
   let c = canaisLista[ix]
+  if chatAbertoId.len > 0 and not chatAbertoId.endsWith("@newsletter"):
+    enviarComando(CMD_FECHAR_CHAT)   # o núcleo deixa de marcar como lidas as mensagens da conversa anterior
   sairModoEnvio(false)
   fecharSeletorMencoes(false)
   if chatAbertoId.len > 0 and not chatAbertoId.endsWith("@newsletter"):

@@ -26,7 +26,10 @@ proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, cha
   try: en = carregarEnquete(alvo)
   except Exception: return
   if en.msgId.len == 0:
-    escreverLog("ENQUETE: voto numa enquete que não está guardada: " & alvo)
+    # A enquete ainda pode chegar (histórico): guarda o voto e abre quando ela for registrada.
+    if e.votosEsperando.len >= 200: e.votosEsperando.delete(0)
+    e.votosEsperando.add VotoEsperando(alvo: alvo, payload: payload, nm: nm, chat: chatCanon, sender: senderCanon)
+    escreverLog("ENQUETE: voto guardado até a enquete chegar: " & alvo)
     return
   let r = neonizeAbrirVoto(payload)
   if r.erro.len > 0:
@@ -85,7 +88,7 @@ proc jsonDaEnquete(en: EnqueteGuardada): string =
     if ids.len == 0: continue
     let nome = if v.nome.len > 0: v.nome else: v.eleitor.split('@')[0]
     votos.add %*{"de": v.eleitor, "nome": nome, "opcoes": ids, "eu": v.eu}
-  $(%*{"msgId": en.msgId, "pergunta": en.pergunta, "maximo": (if en.maximo == 1: 1 else: 0),
+  $(%*{"msgId": en.msgId, "pergunta": en.pergunta, "maximo": max(en.maximo, 0),
        "opcoes": opcoes, "votos": votos})
 
 proc carregarEnqueteOuAvisar(msgId: string): EnqueteGuardada =
@@ -145,7 +148,8 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
   # Minha enquete: o celular abre o voto pelas identificações LID (a minha e a da conversa). Tenta primeiro
   # assim; se o segredo da enquete não for achado desse jeito, cai no número, como antes.
   let autorGuardado = campoBytes(campoBytes(info, 1), 2)
-  let minha = ok and dev.jid.user.len > 0 and autorGuardado.contains(dev.jid.user)
+  let minha = ok and ((dev.jid.user.len > 0 and autorGuardado.contains(dev.jid.user)) or
+                       (dev.lid.user.len > 0 and autorGuardado.contains(dev.lid.user)))
   if minha and dev.lid.user.len > 0:
     let meuLid = jidParaString(PbJid(user: dev.lid.user, server: dev.lid.server))
     var chatLid = en.chatId
@@ -207,3 +211,12 @@ proc cmdEnqueteCriar(e: var Estado, payload: string) =
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", pm)
   discard registrarEnviada(e, chatNorm, mi, "Enquete enviada.")
+
+proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.} =
+  ## A enquete acabou de ser guardada: conta os votos que chegaram antes dela.
+  if e.votosEsperando.len == 0 or msgId.len == 0: return
+  var prontos, resto: seq[VotoEsperando]
+  for v in e.votosEsperando:
+    if v.alvo == msgId: prontos.add v else: resto.add v
+  e.votosEsperando = resto
+  for v in prontos: tratarVotoNeonize(e, v.payload, v.nm, v.chat, v.sender)
