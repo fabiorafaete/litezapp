@@ -142,7 +142,7 @@ const
   SEP_CAMPO* = '\x1f'
   SEP_GRUPO* = '\x1d'
 
-  HIST_MAX_PASSADAS     = 60
+  HIST_MAX_PASSADAS     = 1      ## em segundo plano só as últimas 100 de cada conversa; mais antigas só quando o usuário sobe no topo
   MAX_MSGS_CHAT         = 20000
   MAX_CONVERSAS         = 5000
 

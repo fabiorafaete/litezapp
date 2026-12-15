@@ -94,6 +94,9 @@ proc tickHistorico(e: var Estado) =
     elif ok and e.histPassadas[id] < HIST_MAX_PASSADAS:
       e.histFila.add id
     elif ok:
+      # já pegou as últimas 100: não pede de novo nem na próxima vez que abrir o programa
+      histMarcar(id)
+      e.histConcluidos[id] = true
       inc e.histProgFeitos
     if e.histProgIniciado and e.histProgTotal > 0:
       let feitosEst = min(e.histProgTotal, max(e.histProgFeitos, e.histProgTotal - e.histFila.len))
