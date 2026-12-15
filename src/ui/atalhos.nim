@@ -15,8 +15,9 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
-Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades e Ligações). Nas configurações, troca a categoria.
-Ctrl+1 a Ctrl+5 — Vai direto a uma guia, na mesma ordem.
+Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades, Ligações e Canais). Nas configurações, troca a categoria.
+Ctrl+1 a Ctrl+6 — Vai direto a uma guia, na mesma ordem.
+Guia Canais — Enter abre o canal: dados, notificações, deixar de seguir e as atualizações (Enter numa atualização reage). A última linha segue um canal pelo link. F5 atualiza.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
 Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
@@ -101,8 +102,9 @@ F5 — Refreshes chats (on the chat screen).
 Esc — Goes back to the chat list or cancels the current action.
 
 CHATS AND MESSAGES
-Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, and Calls). In settings, it changes the category.
-Ctrl+1 to Ctrl+5 — Goes straight to a tab, in the same order.
+Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, Calls, and Channels). In settings, it changes the category.
+Ctrl+1 to Ctrl+6 — Goes straight to a tab, in the same order.
+Channels tab — Enter opens the channel: details, notifications, unfollow, and the updates (Enter on an update reacts). The last line follows a channel by link. F5 refreshes.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
 Ctrl+F — Searches chats (outside the message field).
 Enter — Opens the selected chat; on a message, sends the text.
@@ -187,8 +189,9 @@ F5 — Actualiza los chats (en la pantalla de chats).
 Esc — Vuelve a la lista de chats o cancela la acción actual.
 
 CHATS Y MENSAJES
-Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades y Llamadas). En ajustes, cambia la categoría.
-Ctrl+1 a Ctrl+5 — Va directo a una pestaña, en el mismo orden.
+Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades, Llamadas y Canales). En ajustes, cambia la categoría.
+Ctrl+1 a Ctrl+6 — Va directo a una pestaña, en el mismo orden.
+Pestaña Canales — Enter abre el canal: datos, notificaciones, dejar de seguir y las actualizaciones (Enter en una actualización reacciona). La última línea sigue un canal por enlace. F5 actualiza.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
 Ctrl+F — Busca chats (fuera del campo de mensaje).
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.

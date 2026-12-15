@@ -402,6 +402,9 @@ proc abrirConversaSelecionada*() =
       return
     abrirJanelaStatusComGrupo(hwndPai, statusGruposVisiveis[linha])
     return
+  if abaCanaisAtiva():
+    abrirCanalSelecionado()
+    return
   if linha < 0 or linha >= chatVisiveis.len:
     return
   let idx = chatVisiveis[linha]
@@ -710,6 +713,10 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     return
+  if aba == ABA_CANAIS:
+    ultimaAbaFiltro = aba
+    renderizarCanaisNaListaConv()
+    return
   if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[aba])
   definirRotuloBusca(rotuloBuscaAtual())
   if aba >= 0 and aba < N_GUIAS:
@@ -882,6 +889,7 @@ proc atualizarConversasComMeusContatos() =
 proc textoContagemConversas(): string =
   let abaAtual = indiceGuia()
   if abaAtual == ABA_STATUS: return textoContagemStatus()
+  if abaAtual == ABA_CANAIS: return textoContagemCanais()
   let nContatos = buscaContatos.len
   let n = chatVisiveis.len - nContatos
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
@@ -1020,6 +1028,7 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
     renderizarStatusNaListaConv()
     anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
     return
+  if indiceGuia() == ABA_CANAIS: pedirCanais()
   aplicarFiltroConversas()
   if indiceGuia() == ABA_CONVERSAS:
     pedirAnuncioLista(anunciarSempre)
@@ -1035,7 +1044,7 @@ proc aplicarSelecaoFiltro(anunciarSempre: bool) =
   pedirAnuncioLista(anunciarSempre)
 
 proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0) =
-  ## Seleciona uma guia (Ctrl+1..Ctrl+5) e anuncia a guia e a contagem.
+  ## Seleciona uma guia (Ctrl+1..Ctrl+6) e anuncia a guia e a contagem.
   ## Com leitor de tela, o foco vai para a guia: o NVDA ou o JAWS dizem o nome, e o app fala só a contagem.
   ## Se o foco já estava na guia, o leitor não ouve a troca, então o nome entra na fala.
   if hwndTabs == 0 or idx < 0 or idx >= N_GUIAS: return

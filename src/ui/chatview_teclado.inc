@@ -515,6 +515,10 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         enviarComando(CMD_LISTAR_STATUS)
       falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))
       return true
+    if abaCanaisAtiva():
+      pedirCanais(forcar = true)
+      falar(t("Atualizando canais.", "Updating channels.", "Actualizando canales."))
+      return true
     enviarComando(CMD_ATUALIZAR)
     falar(t("Atualizando conversas.", "Updating chats.", "Actualizando chats."))
     return true

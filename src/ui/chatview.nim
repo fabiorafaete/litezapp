@@ -29,7 +29,7 @@ const
   ID_LIST_COM        = 212   # área "Grupos da comunidade"
   ID_LIST_MENCOES    = 213   # seletor incremental de menções (`@`)
   ID_EDIT_BUSCA      = 231   # pesquisa de conversas
-  ID_TAB_CONV        = 232   # guias: Conversas / Arquivadas / Status / Comunidades / Ligações
+  ID_TAB_CONV        = 232   # guias: Conversas / Arquivadas / Status / Comunidades / Ligações / Canais
   ID_BTN_OPCOES_LISTA = 233  # botão "Mais opções das conversas"
   ID_BTN_NOVO_STATUS  = 234  # botão "Novo status" (exibido apenas na guia Status)
   ID_RAD_TODAS        = 235   # filtro Todas (botão de opção)
@@ -48,7 +48,8 @@ const
   ABA_STATUS = 2
   ABA_COMUNIDADES = 3
   ABA_LIGACOES = 4
-  N_GUIAS = 5
+  ABA_CANAIS = 5
+  N_GUIAS = 6
   N_FILTROS = 3
   FILTRO_TODAS = 0
   FILTRO_NAO_LIDAS = 1
@@ -218,7 +219,8 @@ proc nomesGuias*(): array[N_GUIAS, string] =
    t("Arquivadas", "Archived", "Archivadas"),
    t("Status", "Status", "Estados"),
    t("Comunidades", "Communities", "Comunidades"),
-   t("Ligações", "Calls", "Llamadas")]
+   t("Ligações", "Calls", "Llamadas"),
+   t("Canais", "Channels", "Canales")]
 
 proc nomesFiltros*(): array[N_FILTROS, string] =
   [t("Todas", "All", "Todas"),
@@ -228,6 +230,7 @@ proc nomesFiltros*(): array[N_FILTROS, string] =
 # Partes da tela (na ordem em que o código depende uma da outra):
 include "chatview_status.inc"
 include "chatview_tela.inc"
+include "chatview_canais.inc"
 include "chatview_audio.inc"
 include "chatview_conversas.inc"
 include "chatview_mensagens.inc"

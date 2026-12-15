@@ -33,6 +33,7 @@ include "wpp_fixadas.inc"
 include "wpp_acoes_conversa.inc"
 include "wpp_conversas_cmd.inc"
 include "wpp_grupos.inc"
+include "wpp_canais.inc"
 include "wpp_ligacoes.inc"
 include "wpp_status.inc"
 
@@ -170,6 +171,10 @@ proc threadWpp*() {.thread.} =
         of CMD_SAIR_GRUPO: cmdSairGrupo(e, s)
         of CMD_ADD_MEMBROS: cmdAdicionarMembros(e, s)
         of CMD_COMUNIDADE: cmdComunidade(e, s)
+        of CMD_LISTAR_CANAIS: cmdListarCanais(e)
+        of CMD_CANAL_ATUALIZACOES: cmdCanalAtualizacoes(e, s)
+        of CMD_CANAL_ACAO: cmdCanalAcao(e, s)
+        of CMD_SEGUIR_CANAL_LINK: cmdSeguirCanalLink(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
         of CMD_PARTICIPANTES_GRUPO: cmdParticipantesGrupo(e, s)
         of CMD_LISTAR_STATUS: cmdListarStatus(e)

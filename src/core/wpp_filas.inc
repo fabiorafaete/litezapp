@@ -75,6 +75,10 @@ const
   CMD_CRIAR_COMUNIDADE* = 70 ## nome SEP_CAMPO descrição SEP_CAMPO ids dos grupos a incluir, separados por vírgula
   CMD_VINCULAR_GRUPOS* = 71  ## idComunidade SEP_CAMPO idAvisos SEP_CAMPO ids dos grupos (sou admin) separados por vírgula
   CMD_SAIR_COMUNIDADE* = 72  ## idComunidade: sai da comunidade e de todos os grupos dela
+  CMD_LISTAR_CANAIS*  = 73   ## (vazio): canais que sigo; volta em EV_CANAIS
+  CMD_CANAL_ATUALIZACOES* = 74 ## idCanal: as atualizações mais recentes; volta em EV_CANAL_ATUALIZACOES
+  CMD_CANAL_ACAO*     = 75   ## idCanal SEP_CAMPO acao(seguir/deixar/silenciar/ativar/reagir) SEP_CAMPO serverId SEP_CAMPO emoji
+  CMD_SEGUIR_CANAL_LINK* = 76 ## link ou código do canal: segue; volta em EV_CANAL_ACAO (acao "link")
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -125,6 +129,9 @@ const
   EV_FOTO_PERFIL*      = 52 ## jid SEP_CAMPO url (vazio = sem foto visível) SEP_CAMPO erro
   EV_BUSCA_CONVERSA*   = 53 ## chatId SEP_CAMPO termo SEP_CAMPO msgId achada (vazio = nenhuma mais antiga)
   EV_GRUPO_CRIADO*     = 54 ## id SEP_CAMPO nome SEP_CAMPO comunidade(1/0): a tela abre a conversa nova
+  EV_CANAIS* = 55          ## erro SEP_GRUPO regs (SEP_REG); reg = id, nome, descrição, seguidores, verificado, silenciado, papel, convite
+  EV_CANAL_ATUALIZACOES* = 56 ## idCanal SEP_GRUPO erro SEP_GRUPO regs; reg = serverId, tipo, texto, arquivo, visualizações, reações (emoji:n,...)
+  EV_CANAL_ACAO* = 57      ## idCanal SEP_CAMPO acao SEP_CAMPO ok(1/0) SEP_CAMPO detalhe (nome do canal, emoji ou erro)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

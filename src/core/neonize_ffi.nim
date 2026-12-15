@@ -77,6 +77,10 @@ type
   FnLinkGroup = proc(id: cstring, pai: pointer, paiLen: cint, filho: pointer, filhoLen: cint): pointer {.cdecl, gcsafe.}
   FnLzCom1 = proc(id, comunidade: cstring): pointer {.cdecl, gcsafe.}
   FnLzCom2 = proc(id, comunidade, grupo: cstring): pointer {.cdecl, gcsafe.}
+  # Canais (newsletters)
+  FnCanalMsgs = proc(id: cstring, buf: pointer, size: cint, count, before: cint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnCanalReagir = proc(id: cstring, buf: pointer, size: cint, serverId: cint, reacao, msgId: cstring): pointer {.cdecl, gcsafe.}
+  FnBytesDeTexto = proc(id, texto: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnJidBytes = proc(id: cstring, buf: pointer, size: cint, params: pointer, paramsLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnUploadFile = proc(id, path: cstring, mediaType: cint, tag: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnDownloadToPath = proc(id: cstring, buf: pointer, size: cint, path, tag: cstring): pointer {.cdecl, gcsafe.}
@@ -201,6 +205,12 @@ var
   fnLinkGroup: FnLinkGroup
   fnGruposDaComunidade, fnSairComunidade: FnLzCom1   ## LiteZapp (litezapp_comunidade.go)
   fnEntrarGrupoComunidade: FnLzCom2
+  fnCanaisSeguidos: FnGetBytesStr                    ## GetSubscribedNewsletters
+  fnCanalAtualizacoes: FnCanalMsgs                   ## GetNewsletterMessages
+  fnSeguirCanal, fnDeixarCanal: FnSendAppState       ## FollowNewsletter / UnfollowNewsletter
+  fnSilenciarCanal: FnJidBool                        ## NewsletterToggleMute
+  fnReagirCanal: FnCanalReagir                       ## NewsletterSendReaction
+  fnCanalPeloConvite: FnBytesDeTexto                 ## GetNewsletterInfoWithInvite
   fnLeaveGroup: FnSendAppState
   fnSetGroupName, fnSetGroupMemberAddMode: FnJidStr
   fnSetGroupAnnounce, fnSetGroupLocked, fnSetGroupJoinApproval: FnJidBool
@@ -427,6 +437,13 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSairComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzSairComunidade")))
   fnEntrarGrupoComunidade = cast[FnLzCom2](winGetProcAddress(dllHandle, cstring("LzEntrarGrupoComunidade")))
   fnLeaveGroup = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("LeaveGroup")))
+  fnCanaisSeguidos = cast[FnGetBytesStr](winGetProcAddress(dllHandle, cstring("GetSubscribedNewsletters")))
+  fnCanalAtualizacoes = cast[FnCanalMsgs](winGetProcAddress(dllHandle, cstring("GetNewsletterMessages")))
+  fnSeguirCanal = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("FollowNewsletter")))
+  fnDeixarCanal = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("UnfollowNewsletter")))
+  fnSilenciarCanal = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("NewsletterToggleMute")))
+  fnReagirCanal = cast[FnCanalReagir](winGetProcAddress(dllHandle, cstring("NewsletterSendReaction")))
+  fnCanalPeloConvite = cast[FnBytesDeTexto](winGetProcAddress(dllHandle, cstring("GetNewsletterInfoWithInvite")))
   fnSetGroupName = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupName")))
   fnSetGroupMemberAddMode = cast[FnJidStr](winGetProcAddress(dllHandle, cstring("SetGroupMemberAddMode")))
   fnSetGroupAnnounce = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupAnnounce")))
@@ -1046,6 +1063,52 @@ proc neonizeSairComunidade*(comunidade: string): string =
   ## Sai da comunidade e de todos os grupos dela. Devolve "" se deu certo, senão o erro.
   if dllHandle == nil or fnSairComunidade == nil: return "LzSairComunidade" & SEM_FUNCAO
   lerCStrEFree(fnSairComunidade(cstring(GO_UUID), cstring(comunidade)))
+
+# ---- Canais (newsletters). Rodam no thread do WPP. ----
+
+proc neonizeCanaisSeguidos*(): tuple[canais: seq[PbCanal], erro: string] =
+  ## Os canais que a conta segue (e os que ela administra).
+  if dllHandle == nil or fnCanaisSeguidos == nil: return (@[], "GetSubscribedNewsletters" & SEM_FUNCAO)
+  let raw = lerBytesRet(fnCanaisSeguidos(cstring(GO_UUID)))
+  if raw.len == 0: return (@[], "")
+  decodificarCanaisRet(raw)
+
+proc neonizeAtualizacoesDoCanal*(canal: string, quantas: int, antesDe = 0): tuple[itens: seq[PbAtualizacaoCanal], erro: string] =
+  ## As atualizações mais recentes do canal (antesDe = id do servidor da mais antiga já lida, para as anteriores).
+  if dllHandle == nil or fnCanalAtualizacoes == nil: return (@[], "GetNewsletterMessages" & SEM_FUNCAO)
+  let b = jidBytes(canal)
+  if b.len == 0: return (@[], "JID inválido.")
+  let raw = lerBytesRet(fnCanalAtualizacoes(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(quantas), cint(antesDe)))
+  if raw.len == 0: return (@[], "")
+  decodificarAtualizacoesCanalRet(raw)
+
+proc neonizeSeguirCanal*(canal: string, seguir: bool): string =
+  ## Seguir (true) ou deixar de seguir (false). "" = deu certo.
+  let f = if seguir: fnSeguirCanal else: fnDeixarCanal
+  if dllHandle == nil or f == nil: return (if seguir: "FollowNewsletter" else: "UnfollowNewsletter") & SEM_FUNCAO
+  let b = jidBytes(canal)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(f(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
+
+proc neonizeSilenciarCanal*(canal: string, silenciar: bool): string =
+  if dllHandle == nil or fnSilenciarCanal == nil: return "NewsletterToggleMute" & SEM_FUNCAO
+  let b = jidBytes(canal)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnSilenciarCanal(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), silenciar))
+
+proc neonizeReagirCanal*(canal: string, serverId: int64, emoji: string): string =
+  ## Reação a uma atualização do canal. Emoji vazio tira a reação.
+  if dllHandle == nil or fnReagirCanal == nil: return "NewsletterSendReaction" & SEM_FUNCAO
+  let b = jidBytes(canal)
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnReagirCanal(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(serverId), cstring(emoji), cstring("")))
+
+proc neonizeCanalPeloConvite*(codigo: string): tuple[canal: PbCanal, erro: string] =
+  ## Dados do canal pelo código do link (whatsapp.com/channel/CODIGO).
+  if dllHandle == nil or fnCanalPeloConvite == nil: return (PbCanal(), "GetNewsletterInfoWithInvite" & SEM_FUNCAO)
+  let raw = lerBytesRet(fnCanalPeloConvite(cstring(GO_UUID), cstring(codigo)))
+  if raw.len == 0: return (PbCanal(), "Resposta vazia.")
+  decodificarCanalRet(raw)
 
 proc neonizeSairDoGrupo*(grupo: string): string =
   if dllHandle == nil or fnLeaveGroup == nil: return "LeaveGroup" & SEM_FUNCAO
