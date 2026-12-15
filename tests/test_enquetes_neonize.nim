@@ -58,3 +58,11 @@ suite "enquetes neonize":
     check campoBytes(info, 2) == "ENQ1"
     check "123" in campoBytes(src, 1)
     check "555" in campoBytes(src, 2)
+
+  test "voto que vem no histórico: quem votou e as opções":
+    let h = sha256Bytes("Cinema")
+    let chave = campoTexto(1, "123@g.us") & campoNum(2, 0) & campoTexto(3, "VOTO1") & campoTexto(4, "555@s.whatsapp.net")
+    let v = decodificarVotoHistorico(campoTexto(1, chave) & campoTexto(2, campoTexto(1, h)))
+    check v.participant == "555@s.whatsapp.net"
+    check not v.fromMe
+    check v.opcoes == @[h]

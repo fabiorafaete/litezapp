@@ -146,6 +146,12 @@ type
     id*: string
     timestamp*: int64
 
+  PbVotoHistorico* = object
+    ## WebMessageInfo.pollUpdates (45): um voto que já vem decifrado no histórico.
+    remoteJid*, participant*: string
+    fromMe*: bool
+    opcoes*: seq[string]   ## SHA-256 do nome de cada opção escolhida
+
   PbWebMessage* = object
     remoteJid*: string
     fromMe*: bool
@@ -159,6 +165,7 @@ type
     statusVisto*: bool        ## Status já visto: ignore (16, o que o celular manda no pareamento), statusAlreadyViewed (48) ou userReceipt (40) com leitura
     msg*: PbE2EMessage
     rawE2E*: string
+    pollVotos*: seq[PbVotoHistorico]
 
   PbConversation* = object
     id*: string
@@ -1039,11 +1046,39 @@ proc reciboComLeitura(buf: string): bool =
     else: pularCampo(buf, pos, wt)
 
 
+proc decodificarVotoHistorico*(buf: string): PbVotoHistorico =
+  ## PollUpdate: pollUpdateMessageKey (1, quem votou) e vote (2: PollVoteMessage, selectedOptions 1).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt == 2:
+        let k = decodificarMessageKey(lerSlice(buf, pos))
+        result.remoteJid = k.remoteJid
+        result.participant = k.participant
+        result.fromMe = k.fromMe
+      else: pularCampo(buf, pos, wt)
+    of 2:
+      if wt == 2:
+        let sub = lerSlice(buf, pos)
+        var p2 = 0
+        var c2, w2: int
+        while lerTag(sub, p2, c2, w2):
+          if c2 == 1 and w2 == 2: result.opcoes.add lerSlice(sub, p2)
+          else: pularCampo(sub, p2, w2)
+      else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
 proc decodificarWebMessage(buf: string): PbWebMessage =
   var pos = 0
   var campo, wt: int
   while lerTag(buf, pos, campo, wt):
     case campo
+    of 45:
+      if wt == 2: result.pollVotos.add decodificarVotoHistorico(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
     of 1:
       if wt == 2:
         let k = decodificarMessageKey(lerSlice(buf, pos))

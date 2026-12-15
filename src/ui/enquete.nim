@@ -153,14 +153,14 @@ proc votarNaSelecionada() =
 
 proc janelaEnqueteAberta*(): bool = dlgEnq != 0 and IsWindow(dlgEnq) != 0
 
-proc abrirEnquete*(msgId: string) =
+proc abrirEnquete*(msgId: string, chatId = "") =
   ## Pede os dados ao WPP; a janela abre quando chegar o EV_ENQUETE (receberEnquete).
   if msgId.len == 0: return
   if janelaEnqueteAberta() and dadosEnq.msgId == msgId:
     discard SetForegroundWindow(dlgEnq)
     return
   pendenteMsgId = msgId
-  enviarComando(CMD_ENQUETE_INFO, msgId)
+  enviarComando(CMD_ENQUETE_INFO, msgId & (if chatId.len > 0: SEP_CAMPO & chatId else: ""))
   falar(t("Abrindo enquete.", "Opening poll.", "Abriendo encuesta."))
 
 proc votoNaEnquete*(msgId: string) =

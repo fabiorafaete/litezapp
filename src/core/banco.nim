@@ -1826,10 +1826,12 @@ proc carregarEnquete*(msgId: string): EnqueteGuardada =
   finally:
     fim(st)
 
-proc registrarVotoEnquete*(msgId: string, v: VotoGuardado) =
+proc registrarVotoEnquete*(msgId: string, v: VotoGuardado, substituir = true) =
   ## O voto novo substitui o anterior da mesma pessoa; sem opções, a pessoa tirou o voto.
+  ## substituir = false (histórico): não troca um voto que já chegou ao vivo.
   if msgId.len == 0 or v.eleitor.len == 0: return
   if v.opcoes.len == 0:
+    if not substituir: return
     let st = preparar("DELETE FROM enquete_votos WHERE msg_id = ? AND eleitor = ?")
     try:
       liga(st, 1, msgId)
@@ -1838,7 +1840,8 @@ proc registrarVotoEnquete*(msgId: string, v: VotoGuardado) =
     finally:
       fim(st)
     return
-  let st = preparar("INSERT OR REPLACE INTO enquete_votos (msg_id, eleitor, nome, opcoes, eu, t) VALUES (?, ?, ?, ?, ?, ?)")
+  let st = preparar((if substituir: "INSERT OR REPLACE" else: "INSERT OR IGNORE") &
+                    " INTO enquete_votos (msg_id, eleitor, nome, opcoes, eu, t) VALUES (?, ?, ?, ?, ?, ?)")
   try:
     liga(st, 1, msgId)
     liga(st, 2, v.eleitor)

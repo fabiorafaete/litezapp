@@ -874,7 +874,7 @@ proc abrirMenuMensagem() =
       redesenharMsgsPorId(@[alvos[0].id])
   of amEditar: iniciarEdicao(alvos[0])
   of amVisualizar: visualizarMidia(alvos[0])
-  of amAbrirEnquete: abrirEnquete(alvos[0].id)
+  of amAbrirEnquete: abrirEnquete(alvos[0].id, chatAbertoId)
   of amTranscrever: transcreverMensagemSelecionada()
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])

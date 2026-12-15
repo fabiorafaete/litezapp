@@ -47,6 +47,29 @@ proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, cha
   except Exception: discard
   enviarEvento(EV_ENQUETE_VOTO, alvo)
 
+proc registrarVotosDoHistorico(e: Estado, chatCanon, msgId: string, opcoes: seq[string],
+                               votos: seq[PbVotoHistorico]) {.gcsafe.} =
+  ## Votos que o histórico traz junto da enquete (já decifrados): contam os de quando o LiteZapp estava
+  ## fechado ou antes de parear. Não trocam um voto que já chegou ao vivo.
+  if msgId.len == 0 or opcoes.len == 0: return
+  for v in votos:
+    var escolhidas: seq[string]
+    for o in opcoes:
+      if sha256Bytes(o) in v.opcoes: escolhidas.add o
+    if escolhidas.len == 0: continue
+    var eleitor = "eu"
+    var nome = ""
+    if not v.fromMe:
+      var raw = normalizarJid(if v.participant.len > 0: v.participant else: v.remoteJid)
+      if raw.endsWith("@lid") and e.lidFone.hasKey(raw): raw = normalizarJid(e.lidFone[raw])
+      if raw.len == 0 or (ehGrupo(chatCanon) and raw == chatCanon): continue
+      eleitor = raw
+      nome = nomeAtualDoJid(raw)
+      if nome.len == 0: nome = raw.split('@')[0]
+    try:
+      registrarVotoEnquete(msgId, VotoGuardado(eleitor: eleitor, nome: nome, opcoes: escolhidas, eu: v.fromMe), false)
+    except Exception: discard
+
 proc jsonDaEnquete(en: EnqueteGuardada): string =
   ## O formato que a tela (ui/enquete.nim) lê: pergunta, máximo, opções (id = posição) e votos.
   var opcoes = newJArray()
@@ -69,12 +92,38 @@ proc carregarEnqueteOuAvisar(msgId: string): EnqueteGuardada =
   try: result = carregarEnquete(msgId.strip())
   except Exception: result = EnqueteGuardada()
   if result.msgId.len == 0:
-    enviarEvento(EV_ERRO, "As opções desta enquete não estão guardadas. Só dá para abrir as enquetes " &
-                          "que chegaram com esta versão do LiteZapp.")
+    enviarEvento(EV_ERRO, "As opções desta enquete não estão guardadas.")
 
-proc cmdEnqueteInfo(e: var Estado, msgId: string) =
-  let en = carregarEnqueteOuAvisar(msgId)
-  if en.msgId.len > 0: enviarEvento(EV_ENQUETE, jsonDaEnquete(en))
+proc pedirEnqueteAoCelular(e: Estado, chatId, msgId: string): bool =
+  ## Enquete que chegou antes desta versão: pede ao celular o trecho do histórico que termina nela
+  ## (ancorado na mensagem seguinte); ao chegar, o histórico guarda a enquete e os votos.
+  let chat = normalizarJid(chatId)
+  if chat.len == 0 or msgId.len == 0 or not neonizeConectado(): return false
+  var msgs: seq[MsgInfo]
+  try: msgs = carregarCacheChat(chat)
+  except Exception: return false
+  for i, m in msgs:
+    if m.id == msgId:
+      if i + 1 >= msgs.len: return false
+      let ancora = msgs[i + 1]
+      if ancora.id.len == 0 or ancora.id.startsWith("sint:"): return false
+      return solicitarHistoricoChat(e, chat, ancora.id, ancora.euMesmo, ancora.t, 20).erro.len == 0
+  false
+
+proc cmdEnqueteInfo(e: var Estado, payload: string) =
+  ## payload: msgId [SEP_CAMPO chatId]. Sem a enquete guardada, tenta buscar no celular.
+  let f = campos(payload, 2)
+  let msgId = f[0].strip()
+  var en: EnqueteGuardada
+  try: en = carregarEnquete(msgId)
+  except Exception: discard
+  if en.msgId.len > 0:
+    enviarEvento(EV_ENQUETE, jsonDaEnquete(en))
+  elif f.len > 1 and pedirEnqueteAoCelular(e, f[1], msgId):
+    enviarEvento(EV_ERRO, "Esta enquete chegou antes desta versão. Pedi as opções ao celular: " &
+                          "abra a enquete de novo em alguns segundos.")
+  else:
+    enviarEvento(EV_ERRO, "As opções desta enquete não estão guardadas, e o celular não mandou de novo.")
 
 proc cmdEnqueteVotar(e: var Estado, payload: string) =
   ## payload: msgId SEP_CAMPO posições das opções separadas por vírgula (vazio = tirar o voto).
@@ -91,7 +140,14 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
     return
   let info = if en.info.len > 0: en.info
              else: codificarMessageInfoMinima(en.chatId, "", false, ehGrupo(en.chatId), en.msgId)
-  let voto = neonizeMontarVoto(info, nomes)
+  var voto = neonizeMontarVoto(info, nomes)
+  if voto.erro.len > 0 or voto.msgBytes.len == 0:
+    # Minha enquete num grupo que usa LID: o segredo fica guardado com o meu LID, não com o número.
+    let (ok, dev) = neonizeGetMe()
+    if ok and dev.lid.user.len > 0:
+      let meuLid = jidParaString(PbJid(user: dev.lid.user, server: dev.lid.server))
+      let outra = neonizeMontarVoto(codificarMessageInfoMinima(en.chatId, meuLid, true, ehGrupo(en.chatId), en.msgId), nomes)
+      if outra.erro.len == 0 and outra.msgBytes.len > 0: voto = outra
   if voto.erro.len > 0 or voto.msgBytes.len == 0:
     escreverLog("ENQUETE: não montou o voto: " & voto.erro)
     enviarEvento(EV_ERRO, "Não foi possível votar nesta enquete. " & voto.erro)
