@@ -20,6 +20,7 @@ services/models/
 
 # DLLs ficam na release bin-dlls (ver README), não no repositório
 bin/
+lib/
 *.dll
 *.zip
 *.obj
