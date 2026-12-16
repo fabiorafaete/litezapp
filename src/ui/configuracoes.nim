@@ -186,7 +186,8 @@ proc nomesSons(): array[Som, string] =
    t("Ligação encerrada", "Call ended", "Llamada finalizada"),
    t("Carregando conversas", "Loading chats", "Cargando chats"),
    t("Conversas carregadas", "Chats loaded", "Chats cargados"),
-   t("Próximo áudio", "Next voice message", "Siguiente audio")]
+   t("Próximo áudio", "Next voice message", "Siguiente audio"),
+   t("Fim dos áudios", "End of voice messages", "Fin de los audios")]
 
 proc textoArquivoPadrao(): string =
   t("(arquivo padrão)", "(default file)", "(archivo predeterminado)")

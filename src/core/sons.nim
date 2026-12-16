@@ -31,7 +31,8 @@ type
     sChamadaFim      ## nativo k4q: ligação encerrada por qualquer motivo (uma vez)
     sCarregando      ## nativo loading: uma vez, ao começar a sincronizar as conversas
     sConversasProntas ## nativo loaded_conversations: uma vez, quando o download das conversas termina
-    sProximoAudio    ## nativo proximo_audio (feito do k70): o próximo áudio começou a tocar sozinho
+    sProximoAudio    ## nativo ptt_middle_fast (WhatsApp): o próximo áudio começou a tocar sozinho
+    sFimAudios       ## nativo ptt_end_fast (WhatsApp): acabou a sequência de áudios
 
   RegraSom = object
     chave: string      ## nome da linha no sons.cfg
@@ -57,7 +58,8 @@ const
     sChamadaFim:     RegraSom(chave: "chamada_fim",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
     sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),
     sConversasProntas: RegraSom(chave: "conversas_prontas", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true),
-    sProximoAudio:   RegraSom(chave: "proximo_audio",   padrao: "proximo_audio.ogg", trocavel: false, cooldown: 0.0, nativo: true)]
+    sProximoAudio:   RegraSom(chave: "proximo_audio",   padrao: "ptt_middle_fast.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sFimAudios:      RegraSom(chave: "fim_audios",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true)]
   SONS_LIGACAO = {sLigacao, sChamando, sChamadaFim}   ## usam o volume da ligação
   # Arquivos embutidos no executável (caminho relativo a este .nim).
   DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "sons_sistema"   # sempre ao lado deste .nim, em qualquer PC
@@ -69,7 +71,8 @@ const
   BYTES_K4Q = staticRead(DIR_SONS_SISTEMA / "k4q.ogg")
   BYTES_LOADING = staticRead(DIR_SONS_SISTEMA / "loading.mp3")
   BYTES_CONVERSAS = staticRead(DIR_SONS_SISTEMA / "loaded_conversations.mp3")
-  BYTES_PROXIMO = staticRead(DIR_SONS_SISTEMA / "proximo_audio.ogg")
+  BYTES_PROXIMO = staticRead(DIR_SONS_SISTEMA / "ptt_middle_fast.m4a")
+  BYTES_FIM_AUDIOS = staticRead(DIR_SONS_SISTEMA / "ptt_end_fast.m4a")
   EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
   ALIAS_MCI = "lzsom"
 
@@ -129,7 +132,8 @@ proc bytesEmbutidos(nome: string): string =
   of "k4q.ogg": BYTES_K4Q
   of "loading.mp3": BYTES_LOADING
   of "loaded_conversations.mp3": BYTES_CONVERSAS
-  of "proximo_audio.ogg": BYTES_PROXIMO
+  of "ptt_middle_fast.m4a": BYTES_PROXIMO
+  of "ptt_end_fast.m4a": BYTES_FIM_AUDIOS
   else: ""
 
 proc caminhoNativo(nome: string): string =

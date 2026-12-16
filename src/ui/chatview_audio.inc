@@ -140,12 +140,14 @@ proc avancarFilaAudio*() =
   inc indiceFilaAtual
   if indiceFilaAtual >= filaAudios.len:
     audioSelecaoPendente = ""
+    # Igual ao WhatsApp: som de fim quando uma sequência de áudios (mais de um) termina.
+    if filaAudios.len > 1: tocarSom(sFimAudios)
     pararReproducao()
     atualizarBotaoReproduzir()
     return
 
   let proxId = filaAudios[indiceFilaAtual]
-  # Não move a seleção (o leitor de tela leria a mensagem por cima do áudio): só um som curto.
+  # Não move a seleção (o leitor de tela leria a mensagem por cima do áudio): só o som do WhatsApp.
   # A próxima seta na lista leva até o áudio que está tocando.
   tocarSom(sProximoAudio)
   iniciarReproducaoPorId(proxId, falarInicio = false, moverSelecao = false)
