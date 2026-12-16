@@ -36,6 +36,8 @@ proc aprofundarHistorico(e: var Estado, c: ChatInfo, terminou: var bool): bool =
 
 proc tickHistorico(e: var Estado) =
   if e.modo != mConectado or not temInternet() or haComandoPendente() or e.chatsSync.len == 0: return
+  # Conversas antigas só depois de chegarem as mensagens acumuladas: abrir fica mais rápido.
+  if emRajadaOffline(e): return
   let agora = epochTime()
   if agora < e.histPasso: return
   if not e.histIniciado:

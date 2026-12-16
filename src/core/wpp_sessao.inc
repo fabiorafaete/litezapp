@@ -699,12 +699,16 @@ proc processarEventosNeonize(e: var Estado) =
           e.confirmacaoLeitura = pv.settings.readReceipts != 7
       of 27: # OfflineSyncCompletedEv
         e.offlineSyncConcluido = true
+        if e.offlineDesde > 0:
+          try: escreverLog("ABERTURA: mensagens acumuladas recebidas em " & formatFloat(epochTime() - e.offlineDesde, ffDecimal, 1) & " s.")
+          except Exception: discard
         if e.modo == mConectado:
           # Concluir a sincronização inicial já relê a agenda: aqui ela só é lida nos outros casos.
+          # Sem forçar: se contatos e grupos acabaram de ser lidos ao conectar, não lê tudo de novo.
           let concluiAgora = e.syncPrimeira and e.histInicialRecebido
-          if not concluiAgora: atualizarAgendaContatos(e, forcar = true)
+          if not concluiAgora: atualizarAgendaContatos(e, forcar = e.syncPrimeira)
           atualizarBloqueados(e)
-          atualizarGruposNeonize(e, forcar = true)
+          atualizarGruposNeonize(e, forcar = e.syncPrimeira)
           if e.syncPrimeira:
             # Sem o histórico principal, a sincronização inicial continua aguardando (vigiarHistoricoInicial).
             if concluiAgora: concluirBootstrapNeonize(e, true)

@@ -703,6 +703,10 @@ proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   if res.erro.len > 0 or res.groups.len == 0: return
   for g in res.groups: registrarGrupoNeonize(e, g, agora)
   reemitirChatComOculto(e)
+  let gasto = epochTime() - agora
+  if gasto >= 1.0:
+    try: escreverLog("ABERTURA: " & $res.groups.len & " grupos lidos em " & formatFloat(gasto, ffDecimal, 1) & " s.")
+    except Exception: discard
 
 proc recarregarGrupo(e: var Estado, groupId: string) {.gcsafe.} =
   ## Relê só este grupo (GetGroupInfo, leve) e manda à tela. Sem a função na DLL (ou com erro), relê todos.
