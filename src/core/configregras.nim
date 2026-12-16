@@ -64,6 +64,7 @@ var
   caminhoConfigPersonalizado*: string = ""   ## usado por testes automatizados
   configCache: ConfigLiteZapp
   configCarregada = false
+  qualidadeNoArquivo = false   ## o arquivo já tem uma qualidade escolhida (mesmo "nenhuma")
 
 proc configPadrao*(): ConfigLiteZapp =
   ConfigLiteZapp(
@@ -137,6 +138,7 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
     return configCache
   configCache = configPadrao()
   configCarregada = true
+  qualidadeNoArquivo = false
   try:
     let arq = arquivoConfigApp()
     if not fileExists(arq): return configCache
@@ -151,6 +153,7 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
       of "transcricao.modo": configCache.transcricaoModo = parseModoCfg(v)
       of "transcricao.idioma": configCache.transcricaoIdioma = codigoIdiomaValido(v)
       of "transcricao.qualidade":
+        qualidadeNoArquivo = true
         configCache.transcricaoQualidade = QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(v)].codigo
       of "transcricao.motor":
         configCache.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(v)].codigo
@@ -168,6 +171,11 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
 proc bStr(v: bool): string =
   if v: "1" else: "0"
 
+proc qualidadeJaEscolhida*(): bool =
+  ## true = a qualidade da transcrição já foi gravada alguma vez (inclusive "Nenhuma", escolhida de propósito).
+  discard carregarConfigApp()
+  qualidadeNoArquivo
+
 proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
   var normalizada = cfg
   normalizada.transcricaoIdioma = codigoIdiomaValido(cfg.transcricaoIdioma)
@@ -175,6 +183,7 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
   normalizada.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(cfg.transcricaoMotor)].codigo
   configCache = normalizada
   configCarregada = true
+  qualidadeNoArquivo = true
   try:
     let arq = arquivoConfigApp()
     createDir(parentDir(arq))

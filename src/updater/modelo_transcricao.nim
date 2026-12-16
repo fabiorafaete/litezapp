@@ -174,6 +174,7 @@ proc adotarModeloJaBaixado*(): bool =
   baixadoVerificado = true
   var cfg = carregarConfigApp()
   if indiceQualidadePorCodigo(cfg.transcricaoQualidade) != 0: return false
+  if qualidadeJaEscolhida(): return false   # "Nenhuma" escolhida de propósito não volta sozinha
   let i = modeloBaixadoMelhor()
   if i < 0: return false
   cfg.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i + 1].codigo
