@@ -146,7 +146,8 @@ var
   midiaConexaoVista {.threadvar.}: int
 
 proc montarFilaMidias(e: var Estado) =
-  ## Áudios, imagens e documentos ainda não baixados, das conversas mais recentes. Ordem: conversa
+  ## Só com "Baixar mídias automaticamente" marcada: mensagens de voz (até BOOT_MAX_BYTES_VOZ cada), imagens e
+  ## documentos ainda não baixados, das conversas mais recentes. Vídeo só quando a pessoa pede. Ordem: conversa
   ## aberta primeiro; depois todas por data da mensagem, da mais recente para a mais antiga.
   midiaFila.setLen(0)
   var abertas, demais: seq[MidiaPendente]
@@ -167,17 +168,15 @@ proc montarFilaMidias(e: var Estado) =
       var cat: CategoriaMidia
       if not categoriaMidiaDe(m.tipo, m.ehAudio, cat): continue
       case cat
-      of cmVoz:
-        if voz >= BOOT_MAX_VOZ: continue
-        inc voz
-      of cmImagem:
-        if imagens >= BOOT_MAX_IMAGENS: continue
-        inc imagens
-      of cmDocumento:
-        if docs >= BOOT_MAX_DOCS: continue
-        inc docs
+      of cmVoz: (if voz >= BOOT_MAX_VOZ: continue)
+      of cmImagem: (if imagens >= BOOT_MAX_IMAGENS: continue)
+      of cmDocumento: (if docs >= BOOT_MAX_DOCS: continue)
       else: continue                    # vídeo só sob demanda (arquivos grandes travariam a fila)
       if midiaJaNoCache(m.id): continue
+      case cat
+      of cmVoz: inc voz
+      of cmImagem: inc imagens
+      else: inc docs
       let item: MidiaPendente = (m.t, m.id, chatId, cat)
       if chatId == e.chatId: abertas.add item else: demais.add item
   demais.sort(proc (a, b: MidiaPendente): int = cmp(b.t, a.t))
@@ -214,19 +213,17 @@ proc tickMidias(e: var Estado) =
   midiaPasso = epochTime() + 1.5
   if midiaJaNoCache(item.id): return
   if item.cat == cmVoz:
+    if tamanhoMidiaBytes(item.id) > BOOT_MAX_BYTES_VOZ:
+      midiaDesistidas.incl item.id      # áudio grande: só baixa quando a pessoa der play
+      return
     cmdBaixarAudio(e, item.id, true)    # grava, registra e avisa a interface (transcrição/fila de áudio)
-    if not midiaJaNoCache(item.id):
-      if midiaExpirada(e, item.id): midiaDesistidas.incl item.id
-      inc midiaFalhasSeguidas
-    else: midiaFalhasSeguidas = 0
   else:
     var chatOut, mime, nomeArq, erro = ""
-    let rel = baixarMidiaParaCache(e, item.id, chatOut, mime, nomeArq, erro)   # grava e registra
-    if rel.len > 0:
-      midiaFalhasSeguidas = 0
-    else:
-      if midiaExpirada(e, item.id): midiaDesistidas.incl item.id
-      inc midiaFalhasSeguidas
+    discard baixarMidiaParaCache(e, item.id, chatOut, mime, nomeArq, erro)   # grava e registra
+  if not midiaJaNoCache(item.id):
+    if midiaExpirada(e, item.id): midiaDesistidas.incl item.id
+    inc midiaFalhasSeguidas
+  else: midiaFalhasSeguidas = 0
   if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
     midiaFila.setLen(0)                 # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
     midiaPasso = epochTime() + 30.0
@@ -234,6 +231,10 @@ proc tickMidias(e: var Estado) =
 var
   etapaMidiaAtiva {.threadvar.}: bool
   etapaDownloadAvisada {.threadvar.}: bool
+
+proc reiniciarEtapaMidia() =
+  ## Conexão nova: a tela voltou ao título normal quando a anterior caiu e precisa ser avisada de novo.
+  etapaMidiaAtiva = false
 
 proc avisarEtapaDownload(e: var Estado) =
   ## O título "baixando mídias" só existe com o download automático ligado e com fila de mídia.

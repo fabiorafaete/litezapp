@@ -1461,7 +1461,7 @@ proc alternarVelocidade*(): string =
   if soundAtivo and origPtr != nil:
     reconstruirSomVoz()
 
-  "Velocidade " & (if velocidadeAtual == 1.0: "1x"
+  t("Velocidade ", "Speed ", "Velocidad ") & (if velocidadeAtual == 1.0: "1x"
                    elif velocidadeAtual == 1.5: "1.5x"
                    else: "2x")
 

@@ -22,6 +22,7 @@ type
     transcricao*: string
     transcrevendo*: bool
     reacoes*: string                   ## pares `emoji:contagem:porMim(0|1)` separados por `|`
+    tipo*, mime*: string               ## tipo do protocolo (ptt, audio, video, document...) e MIME do documento
 
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz

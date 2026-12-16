@@ -311,6 +311,13 @@ proc falhaMidiaDefinitiva(erro: string): bool =
     if k in l: return true
   false
 
+proc midiaSumiuDoServidor*(erro: string): bool =
+  ## HTTP 404/410: a mídia expirou ou foi removida no servidor do WhatsApp; nunca volta.
+  let l = erro.toLowerAscii()
+  "status code 404" in l or "status code 410" in l or "404 not found" in l or "410 gone" in l
+
+const PREFIXO_MIDIA_INDISPONIVEL = "midia_indisponivel:"  ## meta do banco: mídia 404/410, não tentar no automático
+
 proc midiaExpirada(e: Estado, msgId: string): bool =
   ## Falha definitiva (404/410/expirada/chave inválida): marcada com tempo no futuro distante.
   e.midiaFalhou.hasKey(msgId) and e.midiaFalhou[msgId] > epochTime() + 1.0e8
@@ -327,6 +334,12 @@ proc cabecalhoArquivo(caminho: string): string =
     result.setLen(readBuffer(f, addr result[0], 16))
   finally: close(f)
 
+proc tamanhoMidiaBytes(msgId: string): int64 =
+  ## Tamanho anunciado da mídia (fileLength do protobuf), ou 0 se não souber.
+  let mp = carregarMidiaProto(msgId)
+  if not mp.achou: return 0
+  int64(decodificarE2EMessage(mp.proto).fileLength)
+
 proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
                      chatOut, mimeOut, nomeArqOut, erroOut: var string,
                      pedidoUsuario = false): bool =
@@ -341,6 +354,12 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
     return false
   if not pedidoUsuario and midiaEmEspera(e, msgId):
     erroOut = "Não foi possível baixar esta mídia agora. Tente de novo em instantes."
+    return false
+  let indisponivel = try: metaLer(PREFIXO_MIDIA_INDISPONIVEL & msgId) == "1" except Exception: false
+  if not pedidoUsuario and indisponivel:
+    # 404/410 numa sessão anterior: o download automático não tenta mais (o pedido do usuário ainda tenta).
+    e.midiaFalhou[msgId] = epochTime() + 1.0e9
+    erroOut = "Esta mídia não está mais disponível para download no WhatsApp."
     return false
 
   let mp = carregarMidiaProto(msgId)
@@ -383,6 +402,9 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
       erroOut = "Download cancelado."
       return false
     e.midiaFalhou[msgId] = if falhaMidiaDefinitiva(erro): epochTime() + 1.0e9 else: epochTime()
+    if midiaSumiuDoServidor(erro):
+      try: metaGravar(PREFIXO_MIDIA_INDISPONIVEL & msgId, "1")   # vale também depois de reabrir o app
+      except Exception: discard
     if msgId notin midiaFalhaLogada:   # uma linha por mídia: o segundo plano tenta de novo sem encher o log
       midiaFalhaLogada.incl msgId
       try: escreverLog("DownloadMidia (" & msgId & "): " & erro)

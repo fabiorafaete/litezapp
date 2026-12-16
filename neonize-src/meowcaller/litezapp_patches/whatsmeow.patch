@@ -1,0 +1,45 @@
+diff --git a/appstate.go b/appstate.go
+index b2db962..1093b80 100644
+--- a/appstate.go
++++ b/appstate.go
+@@ -134,7 +134,10 @@ func (cli *Client) handleAppStateRecovery(
+ 	if err != nil {
+ 		cli.Log.Errorf("Failed to get current app state %s version for %s: %v", name, reqID, err)
+ 		return true
+-	} else if currentVersion >= version {
++	} else if currentVersion > version {
++		// LiteZapp: a cópia do celular na MESMA versão também vale. O pacote do servidor pode chegar antes com a
++		// mesma versão e só parte dos contatos (visto: 195 nomes contra 926 da cópia do celular); com ">=" a cópia
++		// pedida era sempre descartada depois da sincronização normal. ProcessRecovery substitui o estado inteiro.
+ 		cli.Log.Infof("Ignoring app state recovery response for %s as current version %d is newer than or equal to recovery version %d", reqID, currentVersion, snapshot.GetVersion().GetVersion())
+ 		return true
+ 	}
+diff --git a/send.go b/send.go
+index 687ab80..699190f 100644
+--- a/send.go
++++ b/send.go
+@@ -161,6 +161,11 @@ type SendRequestExtra struct {
+ 	// use this only if you know what you are doing
+ 	AdditionalNodes *[]waBinary.Node
+ 
++	// LiteZapp: only for status@broadcast. When set, the message is encrypted only for these users (plus your
++	// own devices) instead of everyone in the status privacy list. Used for reacting to (liking) a status,
++	// which must reach only the status author, as the official app does.
++	BroadcastRecipients []types.JID
++
+ 	CheckPermissions bool
+ }
+ 
+@@ -322,6 +327,12 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
+ 				// Why is this set to PN?
+ 				extraParams.addressingMode = types.AddressingModePN
+ 			}
++		} else if len(req.BroadcastRecipients) > 0 {
++			// LiteZapp: restricted recipients (status reaction to the author only), plus own devices.
++			groupParticipants = append([]types.JID{}, req.BroadcastRecipients...)
++			if own := cli.getOwnID().ToNonAD(); !own.IsEmpty() {
++				groupParticipants = append(groupParticipants, own)
++			}
+ 		} else {
+ 			groupParticipants, err = cli.getBroadcastListParticipants(ctx, to)
+ 			if err != nil {

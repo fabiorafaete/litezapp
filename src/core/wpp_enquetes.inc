@@ -95,7 +95,7 @@ proc carregarEnqueteOuAvisar(msgId: string): EnqueteGuardada =
   try: result = carregarEnquete(msgId.strip())
   except Exception: result = EnqueteGuardada()
   if result.msgId.len == 0:
-    enviarEvento(EV_ERRO, "As opções desta enquete não estão guardadas.")
+    enviarEvento(EV_ERRO, t("As opções desta enquete não estão guardadas.", "This poll's options aren't saved.", "Las opciones de esta encuesta no están guardadas."))
 
 proc pedirEnqueteAoCelular(e: Estado, chatId, msgId: string): bool =
   ## Enquete que chegou antes desta versão: pede ao celular o trecho do histórico que termina nela
@@ -123,10 +123,12 @@ proc cmdEnqueteInfo(e: var Estado, payload: string) =
   if en.msgId.len > 0:
     enviarEvento(EV_ENQUETE, jsonDaEnquete(en))
   elif f.len > 1 and pedirEnqueteAoCelular(e, f[1], msgId):
-    enviarEvento(EV_ERRO, "Esta enquete chegou antes desta versão. Pedi as opções ao celular: " &
-                          "abra a enquete de novo em alguns segundos.")
+    enviarEvento(EV_ERRO, t(
+      "Esta enquete chegou antes desta versão. Pedi as opções ao celular: abra a enquete de novo em alguns segundos.",
+      "This poll arrived before this version. I asked the phone for the options: open the poll again in a few seconds.",
+      "Esta encuesta llegó antes de esta versión. Pedí las opciones al teléfono: abre la encuesta de nuevo en unos segundos."))
   else:
-    enviarEvento(EV_ERRO, "As opções desta enquete não estão guardadas, e o celular não mandou de novo.")
+    enviarEvento(EV_ERRO, t("As opções desta enquete não estão guardadas, e o celular não mandou de novo.", "This poll's options aren't saved, and the phone didn't send them again.", "Las opciones de esta encuesta no están guardadas y el teléfono no las volvió a enviar."))
 
 proc cmdEnqueteVotar(e: var Estado, payload: string) =
   ## payload: msgId SEP_CAMPO posições das opções separadas por vírgula (vazio = tirar o voto).
@@ -139,7 +141,7 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
     let i = try: parseInt(x.strip()) except ValueError: -1
     if i >= 0 and i < en.opcoes.len and en.opcoes[i] notin nomes: nomes.add en.opcoes[i]
   if not goRodando or not neonizeConectado():
-    enviarEvento(EV_ERRO, "Sem conexão. O voto não foi enviado.")
+    enviarEvento(EV_ERRO, t("Sem conexão. O voto não foi enviado.", "No connection. The vote wasn't sent.", "Sin conexión. El voto no se envió."))
     return
   let info = if en.info.len > 0: en.info
              else: codificarMessageInfoMinima(en.chatId, "", false, ehGrupo(en.chatId), en.msgId)
@@ -168,12 +170,12 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
       if outra.erro.len == 0 and outra.msgBytes.len > 0: voto = outra
   if voto.erro.len > 0 or voto.msgBytes.len == 0:
     escreverLog("ENQUETE: não montou o voto: " & voto.erro)
-    enviarEvento(EV_ERRO, "Não foi possível votar nesta enquete. " & voto.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível votar nesta enquete. ", "Couldn't vote in this poll. ", "No se pudo votar en esta encuesta. ") & voto.erro)
     return
   let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, en.chatId), voto.msgBytes)
   if ret.erro.len > 0:
     escreverLog("ENQUETE: voto não enviado: " & ret.erro)
-    enviarEvento(EV_ERRO, "Não foi possível enviar o voto. " & ret.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível enviar o voto. ", "Couldn't send the vote. ", "No se pudo enviar el voto. ") & ret.erro)
     return
   escreverLog("ENQUETE: voto enviado " & ret.id & " na enquete " & en.msgId & " (" & $nomes.len & " opções)")
   try: registrarVotoEnquete(en.msgId, VotoGuardado(eleitor: "eu", opcoes: nomes, eu: true))
@@ -192,25 +194,25 @@ proc cmdEnqueteCriar(e: var Estado, payload: string) =
     if t.len > 0 and t notin opcoes: opcoes.add t
   if chatNorm.len == 0 or pergunta.len == 0 or opcoes.len < 2: return
   if not goRodando or not neonizeConectado():
-    enviarEvento(EV_ERRO, "Sem conexão. A enquete não foi enviada.")
+    enviarEvento(EV_ERRO, t("Sem conexão. A enquete não foi enviada.", "No connection. The poll wasn't sent.", "Sin conexión. La encuesta no se envió."))
     return
   let montada = neonizeMontarEnquete(pergunta, opcoes, f[2] != "1")
   if montada.erro.len > 0 or montada.msgBytes.len == 0:
     escreverLog("ENQUETE: não montou a enquete: " & montada.erro)
-    enviarEvento(EV_ERRO, "Não foi possível criar a enquete. " & montada.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível criar a enquete. ", "Couldn't create the poll. ", "No se pudo crear la encuesta. ") & montada.erro)
     return
   let destino = resolverDestinoEnvio(e, chatNorm)
   let ret = neonizeSendRawMessage(destino, montada.msgBytes)
   if ret.erro.len > 0 or ret.id.len == 0:
     escreverLog("ENQUETE: enquete não enviada: " & ret.erro)
-    enviarEvento(EV_ERRO, "Não foi possível enviar a enquete. " & ret.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível enviar a enquete. ", "Couldn't send the poll. ", "No se pudo enviar la encuesta. ") & ret.erro)
     return
   let pm = decodificarE2EMessage(montada.msgBytes)
   registrarEnqueteRecebida(chatNorm, ret.id, pm,
     codificarMessageInfoMinima(destino, meuJidParaEnquete(), true, ehGrupo(chatNorm), ret.id), true)
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", pm)
-  discard registrarEnviada(e, chatNorm, mi, "Enquete enviada.")
+  discard registrarEnviada(e, chatNorm, mi, t("Enquete enviada.", "Poll sent.", "Encuesta enviada."))
 
 proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.} =
   ## A enquete acabou de ser guardada: conta os votos que chegaram antes dela.

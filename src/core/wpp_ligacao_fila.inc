@@ -8,7 +8,16 @@
 # recebida, tocando, conectada, encerrada), esvaziada direto pela janela: o toque começa na hora mesmo com a
 # thread do WhatsApp ocupada. A reserva (uma ligação por vez) é protegida por lockFilas.
 # ==============================================================================
-const CHAMADA_ID_MAX = 96
+const
+  CHAMADA_ID_MAX = 96
+  CACHE_LID_CAP = 64
+  CACHE_JID_MAX = 64
+
+type
+  EntradaCacheLid = object
+    lidTam, foneTam: int
+    lidBuf, foneBuf: array[CACHE_JID_MAX, char]
+    expira: float
 
 var
   filaCh: Fila                           ## eventos de ligação -> janela da ligação
@@ -19,6 +28,10 @@ var
   ultimoIdTam = 0                        ## id da última ligação liberada: avisos tardios dela são ignorados
   ultimoIdBuf: array[CHAMADA_ID_MAX, char]
   geracaoCh = 0                          ## +1 a cada reserva: pedidos atrasados de uma ligação antiga são reconhecidos
+  midiaReconectando*: Atomic[bool]       ## true somente quando a mídia UDP desta ponta caiu (aeReconexao)
+  cacheLidItens: array[CACHE_LID_CAP, EntradaCacheLid] ## QL4: cache LID -> telefone gcsafe sem alocar no heap ORC
+  cacheLidTam = 0
+  cacheLidProx = 0
 
 type Reserva* = enum rvOk, rvMesmaChamada, rvOcupado
 
@@ -62,6 +75,7 @@ proc reservarChamada*(id: string): Reserva =
         chamadaReservada = true
         inc geracaoCh
         guardarIdChamada(id)
+        midiaReconectando.store(false)
         result = rvOk
     else:
       var atual = ""
@@ -85,6 +99,9 @@ proc liberarChamada*() =
       for i in 0 ..< chamadaIdTam: ultimoIdBuf[i] = chamadaIdBuf[i]
     chamadaReservada = false
     chamadaIdTam = 0
+    midiaReconectando.store(false)
+    cacheLidTam = 0
+    cacheLidProx = 0
   finally:
     release(lockFilas)
 
@@ -113,11 +130,59 @@ proc idChamadaReservada(): string =
   finally:
     release(lockFilas)
 
+proc igualBufJid(buf: array[CACHE_JID_MAX, char], tam: int, s: string): bool =
+  if tam != s.len: return false
+  for i in 0 ..< tam:
+    if buf[i] != s[i]: return false
+  true
+
 proc canonicoLigacao*(jid: string): string =
   ## Id de quem está na ligação, igual dos dois lados (DLL e conversa): @lid vira telefone quando a base local
-  ## do whatsmeow sabe (sem rede).
+  ## do whatsmeow sabe (sem rede). Cache estático em memória (QL4, sem ponteiros ORC) alivia a thread da UI/NVDA.
   result = normalizarJidContato(jid)
-  if result.endsWith("@lid"):
+  if result.endsWith("@lid") and result.len <= CACHE_JID_MAX:
+    let agora = epochTime()
+    var achou = false
+    var cacheado = ""
+    acquire(lockFilas)
+    try:
+      for idx in 0 ..< cacheLidTam:
+        if igualBufJid(cacheLidItens[idx].lidBuf, cacheLidItens[idx].lidTam, result):
+          if cacheLidItens[idx].foneTam > 0 or agora < cacheLidItens[idx].expira:
+            achou = true
+            for k in 0 ..< cacheLidItens[idx].foneTam:
+              cacheado.add cacheLidItens[idx].foneBuf[k]
+          break
+    finally:
+      release(lockFilas)
+    if achou:
+      if cacheado.len > 0: result = cacheado
+      return
+    let fone = normalizarJidContato(neonizeGetPnFromLid(result))
+    let valido = if fone.len > 0 and fone.len <= CACHE_JID_MAX and not fone.endsWith("@lid"): fone else: ""
+    acquire(lockFilas)
+    try:
+      var pos = -1
+      for idx in 0 ..< cacheLidTam:
+        if igualBufJid(cacheLidItens[idx].lidBuf, cacheLidItens[idx].lidTam, result):
+          pos = idx
+          break
+      if pos < 0:
+        if cacheLidTam < CACHE_LID_CAP:
+          pos = cacheLidTam
+          inc cacheLidTam
+        else:
+          pos = cacheLidProx
+          cacheLidProx = (cacheLidProx + 1) mod CACHE_LID_CAP
+      cacheLidItens[pos].lidTam = result.len
+      for k in 0 ..< result.len: cacheLidItens[pos].lidBuf[k] = result[k]
+      cacheLidItens[pos].foneTam = valido.len
+      for k in 0 ..< valido.len: cacheLidItens[pos].foneBuf[k] = valido[k]
+      cacheLidItens[pos].expira = if valido.len > 0: 0.0 else: agora + 3.0
+    finally:
+      release(lockFilas)
+    if valido.len > 0: result = valido
+  elif result.endsWith("@lid"):
     let fone = normalizarJidContato(neonizeGetPnFromLid(result))
     if fone.len > 0 and not fone.endsWith("@lid"): result = fone
 

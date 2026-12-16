@@ -154,6 +154,28 @@ fim:
     return (int)n;
 }
 
+static HRESULT criarCodificador(BOOL hardware, IMFTransform **mft, BOOL *assincrono);
+
+int cam_tem_gpu(void) {
+    static volatile LONG cache = -1;
+    LONG atual = InterlockedCompareExchange(&cache, -1, -1);
+    if (atual >= 0) return (int)atual;
+    IMFTransform *mft = NULL;
+    BOOL assincrono = FALSE;
+    int tem = 0;
+    HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
+        if (SUCCEEDED(criarCodificador(TRUE, &mft, &assincrono)) && mft) {
+            tem = 1;
+            IMFTransform_Release(mft);
+        }
+        MFShutdown();
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    InterlockedExchange(&cache, (LONG)tem);
+    return tem;
+}
+
 Cam *cam_criar(int fps, int kbps) {
     Cam *c = (Cam *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Cam));
     if (!c) return NULL;
@@ -466,6 +488,11 @@ int cam_rodar(Cam *c, cam_quadro_fn cb, void *usuario) {
     if (FAILED(hr) || !leitor) { ret = CAM_OCUPADA; goto fim; }
     for (int hw = 1; hw >= 0 && !mft; hw--) {
         if (FAILED(criarCodificador(hw, &mft, &assincrono))) continue;
+        if (!hw) {
+            /* LiteZapp (QL7): fallback para codificação por software sem GPU dedicada -> 15 fps e 600 kbps. */
+            if (c->fps > 15) c->fps = 15;
+            if (c->kbps > 600) c->kbps = 600;
+        }
         if (FAILED(configurarCodificador(c, mft))) {
             IMFTransform_Release(mft);
             mft = NULL;

@@ -16,11 +16,11 @@ Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
 Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades, Ligações e Canais). Nas configurações, troca a categoria.
-Ctrl+1 a Ctrl+6 — Vai direto a uma guia, na mesma ordem.
+Ctrl+1 a Ctrl+6 — Vai direto à lista de uma guia, na mesma ordem. Ctrl+1 abre Conversas no filtro marcado.
 Guia Canais — Enter abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções (Alt+M) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
 Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
-Ctrl+F — Pesquisa conversas (fora do campo de mensagem).
+Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
 Shift+Tab no campo de mensagem — Volta para o histórico de mensagens.
@@ -38,8 +38,10 @@ T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
 Alt+R — Abre o menu acessível de reações da mensagem selecionada.
-Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio.
-Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio.
+Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
+Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
+Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
+Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
 Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
@@ -80,8 +82,8 @@ Ctrl+Shift+F11 — Alternativa para o microfone, só se Ctrl+Shift+D estiver ocu
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 
 STATUS (GUIA STATUS — CTRL+3)
-Tab a partir das guias — Vai para o botão Novo status; outro Tab vai para a lista. A pesquisa fica depois da lista.
-Shift+Tab na lista — Volta para Novo status (a seta para cima não sai da lista).
+Tab a partir das guias — Vai para o botão Novo status; outro Tab vai para a lista. A pesquisa fica antes das guias.
+Shift+Tab na lista — Volta para Novo status. A seta para cima na primeira linha também.
 Enter ou Espaço em Novo status — Abre Texto, Foto ou vídeo, ou Voz.
 Na voz do status — Mensagem de voz grava o microfone. Gravar áudio do sistema abre o mesmo menu da conversa (Enter, Espaço ou Ctrl+Shift+R; não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. Incluir minha voz vem marcada.
 Ctrl+V (ou arrastar e soltar) — Cola imagem ou vídeo no diálogo Novo status (MP4/3GP até 90s; JPG/PNG/WebP).
@@ -104,11 +106,11 @@ Esc — Goes back to the chat list or cancels the current action.
 
 CHATS AND MESSAGES
 Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, Calls, and Channels). In settings, it changes the category.
-Ctrl+1 to Ctrl+6 — Goes straight to a tab, in the same order.
+Ctrl+1 to Ctrl+6 — Goes straight to the list of a tab, in the same order. Ctrl+1 opens Chats with the selected filter.
 Channels tab — Enter opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options (Alt+M) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
 Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
-Ctrl+F — Searches chats (outside the message field).
+Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
 Enter — Opens the selected chat; on a message, sends the text.
 Shift+Enter — Inserts a new line in the message field.
 Shift+Tab in the message field — Goes back to the message history.
@@ -168,8 +170,8 @@ Ctrl+Shift+F11 — Alternative for the microphone, only if Ctrl+Shift+D is used.
 In the call window, use Tab to move between buttons, Enter to activate, and Esc to decline or cancel.
 
 STATUS (STATUS TAB — CTRL+3)
-Tab from the tabs — Goes to the New status button; another Tab goes to the list. Search comes after the list.
-Shift+Tab in the list — Goes back to New status (the up arrow does not leave the list).
+Tab from the tabs — Goes to the New status button; another Tab goes to the list. Search comes before the tabs.
+Shift+Tab in the list — Goes back to New status. So does the up arrow on the first line.
 Enter or Space on New status — Opens Text, Photo or video, or Voice.
 In status voice — Voice message records the microphone. Record system audio opens the same menu as in a chat (Enter, Space, or Ctrl+Shift+R; it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked.
 Ctrl+V (or drag and drop) — Pastes an image or video in the New status dialog (MP4/3GP up to 90s; JPG/PNG/WebP).
@@ -192,11 +194,11 @@ Esc — Vuelve a la lista de chats o cancela la acción actual.
 
 CHATS Y MENSAJES
 Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades, Llamadas y Canales). En ajustes, cambia la categoría.
-Ctrl+1 a Ctrl+6 — Va directo a una pestaña, en el mismo orden.
+Ctrl+1 a Ctrl+6 — Va directo a la lista de una pestaña, en el mismo orden. Ctrl+1 abre Chats con el filtro marcado.
 Pestaña Canales — Enter abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones (Alt+M) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
 Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
-Ctrl+F — Busca chats (fuera del campo de mensaje).
+Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
 Shift+Tab en el campo de mensaje — Vuelve al historial de mensajes.
@@ -256,8 +258,8 @@ Ctrl+Shift+F11 — Alternativa para el micrófono, solo si Ctrl+Shift+D está oc
 En la ventana de llamada, usa Tab para cambiar de botón, Enter para activar y Esc para rechazar o cancelar.
 
 ESTADOS (PESTAÑA ESTADOS — CTRL+3)
-Tab desde las pestañas — Va al botón Nuevo estado; otro Tab va a la lista. La búsqueda queda después de la lista.
-Shift+Tab en la lista — Vuelve a Nuevo estado (la flecha arriba no sale de la lista).
+Tab desde las pestañas — Va al botón Nuevo estado; otro Tab va a la lista. La búsqueda queda antes de las pestañas.
+Shift+Tab en la lista — Vuelve a Nuevo estado. La flecha arriba en la primera línea también.
 Enter o Espacio en Nuevo estado — Abre Texto, Foto o video, o Voz.
 En la voz del estado — Mensaje de voz graba el micrófono. Grabar audio del sistema abre el mismo menú del chat (Enter, Espacio o Ctrl+Shift+R; no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada.
 Ctrl+V (o arrastrar y soltar) — Pega imagen o video en el diálogo Nuevo estado (MP4/3GP hasta 90 s; JPG/PNG/WebP).

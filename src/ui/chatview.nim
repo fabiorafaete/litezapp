@@ -6,14 +6,19 @@ import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, cont
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete
 from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
-from std/times import epochTime
+import mediaplayer, midiaregras
+from std/times import epochTime, now, DateTime
 from std/algorithm import sort
-from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO
+from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
+  TEXTO_LIGACAO_TERMINOU, pessoasDaChamadaAtiva, nomesCurtos, listarNomes, resumirNomes
+import registroligacoes, telaligacao
+from telefones import formatarFoneLimpo
 from registro import registrarExcecao
 import i18n
 from dados import dirDados, StatusMetaInfo, alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
 from banco import lerTranscricaoBanco, DURACAO_STATUS_SEG
 export msgacoes
+export WM_MIDIA_CHAT
 
 const
   ID_LIST_CONV       = 201
@@ -56,6 +61,8 @@ const
   FILTRO_NAO_LIDAS = 1
   FILTRO_GRUPOS = 2
   WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
+  LINHA_SEM_CONVERSA = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
+  PREFIXO_ID_LIGACAO = "__ligacao__:"
 
 type
   ItemAba = object   # TCITEMW
@@ -215,6 +222,15 @@ var
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
   aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever
+  hwndPainelVideo*: HWND           ## saída do vídeo da conversa (libmpv): oculto, aparece só enquanto um vídeo toca
+  midiaMsgId = ""                  ## mensagem de áudio/vídeo carregada na libmpv (tocando ou pausada)
+  midiaAguardandoId = ""           ## mensagem de áudio/vídeo esperando o download para começar
+  midiaEsperaDesde = 0'i64
+  midiaEsperaAnunciada = true
+
+proc pararMidiaChat*()   # chatview_audio.inc: para a mensagem de áudio/vídeo e libera a libmpv
+proc atualizarLinhaMidia(msgId: string)   # chatview_midia.inc: refaz o rótulo do botão na linha
+proc posicionarPainelVideo()              # chatview_midia.inc: painel de vídeo no canto da conversa
 proc nomesGuias*(): array[N_GUIAS, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
@@ -235,6 +251,7 @@ include "chatview_canais.inc"
 include "chatview_audio.inc"
 include "chatview_conversas.inc"
 include "chatview_mensagens.inc"
+include "chatview_midia.inc"
 include "chatview_acoes.inc"
 include "chatview_teclado.inc"
 

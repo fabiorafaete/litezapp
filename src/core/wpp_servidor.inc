@@ -13,6 +13,7 @@ proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.}
 proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.}
 proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.}
 proc resetarSyncStatus() {.gcsafe.}
+proc reiniciarEtapaMidia() {.gcsafe.}   # em wpp_historico.inc
 
 proc atualizarPrivacidadeLeitura(e: var Estado, forcar: bool = false) =
   let ps = neonizeGetPrivacySettings(forcar)
@@ -47,6 +48,7 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
 proc entrarConectado(e: var Estado) =
   esquecerMemoriaChat()
   resetarSyncStatus()
+  reiniciarEtapaMidia()
   ultimaRetomadaEm = epochTime()
   ausentesMsg.clear()
   e.modo = mConectado
@@ -90,6 +92,7 @@ proc entrarConectado(e: var Estado) =
 
 proc retomarConectado(e: var Estado) =
   resetarSyncStatus()
+  reiniciarEtapaMidia()
   ultimaRetomadaEm = epochTime()
   ausentesMsg.clear()
   histAutoPedido.clear()

@@ -231,8 +231,11 @@ proc abrirMenuConversa() =
   ## Tecla Aplicação numa conversa da lista: dados, bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= chatVisiveis.len: return
-  let idx = chatVisiveis[linha]
-  if idx >= chatIds.len or idx >= chatNomes.len: return
+  var idx = chatVisiveis[linha]
+  if idx == LINHA_SEM_CONVERSA:            # aba Ligações: a conversa com a pessoa ou o grupo, se houver
+    var r: RegistroLigacao
+    if linha < listaConvIds.len and acharLigacao(listaConvIds[linha], r): idx = chatIds.find(alvoParaLigarDeNovo(r))
+  if idx < 0 or idx >= chatIds.len or idx >= chatNomes.len: return
   let info = infoDaConversa(idx)
   var duracao = dsNenhuma
   let acao = escolherAcaoConversa(hwndPai, info, duracao)

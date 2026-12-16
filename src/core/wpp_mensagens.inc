@@ -332,7 +332,7 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
       var s = "Enquete: " & em.text.strip()
       if em.pollOpcoes.len > 0: s.add ". Opções: " & em.pollOpcoes.join(", ")
       s
-  of "call": "Chamada"
+  of "call": "Ligação"
   of "protocol_revoke": TXT_APAGADA
   of "protocol_edit": em.text
   else:
@@ -601,6 +601,7 @@ proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo:
     tAck: (if euMesmo and ack >= ACK_ENVIADA: ts else: 0'i64),
     duracao: dur,
     tipo: (if em.kind.len > 0: em.kind else: "chat"),
+    mime: em.mimetype,
     mencionados: menc,
     mencoesNomes: nomesMenc.join("\x1c"),
     citAutor: citAutor,
@@ -1144,7 +1145,9 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       limpar(m.citTipo) & SEP_CAMPO &
       (if m.citEu: "1" else: "0") & SEP_CAMPO &
       limpar(m.transcricao) & SEP_CAMPO &
-      limpar(m.reacoes)
+      limpar(m.reacoes) & SEP_CAMPO &
+      limpar(m.tipo) & SEP_CAMPO &
+      limpar(m.mime)
     )
   chatId & SEP_GRUPO & regs.join($SEP_REG)
 
@@ -1223,17 +1226,13 @@ proc listaChatsLocal*(): string =
     fecharBanco()
     result = ""
 
-proc ligacoesLocal*(): string =
-  ## Resumo das ligações guardadas, uma por conversa: id, instante da última, perdidas seguidas, texto da última.
-  if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
-  try:
-    var regs: seq[string]
-    for r in resumoLigacoes():
-      regs.add(limpar(r.chatId) & SEP_CAMPO & $r.t & SEP_CAMPO & $r.perdidas & SEP_CAMPO & limpar(r.ultimo))
-    result = regs.join($SEP_REG)
+proc ligacoesLocal*(): seq[RegistroLigacao] =
+  ## Registro das ligações, da mais recente para a mais antiga (aba Ligações).
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try: result = listarLigacoesBanco()
   except Exception:
     fecharBanco()
-    result = ""
+    result = @[]
 
 proc chaveDaMsg(m: MsgInfo): string =
   if m.id.len > 0: m.id
