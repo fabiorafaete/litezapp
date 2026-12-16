@@ -86,6 +86,7 @@ const
   CMD_DESAGENDAR*     = 81 ## id da mensagem agendada: cancela
   CMD_CHAMADA_ADICIONAR* = 82 ## id da ligação SEP_CAMPO número/JID: convida mais alguém (vira chamada em grupo)
   CMD_CHAMADA_ENTRAR* = 83    ## id da chamada em grupo em andamento SEP_CAMPO geração: entra de novo nela
+  CMD_MINHA_PRESENCA* = 85    ## chat SEP_CAMPO 0 parou, 1 digitando, 2 gravando áudio: o que os outros veem
   CMD_LIGACOES_GRAVAR* = 84   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
   CMD_ENCERRAR*       = 99
 
@@ -368,6 +369,7 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 82: "CMD_CHAMADA_ADICIONAR"
   of 83: "CMD_CHAMADA_ENTRAR"
   of 84: "CMD_LIGACOES_GRAVAR"
+  of 85: "CMD_MINHA_PRESENCA"
   of 99: "CMD_ENCERRAR"
   else: "#" & $k
 

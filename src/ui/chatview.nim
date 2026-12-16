@@ -44,6 +44,7 @@ const
   ID_BTN_LIGAR        = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
   ID_BTN_AUDIO_PC     = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
+  TIMER_MINHA_PRESENCA_ID = 7701   # de tempos em tempos: avisa os outros que estou digitando ou gravando
   TIMER_DIGITANDO_ID = 7     # "digitando" que não recebeu o aviso de parou: some sozinho
   EN_MUDOU           = 0x0300
   # mensagens do controle de abas (SysTabControl32), definidas aqui para não depender de outro módulo

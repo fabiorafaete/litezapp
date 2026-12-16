@@ -239,6 +239,7 @@ proc descartarVoz*(avisar: bool = true, moverFoco: bool = true) =
     except Exception: discard
   arqVoz = ""
   estadoVoz = 0
+  atualizarMinhaPresenca()
   atualizarBarraVoz()
   atualizarBotaoReproduzir()
   if moverFoco: discard SetFocus(hwndBtnGravar)
@@ -249,6 +250,7 @@ proc enviarVozRevisada() =
   if tocando and msgIdTocandoAtual == "previa": pararReproducao()
   arqVoz = ""
   estadoVoz = 0
+  atualizarMinhaPresenca()
   atualizarBarraVoz()
   atualizarBotaoReproduzir()
   enviarComando(CMD_ENVIAR_AUDIO, chatAbertoId & SEP_CAMPO &
@@ -262,6 +264,7 @@ proc alternarGravacao*() =
     pararMidiaChat()   # o microfone não grava a mensagem de áudio/vídeo que estava tocando
     if iniciarGravacao():
       estadoVoz = 1
+      atualizarMinhaPresenca()
       atualizarBarraVoz()
       discard SetFocus(hwndBtnGravar)
   elif estadoVoz == 1:
@@ -271,11 +274,13 @@ proc alternarGravacao*() =
       tocarSom(sPararGravacao)
       arqVoz = arq
       estadoVoz = 2
+      atualizarMinhaPresenca()
       atualizarBarraVoz()
       atualizarBotaoReproduzir()
       discard SetFocus(hwndBtnReprod)
     else:
       estadoVoz = 0
+      atualizarMinhaPresenca()
       atualizarBarraVoz()
       discard SetFocus(hwndBtnGravar)
 
@@ -292,6 +297,7 @@ proc atalhoGravacao(foco: HWND) =
     pararMidiaChat()
     if iniciarGravacao():
       estadoVoz = 1
+      atualizarMinhaPresenca()
       atualizarBarraVoz()
       # Gravando: o foco vai para Enviar, pronto para mandar com Enter.
       if hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0: discard SetFocus(hwndBtnEnviar)
@@ -301,9 +307,11 @@ proc atalhoGravacao(foco: HWND) =
     if arq.len > 0:
       arqVoz = arq
       estadoVoz = 2
+      atualizarMinhaPresenca()
       enviarVozRevisada()
     else:
       estadoVoz = 0
+      atualizarMinhaPresenca()
       atualizarBarraVoz()
       falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
   else:
@@ -334,6 +342,7 @@ proc comecarGravacaoComputador() =
     return
   if iniciarGravacaoComputador(incluirMinhaVozAudioPc):
     estadoVoz = 1
+    atualizarMinhaPresenca()
     atualizarBarraVoz()
     discard SetFocus(hwndBtnGravar)
 
@@ -463,6 +472,7 @@ proc escolherAplicativosAudio() =
   let gravou = iniciarGravacaoAplicativos(pids, incluirMinhaVozAudioPc)
   if gravou:
     estadoVoz = 1
+    atualizarMinhaPresenca()
     atualizarBarraVoz()
     discard SetFocus(hwndBtnEnviar)
     falar(t("Enviar disponível.", "Send is available.", "Enviar disponible."))

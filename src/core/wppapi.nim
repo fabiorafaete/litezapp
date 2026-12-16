@@ -222,6 +222,7 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_ADICIONAR: cmdChamadaAdicionar(e, s)
         of CMD_CHAMADA_ENTRAR: cmdChamadaEntrar(e, s)
         of CMD_LIGACOES_GRAVAR: cmdLigacoesGravar(s)
+        of CMD_MINHA_PRESENCA: cmdMinhaPresenca(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:
