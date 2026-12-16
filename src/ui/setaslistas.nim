@@ -1,0 +1,30 @@
+## Listas só andam para cima e para baixo: seta para a esquerda ou para a direita (sem Shift, Ctrl
+## ou Alt) numa lista do Windows (ListBox) não faz nada, em qualquer janela do LiteZapp.
+## Shift/Ctrl + setas continuam livres (avançar o áudio, trocar o status etc.).
+## Um gancho só, no thread da tela, vale também para os diálogos que têm laço próprio.
+import winim/lean
+import std/strutils
+
+var gancho: HHOOK
+
+proc ehListaSimples(h: HWND): bool =
+  var buf: array[32, uint16]
+  let n = GetClassNameW(h, cast[LPWSTR](addr buf[0]), buf.len.int32)
+  if n <= 0: return false
+  var nome = ""
+  for i in 0 ..< n: nome.add char(buf[i] and 0xFF)
+  if nome.toLowerAscii() != "listbox": return false
+  (GetWindowLongW(h, GWL_STYLE) and LBS_MULTICOLUMN) == 0
+
+proc aoMensagem(code: int32, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
+  if code == HC_ACTION and lParam != 0:
+    let m = cast[ptr MSG](lParam)
+    if m.message == WM_KEYDOWN and (m.wParam == VK_LEFT or m.wParam == VK_RIGHT) and
+       (GetKeyState(VK_SHIFT) and 0x8000) == 0 and (GetKeyState(VK_CONTROL) and 0x8000) == 0 and
+       (GetKeyState(VK_MENU) and 0x8000) == 0 and ehListaSimples(m.hwnd):
+      m.message = WM_NULL
+  CallNextHookEx(gancho, code, wParam, lParam)
+
+proc instalarBloqueioSetasListas*() =
+  if gancho != 0: return
+  gancho = SetWindowsHookExW(WH_GETMESSAGE, aoMensagem, 0, GetCurrentThreadId())

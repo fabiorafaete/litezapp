@@ -2,6 +2,7 @@
 import winim/lean
 import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
+import setaslistas
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -955,6 +956,7 @@ proc main() =
       discard SendMessageW(hwndEditAviso, EM_SETSEL, 0, 0)
       discard SetTimer(hwndMain, TIMER_ACEITE_ID, 700, nil)
 
+    instalarBloqueioSetasListas()   # listas: só cima e baixo
     var msg: MSG
     while GetMessage(msg.addr, 0, 0, 0) > 0:
       try:
