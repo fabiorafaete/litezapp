@@ -265,6 +265,9 @@ proc atalhoGravacao(foco: HWND) =
     if iniciarGravacao():
       estadoVoz = 1
       atualizarBarraVoz()
+      # Gravando: o foco vai para Enviar, pronto para mandar com Enter.
+      if hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0: discard SetFocus(hwndBtnEnviar)
+      return
   of 1:
     let arq = pararGravacao(true)
     if arq.len > 0:
