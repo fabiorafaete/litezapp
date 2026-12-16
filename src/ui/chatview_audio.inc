@@ -231,6 +231,7 @@ proc reproduzirPrevia() =
 
 proc descartarVoz*(avisar: bool = true, moverFoco: bool = true) =
   if estadoVoz == 0: return
+  if avisar: tocarSom(sCancelarGravacao)
   if tocando and msgIdTocandoAtual == "previa": pararReproducao()
   if gravando: discard pararGravacao(false)
   if arqVoz.len > 0:
@@ -264,8 +265,10 @@ proc alternarGravacao*() =
       atualizarBarraVoz()
       discard SetFocus(hwndBtnGravar)
   elif estadoVoz == 1:
-    let arq = pararGravacao(true)
+    # Parou para ouvir antes de enviar: som de parar gravação do WhatsApp (o de envio toca ao mandar).
+    let arq = pararGravacao(true, somEnvio = false)
     if arq.len > 0:
+      tocarSom(sPararGravacao)
       arqVoz = arq
       estadoVoz = 2
       atualizarBarraVoz()

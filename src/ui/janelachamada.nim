@@ -438,7 +438,7 @@ proc garantirTimer() =
   if janelaCriada: discard SetTimer(hwndJan, ID_TIMER, TIMER_MS.UINT, nil)
 
 proc iniciarToqueProprio() =
-  somChamadaIniciar(scRecebendo)
+  somChamadaIniciar(if cham.grupo: scRecebendoGrupo else: scRecebendo)
   toqueDesde = epochTime()
 
 proc pararToqueProprio() =
@@ -474,7 +474,8 @@ proc fecharLigacaoLocal(texto: string, motivo = "") =
   participantes.setLen(0)
   presenca = PresencaChamada()
   anunciosAposEntrar.setLen(0)
-  somChamadaFim()
+  # Ligação feita que ninguém atendeu: som de "não atendeu" do WhatsApp no lugar do de fim.
+  somChamadaFim(semResposta = cham.direcao == dirSaida and cham.conectouEm <= 0 and motivo in ["missed", "unavailable"])
   liberarChamada()
   for a in AcaoAtalho: soltarAtalho(a)
   pararVideo()
@@ -632,6 +633,9 @@ proc aoParticipantes(texto: string) =
   for m in aplicarListaParticipantes(participantes, texto, souEu):
     if not deveAnunciar(presenca, m, cham.fase): continue
     let t = textoMudancaParticipante(nomeParticipante(m.p), m.tipo)
+    if cham.grupo and not entrando:
+      if m.tipo in {mpEntrou, mpAtendeu}: tocarSom(sEntrouChamada)
+      elif m.tipo == mpSaiu: tocarSom(sSaiuChamada)
     if t.len > 0:
       if entrando: anunciosAposEntrar.add t
       else: falar(t, false)
@@ -949,6 +953,7 @@ proc aoFase(ev: EventoChamada) =
     cham.conectouEm = epochTime()
     atendendo = false
     let avisoVideo = iniciarVideoConectado()
+    tocarSom(sConectou)
     falar(if cham.reentrada: t("Você entrou na ligação.", "You joined the call.", "Entraste en la llamada.") else: textoAtendida(cham.direcao, cham.nome))
     if avisoVideo.len > 0: falar(avisoVideo, false)
     falarAnunciosAposEntrar()
@@ -1017,6 +1022,7 @@ proc tratarEvento(ev: EventoChamada) =
   of aeMudo:
     if cham.ativa and ev.mudo != cham.mudo:
       cham.mudo = ev.mudo
+      tocarSom(if ev.mudo: sMudo else: sDesmudo)
       atualizarTela()
       # Com o foco no botão, o leitor de tela já lê o rótulo novo ("Microfone desativado"): falar repetiria.
       # Pelo atalho de fora da janela, o rótulo não é lido, então fala.
@@ -1064,6 +1070,7 @@ proc tratarEvento(ev: EventoChamada) =
       midiaReconectando.store(not ev.conectou)
       if cham.reconectando != not ev.conectou:
         cham.reconectando = not ev.conectou
+        if cham.reconectando: tocarSom(sRedeFraca)
         atualizarTela()
         falar(if cham.reconectando: TEXTO_RECONECTANDO else: TEXTO_RECONECTADO, false)
   of aeVideoParticipante:

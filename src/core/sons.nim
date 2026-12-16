@@ -33,6 +33,16 @@ type
     sConversasProntas ## nativo loaded_conversations: uma vez, quando o download das conversas termina
     sProximoAudio    ## nativo ptt_middle_fast (WhatsApp): o próximo áudio começou a tocar sozinho
     sFimAudios       ## nativo ptt_end_fast (WhatsApp): acabou a sequência de áudios
+    sMudo            ## nativo wa_call_mute (WhatsApp): você desligou o microfone na ligação
+    sDesmudo         ## nativo wa_call_unmute (WhatsApp): você ligou o microfone na ligação
+    sConectou        ## nativo wa_call_connect (WhatsApp): a ligação foi atendida
+    sSemResposta     ## nativo wa_call_timeout (WhatsApp): ligação feita que ninguém atendeu (no lugar do k4q)
+    sRedeFraca       ## nativo poor_network (WhatsApp): a conexão da ligação caiu e está reconectando
+    sEntrouChamada   ## nativo wa_call_join (WhatsApp): alguém entrou na ligação
+    sSaiuChamada     ## nativo wa_call_leave (WhatsApp): alguém saiu da ligação
+    sLigacaoGrupo    ## nativo incoming_group_call_ringtone (WhatsApp): toque da ligação de grupo recebida (loop)
+    sCancelarGravacao ## nativo wa_ptt_quick_cancel (WhatsApp): gravação de voz descartada
+    sPararGravacao   ## nativo wa_ptt_stop_record (WhatsApp): gravação parada para ouvir antes de enviar
 
   RegraSom = object
     chave: string      ## nome da linha no sons.cfg
@@ -59,7 +69,17 @@ const
     sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),
     sConversasProntas: RegraSom(chave: "conversas_prontas", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true),
     sProximoAudio:   RegraSom(chave: "proximo_audio",   padrao: "ptt_middle_fast.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sFimAudios:      RegraSom(chave: "fim_audios",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true)]
+    sFimAudios:      RegraSom(chave: "fim_audios",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true),
+    sMudo: RegraSom(chave: "mudo", padrao: "wa_call_mute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sDesmudo: RegraSom(chave: "desmudo", padrao: "wa_call_unmute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sConectou: RegraSom(chave: "ligacao_conectou", padrao: "wa_call_connect.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sSemResposta: RegraSom(chave: "sem_resposta", padrao: "wa_call_timeout.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sRedeFraca: RegraSom(chave: "rede_fraca", padrao: "poor_network.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sEntrouChamada: RegraSom(chave: "entrou_chamada", padrao: "wa_call_join.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sSaiuChamada: RegraSom(chave: "saiu_chamada", padrao: "wa_call_leave.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sLigacaoGrupo: RegraSom(chave: "ligacao_grupo", padrao: "incoming_group_call_ringtone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
+    sCancelarGravacao: RegraSom(chave: "cancelar_gravacao", padrao: "wa_ptt_quick_cancel.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sPararGravacao: RegraSom(chave: "parar_gravacao", padrao: "wa_ptt_stop_record.ogg", trocavel: false, cooldown: 0.0, nativo: true)]
   SONS_LIGACAO = {sLigacao, sChamando, sChamadaFim}   ## usam o volume da ligação
   # Arquivos embutidos no executável (caminho relativo a este .nim).
   DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "sons_sistema"   # sempre ao lado deste .nim, em qualquer PC
@@ -73,6 +93,16 @@ const
   BYTES_CONVERSAS = staticRead(DIR_SONS_SISTEMA / "loaded_conversations.mp3")
   BYTES_PROXIMO = staticRead(DIR_SONS_SISTEMA / "ptt_middle_fast.m4a")
   BYTES_FIM_AUDIOS = staticRead(DIR_SONS_SISTEMA / "ptt_end_fast.m4a")
+  BYTES_MUDO = staticRead(DIR_SONS_SISTEMA / "wa_call_mute.m4a")
+  BYTES_DESMUDO = staticRead(DIR_SONS_SISTEMA / "wa_call_unmute.m4a")
+  BYTES_CONECTOU = staticRead(DIR_SONS_SISTEMA / "wa_call_connect.m4a")
+  BYTES_SEM_RESPOSTA = staticRead(DIR_SONS_SISTEMA / "wa_call_timeout.m4a")
+  BYTES_REDE_FRACA = staticRead(DIR_SONS_SISTEMA / "poor_network.m4a")
+  BYTES_ENTROU = staticRead(DIR_SONS_SISTEMA / "wa_call_join.m4a")
+  BYTES_SAIU = staticRead(DIR_SONS_SISTEMA / "wa_call_leave.m4a")
+  BYTES_LIG_GRUPO = staticRead(DIR_SONS_SISTEMA / "incoming_group_call_ringtone.ogg")
+  BYTES_CANCELAR_GRAV = staticRead(DIR_SONS_SISTEMA / "wa_ptt_quick_cancel.m4a")
+  BYTES_PARAR_GRAV = staticRead(DIR_SONS_SISTEMA / "wa_ptt_stop_record.ogg")
   EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
   ALIAS_MCI = "lzsom"
 
@@ -134,6 +164,16 @@ proc bytesEmbutidos(nome: string): string =
   of "loaded_conversations.mp3": BYTES_CONVERSAS
   of "ptt_middle_fast.m4a": BYTES_PROXIMO
   of "ptt_end_fast.m4a": BYTES_FIM_AUDIOS
+  of "wa_call_mute.m4a": BYTES_MUDO
+  of "wa_call_unmute.m4a": BYTES_DESMUDO
+  of "wa_call_connect.m4a": BYTES_CONECTOU
+  of "wa_call_timeout.m4a": BYTES_SEM_RESPOSTA
+  of "poor_network.m4a": BYTES_REDE_FRACA
+  of "wa_call_join.m4a": BYTES_ENTROU
+  of "wa_call_leave.m4a": BYTES_SAIU
+  of "incoming_group_call_ringtone.ogg": BYTES_LIG_GRUPO
+  of "wa_ptt_quick_cancel.m4a": BYTES_CANCELAR_GRAV
+  of "wa_ptt_stop_record.ogg": BYTES_PARAR_GRAV
   else: ""
 
 proc caminhoNativo(nome: string): string =
@@ -354,6 +394,7 @@ type
     scNenhum
     scChamando     ## ligação feita: ringback_tone em loop
     scRecebendo    ## ligação recebida: k5b em loop
+    scRecebendoGrupo ## ligação de grupo recebida: toque de grupo do WhatsApp em loop
 
 const
   LIMITE_LOOP_CHAMADA_SEG = 90.0   ## vigia: nenhum toque de ligação passa disto, mesmo que o aviso de fim se perca
@@ -384,7 +425,10 @@ proc somChamadaIniciar*(tipo: SomChamada) =
   if tipo == scNenhum: return
   try:
     garantirConfig()
-    let s = if tipo == scChamando: sChamando else: sLigacao
+    let s = case tipo
+            of scChamando: sChamando
+            of scRecebendoGrupo: sLigacaoGrupo
+            else: sLigacao
     if not escolhas[s].ativo or volLigacao <= 0: return
     somChamadaAtual = tipo
     somChamadaDesde = epochTime()
@@ -395,12 +439,13 @@ proc somChamadaIniciar*(tipo: SomChamada) =
   except Exception:
     registrarExcecao("Erro ao tocar o som da ligação")
 
-proc somChamadaFim*() =
+proc somChamadaFim*(semResposta = false) =
   ## Ligação encerrada (por qualquer motivo): para qualquer loop e toca o k4q uma única vez.
+  ## `semResposta`: ligação feita que ninguém atendeu, toca o som de "não atendeu" do WhatsApp no lugar.
   somChamadaParar()
   if fimJaTocado: return
   fimJaTocado = true
-  tocarSom(sChamadaFim)
+  tocarSom(if semResposta: sSemResposta else: sChamadaFim)
 
 proc somChamadaTick*() =
   ## A janela da ligação chama a cada ~250 ms: vigia do tempo máximo e beep de reserva.

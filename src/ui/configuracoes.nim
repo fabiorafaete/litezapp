@@ -187,7 +187,17 @@ proc nomesSons(): array[Som, string] =
    t("Carregando conversas", "Loading chats", "Cargando chats"),
    t("Conversas carregadas", "Chats loaded", "Chats cargados"),
    t("Próximo áudio", "Next voice message", "Siguiente audio"),
-   t("Fim dos áudios", "End of voice messages", "Fin de los audios")]
+   t("Fim dos áudios", "End of voice messages", "Fin de los audios"),
+   t("Microfone desligado na ligação", "Microphone muted in call", "Micrófono silenciado en la llamada"),
+   t("Microfone ligado na ligação", "Microphone unmuted in call", "Micrófono activado en la llamada"),
+   t("Ligação atendida", "Call answered", "Llamada contestada"),
+   t("Ninguém atendeu", "No answer", "Nadie contestó"),
+   t("Conexão fraca na ligação", "Weak connection in call", "Conexión débil en la llamada"),
+   t("Alguém entrou na ligação", "Someone joined the call", "Alguien entró en la llamada"),
+   t("Alguém saiu da ligação", "Someone left the call", "Alguien salió de la llamada"),
+   t("Ligação de grupo recebida", "Incoming group call", "Llamada de grupo entrante"),
+   t("Gravação descartada", "Recording discarded", "Grabación descartada"),
+   t("Gravação parada para ouvir", "Recording stopped to review", "Grabación detenida para escuchar")]
 
 proc textoArquivoPadrao(): string =
   t("(arquivo padrão)", "(default file)", "(archivo predeterminado)")

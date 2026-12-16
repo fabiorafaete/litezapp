@@ -2072,7 +2072,7 @@ proc iniciarGravacaoAplicativos*(pids: openArray[uint32], comVoz: bool): bool =
       "Grabando el audio de las aplicaciones elegidas y tu voz."))
   true
 
-proc pararGravacao*(enviar: bool): string =
+proc pararGravacao*(enviar: bool, somEnvio = true): string =
   if not gravando: return ""
   var pcmData: pointer = nil
   let pcmSize = stop_miniaudio_capture(addr pcmData)
@@ -2084,7 +2084,7 @@ proc pararGravacao*(enviar: bool): string =
       {.emit: "free(`pcmData`);".}
     return ""
 
-  tocarSom(sGravacaoEnvio)         # k67 na hora em que solta, antes de codificar (a codificação demora conforme o tamanho)
+  if somEnvio: tocarSom(sGravacaoEnvio)         # k67 na hora em que solta, antes de codificar (a codificação demora conforme o tamanho)
   # Nome único: uma gravação ainda na fila de envio (sem internet) não é sobrescrita pela próxima.
   let arqOgg = getTempDir() / ("zapacessivel_gravacao_" & $GetTickCount64() & ".ogg")
   if fileExists(arqOgg):
