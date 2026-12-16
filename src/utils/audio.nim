@@ -79,6 +79,7 @@ static volatile int g_capPaused = 0;
 static int g_capDeviceLigado = 0;
 static volatile float g_capNivelAtual = 0.0f;     /* pico 0..1 do bloco mais recente, para o medidor */
 static char g_dispositivoEntradaPreferido[256] = ""; /* "" = padrão do sistema */
+static char g_dispositivoSaidaPreferido[256] = "";  /* "" = padrão do sistema */
 
 /* ma_device/ma_engine guardam o PONTEIRO do contexto que recebem (não copiam) e o usam durante toda
    a vida deles — por isso o contexto de cada um precisa ser global/persistente, nunca uma variável
@@ -214,6 +215,8 @@ int lz_audio_listar_dispositivos(int tipoCaptura, char out[][256], int maxN) {
    padrão funcionou — sem motor de áudio até preaquecerMotorAudio tentar de novo. Em qualquer caso
    que não seja 0, o engine sai desta função num estado utilizável. */
 int lz_audio_definir_saida(ma_engine* engine, const char* nome) {
+    strncpy(g_dispositivoSaidaPreferido, nome ? nome : "", sizeof(g_dispositivoSaidaPreferido) - 1);
+    g_dispositivoSaidaPreferido[sizeof(g_dispositivoSaidaPreferido) - 1] = 0;
     /* ma_engine guarda o PONTEIRO do contexto (cfg.pContext), não uma cópia — por isso o
        ma_context_init abaixo tem que ser direto em g_outCtx (endereço global estável), nunca numa
        variável local, senão o engine fica com um ponteiro para memória da pilha já desfeita. */
@@ -254,6 +257,70 @@ void lz_audio_definir_entrada_preferida(const char* nome) {
 }
 
 float lz_audio_nivel_captura_atual(void) { return g_capNivelAtual; }
+
+/* Teste do microfone com retorno: o que entra no microfone sai na hora no dispositivo de saída escolhido
+   (aparelho duplex: um callback lê o microfone e escreve na saída). Também mede o pico para o medidor. */
+
+static ma_context g_monCtx;
+static int g_monCtxValido = 0;
+static ma_device g_monDevice;
+static int g_monLigado = 0;
+
+static void lz_monitor_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    (void)pDevice;
+    if (!pOutput || frameCount == 0) return;
+    if (!pInput) { memset(pOutput, 0, (size_t)frameCount * 2); return; }
+    const int16_t* in = (const int16_t*)pInput;
+    int32_t pico = 0;
+    for (ma_uint32 i = 0; i < frameCount; i++) {
+        int32_t v = (int32_t)in[i];
+        int32_t a = v < 0 ? -v : v;
+        if (a > pico) pico = a;
+    }
+    g_capNivelAtual = (float)pico / 32768.0f;
+    memcpy(pOutput, pInput, (size_t)frameCount * 2);
+}
+
+int lz_monitor_microfone_iniciar(void) {
+    if (g_monLigado || g_isCapturing) return -1;
+    g_capNivelAtual = 0.0f;
+    ma_device_config config = ma_device_config_init(ma_device_type_duplex);
+    config.capture.format   = ma_format_s16;
+    config.capture.channels = 1;
+    config.playback.format   = ma_format_s16;
+    config.playback.channels = 1;
+    config.sampleRate       = 48000;
+    config.periodSizeInMilliseconds = 10;   /* atraso curto: ouvir a própria voz quase na hora */
+    config.dataCallback     = lz_monitor_callback;
+    static ma_device_id idEnt, idSai;
+    ma_context* pCtx = NULL;
+    if (g_monCtxValido) { ma_context_uninit(&g_monCtx); g_monCtxValido = 0; }
+    if (ma_context_init(NULL, 0, NULL, &g_monCtx) == MA_SUCCESS) {
+        g_monCtxValido = 1;
+        pCtx = &g_monCtx;
+        if (lz_audio_achar_id(&g_monCtx, 1, g_dispositivoEntradaPreferido, &idEnt)) config.capture.pDeviceID = &idEnt;
+        if (lz_audio_achar_id(&g_monCtx, 0, g_dispositivoSaidaPreferido, &idSai)) config.playback.pDeviceID = &idSai;
+    }
+    if (ma_device_init(pCtx, &config, &g_monDevice) != MA_SUCCESS) {
+        if (g_monCtxValido) { ma_context_uninit(&g_monCtx); g_monCtxValido = 0; }
+        return -3;
+    }
+    if (ma_device_start(&g_monDevice) != MA_SUCCESS) {
+        ma_device_uninit(&g_monDevice);
+        if (g_monCtxValido) { ma_context_uninit(&g_monCtx); g_monCtxValido = 0; }
+        return -4;
+    }
+    g_monLigado = 1;
+    return 0;
+}
+
+void lz_monitor_microfone_parar(void) {
+    if (!g_monLigado) return;
+    ma_device_uninit(&g_monDevice);
+    if (g_monCtxValido) { ma_context_uninit(&g_monCtx); g_monCtxValido = 0; }
+    g_monLigado = 0;
+    g_capNivelAtual = 0.0f;
+}
 
 int start_miniaudio_capture(void) {
     if (g_isCapturing) return -1;
@@ -1103,6 +1170,8 @@ proc pause_miniaudio_capture(p: cint) {.importc, nodecl.}
 proc lz_audio_listar_dispositivos(tipoCaptura: cint, outNomes: pointer, maxN: cint): cint {.importc, nodecl.}
 proc lz_audio_definir_entrada_preferida(nome: cstring) {.importc, nodecl.}
 proc lz_audio_nivel_captura_atual(): cfloat {.importc, nodecl.}
+proc lz_monitor_microfone_iniciar(): cint {.importc, nodecl.}
+proc lz_monitor_microfone_parar() {.importc, nodecl.}
 proc gravar_pcm_para_ogg_opus(filename: cstring, pcmData: ptr int16, totalSamples: csize_t, sampleRate: cint, channels: cint): cint {.importc, nodecl.}
 
 type
@@ -1286,16 +1355,14 @@ proc iniciarTesteMicrofone*(): bool =
   ## Abre o microfone só para o medidor de volume da aba "Dispositivos de Som" — sem gravar
   ## nenhuma mensagem de voz. Recusa se já há uma gravação real em andamento.
   if gravando or testandoMicrofone: return false
-  if start_miniaudio_capture() != 0: return false
+  # Com retorno: a voz sai na hora no fone/alto-falante escolhido.
+  if lz_monitor_microfone_iniciar() != 0: return false
   testandoMicrofone = true
   true
 
 proc pararTesteMicrofone*() =
   if not testandoMicrofone: return
-  var pcmData: pointer = nil
-  discard stop_miniaudio_capture(addr pcmData)   # descarta: é só teste, não vira mensagem
-  if pcmData != nil:
-    {.emit: "free(`pcmData`);".}
+  lz_monitor_microfone_parar()
   testandoMicrofone = false
 
 var saidaJaAvisada = ""   ## evita repetir o aviso de voz a cada 5s enquanto a troca fica bloqueada

@@ -562,7 +562,7 @@ proc tratarComandoDispositivos(id, code: int) =
         discard SetTimer(hwndCfg, TIMER_MEDIDOR_MIC_ID, 100, nil)
         discard SetTimer(hwndCfg, TIMER_FALA_MIC_ID, 900, nil)
         setWinText(hwndBtnTestarMic, t("Parar teste", "Stop test", "Detener prueba"))
-        falar(t("Testando microfone. Fale perto do microfone para ouvir o nível.", "Testing microphone. Speak near the microphone to hear the level.", "Probando el micrófono. Habla cerca del micrófono para oír el nivel."))
+        falar(t("Testando microfone. Você ouve a sua voz na hora; use fone de ouvido para não dar eco.", "Testing microphone. You hear your voice live; use headphones to avoid echo.", "Probando el micrófono. Oyes tu voz al momento; usa auriculares para evitar eco."))
         testandoMic = true
       else:
         falar(t("Não foi possível abrir o microfone para teste.", "Couldn't open the microphone for testing.", "No se pudo abrir el micrófono para la prueba."))
