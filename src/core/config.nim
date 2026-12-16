@@ -57,6 +57,8 @@ type
     baixarMidiasAuto: bool
     dispositivoSaidaId: string
     dispositivoEntradaId: string
+    atalhoMostrarMods: int       ## RegisterHotKey: 1 Alt, 2 Ctrl, 4 Shift, 8 Win. 0 = nenhum.
+    atalhoMostrarTecla: int      ## código virtual. 0 = atalho para mostrar a janela desligado.
 
 var
   cfg: Config
@@ -93,6 +95,8 @@ proc salvarConfig*() =
     t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
+    if cfg.atalhoMostrarTecla > 0:
+      t.add "atalho_mostrar=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
     writeFile(arquivoConfig(), t)
     baixarMidiasAutoLigado = cfg.baixarMidiasAuto
     idiomaUi = cfg.idioma.ord
@@ -132,6 +136,16 @@ proc carregarConfig*() =
       of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
+      of "atalho_mostrar":
+        let partes = valor.split(',')
+        if partes.len == 2:
+          try:
+            let mods = parseInt(partes[0].strip()) and 0x0F
+            let tecla = parseInt(partes[1].strip())
+            if tecla in 1..254:
+              cfg.atalhoMostrarMods = mods
+              cfg.atalhoMostrarTecla = tecla
+          except ValueError: discard
       else: discard
     if not jaEscolheu:
       cfg.idioma = idiomaDoSistema()
@@ -238,4 +252,16 @@ proc definirDispositivoSaidaId*(v: string) =
 proc definirDispositivoEntradaId*(v: string) =
   garantirConfig()
   cfg.dispositivoEntradaId = v
+  salvarConfig()
+
+proc atalhoMostrar*(): tuple[mods, tecla: int] =
+  ## Combinação global que traz a janela principal. tecla 0 = nenhuma.
+  garantirConfig()
+  (cfg.atalhoMostrarMods, cfg.atalhoMostrarTecla)
+
+proc definirAtalhoMostrar*(mods, tecla: int) =
+  garantirConfig()
+  cfg.atalhoMostrarMods = mods and 0x0F
+  cfg.atalhoMostrarTecla = if tecla in 1..254: tecla else: 0
+  if cfg.atalhoMostrarTecla == 0: cfg.atalhoMostrarMods = 0
   salvarConfig()

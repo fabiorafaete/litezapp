@@ -253,7 +253,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblNaoLidas, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -288,6 +288,7 @@ proc controlesPainelMsg(): seq[HWND] =
   if comAvisos:
     result.add hwndLblCom
     result.add hwndListCom
+  result.add hwndLblNaoLidas
   result.add hwndListMsg
   if somenteLeituraCom():
     result.add hwndAvisoSoAdmin
@@ -394,6 +395,8 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndLblCom    = rotulo("Grupos da comunidade")
   hwndListCom   = lista(ID_LIST_COM)
   hwndBtnMaisOpcoes = btn("Mais opções", ID_BTN_MAIS_OPCOES)
+  hwndLblNaoLidas = CreateWindowExW(0, "EDIT", "",
+    WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndListMsg   = lista(ID_LIST_MSG)
   # Listas nascem com uma linha "Carregando..." (vazias, o leitor de tela anunciaria "desconhecido").
   for h in [hwndListConv, hwndListMsg]:
@@ -490,6 +493,9 @@ proc layoutChat*(w, h: int) =
     topo += 22
     mover(hwndListCom, lw, topo, rw, altCom)
     topo += altCom
+  if painelMsgAberto:
+    mover(hwndLblNaoLidas, lw, topo, rw, 22)
+    topo += 22
   let altAviso = 36
   mover(hwndListMsg, lw, topo, rw, max(base - topo - (if somenteLeituraCom(): altAviso else: 140), 50))
   mover(hwndAvisoSoAdmin, lw, base - altAviso, rw, altAviso)
@@ -525,7 +531,6 @@ proc atualizarBarraVoz() =
                else: t("Mensagem de voz", "Voice message", "Mensaje de voz")
   if getWinText(hwndBtnGravar) != rotulo: setWinText(hwndBtnGravar, rotulo)
   if painelMsgAberto:
-    let enviava = hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0 and IsWindowEnabled(hwndBtnEnviar) != 0
     let ativos = if somenteLeituraCom(): newSeq[HWND]() else: botoesBarra()
     let f = GetFocus()
     for hb in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc]:
@@ -533,8 +538,6 @@ proc atualizarBarraVoz() =
     if f != 0 and f notin ativos and
        f in [hwndBtnReprod, hwndBtnDescartar, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc]:
       discard SetFocus(if somenteLeituraCom(): hwndListMsg else: hwndEditMsg)
-    if hwndBtnEnviar in ativos and not enviava:
-      falar(t("Enviar disponível.", "Send is available.", "Enviar está disponible."), false)
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
 
 proc sincronizarBotaoEnviar() =
@@ -629,6 +632,33 @@ proc focarComposicao() =
   ## Área de baixo da conversa: o campo de escrever ou, quando só admins enviam, o aviso.
   if chatAbertoId.endsWith("@newsletter"): irParaUltimaMensagem()
   else: discard SetFocus(if somenteLeituraCom(): hwndAvisoSoAdmin else: hwndEditMsg)
+
+proc textoNaoLidasAbertas(): string =
+  ## Mesma frase da lista de conversas, para o Shift+Tab cair nela dentro de qualquer conversa.
+  let n = naoLidasAoEntrar
+  if n <= 0: t("Nenhuma mensagem não lida", "No unread messages", "Ningún mensaje no leído")
+  elif n == 1: t("1 mensagem não lida", "1 unread message", "1 mensaje no leído")
+  else: $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
+
+proc atualizarTextoNaoLidas() =
+  if hwndLblNaoLidas == 0: return
+  let s = textoNaoLidasAbertas()
+  if getWinText(hwndLblNaoLidas) != s: setWinText(hwndLblNaoLidas, s)
+
+proc focarNaoLidas() =
+  ## Shift+Tab dentro da conversa: o foco cai em "1 mensagem não lida" ou "N mensagens não lidas".
+  atualizarTextoNaoLidas()
+  discard SetFocus(hwndLblNaoLidas)
+
+proc focarMensagensDesdeNaoLidas() =
+  ## Seta para baixo (ou Tab) a partir das não lidas: entra no histórico.
+  ## Com não lidas, começa na mais antiga delas; sem nenhuma, na mais recente.
+  ## A seleção muda antes do foco, para a fala do foco ser a mensagem certa.
+  let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
+  if total > 0:
+    let sel = if naoLidasAoEntrar > 0: max(0, total - naoLidasAoEntrar) else: total - 1
+    discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+  discard SetFocus(hwndListMsg)
 
 proc focarUltimaMensagem() =
   ## Volta da área de baixo para a lista de mensagens, na mensagem selecionada (ou na última).

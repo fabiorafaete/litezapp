@@ -8,6 +8,7 @@ import winim/lean
 import winutil
 import tema
 import config
+import segundoplano
 import i18n
 import emojis
 import autostart
@@ -53,6 +54,13 @@ const
   ID_CHK_AUTO_UPDATE  = 205
   ID_CHK_NOTIFICACAO  = 206
   ID_BTN_RESTAURAR    = 207
+  ID_EDIT_ATALHO      = 208
+  ID_BTN_DEFINIR_ATALHO = 209
+  ID_BTN_LIMPAR_ATALHO  = 210
+  MOD_ALT_MOSTRAR = 0x0001
+  MOD_CTRL_MOSTRAR = 0x0002
+  MOD_SHIFT_MOSTRAR = 0x0004
+  MOD_WIN_MOSTRAR = 0x0008
   IDIOMAS_TEXTO = ["Português", "English", "Español"]
   # Controles da aba Sons do Aplicativo
   ID_TRACK_VOL_GERAL   = 300
@@ -117,7 +125,9 @@ var
   # Controles da aba Geral (guardados à parte para ler/ajustar o estado deles)
   hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar: HWND
   hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar: HWND
-  hwndLblIdioma, hwndLblTema: HWND
+  hwndLblIdioma, hwndLblTema, hwndLblAtalho, hwndEditAtalho: HWND
+  hwndBtnDefinirAtalho, hwndBtnLimparAtalho: HWND
+  capturandoAtalho = false
   # Controles da aba Sons do Aplicativo
   hwndTrackVolGeral, hwndTrackVolLigacao: HWND
   hwndListaSons: HWND                   ## lista única dos 7 sons: setas navega e toca
@@ -144,10 +154,13 @@ type
     tema: config.Tema
     dispositivoSaida, dispositivoEntrada: string
     volumeGeral, volumeLigacao: int
+    atalhoMods, atalhoTecla: int
     somAtivo: array[Som, bool]
     comboIdxSom: array[Som, int]   ## índice no combo de arquivo (0 = padrão); só usado se trocável
 
 var snapshotAbertura: SnapshotConfig
+
+proc atualizarCampoAtalho()
 
 proc nomesAbas(): array[N_ABAS, string] =
   [t("Geral", "General", "General"),
@@ -207,6 +220,10 @@ proc aplicarTextosConfiguracoes() =
   if hwndChkAutoUpdate != 0: setWinText(hwndChkAutoUpdate, t("Verificar atualizações automaticamente", "Check for updates automatically", "Buscar actualizaciones automáticamente"))
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
+  if hwndLblAtalho != 0: setWinText(hwndLblAtalho, t("Atalho para mostrar a janela", "Shortcut to show the window", "Atajo para mostrar la ventana"))
+  if hwndBtnDefinirAtalho != 0: setWinText(hwndBtnDefinirAtalho, t("Definir atalho", "Set shortcut", "Definir atajo"))
+  if hwndBtnLimparAtalho != 0: setWinText(hwndBtnLimparAtalho, t("Limpar atalho", "Clear shortcut", "Quitar atajo"))
+  atualizarCampoAtalho()
   if hwndLblVolGeral != 0: setWinText(hwndLblVolGeral, t("Volume geral", "Overall volume", "Volumen general"))
   if hwndLblVolLigacao != 0: setWinText(hwndLblVolLigacao, t("Volume do toque de ligação", "Ringtone volume", "Volumen del tono de llamada"))
   if hwndLblListaSons != 0: setWinText(hwndLblListaSons, t("Sons (setas para ouvir cada um)", "Sounds (arrows to hear each one)", "Sonidos (flechas para oír cada uno)"))
@@ -300,6 +317,92 @@ proc marcarCheckbox(hwnd: HWND, marcado: bool) =
 proc checkboxMarcado(hwnd: HWND): bool =
   SendMessageW(hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED
 
+proc nomeTeclaVirtual(vk: int): string =
+  var scan = MapVirtualKeyW(vk.UINT, 0).int32   # MAPVK_VK_TO_VSC
+  if vk in [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_INSERT, VK_DELETE, VK_HOME, VK_END,
+            VK_PRIOR, VK_NEXT, VK_DIVIDE, VK_NUMLOCK]:
+    scan = scan or (1'i32 shl 24)
+  var buf: array[64, uint16]
+  let n = GetKeyNameTextW(scan shl 16, addr buf[0], buf.len.int32)
+  if n <= 0: return "VK" & $vk
+  wcharToUtf8(addr buf[0], n)
+
+proc textoAtalhoMostrar(mods, tecla: int): string =
+  if tecla <= 0:
+    return t("Nenhum", "None", "Ninguno")
+  var partes: seq[string] = @[]
+  if (mods and MOD_CTRL_MOSTRAR) != 0: partes.add "Ctrl"
+  if (mods and MOD_ALT_MOSTRAR) != 0: partes.add "Alt"
+  if (mods and MOD_SHIFT_MOSTRAR) != 0: partes.add "Shift"
+  if (mods and MOD_WIN_MOSTRAR) != 0: partes.add "Win"
+  partes.add nomeTeclaVirtual(tecla)
+  result = partes[0]
+  for i in 1 ..< partes.len: result.add "+" & partes[i]
+
+proc textoCampoAtalho(): string =
+  if capturandoAtalho:
+    return t("Pressione as teclas do atalho. Esc cancela.",
+             "Press the shortcut keys. Esc cancels.",
+             "Pulse las teclas del atajo. Esc cancela.")
+  let at = config.atalhoMostrar()
+  t("Atalho para mostrar a janela: ", "Shortcut to show the window: ", "Atajo para mostrar la ventana: ") &
+    textoAtalhoMostrar(at.mods, at.tecla)
+
+proc atualizarCampoAtalho() =
+  if hwndEditAtalho != 0: setWinText(hwndEditAtalho, textoCampoAtalho())
+
+proc modsAtalhoAgora(): int =
+  if (GetKeyState(VK_CONTROL) and 0x8000) != 0: result = result or MOD_CTRL_MOSTRAR
+  if (GetKeyState(VK_MENU) and 0x8000) != 0: result = result or MOD_ALT_MOSTRAR
+  if (GetKeyState(VK_SHIFT) and 0x8000) != 0: result = result or MOD_SHIFT_MOSTRAR
+  if (GetKeyState(VK_LWIN) and 0x8000) != 0 or (GetKeyState(VK_RWIN) and 0x8000) != 0:
+    result = result or MOD_WIN_MOSTRAR
+
+proc gravarAtalhoMostrar(mods, tecla: int) =
+  let anterior = config.atalhoMostrar()
+  config.definirAtalhoMostrar(mods, tecla)
+  if aplicarAtalhoMostrar(mods, tecla):
+    atualizarCampoAtalho()
+    if tecla <= 0:
+      falar(t("Atalho removido.", "Shortcut cleared.", "Atajo quitado."))
+    else:
+      falar(t("Atalho definido: ", "Shortcut set: ", "Atajo definido: ") & textoAtalhoMostrar(mods, tecla) & ".")
+    return
+  config.definirAtalhoMostrar(anterior.mods, anterior.tecla)
+  discard aplicarAtalhoMostrar(anterior.mods, anterior.tecla)
+  atualizarCampoAtalho()
+  falar(t("Essa combinação já está em uso. O atalho anterior foi mantido.",
+          "That combination is already in use. The previous shortcut was kept.",
+          "Esa combinación ya está en uso. Se mantuvo el atajo anterior."))
+
+proc teclaEhModificador(vk: int): bool =
+  vk in [VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL,
+         VK_MENU, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN]
+
+proc consumirTeclaAtalho(msg: MSG): bool =
+  ## true = a mensagem foi do modo "definir atalho" e não segue para o diálogo.
+  if not capturandoAtalho: return false
+  if msg.message notin [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]: return false
+  if (msg.lParam and (1 shl 30)) != 0: return true
+  let vk = msg.wParam.int
+  if teclaEhModificador(vk): return true
+  if vk == VK_ESCAPE.int:
+    capturandoAtalho = false
+    atualizarCampoAtalho()
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
+    return true
+  if vk == VK_TAB.int: return true
+  let mods = modsAtalhoAgora()
+  let ehFuncao = vk >= VK_F1.int and vk <= VK_F24.int
+  if mods == 0 and not ehFuncao:
+    falar(t("Use Ctrl, Alt, Shift ou a tecla Windows junto com outra tecla. Teclas de função podem ir sozinhas.",
+            "Use Ctrl, Alt, Shift or the Windows key with another key. Function keys can be used alone.",
+            "Use Ctrl, Alt, Shift o la tecla Windows junto con otra tecla. Las teclas de función pueden ir solas."))
+    return true
+  capturandoAtalho = false
+  gravarAtalhoMostrar(mods, vk)
+  true
+
 proc recarregarControlesGeral() =
   ## Lê o estado atual (config.cfg + registro do Windows) e reflete nos controles — usado ao abrir
   ## a janela e depois de "Restaurar padrões".
@@ -310,6 +413,13 @@ proc recarregarControlesGeral() =
   discard SendMessageW(hwndCbTema, CB_SETCURSEL, config.tema().ord.WPARAM, 0)
   marcarCheckbox(hwndChkAutoUpdate, config.verificarAtualizacoesAuto())
   marcarCheckbox(hwndChkNotificacao, config.mostrarNotificacaoMensagem())
+  if not capturandoAtalho:
+    atualizarCampoAtalho()
+    let at = config.atalhoMostrar()
+    if not aplicarAtalhoMostrar(at.mods, at.tecla):
+      falar(t("Essa combinação já está em uso por outro programa.",
+              "That combination is already in use by another program.",
+              "Esa combinación ya está en uso por otro programa."))
 
 proc somSelecionado(): Som =
   ## Som da linha atualmente selecionada na lista (nunca -1: a lista sempre tem seleção após criada).
@@ -536,6 +646,18 @@ proc tratarComandoGeral(id, code: int) =
     if code == BN_CLICKED: config.definirVerificarAtualizacoesAuto(checkboxMarcado(hwndChkAutoUpdate))
   of ID_CHK_NOTIFICACAO:
     if code == BN_CLICKED: config.definirMostrarNotificacaoMensagem(checkboxMarcado(hwndChkNotificacao))
+  of ID_BTN_DEFINIR_ATALHO:
+    if code == BN_CLICKED:
+      capturandoAtalho = true
+      atualizarCampoAtalho()
+      if hwndEditAtalho != 0: discard SetFocus(hwndEditAtalho)
+      falar(t("Pressione as teclas do atalho. Esc cancela.",
+              "Press the shortcut keys. Esc cancels.",
+              "Pulse las teclas del atajo. Esc cancela."))
+  of ID_BTN_LIMPAR_ATALHO:
+    if code == BN_CLICKED:
+      capturandoAtalho = false
+      gravarAtalhoMostrar(0, 0)
   of ID_BTN_RESTAURAR:
     if code == BN_CLICKED:
       if MessageBoxW(hwndCfg,
@@ -544,6 +666,7 @@ proc tratarComandoGeral(id, code: int) =
             "Esto vuelve todas las opciones de la pestaña General al valor inicial.\n\n¿Continuar?"),
           t("Restaurar padrões", "Restore defaults", "Restaurar valores"),
           MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) == IDYES:
+        capturandoAtalho = false
         config.restaurarPadroes()
         if autostart.autostartAtivo(): discard autostart.definirAutostart(false)
         tema.recarregar()
@@ -570,6 +693,9 @@ proc capturarSnapshot(): SnapshotConfig =
   result.dispositivoEntrada = config.dispositivoEntradaId()
   result.volumeGeral = sons.volumeSons()
   result.volumeLigacao = sons.volumeLigacao()
+  let atalho = config.atalhoMostrar()
+  result.atalhoMods = atalho.mods
+  result.atalhoTecla = atalho.tecla
   let arquivos = sons.listarArquivosSons()
   for s in Som:
     result.somAtivo[s] = sons.somAtivo(s)
@@ -597,6 +723,8 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   config.definirDispositivoEntradaId(s.dispositivoEntrada)
   sons.definirVolume(s.volumeGeral)
   sons.definirVolumeLigacao(s.volumeLigacao)
+  capturandoAtalho = false
+  config.definirAtalhoMostrar(s.atalhoMods, s.atalhoTecla)
   let arquivos = sons.listarArquivosSons()
   for som in Som:
     sons.definirAtivo(som, s.somAtivo[som])
@@ -664,6 +792,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     layout(hwnd)
     return 0
   of WM_KEYDOWN:
+    if capturandoAtalho: return 0
     if wParam == VK_ESCAPE:
       # Esc equivale a Cancelar (convenção padrão de diálogo): desfaz o que foi mudado nesta sessão.
       restaurarSnapshot(snapshotAbertura)
@@ -816,11 +945,22 @@ proc criarAbaGeral(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndCbTema = comboboxLista(hInst, pai, ID_CB_TEMA, 160, y0 + 124, 220, nomesTemas())
   hwndChkAutoUpdate = checkbox(hInst, pai, "Verificar atualizações automaticamente", ID_CHK_AUTO_UPDATE, 16, y0 + 158, 440)
   hwndChkNotificacao = checkbox(hInst, pai, "Mostrar notificação ao receber mensagem", ID_CHK_NOTIFICACAO, 16, y0 + 186, 440)
+  hwndLblAtalho = rotulo(hInst, pai, "Atalho para mostrar a janela", 16, y0 + 220, 500, 20)
+  hwndEditAtalho = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
+    WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL,
+    16, (y0 + 242).int32, 220, 26, pai, cast[HMENU](ID_EDIT_ATALHO), hInst, nil)
+  hwndBtnDefinirAtalho = CreateWindowW("BUTTON", "Definir atalho",
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 246, (y0 + 240).int32, 140, 28,
+    pai, cast[HMENU](ID_BTN_DEFINIR_ATALHO), hInst, nil)
+  hwndBtnLimparAtalho = CreateWindowW("BUTTON", "Limpar atalho",
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 394, (y0 + 240).int32, 140, 28,
+    pai, cast[HMENU](ID_BTN_LIMPAR_ATALHO), hInst, nil)
   hwndBtnRestaurar = CreateWindowW("BUTTON", "Restaurar padrões",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 224).int32, 170, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 280).int32, 170, 28,
     pai, cast[HMENU](ID_BTN_RESTAURAR), hInst, nil)
   result = @[hwndLblIdioma, hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
-             hwndLblTema, hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar]
+             hwndLblTema, hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao,
+             hwndLblAtalho, hwndEditAtalho, hwndBtnDefinirAtalho, hwndBtnLimparAtalho, hwndBtnRestaurar]
 
 proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   initCommonControls()
@@ -880,6 +1020,7 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
 
   var msg: MSG
   while GetMessageW(msg.addr, 0, 0, 0) != 0:
+    if consumirTeclaAtalho(msg): continue
     if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and
        (GetKeyState(VK_CONTROL) and 0x8000) != 0 and (GetKeyState(VK_MENU) and 0x8000) == 0 and
        (msg.lParam and (1 shl 30)) == 0:

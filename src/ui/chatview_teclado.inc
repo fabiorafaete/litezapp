@@ -14,6 +14,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     let ctrlChar = (GetKeyState(VK_CONTROL) and 0x8000) != 0
     if altChar and not ctrlChar and (msg.wParam == ord('r').WPARAM or msg.wParam == ord('R').WPARAM):
       return true
+    if altChar and not ctrlChar and (msg.wParam == ord('e').WPARAM or msg.wParam == ord('E').WPARAM):
+      return true
     if not altChar and not ctrlChar and msg.wParam in ord('1').WPARAM .. ord('6').WPARAM:
       return true
     if not altChar and not ctrlChar and (msg.wParam == ord('r').WPARAM or msg.wParam == ord('R').WPARAM):
@@ -81,6 +83,22 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if ctrlOn and not altOn and msg.wParam == ord('I').WPARAM:
       if not repetidaTecla: abrirDadosContato(foco)
       return true
+
+  if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('E').WPARAM:
+    if not repetidaTecla and not bloqueadoSomenteLeitura() and not chatAbertoId.endsWith("@newsletter"):
+      let idxE = indiceMsgSelecionada()
+      if idxE >= 0 and idxE < msgsAtuais.len and not ehApagada(msgsAtuais[idxE]) and
+         msgsAtuais[idxE].id.len > 0 and not msgsAtuais[idxE].id.startsWith("lzstreact_"):
+        if not marcada(msgsAtuais[idxE].id):
+          modoSel = true
+          discard alternarMarca(msgsAtuais[idxE].id)
+          redesenharMarcas(idxE)
+        iniciarResposta(msgsAtuais[idxE])
+      else:
+        falar(t("Não é possível responder a esta mensagem.", "You can't reply to this message.", "No puedes responder a este mensaje."))
+    elif not repetidaTecla and chatAbertoId.endsWith("@newsletter"):
+      falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
+    return true
 
   if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('R').WPARAM:
     if not repetidaTecla:
@@ -171,6 +189,13 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('E').WPARAM and chamadaAtiva():
     if not repetidaTecla: alternarCameraLigacao()
     return true
+  # "1 mensagem não lida" / "N mensagens não lidas": Shift+Tab cai aqui. Seta para baixo entra no histórico.
+  if foco == hwndLblNaoLidas and chatAbertoId.len > 0 and not ctrlOn and not altOn:
+    if msg.wParam == VK_DOWN or msg.wParam == VK_RETURN:
+      if not repetidaTecla or msg.wParam == VK_DOWN: focarMensagensDesdeNaoLidas()
+      return true
+    if msg.wParam in [VK_UP.WPARAM, VK_LEFT.WPARAM, VK_RIGHT.WPARAM, VK_SPACE.WPARAM]:
+      return true
   # Cabeçalho da conversa (nome do contato): seta direita ou para baixo avança e seta esquerda ou para cima
   # volta, sem dar a volta e sem sair do controle: nome -> chamada de voz -> chamada de vídeo.
   # Enter no nome abre "Dados do contato"; numa opção de ligação, liga. Outras teclas (Esc, Tab...) seguem.
@@ -335,6 +360,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       let fechada = chatAbertoId
       chatAbertoId = ""
       chatAbertoProprio = false
+      naoLidasAoEntrar = 0
+      atualizarTextoNaoLidas()
       limparFila()
       resetarHistorico()
       ultimoPayloadMsgs = ""
@@ -419,11 +446,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if pos >= 0:
       if shift:
         if pos == 0:
-          # No campo de escrever, Shift+Tab volta direto ao histórico de mensagens.
-          discard SetFocus(hwndListMsg)
-          let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
-          if total > 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int < 0:
-            discard SendMessageW(hwndListMsg, LB_SETCURSEL, (total - 1).WPARAM, 0)
+          # No campo de escrever, Shift+Tab volta ao histórico, na mais antiga não lida.
+          focarMensagensDesdeNaoLidas()
         else:
           discard SetFocus(cadeia[pos - 1])
       else:
@@ -454,12 +478,15 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         else: focarNomeDoContato()
         return true
       elif foco == hwndListMsg:
+        focarNaoLidas()
+        return true
+      elif foco == hwndLblNaoLidas:
         if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
         elif fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
         else: focarNomeDoContato()
         return true
       elif foco == hwndEditMsg or foco == hwndAvisoSoAdmin:
-        focarUltimaMensagem()
+        focarMensagensDesdeNaoLidas()
         return true
       elif foco == hwndBtnGravar:
         discard SetFocus(hwndBtnEnviar)
@@ -496,14 +523,17 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       elif foco == hwndLblMsg:
         if fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
         elif comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-        else: discard SetFocus(hwndListMsg)
+        else: focarNaoLidas()
         return true
       elif foco == hwndListFix:
         if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-        else: discard SetFocus(hwndListMsg)
+        else: focarNaoLidas()
         return true
       elif foco == hwndListCom:
-        discard SetFocus(hwndListMsg)
+        focarNaoLidas()
+        return true
+      elif foco == hwndLblNaoLidas:
+        focarMensagensDesdeNaoLidas()
         return true
       elif foco == hwndListMsg:
         focarComposicao()
