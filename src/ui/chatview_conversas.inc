@@ -1162,7 +1162,7 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
     renderizarStatusNaListaConv()
     anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
     return
-  if indiceGuia() == ABA_CANAIS: pedirCanais()
+  if indiceGuia() == ABA_CANAIS: pedirCanais(forcar = true)   # pega o que mudou no celular
   aplicarFiltroConversas()
   if indiceGuia() == ABA_CONVERSAS:
     pedirAnuncioLista(anunciarSempre, comGuia = true)

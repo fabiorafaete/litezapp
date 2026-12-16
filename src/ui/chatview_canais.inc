@@ -338,3 +338,51 @@ proc abrirCanalSelecionado*() =
   if ix == LINHA_SEGUIR_LINK: seguirCanalPeloLink()
   elif ix >= 0: abrirCanalComoConversa(ix)
   else: falar(textoContagemCanais())
+
+const BASE_MENU_CANAL = 47100
+
+proc menuDoCanal*(ix: int, ancora: HWND = 0) =
+  ## Menu próprio do canal: Mais opções (⋮) do canal aberto e tecla Aplicação na guia Canais.
+  ## Seguir, silenciar e deixar de seguir vão para o WhatsApp, então ficam iguais no celular.
+  if ix < 0 or ix >= canaisLista.len: return
+  let c = canaisLista[ix]
+  var acoes: seq[AcaoLinhaCanal]
+  let hMenu = CreatePopupMenu()
+  proc item(a: AcaoLinhaCanal, texto: string) =
+    acoes.add a
+    discard AppendMenuW(hMenu, MF_STRING, (BASE_MENU_CANAL + acoes.len).UINT_PTR, texto)
+  item(alcInfo, t("Dados do canal e atualizações", "Channel info and updates", "Datos del canal y actualizaciones"))
+  item(alcNotificacoes, (if c.silenciado: t("Reativar notificações", "Turn notifications back on", "Volver a activar notificaciones")
+                         else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones")))
+  if c.convite.len > 0: item(alcCopiarLink, t("Copiar o link do canal", "Copy the channel link", "Copiar el enlace del canal"))
+  item(alcAtualizar, t("Atualizar", "Refresh", "Actualizar"))
+  item(alcSeguir, t("Deixar de seguir", "Unfollow", "Dejar de seguir"))
+  falar(t("Opções do canal ", "Channel options ", "Opciones del canal ") & c.nome & ".")
+  let cmd = mostrarPopup(hwndPai, hMenu, ancora, semVolta = true)
+  discard DestroyMenu(hMenu)
+  let k = cmd - BASE_MENU_CANAL - 1
+  if k < 0 or k >= acoes.len: return
+  case acoes[k]
+  of alcInfo: abrirTelaCanal(ix)
+  of alcNotificacoes:
+    enviarComando(CMD_CANAL_ACAO, c.id & SEP_CAMPO & (if c.silenciado: "ativar" else: "silenciar"))
+  of alcCopiarLink:
+    if paraAreaDeTransferencia(hwndPai, "https://whatsapp.com/channel/" & c.convite):
+      falar(t("Link do canal copiado.", "Channel link copied.", "Enlace del canal copiado."))
+  of alcAtualizar:
+    falar(t("Atualizando.", "Refreshing.", "Actualizando."))
+    pedirCanais(forcar = true)
+    enviarComando(CMD_CANAL_ATUALIZACOES, c.id)
+  of alcSeguir:
+    if MessageBoxW(hwndPai, t("Deixar de seguir o canal ", "Unfollow the channel ", "¿Dejar de seguir el canal ") & c.nome & "?",
+                   t("Deixar de seguir", "Unfollow", "Dejar de seguir"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+      falar(t("Cancelado.", "Canceled.", "Cancelado."))
+      return
+    enviarComando(CMD_CANAL_ACAO, c.id & SEP_CAMPO & "deixar")
+
+proc menuDoCanalSelecionado*() =
+  ## Tecla Aplicação na guia Canais.
+  let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if linha < 0 or linha >= canaisVisiveis.len: return
+  let ix = canaisVisiveis[linha]
+  if ix >= 0: menuDoCanal(ix)

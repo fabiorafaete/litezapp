@@ -32,7 +32,7 @@ proc conversaArquivada*(id: string): bool =
 
 proc semOpcaoLigacao(): bool =
   ## Sem "Chamada de voz/vídeo" no cabeçalho: avisos de comunidade, conversa consigo mesmo e robôs (Meta IA).
-  comAvisos or chatAbertoProprio or ehRoboWhatsApp(chatAbertoId)
+  comAvisos or chatAbertoProprio or ehRoboWhatsApp(chatAbertoId) or chatAbertoId.endsWith("@newsletter")
 
 proc somenteLeituraCom(): bool =
   ## Só administrador escreve: avisos de comunidade e qualquer grupo com "só admins enviam". Enquanto não sei
@@ -48,6 +48,9 @@ proc avisarSomenteLeitura() =
 
 proc bloqueadoSomenteLeitura(): bool =
   if not somenteLeituraCom(): return false
+  if chatAbertoId.endsWith("@newsletter"):
+    falar(t("Canal é só para ler.", "Channels are read-only.", "El canal es solo para leer."))
+    return true
   falar(if comAdmin == "0": (if comAvisos: t("Apenas administradores podem enviar mensagens neste grupo de avisos.", "Only admins can send messages in this announcement group.", "Solo los administradores pueden enviar mensajes en este grupo de avisos.")
                              else: t("Apenas administradores podem enviar mensagens neste grupo.", "Only admins can send messages in this group.", "Solo los administradores pueden enviar mensajes en este grupo."))
         else: t("Carregando. Tente de novo em instantes.", "Loading. Try again in a moment.", "Cargando. Inténtalo de nuevo en un momento."))
@@ -600,8 +603,10 @@ proc atualizarVisibilidadeComposicao() =
   ## Contrato único da barra de baixo: quem pode enviar vê o campo e os botões; quando só admins enviam,
   ## no mesmo lugar fica o aviso "Somente admins podem enviar mensagens neste grupo." (focável, só leitura).
   ## O que some também sai do Tab (alternarCtrl desabilita), e o foco nunca fica num controle escondido.
-  let soAdmins = painelMsgAberto and somenteLeituraCom()
-  let compor = painelMsgAberto and not soAdmins
+  # Canal não é grupo: sem campo de escrever e sem o aviso de "só admins".
+  let canal = chatAbertoId.endsWith("@newsletter")
+  let soAdmins = painelMsgAberto and somenteLeituraCom() and not canal
+  let compor = painelMsgAberto and not soAdmins and not canal
   let aviso = if comAdmin.len == 0: TEXTO_CARREGANDO_PERMISSAO else: TEXTO_SO_ADMINS_ENVIAM
   if getWinText(hwndAvisoSoAdmin) != aviso: setWinText(hwndAvisoSoAdmin, aviso)
   let f = GetFocus()
@@ -613,13 +618,17 @@ proc atualizarVisibilidadeComposicao() =
     # Estava no campo de escrever quando se soube que só admins enviam: vai para a última mensagem.
     if f == hwndEditMsg or f == hwndBtnEmojis or f == hwndBtnAnexar or f == hwndBtnEnviar or f == hwndBtnGravar or f == hwndBtnAudioPc:
       irParaUltimaMensagem()
+  elif canal and (f == hwndEditMsg or f == hwndAvisoSoAdmin or f == hwndBtnEmojis or f == hwndBtnAnexar or
+                  f == hwndBtnEnviar or f == hwndBtnGravar or f == hwndBtnAudioPc):
+    irParaUltimaMensagem()
   elif compor and f == hwndAvisoSoAdmin:
     discard SetFocus(hwndEditMsg)
   atualizarBarraVoz()
 
 proc focarComposicao() =
   ## Área de baixo da conversa: o campo de escrever ou, quando só admins enviam, o aviso.
-  discard SetFocus(if somenteLeituraCom(): hwndAvisoSoAdmin else: hwndEditMsg)
+  if chatAbertoId.endsWith("@newsletter"): irParaUltimaMensagem()
+  else: discard SetFocus(if somenteLeituraCom(): hwndAvisoSoAdmin else: hwndEditMsg)
 
 proc focarUltimaMensagem() =
   ## Volta da área de baixo para a lista de mensagens, na mensagem selecionada (ou na última).
