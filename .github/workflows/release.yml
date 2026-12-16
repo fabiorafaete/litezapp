@@ -32,15 +32,17 @@ jobs:
           fi
 
       - name: Compilar o LitZap (release)
-        run: nim c -d:release -o:main.exe src/main.nim
+        run: nim c -d:release -o:LiteZapp.exe src/main.nim
 
       - name: Montar a pasta da release
         shell: bash
         run: |
           mkdir -p release
-          cp main.exe release/
+          cp LiteZapp.exe release/
+          # Cópia com o nome antigo: o atualizador das versões anteriores procura o ativo "main.exe".
+          cp LiteZapp.exe release/main.exe
           # As DLLs não vão na release do app: ficam no pacote litezapp-bin.zip da release bin-dlls.
-          # O autoatualizador só troca o main.exe (verificado pelo SHA256SUMS assinado).
+          # O autoatualizador só troca o executável (verificado pelo SHA256SUMS assinado).
 
       - name: Gerar SHA256SUMS
         shell: bash
@@ -70,6 +72,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            release/LiteZapp.exe
             release/main.exe
             release/SHA256SUMS
             release/SHA256SUMS.minisig

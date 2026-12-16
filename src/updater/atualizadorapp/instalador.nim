@@ -11,7 +11,7 @@ const
   TIMEOUT_SAUDE_MS: DWORD = 8000
 
 proc caminhoMarcador(): string = getAppDir() / NOME_MARCADOR
-proc caminhoAtual(): string = getAppDir() / "main.exe"
+proc caminhoAtual(): string = getAppFilename()   # LiteZapp.exe (ou main.exe de quem atualizou de uma versão antiga)
 proc caminhoAntigo(): string = getAppDir() / "main.old"
 
 proc deveReverter*(eventoSinalizado: bool, marcadorPendente: bool): bool =
@@ -73,7 +73,7 @@ proc verificarRollbackPendente*(): bool =
   true
 
 proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, erro: string] =
-  ## Troca main.exe pelo binário já verificado (download.nim) e relança o programa.
+  ## Troca o executável em uso pelo binário já verificado (download.nim) e relança o programa.
   ## Espera (até TIMEOUT_SAUDE_MS) o novo processo confirmar que iniciou bem; se não confirmar,
   ## desfaz a troca e relança a versão antiga. Em qualquer caminho, este processo deve terminar
   ## logo depois (quem chamou faz o PostMessageW(WM_CLOSE) ou ExitProcess).

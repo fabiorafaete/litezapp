@@ -54,7 +54,7 @@ proc marcarVersaoPulada(v: string) =
   try: writeFile(getAppDir() / ARQ_VERSAO_PULADA, v)
   except Exception: discard
 
-proc nomeAtivoBinario(): string = "main.exe"
+proc nomeAtivoBinario(): string = "LiteZapp.exe"
 proc nomeAtivoSums(): string = "SHA256SUMS"
 proc nomeAtivoAssinatura(): string = "SHA256SUMS.minisig"
 

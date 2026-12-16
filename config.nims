@@ -21,6 +21,7 @@ switch("passL", "-L\"" & utils & "\"")
 # 4) Subsistema gráfico (sem console; permite rodar em segundo plano na bandeja) e saída na raiz de liteZapp/
 switch("app", "gui")
 switch("outdir", thisDir())
+switch("out", "LiteZapp.exe")   # nome do executável = nome do aplicativo
 
 # Um manifesto só. O Winim traz Common Controls 6 e o GCC acrescenta o default-manifest.o
 # (caminhos longos). Os dois juntos fazem o ld avisar "multiple non-default manifests".
