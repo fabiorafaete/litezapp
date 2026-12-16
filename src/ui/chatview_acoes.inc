@@ -229,6 +229,9 @@ proc abrirDadosDaLista(info: ConversaInfo, idx: int)   # mais abaixo, depois das
 
 proc abrirMenuConversa() =
   ## Tecla Aplicação numa conversa da lista: dados, bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
+  if abaCanaisAtiva():
+    menuDoCanalSelecionado()
+    return
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= chatVisiveis.len: return
   var idx = chatVisiveis[linha]
@@ -439,6 +442,10 @@ proc abrirDados(info: ConversaInfo, idx: int, propria: bool, foco: HWND) =
 proc abrirDadosContato(foco: HWND = 0) =
   ## Enter ou clique no nome do contato/grupo, ou Ctrl+I de qualquer ponto da conversa: "Dados do contato" ou
   ## "Dados do grupo". Esc fecha e devolve o foco a `foco` (ou ao nome no cabeçalho).
+  if chatAbertoId.endsWith("@newsletter"):
+    let k = canalPorId(chatAbertoId)
+    if k >= 0: abrirTelaCanal(k)
+    return
   let (ok, info, idx, propria) = conversaAberta()
   if not ok: return
   voltarAoNomeDoContato()
@@ -490,7 +497,7 @@ proc abrirMaisOpcoesConversa(foco: HWND = 0) =
   if chatAbertoId.endsWith("@newsletter"):
     # Canal: os dados e as opções (notificações, deixar de seguir, copiar o link, atualizar).
     let k = canalPorId(chatAbertoId)
-    if k >= 0: abrirTelaCanal(k)
+    if k >= 0: menuDoCanal(k, if foco != 0: 0.HWND else: hwndBtnMaisOpcoes)
     return
   let (ok, info, idx, propria) = conversaAberta()
   if not ok: return
