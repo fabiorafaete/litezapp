@@ -44,6 +44,7 @@ const
   ID_BTN_LIGAR        = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
   ID_BTN_AUDIO_PC     = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
+  TIMER_DIGITANDO_ID = 7     # "digitando" que não recebeu o aviso de parou: some sozinho
   EN_MUDOU           = 0x0300
   # mensagens do controle de abas (SysTabControl32), definidas aqui para não depender de outro módulo
   TABM_INSERIR       = 0x133E   # TCM_INSERTITEMW
@@ -223,7 +224,8 @@ var
   esperaAnunciada = true
   itemLigacao = 0                  ## controle do nome do contato: 0 = nome e visto, 1 = chamada de voz, 2 = chamada de vídeo
   textoContatoBase = ""            ## "Nome (visto por último)" que o item 0 mostra
-  statusContatoAberto = ""         ## status da conversa aberta (digitando, visto por último...)
+  statusContatoAberto = ""         ## status da conversa aberta (online, visto por último...)
+  digitandoAberto = ""             ## "digitando" / "gravando áudio" da conversa aberta (some com o aviso de parou)
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
   aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever

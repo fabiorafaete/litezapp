@@ -228,6 +228,21 @@ proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.} =
   if e.presencaChat.len > 0 and e.presencaChat == e.chatId:
     emitirPresenca(e, e.presencaChat)
 
+proc tratarDigitandoNeonize(e: var Estado, payload: string) {.gcsafe.} =
+  ## Evento 19: alguém está escrevendo ou gravando áudio. Só vale para a conversa aberta; a tela fala e mostra.
+  if e.chatId.len == 0: return
+  let p = decodificarChatPresence(payload)
+  if p.deMim: return
+  let chat = jidParaString(p.chat)
+  if chat.len == 0: return
+  var mesma = chat == e.chatId or (digitosDe(chat).len > 0 and digitosDe(chat) == digitosDe(e.chatId))
+  if not mesma and chat.endsWith("@lid"):
+    let fone = resolverFoneDeLid(e, chat)
+    mesma = fone.len > 0 and digitosDe(fone) == digitosDe(e.chatId)
+  if not mesma: return
+  enviarEvento(EV_DIGITANDO, e.chatId & SEP_CAMPO & jidParaString(p.remetente) & SEP_CAMPO &
+    $p.estado & SEP_CAMPO & $p.midia)
+
 proc tickPresenca(e: var Estado) =
   ## Conversa aberta: refaz a assinatura antes de expirar e tira o "online" que ficou velho.
   if e.modo != mConectado or e.chatId.len == 0: return

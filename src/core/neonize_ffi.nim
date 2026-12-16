@@ -129,6 +129,7 @@ const
     13'u8,  # HistorySyncEv
     17'u8,  # MessageEv
     18'u8,  # ReceiptEv
+    19'u8,  # ChatPresenceEv (digitando / gravando áudio)
     20'u8,  # PresenceEv (online / visto por último de quem foi assinado)
     25'u8,  # PrivacySettingsEv
     27'u8,  # OfflineSyncCompletedEv

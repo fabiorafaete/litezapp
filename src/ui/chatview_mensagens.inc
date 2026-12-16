@@ -1045,6 +1045,7 @@ proc abrirCanalComoConversa(ix: int) =
   itemLigacao = 0
   chatAbertoProprio = false
   statusContatoAberto = ""
+  digitandoAberto = ""
   atualizarTextoCabecalho()
   atualizarComunidadeUI()
   enviarComando(CMD_CANAL_ATUALIZACOES, c.id)

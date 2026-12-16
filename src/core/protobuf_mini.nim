@@ -1460,6 +1460,41 @@ proc midiaTemEndereco*(raw: string, prof = 0): bool =
         pularCampo(sub, p2, w2)
   true
 
+type PbChatPresence* = object
+  chat*, remetente*: PbJid
+  deMim*: bool
+  estado*: int              ## 1 = escrevendo (COMPOSING), 2 = parou (PAUSED)
+  midia*: int               ## 1 = texto, 2 = áudio
+
+proc decodificarChatPresence*(buf: string): PbChatPresence =
+  ## Neonize.ChatPresence (evento 19): MessageSource=1 (Chat=1, Sender=2, IsFromMe=3), State=2, Media=3.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    case campo
+    of 1:
+      if wt != 2:
+        pularCampo(buf, pos, wt)
+        continue
+      let src = lerSlice(buf, pos)
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(src, p2, c2, w2):
+        case c2
+        of 1:
+          if w2 == 2: result.chat = decodificarJid(lerSlice(src, p2)) else: pularCampo(src, p2, w2)
+        of 2:
+          if w2 == 2: result.remetente = decodificarJid(lerSlice(src, p2)) else: pularCampo(src, p2, w2)
+        of 3:
+          if w2 == 0: result.deMim = lerVarint(src, p2) != 0 else: pularCampo(src, p2, w2)
+        else: pularCampo(src, p2, w2)
+    of 2:
+      if wt == 0: result.estado = int(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 3:
+      if wt == 0: result.midia = int(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
+    else:
+      pularCampo(buf, pos, wt)
+
 type PbPresence* = object
   de*: PbJid
   indisponivel*: bool

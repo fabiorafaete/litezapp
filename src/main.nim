@@ -478,6 +478,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_MIDIA_PROG: aoProgressoMidia(s)
   of EV_FAVORITAS: aoFavoritas(s)
   of EV_PRESENCA: atualizarStatusContato(s)
+  of EV_DIGITANDO: aoDigitando(s)
   of EV_MEUS_IDS: definirMeusContatos(s)
   of EV_CONTATOS_SALVOS: definirContatosSalvos(s)
   of EV_CONTATO_RESULTADO: aoResultadoContato(s)

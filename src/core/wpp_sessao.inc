@@ -3,6 +3,7 @@ proc atualizarBloqueados(e: var Estado) {.gcsafe.}   # em wpp_conversas_cmd.inc
 proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.gcsafe.}   # em wpp_status.inc
 proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage): bool {.gcsafe.}   # em wpp_status.inc
 proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
+proc tratarDigitandoNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
 proc meuJidParaEnquete(): string {.gcsafe.}   # em wpp_enquetes.inc
 proc registrarEnqueteRecebida(chatCanon, msgId: string, m: PbE2EMessage, info: string, substituir: bool) {.gcsafe.}   # em wpp_enquetes.inc
 proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, chatCanon, senderCanon: string) {.gcsafe.}   # em wpp_enquetes.inc
@@ -691,6 +692,8 @@ proc processarEventosNeonize(e: var Estado) =
         tratarMensagemNeonize(e, ev.payload)
       of 18: # ReceiptEv
         tratarReciboNeonize(e, ev.payload)
+      of 19: # ChatPresenceEv
+        tratarDigitandoNeonize(e, ev.payload)
       of 20: # PresenceEv
         tratarPresencaNeonize(e, ev.payload)
       of 25: # PrivacySettingsEv

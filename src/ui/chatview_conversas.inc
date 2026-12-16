@@ -114,7 +114,8 @@ proc textoCabecalhoBase(): string =
     if euNoGrupo: nomes.add t("Você", "You", "Tú")
     let sub = subtituloCabecalhoGrupo(nomes)
     if sub.len > 0: result.add ". " & sub
-  if statusContatoAberto.len > 0: result.add " (" & statusContatoAberto & ")"
+  if digitandoAberto.len > 0: result.add " (" & digitandoAberto & ")"
+  elif statusContatoAberto.len > 0: result.add " (" & statusContatoAberto & ")"
 
 proc atualizarTextoCabecalho() =
   textoContatoBase = textoCabecalhoBase()
@@ -290,6 +291,7 @@ proc abrirChat(id, nome: string) =
   itemLigacao = 0
   chatAbertoProprio = ehConversaPropria(chatAbertoId)
   statusContatoAberto = ""
+  digitandoAberto = ""
   atualizarTextoCabecalho()
   atualizarComunidadeUI()
   if chatSoAdmin: enviarComando(CMD_COMUNIDADE, chatAbertoId & SEP_CAMPO & (if comAvisos: comPaiAberta else: chatAbertoId))
@@ -1110,9 +1112,42 @@ proc aoResultadoBusca*(payload: string) =
     buscaAnunciar = false
     falar(textoContagemConversas())
 
+proc limparDigitando() =
+  discard KillTimer(hwndPai, TIMER_DIGITANDO_ID)
+  if digitandoAberto.len == 0: return
+  digitandoAberto = ""
+  atualizarTextoCabecalho()
+
+proc aoDigitando*(payload: string) =
+  ## Alguém escrevendo ou gravando áudio na conversa aberta: fala uma vez e mostra no cabeçalho.
+  ## No grupo, diz quem. Sem o aviso de "parou", some sozinho em 20 s (como no WhatsApp).
+  let f = payload.split(SEP_CAMPO)
+  if f.len < 4 or chatAbertoId.len == 0 or f[0] != chatAbertoId: return
+  if f[2] != "1":
+    limparDigitando()
+    return
+  let audio = f[3] == "2"
+  var texto: string
+  if ehGrupoId(chatAbertoId):
+    var nome = buscarEmMapaPorId(mapaNomesChatAberto, f[1])
+    if nome.len == 0: nome = t("Alguém", "Someone", "Alguien")
+    texto = nome & (if audio: t(" está gravando áudio", " is recording audio", " está grabando audio")
+                    else: t(" está digitando", " is typing", " está escribiendo"))
+  else:
+    texto = if audio: t("gravando áudio", "recording audio", "grabando audio")
+            else: t("digitando", "typing", "escribiendo")
+  discard SetTimer(hwndPai, TIMER_DIGITANDO_ID, 20000, nil)
+  if texto == digitandoAberto: return
+  digitandoAberto = texto
+  atualizarTextoCabecalho()
+  falar(if ehGrupoId(chatAbertoId): texto else: chatAbertoNome & " " & texto, false)
+
 proc tratarTimerChat*(id: int): bool =
   if id == TIMER_BUSCA_ID:
     dispararBuscaConteudo(false)
+    return true
+  if id == TIMER_DIGITANDO_ID:
+    limparDigitando()
     return true
   false
 
