@@ -200,7 +200,8 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
       transcricao: (if f.len >= 16: f[15] else: ""),
       reacoes: (if f.len >= 17: f[16] else: ""),
       tipo: (if f.len >= 18: f[17] else: ""),
-      mime: (if f.len >= 19: f[18] else: "")
+      mime: (if f.len >= 19: f[18] else: ""),
+      remJid: (if f.len >= 20: f[19] else: "")
     )
 
 proc mesmaMsg(a, b: MsgUi): bool =

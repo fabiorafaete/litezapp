@@ -23,6 +23,7 @@ type
     transcrevendo*: bool
     reacoes*: string                   ## pares `emoji:contagem:porMim(0|1)` separados por `|`
     tipo*, mime*: string               ## tipo do protocolo (ptt, audio, video, document...) e MIME do documento
+    remJid*: string                    ## jid de quem enviou (em grupo, a pessoa; vazio nas suas)
 
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz
@@ -83,6 +84,11 @@ proc autorDoId*(id: string): string =
   ## (ex.: 5511999999999@c.us) ou "" se o id não traz autor.
   let p = id.split('_')
   if p.len >= 4 and p[^1].contains('@'): p[^1] else: ""
+
+proc autorDaMsg*(m: MsgUi): string =
+  ## Quem enviou a mensagem: o jid que vem do núcleo; ids no formato antigo continuam valendo.
+  if m.remJid.len > 0 and not m.remJid.endsWith("@g.us") and not m.remJid.endsWith("@newsletter"): m.remJid
+  else: autorDoId(m.id)
 
 proc dentroDoPrazoEdicao*(hora: string): bool =
   ## O WhatsApp só deixa editar até 15 minutos depois do envio (comparação por HH:mm).

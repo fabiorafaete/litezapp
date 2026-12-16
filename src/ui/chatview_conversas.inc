@@ -445,7 +445,7 @@ proc abrirConversaSelecionada*() =
 
 proc abrirConversaDoAutor(m: MsgUi): bool =
   ## Grupo: abre a conversa particular com quem enviou a mensagem (salvo ou não nos contatos).
-  let jid = autorDoId(m.id)
+  let jid = autorDaMsg(m)
   if jid.len == 0:
     falar(t("Não foi possível identificar o autor desta mensagem.", "Could not identify who sent this message.", "No se pudo identificar quién envió este mensaje."))
     return false

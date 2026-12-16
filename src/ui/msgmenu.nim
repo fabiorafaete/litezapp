@@ -86,7 +86,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
     if podeCopiar(m): algumCopiavel = true
   let m = alvos[0]
   let deTerceiro = unica and not m.euMesmo
-  let autor = if unica: autorDoId(m.id) else: ""
+  let autor = if unica: autorDaMsg(m) else: ""
 
   if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
   if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
@@ -121,7 +121,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
   of amAbrirConversa:
     let n = alvos[0].remetente
-    t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & (if n.len > 0: n else: autorDoId(alvos[0].id).split('@')[0])
+    t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & (if n.len > 0: n else: autorDaMsg(alvos[0]).split('@')[0])
   of amAbrirLink:
     let n = contarLinks(alvos[0].texto)
     if n > 1: t("Abrir link (", "Open link (", "Abrir enlace (") & $n & t(" links)", " links)", " enlaces)")

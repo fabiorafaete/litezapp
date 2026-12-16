@@ -1147,7 +1147,8 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       limpar(m.transcricao) & SEP_CAMPO &
       limpar(m.reacoes) & SEP_CAMPO &
       limpar(m.tipo) & SEP_CAMPO &
-      limpar(m.mime)
+      limpar(m.mime) & SEP_CAMPO &
+      limpar(if m.euMesmo: "" else: m.remJid)
     )
   chatId & SEP_GRUPO & regs.join($SEP_REG)
 
