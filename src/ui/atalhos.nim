@@ -42,7 +42,8 @@ Alt+E — Marca a mensagem em foco e responde.
 Mensagens fixadas — Enter vai até a mensagem; Delete desafixa.
 Ctrl+V — Cola texto ou arquivo no campo de mensagem.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
-Alt+R — Abre o menu acessível de reações da mensagem selecionada.
+Alt+R — Responde a mensagem selecionada.
+Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
@@ -138,7 +139,8 @@ Alt+E — Checks the focused message and replies.
 Pinned messages — Enter jumps to the message; Delete unpins it.
 Ctrl+V — Pastes text or a file into the message field.
 1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
-Alt+R — Opens the accessible reaction menu for the selected message.
+Alt+R — Replies to the selected message.
+Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio.
@@ -232,7 +234,8 @@ Alt+E — Marca el mensaje enfocado y responde.
 Mensajes fijados — Enter va hasta el mensaje; Supr lo desfija.
 Ctrl+V — Pega texto o un archivo en el campo de mensaje.
 1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
-Alt+R — Abre el menú accesible de reacciones del mensaje seleccionado.
+Alt+R — Responde el mensaje seleccionado.
+Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio.

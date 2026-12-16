@@ -318,7 +318,7 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
   discard SetForegroundWindow(pai)
 
 proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): bool =
-  ## Menu acessível de reações (`Alt+R`): 6 emojis na conversa ou 8 emojis no Status.
+  ## Menu acessível de reações (`Ctrl+Shift+R`): 6 emojis na conversa ou 8 emojis no Status.
   escolhido = ""
   var linhas: seq[string]
   if paraStatus:

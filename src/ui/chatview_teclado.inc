@@ -100,7 +100,21 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
     return true
 
+  # Alt+R: responder a mensagem selecionada.
   if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('R').WPARAM:
+    if not repetidaTecla:
+      let ix = indiceMsgSelecionada()
+      if chatAbertoId.endsWith("@newsletter"):
+        falar(t("Canal é só para ler.", "Channels are read-only.", "El canal es solo para leer."))
+      elif ix < 0 or ix >= msgsAtuais.len:
+        falar(t("Selecione uma mensagem para responder.", "Select a message to reply to.", "Selecciona un mensaje para responder."))
+      elif ehApagada(msgsAtuais[ix]) or msgsAtuais[ix].id.len == 0 or bloqueadoSomenteLeitura():
+        falar(t("Não dá para responder esta mensagem.", "This message can't be replied to.", "No se puede responder este mensaje."))
+      else: iniciarResposta(msgsAtuais[ix])
+    return true
+
+  # Ctrl+Shift+R: menu de reações da mensagem selecionada.
+  if foco == hwndListMsg and ctrlOn and shiftOn and not altOn and msg.wParam == ord('R').WPARAM:
     if not repetidaTecla:
       var emojiEsc = ""
       let escolheu = escolherReacaoRapida(hwndPai, false, emojiEsc)
