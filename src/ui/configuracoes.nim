@@ -779,7 +779,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
   of WM_TIMER:
     if wParam == TIMER_MEDIDOR_MIC_ID:
       let nivel = (audio.nivelCapturaAtual() * 100.0).int
-      discard SendMessageW(hwndProgressMic, PBM_SETPOS, max(0, min(100, nivel)).WPARAM, 0)
+      discard nivel   # sem barra de progresso: o nível é falado (TIMER_FALA_MIC_ID)
     elif wParam == TIMER_FALA_MIC_ID:
       # A barra de progresso é só visual — quem não vê a tela precisa do nível falado também.
       falar(categoriaNivelMic((audio.nivelCapturaAtual() * 100.0).int), false)
@@ -901,9 +901,8 @@ proc criarAbaDispositivos(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndBtnTestarMic = CreateWindowW("BUTTON", "Testar microfone",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 182).int32, 160, 28,
     pai, cast[HMENU](ID_BTN_TESTAR_MIC), hInst, nil)
-  hwndProgressMic = progressBar(hInst, pai, ID_PROGRESS_MIC, 184, y0 + 186, 220)
   result = @[hwndLblSaida, hwndCbSaida, hwndLblEntrada, hwndCbEntrada, hwndBtnAtualizarDisp,
-             hwndLblTesteMic, hwndBtnTestarMic, hwndProgressMic]
+             hwndLblTesteMic, hwndBtnTestarMic]
 
 proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO

@@ -659,12 +659,21 @@ proc alvosMsgs(): seq[MsgUi] =
     if i >= 0 and i < msgsAtuais.len and msgsAtuais[i].chave.len == 0: result.add msgsAtuais[i]
 
 proc redesenharMarcas(i: int = -1) =
+  ## Reescreve só as linhas cujo texto mudou: reescrever a linha selecionada faz o leitor de tela
+  ## ler a mensagem de novo (ex.: ao tocar um áudio), então linha igual fica como está.
   let atual = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+  var mudou = false
   for k in 0 ..< msgsAtuais.len:
     if i < 0 or i == k:
       let r = linhaDaMsg(k)
-      if r >= 0: listaSubstituir(hwndListMsg, r, formatarLinhaCompleta(msgsAtuais[k]))
+      if r < 0: continue
+      let novo = formatarLinhaCompleta(msgsAtuais[k])
+      if r < linhasTela.len and linhasTela[r] == novo: continue
+      if not mudou:
+        mudou = true
+        discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+      listaSubstituir(hwndListMsg, r, novo)
+  if not mudou: return
   if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndListMsg, nil, TRUE)
