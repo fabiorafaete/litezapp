@@ -1,29 +1,44 @@
-## Registro de erros críticos do LiteZapp.
+## Registro do LiteZapp: um arquivo só, "log/litezapp.log", ao lado do .exe.
 ##
-## Em funcionamento normal NADA é gravado. Só entram aqui falhas inesperadas (exceção que
-## ninguém tratou, banco que não abre, atualização que falhou etc.).
-##
-## Os arquivos ficam na pasta "log", ao lado do .exe, no formato
-##   log_AAAA-MM-DD_HH-MM-SS.txt
-## com a data e a hora do primeiro problema registrado naquela execução. Se nada de grave
-## acontecer, a pasta nem é criada.
+## Grava os erros (escreverLog/registrarExcecao) e todos os eventos do programa (registrarEvento):
+## conexão, comandos da tela, eventos do núcleo e do WhatsApp. Cada abertura do programa começa
+## com uma linha de separação. Quando o arquivo passa de 1 MB, ele é apagado e recomeça do zero.
 ##
 ## Nunca levanta exceção e nunca mostra nada ao usuário. Pode ser chamado de qualquer thread.
 import std/[os, times, locks, hashes]
 
 const
   PASTA_LOG = "log"
-  TAM_NOME = 40
-  INTERVALO_REPETIDO = 10.0   ## a mesma mensagem repetida em menos de 10 s não é gravada de novo
+  ARQ_LOG = "litezapp.log"
+  LIMITE_LOG = 1024 * 1024        ## 1 MB: passou disso, o arquivo recomeça
+  INTERVALO_REPETIDO = 10.0      ## o mesmo erro repetido em menos de 10 s não é gravado de novo
 
 var
   lockRegistro: Lock
-  nomeArq: array[TAM_NOME, char]   ## nome do arquivo desta execução (sem string global: thread-safe)
-  nomeTam = 0
   ultimoHash = 0
   ultimoEm = 0.0
+  abriuSessao = false
 
 initLock(lockRegistro)
+
+proc gravarLinha(texto: string) =
+  ## Chamar com o lock na mão.
+  let pasta = getAppDir() / PASTA_LOG
+  if not dirExists(pasta): createDir(pasta)
+  let caminho = pasta / ARQ_LOG
+  var modo = fmAppend
+  if fileExists(caminho) and getFileSize(caminho) >= LIMITE_LOG: modo = fmWrite
+  let f = open(caminho, modo)
+  try:
+    let dt = now()
+    let hora = dt.format("yyyy-MM-dd HH:mm:ss'.'fff")
+    if modo == fmWrite: f.write("[" & hora & "] (registro recomeçado: passou de 1 MB)\n")
+    if not abriuSessao:
+      abriuSessao = true
+      f.write("\n[" & hora & "] ===== LiteZapp aberto =====\n")
+    f.write("[" & hora & "] " & texto & "\n")
+  finally:
+    f.close()
 
 proc escreverLog*(texto: string) =
   acquire(lockRegistro)
@@ -33,24 +48,19 @@ proc escreverLog*(texto: string) =
     if h == ultimoHash and agora - ultimoEm < INTERVALO_REPETIDO: return
     ultimoHash = h
     ultimoEm = agora
-
-    let dt = now()
-    if nomeTam == 0:
-      let nomeNovo = "log_" & dt.format("yyyy-MM-dd") & "_" & dt.format("HH-mm-ss") & ".txt"
-      nomeTam = min(nomeNovo.len, TAM_NOME)
-      for i in 0 ..< nomeTam: nomeArq[i] = nomeNovo[i]
-    var nome = newString(nomeTam)
-    for i in 0 ..< nomeTam: nome[i] = nomeArq[i]
-
-    let pasta = getAppDir() / PASTA_LOG
-    if not dirExists(pasta): createDir(pasta)
-    let f = open(pasta / nome, fmAppend)
-    try:
-      f.write("[" & dt.format("yyyy-MM-dd HH:mm:ss") & "] " & texto & "\n")
-    finally:
-      f.close()
+    gravarLinha(texto)
   except Exception:
     discard      # registrar o erro nunca pode causar outro erro
+  finally:
+    release(lockRegistro)
+
+proc registrarEvento*(texto: string) =
+  ## Eventos do dia a dia: grava sempre, sem o filtro de repetidos.
+  acquire(lockRegistro)
+  try:
+    gravarLinha(texto)
+  except Exception:
+    discard
   finally:
     release(lockRegistro)
 

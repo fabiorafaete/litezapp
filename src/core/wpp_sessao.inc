@@ -650,6 +650,7 @@ proc processarEventosNeonize(e: var Estado) =
     of nekLogin:
       discard
     of nekEvent:
+      registrarEvento("WhatsApp evento " & $ev.eventId & " (" & $ev.payload.len & " bytes)")
       case ev.eventId
       of 2:  # PairStatusEv
         let ps = decodificarPairStatus(ev.payload)
