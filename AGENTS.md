@@ -30,7 +30,16 @@ Este é um cliente **acessível** (NVDA/JAWS/leitores de tela). Toda tela, compo
 
 Qualquer PR/commit que adicione UI sem esse cuidado é considerado incompleto.
 
-## 3. Seguir o padrão existente do projeto
+## 3. Tradução é obrigatória
+
+O LiteZapp é em português, inglês e espanhol. Todo texto novo, ou alterado, precisa sair nos três:
+
+- Use `t("português", "english", "español")` de `core/i18n.nim` em tudo que o usuário vê ou ouve: rótulos, botões, menus, mensagens do `falar()`, avisos, erros, títulos de janela, nomes de sons nas Configurações e a lista de atalhos (`ui/atalhos.nim`).
+- Nunca deixe texto fixo só em português numa tela ou fala nova.
+- Ao mudar um texto que já existe, mude as três versões juntas.
+- Texto só de log (`escreverLog`, `registrarEvento`) não precisa de tradução.
+
+## 4. Seguir o padrão existente do projeto
 
 Antes de criar algo novo, olhe como já é feito aqui:
 
@@ -39,7 +48,7 @@ Antes de criar algo novo, olhe como já é feito aqui:
 - **Nim**: siga o estilo de indentação, convenções de nome (camelCase para procs/vars, conforme já usado) e a forma como módulos são importados/incluídos (`.inc` vs `.nim`) já presente no arquivo mais próximo do que você está editando.
 - Não invente abstração nova, dependência nova ou padrão novo se já existe um jeito estabelecido de fazer a mesma coisa no repositório.
 
-## 4. Como escrever/manter este arquivo
+## 5. Como escrever/manter este arquivo
 
 - Este arquivo é em português, com frases curtas e tópicos diretos.
 - Ao atualizar, mantenha o mesmo tom: direto, sem rodeios, fácil de escanear.
