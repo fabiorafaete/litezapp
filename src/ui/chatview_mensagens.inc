@@ -113,6 +113,11 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
       if not mesmaMsg(msgsAtuais[i], todasMsgs[ini + i]):
         incremental = false
         break
+  # Lista visível: cada LB_ADDSTRING acorda o NVDA na hora. Num grupo isso segura a interface
+  # por vários segundos. Esconde, enche e mostra de novo sem ativar; o leitor vê só o item focado.
+  let esconder = not incremental and IsWindowVisible(hwndListMsg) != 0
+  let tinhaFoco = esconder and GetFocus() == hwndListMsg
+  if esconder: discard ShowWindow(hwndListMsg, SW_HIDE)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
   try:
     if incremental:
@@ -148,6 +153,8 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
     if sel >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
   finally:
     discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
+    if esconder: discard ShowWindow(hwndListMsg, SW_SHOWNA)
+    if tinhaFoco: discard SetFocus(hwndListMsg)
     discard InvalidateRect(hwndListMsg, nil, TRUE)
   atualizarBotaoReproduzir()
 

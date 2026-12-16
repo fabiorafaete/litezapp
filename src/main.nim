@@ -7,6 +7,7 @@ import dialogoatualizacao
 import tema
 from somdopc import pararSomPc
 import config
+import registro
 import i18n
 import emojis
 
@@ -707,8 +708,18 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_ABRIR_INSTANCIA:
       reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
       return 0
+    of WM_HOTKEY:
+      if atalhoMostrarDisparado(wParam.int):
+        let emSync = telaAtual in {tCarregando, tSync} and bootUltimoPct > 0 and bootUltimoPct < 100
+        reaparecer()
+        if not emSync and not configJanelaAberta() and telaAtual == tChat:
+          prepararLeituraNaoLidas()
+      return 0
     of WM_ANUNCIO_LISTA:
       concluirAnuncioLista()
+      return 0
+    of WM_CARGA_HISTORICO:
+      carregarHistoricoLocal()
       return 0
     of WM_MODELO_TRANSCRICAO:
       if wParam != 0:
@@ -913,6 +924,9 @@ proc main() =
     criarControles(hInst)
     criarMenuPrincipal(hwndMain, hFontUI)
     discard registrarBandeja(hwndMain)
+    let atalhoMostrar = config.atalhoMostrar()
+    if not aplicarAtalhoMostrar(atalhoMostrar.mods, atalhoMostrar.tecla):
+      escreverLog("ATALHO: a combinação para mostrar a janela já está em uso por outro programa")
     carregarConfigSons()
     definirIdiomaEmojis(codigoIdioma())
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização

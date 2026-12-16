@@ -205,6 +205,10 @@ proc abrirChat(id, nome: string) =
   resetarHistorico()
   chatAbertoId = id
   chatAbertoNome = nome
+  block naoLidas:
+    let ix = chatIds.find(id)
+    naoLidasAoEntrar = if ix >= 0 and ix < chatNaoLidas.len: chatNaoLidas[ix] else: 0
+  atualizarTextoNaoLidas()
   chatAbertoPerfil = ""
   if not ehGrupoId(id):
     # Nome que veio de um grupo ("~Ana +55 11 99999-9999") ou de um membro: título e perfil separados.
@@ -264,14 +268,10 @@ proc abrirChat(id, nome: string) =
     grupoMetaAberto = MetaGrupoUI()
   reconstruirMapaNomesChatAberto()
 
-  # CARGA INICIAL SÍNCRONA: as 30 mais novas direto do SQLite local, antes de pedir qualquer coisa
-  # ao thread do Neonize (que pode estar ocupado numa sincronização). A lista é montada de uma
-  # vez, ainda oculta, e já nasce com itens: o leitor de tela nunca vê lista vazia.
-  let local = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA)
-  if local.len > 0:
-    preencherMsgs(local)
-  else:
-    listaAviso(t("Carregando...", "Loading...", "Cargando..."))   # banco sem este chat ainda: nunca deixa a lista vazia
+  # O histórico local não é montado aqui. Num grupo, dezenas de linhas na lista visível fazem o NVDA
+  # tratar cada item na hora e a interface só volta a falar depois de vários segundos. O foco vai
+  # para o campo primeiro; a carga entra na fila (WM_CARGA_HISTORICO) e a lista fica oculta enquanto enche.
+  listaAviso(t("Carregando...", "Loading...", "Cargando..."))
 
   mostrarPainelMsg(true)
   atualizarBotaoReproduzir()
@@ -290,12 +290,23 @@ proc abrirChat(id, nome: string) =
     pedirInfoContato(chatAbertoId)   # recado e grupos em comum, em segundo plano (depois da presença)
   enviarComando(CMD_LISTAR_FIXADAS, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0"))
 
-  # Só admins enviam (e não sou admin): sem campo de escrever; o foco fica na última mensagem e avisa.
+  # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na mais antiga não lida.
   if somenteLeituraCom():
     irParaUltimaMensagem()
     avisarSomenteLeitura()
   else:
     focarComposicao()
+  if hwndPai != 0: discard PostMessageW(hwndPai, UINT(WM_CARGA_HISTORICO), 0, 0)
+
+proc carregarHistoricoLocal*() =
+  ## Chamado depois que a abertura já devolveu o foco. Se o thread já mandou as mensagens, não substitui.
+  if chatAbertoId.len == 0 or ultimoPayloadMsgs.len > 0: return
+  let id = chatAbertoId
+  let local = payloadMsgsLocal(id, MSGS_POR_PAGINA)
+  if chatAbertoId != id or ultimoPayloadMsgs.len > 0: return
+  if local.len > 0: preencherMsgs(local)
+  elif linhaMsg.len == 0:
+    listaAviso(t("Carregando...", "Loading...", "Cargando..."))
 
 proc indiceGuia*(): int =
   if hwndTabs == 0: return ABA_CONVERSAS
@@ -985,6 +996,25 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
   elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
   if silAte == -1 or silAte > int64(epochTime()): result &= t(" — silenciada", " — muted", " — silenciada")
   result = semNumeroOculto(result)   # nome ou autor que é número mascarado ("+55∙∙∙92") vira texto legível
+
+proc prepararLeituraNaoLidas*() =
+  ## Atalho que traz a janela: o leitor ouve só "N mensagens não lidas".
+  ## Seta para baixo entra no histórico, a partir da mais antiga não lida.
+  if chatAbertoId.len > 0 and hwndLblNaoLidas != 0:
+    focarNaoLidas()
+    return
+  if hwndListConv == 0: return
+  var sel = -1
+  for i in 0 ..< chatVisiveis.len:
+    let ix = chatVisiveis[i]
+    if ix >= 0 and ix < chatNaoLidas.len and chatNaoLidas[ix] > 0:
+      sel = i
+      break
+  let total = SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int
+  if total <= 0: return
+  if sel < 0 or sel >= total: sel = 0
+  discard SendMessageW(hwndListConv, LB_SETCURSEL, sel.WPARAM, 0)
+  discard SetFocus(hwndListConv)
 
 proc atualizarConversasComMeusContatos() =
   if chatIds.len == 0: return

@@ -61,6 +61,7 @@ const
   FILTRO_NAO_LIDAS = 1
   FILTRO_GRUPOS = 2
   WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
+  WM_CARGA_HISTORICO* = WM_APP + 82 ## histórico local da conversa recém-aberta, fora do foco inicial
   LINHA_SEM_CONVERSA = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
   PREFIXO_ID_LIGACAO = "__ligacao__:"
 
@@ -122,6 +123,8 @@ var
   hFonteChat: HFONT
   hwndLblConv*, hwndListConv*: HWND
   hwndLblMsg*, hwndListMsg*, hwndLblEdit*, hwndEditMsg*: HWND
+  hwndLblNaoLidas*: HWND     ## Shift+Tab a partir do histórico ou do campo: "1 mensagem não lida" / "N mensagens não lidas"
+  naoLidasAoEntrar* = 0      ## quantas não lidas a conversa tinha ao ser aberta (a lista zera isso ao marcar como lida)
   hwndLblFix*, hwndListFix*: HWND   ## rótulo (com a contagem) + lista das mensagens fixadas
   fixLinhaIds: seq[string]          ## id de cada linha da lista de fixadas, na ordem da tela
   hwndLblCom*, hwndListCom*: HWND   ## rótulo + lista dos grupos da comunidade (só nos avisos de uma comunidade)
@@ -299,5 +302,6 @@ proc aplicarTextosChat*() =
   if hwndBtnDescartar != 0: setWinText(hwndBtnDescartar, t("Descartar", "Discard", "Descartar"))
   atualizarBarraVoz()
   atualizarBotaoReproduzir()
+  atualizarTextoNaoLidas()
 
 aoMudarIdioma(aplicarTextosChat)

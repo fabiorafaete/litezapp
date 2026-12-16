@@ -8,6 +8,7 @@ proc textoAtalhos(): string =
 GERAL
 F1 — Abre esta lista de atalhos.
 F4 — Abre as configurações do aplicativo.
+Atalho para mostrar a janela — definido em Configurações, aba Geral. Com o LiteZapp na bandeja, essa combinação traz a janela principal.
 Ctrl+, — Abre as configurações do WhatsApp.
 Ctrl+N — Inicia uma nova conversa.
 Alt — Abre a barra de menus (Menu, Configurações e Ajuda).
@@ -23,7 +24,7 @@ Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Gru
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
-Shift+Tab no campo de mensagem — Volta para o histórico de mensagens.
+Shift+Tab no campo de mensagem — Volta ao histórico, na mais antiga não lida. Sem não lidas, na mais recente.
 Ctrl+R — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
 Gravar áudio do sistema — Enter, Espaço ou Ctrl+Shift+R abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
 Espaço — Pausa/retoma a gravação de voz.
@@ -36,6 +37,10 @@ Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
 V — Alterna a velocidade de reprodução da mensagem de áudio.
 T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
+Alt+E — Marca a mensagem em foco e responde.
+@ no campo — Abre as menções. Setas escolhem, Enter ou Tab confirma, Esc fecha.
+Mensagens fixadas — Enter vai até a mensagem; Delete desafixa.
+Ctrl+V — Cola texto ou arquivo no campo de mensagem.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
 Alt+R — Abre o menu acessível de reações da mensagem selecionada.
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
@@ -46,7 +51,7 @@ Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
 Ctrl+Shift+E — Abre o seletor de emojis na conversa.
-Shift+Tab nas mensagens — Vai para o nome do contato; mais um Shift+Tab vai para Mais opções.
+Shift+Tab nas mensagens — Vai para "N mensagens não lidas"; outro Shift+Tab segue para a comunidade, as fixadas ou o nome.
 Setas no nome do contato — Direita/baixo e esquerda/cima percorrem: nome, Chamada de voz e Chamada de vídeo.
 Enter no nome do contato ou do grupo — Abre Dados do contato ou Dados do grupo (Esc fecha); Enter numa chamada — Liga.
 Em Dados do contato — Setas percorrem as linhas; Enter ou Espaço aciona; Esc fecha.
@@ -98,6 +103,7 @@ Esc — Fecha o diálogo ou volta na navegação de Status (todas as opções ta
 GENERAL
 F1 — Opens this shortcut list.
 F4 — Opens the app settings.
+Shortcut to show the window — set in Settings, General tab. While LiteZapp is in the tray, that combination brings the main window forward.
 Ctrl+, — Opens WhatsApp settings.
 Ctrl+N — Starts a new chat.
 Alt — Opens the menu bar (Menu, Settings, and Help).
@@ -113,7 +119,7 @@ Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
 Enter — Opens the selected chat; on a message, sends the text.
 Shift+Enter — Inserts a new line in the message field.
-Shift+Tab in the message field — Goes back to the message history.
+Shift+Tab in the message field — Returns to the history, at the oldest unread message. With none unread, at the newest.
 Ctrl+R — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
 Record system audio — Enter, Space, or Ctrl+Shift+R opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
 Space — Pauses or resumes voice recording.
@@ -126,6 +132,10 @@ Ctrl+Home / Ctrl+End — Goes to the oldest / newest message.
 V — Changes the playback speed of the audio message.
 T — Reads the current audio position.
 R — Replies to the selected message.
+Alt+E — Checks the focused message and replies.
+@ in the field — Opens mentions. Arrows choose, Enter or Tab confirms, Esc closes.
+Pinned messages — Enter jumps to the message; Delete unpins it.
+Ctrl+V — Pastes text or a file into the message field.
 1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
 Alt+R — Opens the accessible reaction menu for the selected message.
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio.
@@ -134,7 +144,7 @@ Application key (or Shift+F10) — Opens options for the chat or the selected me
 Application key on a chat in the list — The first option is Contact info or Group info.
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
 Ctrl+Shift+E — Opens the emoji picker in the chat.
-Shift+Tab in messages — Goes to the contact name; one more Shift+Tab goes to More options.
+Shift+Tab in messages — Goes to "N unread messages"; another Shift+Tab continues to the community, pinned messages, or the name.
 Arrows on the contact name — Right/down and left/up move through: name, Voice call, and Video call.
 Enter on the contact or group name — Opens Contact info or Group info (Esc closes); Enter on a call — Calls.
 In Contact info — Arrows move through the lines; Enter or Space activates; Esc closes.
@@ -186,6 +196,7 @@ Esc — Closes the dialog or goes back in Status navigation (every option also h
 GENERAL
 F1 — Abre esta lista de atajos.
 F4 — Abre los ajustes de la app.
+Atajo para mostrar la ventana — se define en Ajustes, pestaña General. Con LiteZapp en la bandeja, esa combinación trae la ventana principal.
 Ctrl+, — Abre los ajustes de WhatsApp.
 Ctrl+N — Empieza un chat nuevo.
 Alt — Abre la barra de menús (Menú, Ajustes y Ayuda).
@@ -201,7 +212,7 @@ Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o G
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
-Shift+Tab en el campo de mensaje — Vuelve al historial de mensajes.
+Shift+Tab en el campo de mensaje — Vuelve al historial, en el no leído más antiguo. Sin no leídos, en el más reciente.
 Ctrl+R — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
 Grabar audio del sistema — Enter, Espacio o Ctrl+Shift+R abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.
 Espacio — Pausa o reanuda la grabación de voz.
@@ -214,6 +225,10 @@ Ctrl+Inicio / Ctrl+Fin — Va al mensaje más antiguo / más reciente.
 V — Cambia la velocidad de reproducción del mensaje de audio.
 T — Lee la posición actual del audio.
 R — Responde al mensaje seleccionado.
+Alt+E — Marca el mensaje enfocado y responde.
+@ en el campo — Abre las menciones. Las flechas eligen, Enter o Tab confirma, Esc cierra.
+Mensajes fijados — Enter va hasta el mensaje; Supr lo desfija.
+Ctrl+V — Pega texto o un archivo en el campo de mensaje.
 1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
 Alt+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio.
@@ -222,7 +237,7 @@ Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje sel
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
 Ctrl+Shift+E — Abre el selector de emojis en el chat.
-Shift+Tab en los mensajes — Va al nombre del contacto; otro Shift+Tab va a Más opciones.
+Shift+Tab en los mensajes — Va a "N mensajes no leídos"; otro Shift+Tab sigue a la comunidad, los fijados o el nombre.
 Flechas en el nombre del contacto — Derecha/abajo e izquierda/arriba recorren: nombre, Llamada de voz y Llamada de video.
 Enter en el nombre del contacto o del grupo — Abre Datos del contacto o Datos del grupo (Esc cierra); Enter en una llamada — Llama.
 En Datos del contacto — Las flechas recorren las líneas; Enter o Espacio activa; Esc cierra.

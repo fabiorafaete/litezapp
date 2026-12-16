@@ -14,6 +14,8 @@ const
   ID_BANDEJA    = 1
   ID_MENU_ABRIR = 1
   ID_MENU_FECHAR = 2
+  ID_ATALHO_MOSTRAR* = 9201        ## RegisterHotKey na janela principal (9100 fica com a janela de ligação)
+  MOD_SEMREPETIR_MOSTRAR = 0x4000  ## MOD_NOREPEAT: segurar a tecla não dispara de novo
 
   # Valores do Shell_NotifyIcon (definidos aqui para não depender de módulo extra do winim)
   BAND_ADD = 0
@@ -212,6 +214,19 @@ proc ocultarJanela*(hwnd: HWND): bool =
   discard ShowWindow(hwnd, SW_HIDE)
   escondido = true
   true
+
+proc aplicarAtalhoMostrar*(mods, tecla: int): bool =
+  ## Registra (ou tira) o atalho global que pede para a janela principal voltar.
+  ## true se ficou como pedido. false se o Windows recusou a combinação (já usada por outro programa).
+  ## Sem janela ainda, não grava nada e devolve true: a main registra de novo depois de criar a bandeja.
+  if hwndBandeja == 0: return true
+  discard UnregisterHotKey(hwndBandeja, ID_ATALHO_MOSTRAR.int32)
+  if tecla <= 0: return true
+  RegisterHotKey(hwndBandeja, ID_ATALHO_MOSTRAR.int32,
+    (mods or MOD_SEMREPETIR_MOSTRAR).UINT, tecla.UINT) != 0
+
+proc atalhoMostrarDisparado*(id: int): bool =
+  id == ID_ATALHO_MOSTRAR
 
 proc mostrarJanela*(hwnd: HWND) =
   ## Traz a janela de volta, em primeiro plano (sem fixá-la acima das outras).
