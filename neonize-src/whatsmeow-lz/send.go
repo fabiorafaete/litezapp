@@ -1043,6 +1043,10 @@ func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
 			} else {
 				return types.EditAttributeAdminRevoke
 			}
+		case waE2E.ProtocolMessage_MESSAGE_UNSCHEDULE: // LiteZapp: cancelar mensagem agendada, como o app oficial
+			if msg.ProtocolMessage.GetKey().GetFromMe() {
+				return types.EditAttributeSenderRevoke
+			}
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			if msg.ProtocolMessage.EditedMessage != nil {
 				return types.EditAttributeMessageEdit

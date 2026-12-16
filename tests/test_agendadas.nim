@@ -12,7 +12,7 @@ suite "agendadas":
     fecharBanco()
     try:
       check abrirBanco() == ""
-      registrarAgendada(Agendada(chatId: "b@c.us", nome: "Bruno", texto: "depois", quando: 3000))
+      registrarAgendada(Agendada(chatId: "b@c.us", nome: "Bruno", texto: "depois", quando: 3000, msgId: "M1", rkid: "R1"))
       registrarAgendada(Agendada(chatId: "a@c.us", nome: "Ana", texto: "antes", quando: 1000, grupo: true))
       registrarAgendada(Agendada(chatId: "", texto: "sem conversa", quando: 10))   # ignorada
       let todas = carregarAgendadas()
@@ -20,6 +20,8 @@ suite "agendadas":
       check todas[0].texto == "antes"
       check todas[0].grupo
       check todas[1].nome == "Bruno"
+      check todas[1].msgId == "M1" and todas[1].rkid == "R1"   # agendada no servidor do WhatsApp
+      check todas[0].rkid == ""
       let vencidas = carregarAgendadas(2000)
       check vencidas.len == 1
       check vencidas[0].chatId == "a@c.us"

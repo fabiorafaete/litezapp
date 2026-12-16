@@ -77,6 +77,8 @@ type
   FnLinkGroup = proc(id: cstring, pai: pointer, paiLen: cint, filho: pointer, filhoLen: cint): pointer {.cdecl, gcsafe.}
   FnLzCom1 = proc(id, comunidade: cstring): pointer {.cdecl, gcsafe.}
   FnLzCom2 = proc(id, comunidade, grupo: cstring): pointer {.cdecl, gcsafe.}
+  FnLzAgendar = proc(id, chat, texto: cstring, quando: clonglong): pointer {.cdecl, gcsafe.}   ## litezapp_agendar.go
+  FnLzDesagendar = proc(id, chat, msgId, rkid: cstring): pointer {.cdecl, gcsafe.}
   # Canais (newsletters)
   FnCanalMsgs = proc(id: cstring, buf: pointer, size: cint, count, before: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnCanalReagir = proc(id: cstring, buf: pointer, size: cint, serverId: cint, reacao, msgId: cstring): pointer {.cdecl, gcsafe.}
@@ -215,6 +217,8 @@ var
   fnLinkGroup: FnLinkGroup
   fnGruposDaComunidade, fnSairComunidade: FnLzCom1   ## LiteZapp (litezapp_comunidade.go)
   fnEntrarGrupoComunidade: FnLzCom2
+  fnAgendarMensagem: FnLzAgendar
+  fnDesagendarMensagem: FnLzDesagendar
   fnCanaisSeguidos: FnGetBytesStr                    ## GetSubscribedNewsletters
   fnCanalAtualizacoes: FnCanalMsgs                   ## GetNewsletterMessages
   fnSeguirCanal, fnDeixarCanal: FnSendAppState       ## FollowNewsletter / UnfollowNewsletter
@@ -462,6 +466,8 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnGruposDaComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzGruposDaComunidade")))
   fnSairComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzSairComunidade")))
   fnEntrarGrupoComunidade = cast[FnLzCom2](winGetProcAddress(dllHandle, cstring("LzEntrarGrupoComunidade")))
+  fnAgendarMensagem = cast[FnLzAgendar](winGetProcAddress(dllHandle, cstring("LzAgendarMensagem")))
+  fnDesagendarMensagem = cast[FnLzDesagendar](winGetProcAddress(dllHandle, cstring("LzDesagendarMensagem")))
   fnLeaveGroup = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("LeaveGroup")))
   fnCanaisSeguidos = cast[FnGetBytesStr](winGetProcAddress(dllHandle, cstring("GetSubscribedNewsletters")))
   fnCanalAtualizacoes = cast[FnCanalMsgs](winGetProcAddress(dllHandle, cstring("GetNewsletterMessages")))
@@ -1139,6 +1145,24 @@ proc neonizeSairComunidade*(comunidade: string): string =
   ## Sai da comunidade e de todos os grupos dela. Devolve "" se deu certo, senão o erro.
   if dllHandle == nil or fnSairComunidade == nil: return "LzSairComunidade" & SEM_FUNCAO
   lerCStrEFree(fnSairComunidade(cstring(GO_UUID), cstring(comunidade)))
+
+# ---- Mensagem agendada pelo servidor do WhatsApp (litezapp_agendar.go). Rodam no thread do WPP. ----
+
+proc neonizeAgendaNoServidor*(): bool = dllHandle != nil and fnAgendarMensagem != nil
+
+proc neonizeAgendarMensagem*(chat, texto: string, quando: int64): tuple[msgId, rkid, erro: string] =
+  ## O servidor do WhatsApp guarda a mensagem trancada e libera na hora (de 10 min a 14 dias à frente).
+  if not neonizeAgendaNoServidor(): return ("", "", "LzAgendarMensagem" & SEM_FUNCAO)
+  let r = lerCStrEFree(fnAgendarMensagem(cstring(GO_UUID), cstring(chat), cstring(texto), clonglong(quando)))
+  let f = r.split('\x1f')
+  if f.len == 3 and f[0] == "OK": return (f[1], f[2], "")
+  ("", "", (if r.startsWith("ERR:"): r[4 .. ^1].strip() else: r))
+
+proc neonizeDesagendarMensagem*(chat, msgId, rkid: string): string =
+  ## Cancela no servidor. Devolve "" se deu certo, senão o erro.
+  if dllHandle == nil or fnDesagendarMensagem == nil: return "LzDesagendarMensagem" & SEM_FUNCAO
+  let r = lerCStrEFree(fnDesagendarMensagem(cstring(GO_UUID), cstring(chat), cstring(msgId), cstring(rkid)))
+  if r.startsWith("ERR:"): r[4 .. ^1].strip() else: r
 
 # ---- Canais (newsletters). Rodam no thread do WPP. ----
 

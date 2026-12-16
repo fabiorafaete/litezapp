@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS enquete_votos (
   eu INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (msg_id, eleitor));
 CREATE TABLE IF NOT EXISTS agendadas (
   id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL, grupo INTEGER NOT NULL DEFAULT 0,
-  nome TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL, quando INTEGER NOT NULL);
+  nome TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL, quando INTEGER NOT NULL,
+  msg_id TEXT NOT NULL DEFAULT '', rkid TEXT NOT NULL DEFAULT '');
 """
 
 type
@@ -342,6 +343,17 @@ proc abrirUmaVez(recuperavel: var bool): string =
                     ("destinatarios", "TEXT NOT NULL DEFAULT ''")]:  # para quem publiquei (o apagar vai igual)
       if colSpec[0] notin colsStatus:
         execSql("ALTER TABLE status_meta ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
+    var colsAgendadas = initHashSet[string]()
+    let stColAg = preparar("PRAGMA table_info(agendadas);")
+    try:
+      while passo(stColAg) == SQLITE_ROW:
+        colsAgendadas.incl col(stColAg, 1)
+    finally:
+      fim(stColAg)
+    for colSpec in [("msg_id", "TEXT NOT NULL DEFAULT ''"),   # agendada no servidor do WhatsApp
+                    ("rkid", "TEXT NOT NULL DEFAULT ''")]:
+      if colSpec[0] notin colsAgendadas:
+        execSql("ALTER TABLE agendadas ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
 
   # 3) Cabeçalho no disco nunca pode ser o de um SQLite comum.
   if cabecalhoEhTextoPlano(arq):
@@ -1891,7 +1903,8 @@ proc carregarVotosEnquete*(msgId: string): seq[VotoGuardado] =
   finally:
     fim(st)
 
-# --- Mensagens agendadas: guardadas aqui e enviadas pelo próprio LiteZapp na hora marcada ---
+# --- Mensagens agendadas. Com rkid: o servidor do WhatsApp guarda e libera na hora (aqui só a lista).
+# Sem rkid: guardadas aqui e enviadas pelo próprio LiteZapp na hora marcada. ---
 
 type
   Agendada* = object
@@ -1899,16 +1912,19 @@ type
     chatId*, nome*, texto*: string
     grupo*: bool
     quando*: int64               ## hora de enviar (Unix, segundos)
+    msgId*, rkid*: string        ## preenchidos quando o servidor do WhatsApp é quem envia
 
 proc registrarAgendada*(a: Agendada) =
   if a.chatId.len == 0 or a.texto.len == 0: return
-  let st = preparar("INSERT INTO agendadas (chat_id, grupo, nome, texto, quando) VALUES (?, ?, ?, ?, ?)")
+  let st = preparar("INSERT INTO agendadas (chat_id, grupo, nome, texto, quando, msg_id, rkid) VALUES (?, ?, ?, ?, ?, ?, ?)")
   try:
     liga(st, 1, a.chatId)
     liga(st, 2, int64(if a.grupo: 1 else: 0))
     liga(st, 3, a.nome)
     liga(st, 4, a.texto)
     liga(st, 5, a.quando)
+    liga(st, 6, a.msgId)
+    liga(st, 7, a.rkid)
     executar(st)
   finally:
     fim(st)
@@ -1924,12 +1940,13 @@ proc removerAgendada*(id: int64) =
 proc carregarAgendadas*(ate: int64 = high(int64)): seq[Agendada] =
   ## Em ordem de horário. ate = só as que já deviam ter saído até esse momento.
   ## Na interface, abra antes a conexão de leitura (abrirBancoLeitura).
-  let st = preparar("SELECT id, chat_id, grupo, nome, texto, quando FROM agendadas WHERE quando <= ? ORDER BY quando, id")
+  let st = preparar("SELECT id, chat_id, grupo, nome, texto, quando, msg_id, rkid FROM agendadas WHERE quando <= ? ORDER BY quando, id")
   try:
     liga(st, 1, ate)
     while passo(st) == SQLITE_ROW:
       result.add Agendada(id: (try: parseBiggestInt(col(st, 0)).int64 except ValueError: 0'i64),
                           chatId: col(st, 1), grupo: col(st, 2) == "1", nome: col(st, 3), texto: col(st, 4),
-                          quando: (try: parseBiggestInt(col(st, 5)).int64 except ValueError: 0'i64))
+                          quando: (try: parseBiggestInt(col(st, 5)).int64 except ValueError: 0'i64),
+                          msgId: col(st, 6), rkid: col(st, 7))
   finally:
     fim(st)
