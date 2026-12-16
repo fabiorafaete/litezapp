@@ -82,9 +82,11 @@ const
   CMD_ENQUETE_INFO*   = 77 ## msgId da enquete: volta em EV_ENQUETE (JSON) ou EV_ERRO
   CMD_ENQUETE_VOTAR*  = 78 ## msgId SEP_CAMPO posições das opções, com vírgula (vazio = tirar o voto)
   CMD_ENQUETE_CRIAR*  = 79 ## chatId, grupo, várias respostas, pergunta, opções (SEP_REG), com SEP_CAMPO
-  CMD_CHAMADA_ADICIONAR* = 80 ## id da ligação SEP_CAMPO número/JID: convida mais alguém (vira chamada em grupo)
-  CMD_CHAMADA_ENTRAR* = 81    ## id da chamada em grupo em andamento SEP_CAMPO geração: entra de novo nela
-  CMD_LIGACOES_GRAVAR* = 82   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
+  CMD_AGENDAR*        = 80 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO quando (Unix) SEP_CAMPO nome da conversa SEP_CAMPO texto
+  CMD_DESAGENDAR*     = 81 ## id da mensagem agendada: cancela
+  CMD_CHAMADA_ADICIONAR* = 82 ## id da ligação SEP_CAMPO número/JID: convida mais alguém (vira chamada em grupo)
+  CMD_CHAMADA_ENTRAR* = 83    ## id da chamada em grupo em andamento SEP_CAMPO geração: entra de novo nela
+  CMD_LIGACOES_GRAVAR* = 84   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1

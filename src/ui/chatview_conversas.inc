@@ -628,10 +628,12 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2003, t("&Áudio", "&Audio", "&Audio"))
   AppendMenuW(hMenu, MF_STRING, 2004, t("&Qualquer arquivo", "&Any file", "&Cualquier archivo"))
   AppendMenuW(hMenu, MF_STRING, 2005, t("&Enquete", "P&oll", "&Encuesta"))
+  AppendMenuW(hMenu, MF_STRING, 2006, t("A&gendar mensagem", "&Schedule message", "Pro&gramar mensaje"))
+  AppendMenuW(hMenu, MF_STRING, 2007, t("&Mensagens agendadas", "Scheduled &messages", "&Mensajes programados"))
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar(t("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo ou enquete.", "Attach. Photo or video, document, audio, any file, or poll.", "Adjuntar. Foto o video, documento, audio, cualquier archivo o encuesta."))
+  falar(t("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete ou agendar mensagem.", "Attach. Photo or video, document, audio, any file, poll, or schedule message.", "Adjuntar. Foto o video, documento, audio, cualquier archivo, encuesta o programar mensaje."))
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -643,6 +645,17 @@ proc escolherAnexoComMenu*() =
   of 2004: tipo = "Todos"
   of 2005:
     criarEnquete(hwndPai, chatAbertoId, chatAbertoId.endsWith("@g.us"), chatAbertoNome)
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2006:
+    # O que já estava escrito vira o texto da agendada; se agendou, o campo fica limpo.
+    if agendarMensagem(hwndPai, chatAbertoId, chatAbertoId.endsWith("@g.us"), chatAbertoNome, getWinText(hwndEditMsg)):
+      rascunhos.del(chatAbertoId)
+      definirTextoEditSilencioso("")
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2007:
+    listarAgendadas(hwndPai)
     discard SetFocus(hwndEditMsg)
     return
   else:

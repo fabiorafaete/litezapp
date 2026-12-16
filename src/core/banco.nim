@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS enquetes (
 CREATE TABLE IF NOT EXISTS enquete_votos (
   msg_id TEXT NOT NULL, eleitor TEXT NOT NULL, nome TEXT NOT NULL DEFAULT '', opcoes TEXT NOT NULL,
   eu INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (msg_id, eleitor));
+CREATE TABLE IF NOT EXISTS agendadas (
+  id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL, grupo INTEGER NOT NULL DEFAULT 0,
+  nome TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL, quando INTEGER NOT NULL);
 """
 
 type
@@ -1885,5 +1888,48 @@ proc carregarVotosEnquete*(msgId: string): seq[VotoGuardado] =
     while passo(st) == SQLITE_ROW:
       result.add VotoGuardado(eleitor: col(st, 0), nome: col(st, 1), opcoes: col(st, 2).split(SEP_OPCOES),
                               eu: col(st, 3) == "1")
+  finally:
+    fim(st)
+
+# --- Mensagens agendadas: guardadas aqui e enviadas pelo próprio LiteZapp na hora marcada ---
+
+type
+  Agendada* = object
+    id*: int64
+    chatId*, nome*, texto*: string
+    grupo*: bool
+    quando*: int64               ## hora de enviar (Unix, segundos)
+
+proc registrarAgendada*(a: Agendada) =
+  if a.chatId.len == 0 or a.texto.len == 0: return
+  let st = preparar("INSERT INTO agendadas (chat_id, grupo, nome, texto, quando) VALUES (?, ?, ?, ?, ?)")
+  try:
+    liga(st, 1, a.chatId)
+    liga(st, 2, int64(if a.grupo: 1 else: 0))
+    liga(st, 3, a.nome)
+    liga(st, 4, a.texto)
+    liga(st, 5, a.quando)
+    executar(st)
+  finally:
+    fim(st)
+
+proc removerAgendada*(id: int64) =
+  let st = preparar("DELETE FROM agendadas WHERE id = ?")
+  try:
+    liga(st, 1, id)
+    executar(st)
+  finally:
+    fim(st)
+
+proc carregarAgendadas*(ate: int64 = high(int64)): seq[Agendada] =
+  ## Em ordem de horário. ate = só as que já deviam ter saído até esse momento.
+  ## Na interface, abra antes a conexão de leitura (abrirBancoLeitura).
+  let st = preparar("SELECT id, chat_id, grupo, nome, texto, quando FROM agendadas WHERE quando <= ? ORDER BY quando, id")
+  try:
+    liga(st, 1, ate)
+    while passo(st) == SQLITE_ROW:
+      result.add Agendada(id: (try: parseBiggestInt(col(st, 0)).int64 except ValueError: 0'i64),
+                          chatId: col(st, 1), grupo: col(st, 2) == "1", nome: col(st, 3), texto: col(st, 4),
+                          quando: (try: parseBiggestInt(col(st, 5)).int64 except ValueError: 0'i64))
   finally:
     fim(st)
