@@ -77,7 +77,14 @@ proc configPadrao*(): ConfigLiteZapp =
   )
 
 proc arquivoConfigApp*(): string =
+  ## Arquivo próprio: o config.cfg é das configurações gerais (config.nim), que o regravam inteiro
+  ## e apagavam a transcrição e as notificações a cada abertura.
   if caminhoConfigPersonalizado.len > 0: return caminhoConfigPersonalizado
+  dirDados() / "config_conversas.cfg"
+
+proc arquivoConfigAntigo(): string =
+  ## Onde estas configurações ficavam antes: lidas só se o arquivo próprio ainda não existe.
+  if caminhoConfigPersonalizado.len > 0: return ""
   dirDados() / "config.cfg"
 
 proc indiceIdiomaPorCodigo*(codigo: string): int =
@@ -140,8 +147,10 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
   configCarregada = true
   qualidadeNoArquivo = false
   try:
-    let arq = arquivoConfigApp()
-    if not fileExists(arq): return configCache
+    var arq = arquivoConfigApp()
+    if not fileExists(arq):
+      arq = arquivoConfigAntigo()
+      if arq.len == 0 or not fileExists(arq): return configCache
     for linha in readFile(arq).splitLines():
       let l = linha.strip()
       if l.len == 0 or l.startsWith("#"): continue
