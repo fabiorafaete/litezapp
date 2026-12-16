@@ -41,6 +41,7 @@ const
   ID_RAD_TODAS        = 235   # filtro Todas (botão de opção)
   ID_RAD_NAO_LIDAS    = 236
   ID_RAD_GRUPOS       = 237
+  ID_BTN_LIGAR        = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
   ID_BTN_AUDIO_PC     = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
   EN_MUDOU           = 0x0300
@@ -171,7 +172,7 @@ var
   fixadasEventos: int               ## EV_FIXADAS desta conversa (os 2 primeiros são a abertura: não anunciam nada)
   hwndBtnReprod*, hwndBtnEmojis*, hwndBtnAnexar*, hwndBtnEnviar*, hwndBtnGravar*: HWND
   hwndBtnAudioPc*: HWND   ## menu: todo o sistema ou aplicativos escolhidos
-  hwndBtnMaisOpcoes*, hwndBtnDescartar*: HWND
+  hwndBtnMaisOpcoes*, hwndBtnDescartar*, hwndBtnLigar*: HWND
   hwndAvisoSoAdmin*: HWND   ## no lugar do campo de escrever, quando só admins enviam (somente leitura, focável)
   hwndLblBusca*, hwndEditBusca*, hwndTabs*: HWND
   hwndQuadroFiltros*: HWND   ## quadro "Filtros" em volta dos botões de opção
@@ -282,6 +283,7 @@ proc aplicarTextosChat*() =
   if hwndLblFix != 0: setWinText(hwndLblFix, t("Mensagens fixadas", "Pinned messages", "Mensajes fijados"))
   if hwndLblCom != 0: setWinText(hwndLblCom, t("Grupos da comunidade", "Community groups", "Grupos de la comunidad"))
   if hwndBtnMaisOpcoes != 0: setWinText(hwndBtnMaisOpcoes, t("Mais opções", "More options", "Más opciones"))
+  if hwndBtnLigar != 0: setWinText(hwndBtnLigar, t("Ligar", "Call", "Llamar"))
   if hwndLblEdit != 0:
     if modoEnvio == meEditar:
       setWinText(hwndLblEdit, t("Editando mensagem", "Editing message", "Editando mensaje"))

@@ -36,8 +36,20 @@ proc ligarDaConversa(video: bool) =
   solicitarLigacao(chatAbertoId, chatAbertoNome, video)
 
 proc ultimoItemContato(): int =
-  ## Último item do controle do nome: 2 (chamada de vídeo), ou 0 quando a conversa não tem ligação.
-  if semOpcaoLigacao(): 0 else: 2
+  ## O nome do contato agora só mostra o nome: as ligações ficam no botão Ligar, ao lado.
+  0
+
+proc abrirMenuLigar() =
+  ## Botão "Ligar" do cabeçalho: menu com chamada de voz e de vídeo (os atalhos Ctrl+L e Ctrl+Shift+L continuam).
+  if chatAbertoId.len == 0 or chatAbertoId.endsWith("@newsletter"): return
+  let hMenu = CreatePopupMenu()
+  discard AppendMenuW(hMenu, MF_STRING, 1, t("Chamada de voz", "Voice call", "Llamada de voz") & "\tCtrl+L")
+  discard AppendMenuW(hMenu, MF_STRING, 2, t("Chamada de vídeo", "Video call", "Videollamada") & "\tCtrl+Shift+L")
+  falar(t("Ligar.", "Call.", "Llamar."))
+  let cmd = mostrarPopup(hwndPai, hMenu, hwndBtnLigar, semVolta = true)
+  discard DestroyMenu(hMenu)
+  if cmd == 1 or cmd == 2: ligarDaConversa(cmd == 2)
+  elif IsWindowVisible(hwndBtnLigar) != 0: discard SetFocus(hwndBtnLigar)
 
 proc mostrarItemContatoFalando(item: int) =
   itemLigacao = item

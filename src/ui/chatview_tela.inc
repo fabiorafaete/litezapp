@@ -281,7 +281,7 @@ proc fixadasVisiveis(): bool =
   fixadasChat.len > 0
 
 proc controlesPainelMsg(): seq[HWND] =
-  result = @[hwndBtnMaisOpcoes, hwndLblMsg]   # ordem do Tab: Mais opções (canto direito) e nome do contato
+  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndLblMsg]   # ordem do Tab: Mais opções, Ligar e nome do contato
   if fixadasVisiveis():
     result.add hwndLblFix
     result.add hwndListFix
@@ -395,6 +395,7 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndLblCom    = rotulo("Grupos da comunidade")
   hwndListCom   = lista(ID_LIST_COM)
   hwndBtnMaisOpcoes = btn("Mais opções", ID_BTN_MAIS_OPCOES)
+  hwndBtnLigar = btn("Ligar", ID_BTN_LIGAR)
   hwndLblNaoLidas = CreateWindowExW(0, "EDIT", "",
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndListMsg   = lista(ID_LIST_MSG)
@@ -470,7 +471,8 @@ proc layoutChat*(w, h: int) =
   y += 22
   mover(hwndListConv, 0, y, lw, max(h - y, 40))
 
-  mover(hwndLblMsg, lw, 0, rw - 120, 24)
+  mover(hwndLblMsg, lw, 0, rw - 220, 24)
+  mover(hwndBtnLigar, lw + rw - 220, 0, 100, 24)
   mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
   
   let hFila = alturaFila()
@@ -610,6 +612,9 @@ proc atualizarVisibilidadeComposicao() =
   let canal = chatAbertoId.endsWith("@newsletter")
   let soAdmins = painelMsgAberto and somenteLeituraCom() and not canal
   let compor = painelMsgAberto and not soAdmins and not canal
+  # Canal não tem ligação: o botão Ligar some (e sai do Tab).
+  if canal and GetFocus() == hwndBtnLigar: discard SetFocus(hwndBtnMaisOpcoes)
+  alternarCtrl(hwndBtnLigar, painelMsgAberto and not canal)
   let aviso = if comAdmin.len == 0: TEXTO_CARREGANDO_PERMISSAO else: TEXTO_SO_ADMINS_ENVIAM
   if getWinText(hwndAvisoSoAdmin) != aviso: setWinText(hwndAvisoSoAdmin, aviso)
   let f = GetFocus()

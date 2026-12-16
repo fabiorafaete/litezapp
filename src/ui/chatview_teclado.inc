@@ -243,6 +243,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT: return true
     else: discard
+  # Botão "Ligar": Enter, Espaço, seta para baixo ou Alt+seta para baixo abrem o menu de voz e vídeo.
+  if foco == hwndBtnLigar and chatAbertoId.len > 0 and not ctrlOn and not shiftOn:
+    case msg.wParam.int
+    of VK_RETURN, VK_SPACE, VK_DOWN:
+      if not repetidaTecla: abrirMenuLigar()
+      return true
+    of VK_UP, VK_LEFT, VK_RIGHT: return true
+    else: discard
 
   # --- guias e filtros: seta para baixo desce ao bloco seguinte; para cima volta ---
   if foco == hwndTabs and not ctrlOn and not altOn and not shiftOn and msg.wParam == VK_DOWN:
@@ -417,7 +425,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
 
   if chatAbertoId.len > 0 and (msg.wParam == ord('E').WPARAM or msg.wParam == ord('e').WPARAM) and
-     (foco == hwndListMsg or foco == hwndLblMsg or foco == hwndBtnMaisOpcoes or foco == hwndBtnReprod or
+     (foco == hwndListMsg or foco == hwndLblMsg or foco == hwndBtnMaisOpcoes or foco == hwndBtnLigar or foco == hwndBtnReprod or
       foco == hwndBtnEmojis or foco == hwndBtnAnexar or foco == hwndBtnEnviar or foco == hwndBtnGravar):
     if not ctrlOn and not altOn:
       focarComposicao()
@@ -481,8 +489,11 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
           return true
       if foco == hwndBtnMaisOpcoes:   # primeiro controle do painel da conversa
         return true
-      elif foco == hwndLblMsg:
+      elif foco == hwndBtnLigar:
         discard SetFocus(hwndBtnMaisOpcoes)
+        return true
+      elif foco == hwndLblMsg:
+        discard SetFocus(hwndBtnLigar)
         return true
       elif foco == hwndListFix:
         focarNomeDoContato()
@@ -532,6 +543,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         discard SetFocus(ctlItens[0])
         return true
       if foco == hwndBtnMaisOpcoes:
+        discard SetFocus(hwndBtnLigar)
+        return true
+      if foco == hwndBtnLigar:
         focarNomeDoContato()
         return true
       elif foco == hwndLblMsg:
@@ -746,6 +760,9 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   of ID_BTN_MAIS_OPCOES:   # clique no ⋮ do cabeçalho (o teclado é tratado em tratarTeclaChat)
     abrirMaisOpcoesConversa()
+    return true
+  of ID_BTN_LIGAR:         # clique no Ligar do cabeçalho
+    abrirMenuLigar()
     return true
   of ID_BTN_NOVO_STATUS:
     abrirNovoStatus()

@@ -267,7 +267,7 @@ proc abrirMenuConversa() =
 # Cabeçalho da conversa aberta: nome do contato (abre "Dados do contato") e botão "Mais opções" (⋮)
 # ---------------------------------------------------------------------------------------------
 
-proc ehCabecalhoConversa(h: HWND): bool = h != 0 and (h == hwndLblMsg or h == hwndBtnMaisOpcoes)
+proc ehCabecalhoConversa(h: HWND): bool = h != 0 and (h == hwndLblMsg or h == hwndBtnMaisOpcoes or h == hwndBtnLigar)
 
 proc focoDeVolta(foco, padrao: HWND): HWND =
   ## Para onde o foco volta ao fechar uma janela/menu do cabeçalho: de onde o atalho foi usado, ou `padrao`.
