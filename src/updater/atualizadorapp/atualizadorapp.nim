@@ -1,4 +1,4 @@
-## Fachada pública do módulo de autoatualização do LitZap — separado do resto do programa.
+## Fachada pública do módulo de autoatualização do LiteZapp — separado do resto do programa.
 ## main.nim só chama estas procs e trata o WM_LZ_ATUALIZACAO (ver progresso.nim) e EV_PRONTO.
 import std/[os, strutils, options, atomics]
 import winim/lean
@@ -55,6 +55,7 @@ proc marcarVersaoPulada(v: string) =
   except Exception: discard
 
 proc nomeAtivoBinario(): string = "LiteZapp.exe"
+const NOME_ATIVO_ANTIGO = "main.exe"   ## releases antigas só tinham o executável com este nome
 proc nomeAtivoSums(): string = "SHA256SUMS"
 proc nomeAtivoAssinatura(): string = "SHA256SUMS.minisig"
 
@@ -82,9 +83,9 @@ proc executarFluxo(manual: bool) =
 
       if not github.haNovaVersao(versaoApp.VERSAO_APP, release):
         if manual:
-          progresso.enviarProgresso(t("Você já está na versão mais recente do LitZap.",
-            "You already have the latest LitZap version.",
-            "Ya tienes la versión más reciente de LitZap."), true)
+          progresso.enviarProgresso(t("Você já está na versão mais recente do LiteZapp.",
+            "You already have the latest LiteZapp version.",
+            "Ya tienes la versión más reciente de LiteZapp."), true)
         return
 
       if not manual and release.versao == versaoPulada():
@@ -105,7 +106,11 @@ proc executarFluxo(manual: bool) =
 
       let urlSums = urlDoAtivo(release, nomeAtivoSums())
       let urlAssinatura = urlDoAtivo(release, nomeAtivoAssinatura())
-      let urlBinario = urlDoAtivo(release, nomeAtivoBinario())
+      var nomeBinario = nomeAtivoBinario()
+      var urlBinario = urlDoAtivo(release, nomeBinario)
+      if urlBinario.len == 0:
+        nomeBinario = NOME_ATIVO_ANTIGO
+        urlBinario = urlDoAtivo(release, nomeBinario)
       if urlSums.len == 0 or urlAssinatura.len == 0 or urlBinario.len == 0:
         escreverLog("Atualização: a release " & release.tag & " não tem os arquivos esperados.")
         progresso.enviarProgresso(t("A atualização não pôde continuar: faltam arquivos na publicação.",
@@ -123,7 +128,7 @@ proc executarFluxo(manual: bool) =
           of fdVerificandoAssinatura, fdVerificandoHash:
             progresso.reportarFase(t("Verificando segurança do arquivo", "Checking the file security", "Comprobando la seguridad del archivo"))
 
-      let res = download.baixarEVerificar(urlSums, urlAssinatura, urlBinario, nomeAtivoBinario(),
+      let res = download.baixarEVerificar(urlSums, urlAssinatura, urlBinario, nomeBinario,
                                            cbProgresso, addr cancelamentoPedidoFlag)
       if not res.ok:
         if res.erro == "CANCELADO":
@@ -137,9 +142,9 @@ proc executarFluxo(manual: bool) =
       if not ok:
         progresso.enviarProgresso(erro, true)
         return
-      progresso.enviarProgresso(t("Atualização concluída, reinicie o LitZap.",
-        "Update finished. Restart LitZap.",
-        "Actualización terminada, reinicia LitZap."), true)
+      progresso.enviarProgresso(t("Atualização concluída, reinicie o LiteZapp.",
+        "Update finished. Restart LiteZapp.",
+        "Actualización terminada, reinicia LiteZapp."), true)
       ## A troca já relançou uma nova instância (verificada e confirmada). Avisa main.nim (via
       ## consumirPedidoFechamento(), lido ao drenar o WM_LZ_ATUALIZACAO) para fechar esta instância
       ## antiga e não deixar duas disputando a mesma porta do servidor local.

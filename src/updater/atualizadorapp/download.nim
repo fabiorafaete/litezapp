@@ -61,7 +61,7 @@ proc extrairHashEsperado(conteudoSums, nomeArquivo: string): string =
 proc baixarEVerificar*(urlSums, urlAssinatura, urlBinario, nomeBinario: string,
                         aoProgredir: CallbackProgresso = nil,
                         cancelamentoPedido: ptr Atomic[bool] = nil): ResultadoDownload =
-  var cliente = newHttpClient(timeout = 30_000, userAgent = "LitZap-Updater")
+  var cliente = newHttpClient(timeout = 30_000, userAgent = "LiteZapp-Updater")
   defer: cliente.close()
 
   var sums, assinatura: string

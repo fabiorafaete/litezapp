@@ -31,7 +31,7 @@ jobs:
             exit 1
           fi
 
-      - name: Compilar o LitZap (release)
+      - name: Compilar o LiteZapp (release)
         run: nim c -d:release -o:LiteZapp.exe src/main.nim
 
       - name: Montar a pasta da release

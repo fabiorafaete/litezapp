@@ -7,12 +7,12 @@ import i18n
 
 const
   NOME_MARCADOR = "atualizacao_pendente.flag"
-  NOME_EVENTO = "LitZapAtualizacaoOk"
+  NOME_EVENTO = "LitZapAtualizacaoOk"   # não trocar: a versão antiga espera este nome ao atualizar
   TIMEOUT_SAUDE_MS: DWORD = 8000
 
 proc caminhoMarcador(): string = getAppDir() / NOME_MARCADOR
 proc caminhoAtual(): string = getAppFilename()   # LiteZapp.exe (ou main.exe de quem atualizou de uma versão antiga)
-proc caminhoAntigo(): string = getAppDir() / "main.old"
+proc caminhoAntigo(): string = getAppDir() / "main.old"   # nome fixo: a versão antiga e a nova precisam achar o mesmo arquivo
 
 proc deveReverter*(eventoSinalizado: bool, marcadorPendente: bool): bool =
   ## Decisão pura (testável sem tocar em arquivo nenhum): só reverte se havia uma troca pendente

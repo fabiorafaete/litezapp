@@ -34,7 +34,7 @@ proc buscarUltimoRelease*(dono, repo: string, incluirPreLancamento: bool = false
   ## é a próxima verificação (início do app ou manual), sem incomodar o usuário agora.
   ## `baseUrl` só existe para os testes apontarem a um host inalcançável (tests/test_rede.nim).
   try:
-    var cliente = newHttpClient(timeout = timeoutMs, userAgent = "LitZap-Updater")
+    var cliente = newHttpClient(timeout = timeoutMs, userAgent = "LiteZapp-Updater")
     defer: cliente.close()
     if not incluirPreLancamento:
       ## /releases/latest já ignora rascunhos e pré-lançamentos.

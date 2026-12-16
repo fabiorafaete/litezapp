@@ -97,7 +97,7 @@ proc sha256Hex*(dados: string): string =
     result.add hexDig[int(buf[i] and 0x0F)]
 
 proc sha256ArquivoHex*(caminho: string): string =
-  ## Lê o arquivo todo na memória: os binários do LitZap são pequenos (dezenas de MB), não gigabytes.
+  ## Lê o arquivo todo na memória: os binários do LiteZapp são pequenos (dezenas de MB), não gigabytes.
   try: sha256Hex(readFile(caminho))
   except Exception: ""
 
