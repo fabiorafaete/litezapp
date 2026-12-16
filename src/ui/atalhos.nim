@@ -38,6 +38,7 @@ T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
 Alt+R — Abre o menu acessível de reações da mensagem selecionada.
+Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
@@ -128,6 +129,7 @@ T — Reads the current audio position.
 R — Replies to the selected message.
 1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
 Alt+R — Opens the accessible reaction menu for the selected message.
+Alt+E — Edits the selected message (only your own text messages, within the time limit).
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
@@ -216,6 +218,7 @@ T — Lee la posición actual del audio.
 R — Responde al mensaje seleccionado.
 1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
 Alt+R — Abre el menú accesible de reacciones del mensaje seleccionado.
+Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.

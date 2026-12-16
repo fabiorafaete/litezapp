@@ -91,6 +91,16 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         reagirMsgSelecionadaCom(emojiEsc)
     return true
 
+  # Alt+E: editar a mensagem selecionada (só as suas de texto, dentro do prazo).
+  if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('E').WPARAM:
+    if not repetidaTecla:
+      let ix = indiceMsgSelecionada()
+      if ix < 0 or ix >= msgsAtuais.len:
+        falar(t("Selecione uma mensagem para editar.", "Select a message to edit.", "Selecciona un mensaje para editar."))
+      elif podeEditar(msgsAtuais[ix]): iniciarEdicao(msgsAtuais[ix])
+      else: falar(t("Não dá para editar esta mensagem.", "This message can't be edited.", "No se puede editar este mensaje."))
+    return true
+
   if msg.message == WM_SYSKEYDOWN: return false
 
   # Canal aberto como conversa: só ler, copiar, abrir link e reagir.
