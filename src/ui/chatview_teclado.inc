@@ -135,6 +135,11 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
 
   if msg.message == WM_SYSKEYDOWN: return false
 
+  # O próximo áudio começou sozinho: a primeira seta leva até ele (a seleção não tinha andado).
+  if foco == hwndListMsg and not ctrlOn and not altOn and not shiftOn and
+     (msg.wParam == VK_UP or msg.wParam == VK_DOWN) and irParaAudioTocando():
+    return true
+
   # Canal aberto como conversa: só ler, copiar, abrir link e reagir.
   if foco == hwndListMsg and chatAbertoId.endsWith("@newsletter") and not altOn and
      (msg.wParam == VK_DELETE or (ctrlOn and msg.wParam in [ord('E').WPARAM, ord('T').WPARAM]) or

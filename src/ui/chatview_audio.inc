@@ -99,9 +99,15 @@ proc notificarAudioReproduzido*(msgId: string) =
         enviarComando(CMD_MARCAR_REPRODUZIDO, chatAbertoId & SEP_CAMPO & msgId)
       return
 
-proc iniciarReproducaoPorId*(msgId: string, falarInicio: bool = true) =
+var audioSelecaoPendente = ""   ## próximo áudio tocando sozinho: a seleção só vai até ele na próxima seta
+
+proc iniciarReproducaoPorId*(msgId: string, falarInicio: bool = true, moverSelecao: bool = true) =
+  if not moverSelecao:
+    audioSelecaoPendente = msgId
+  else:
+    audioSelecaoPendente = ""
   for i in 0 ..< msgsAtuais.len:
-    if msgsAtuais[i].id == msgId:
+    if moverSelecao and msgsAtuais[i].id == msgId:
       let r = linhaDaMsg(i)
       if r >= 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != r:
         discard SendMessageW(hwndListMsg, LB_SETCURSEL, r.WPARAM, 0)
@@ -133,12 +139,29 @@ proc avancarFilaAudio*() =
 
   inc indiceFilaAtual
   if indiceFilaAtual >= filaAudios.len:
+    audioSelecaoPendente = ""
     pararReproducao()
     atualizarBotaoReproduzir()
     return
 
   let proxId = filaAudios[indiceFilaAtual]
-  iniciarReproducaoPorId(proxId, falarInicio = false)
+  # Não move a seleção (o leitor de tela leria a mensagem por cima do áudio): só um som curto.
+  # A próxima seta na lista leva até o áudio que está tocando.
+  tocarSom(sProximoAudio)
+  iniciarReproducaoPorId(proxId, falarInicio = false, moverSelecao = false)
+
+proc irParaAudioTocando(): bool =
+  ## Seta na lista depois que o próximo áudio começou sozinho: a seleção vai até ele. Devolve true se foi.
+  if audioSelecaoPendente.len == 0: return false
+  let id = audioSelecaoPendente
+  audioSelecaoPendente = ""
+  for i in 0 ..< msgsAtuais.len:
+    if msgsAtuais[i].id == id:
+      let r = linhaDaMsg(i)
+      if r < 0: return false
+      discard SendMessageW(hwndListMsg, LB_SETCURSEL, r.WPARAM, 0)
+      return true
+  false
 
 proc buscarNoAudioAtual*(deltaSeg: float) =
   case buscarRelativo(deltaSeg)
