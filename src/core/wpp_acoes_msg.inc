@@ -137,5 +137,6 @@ proc cmdResponder(e: var Estado, payload: string): ResEnvio =
   let grupo = f[1] == "1"
   let quotedId = f[2]
   let msg = f[3]
-  let mencoes = if f.len >= 5: parsearJidsCsv(f[4]) else: @[]
-  enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes, "Falha ao responder.", "Resposta enviada.")
+  let mencoes = if f.len >= 5 and f[4].len > 0: parsearJidsCsv(f[4]) else: @[]
+  let origem = if f.len >= 6: f[5] else: ""
+  enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes, "Falha ao responder.", "Resposta enviada.", origem)

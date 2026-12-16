@@ -802,12 +802,22 @@ proc iniciarEdicao(m: MsgUi) =
   falar(t("Editando mensagem. Altere o texto e pressione Enter. Esc cancela.", "Editing message. Change the text and press Enter. Esc cancels.", "Editando mensaje. Cambia el texto y pulsa Enter. Esc cancela."))
 
 proc responderEmParticular(m: MsgUi) =
-  ## Abre a conversa particular com o autor e deixa no campo a referência à mensagem do grupo.
+  ## Abre a conversa particular com o autor já respondendo à mensagem do grupo, como no celular:
+  ## a resposta sai com a mensagem do grupo citada.
+  let grupo = chatAbertoId
+  let quem = semNumeroOculto(formatarSeFone(m.remetente))
+  let meta = (autor: formatarSeFone(m.remetente),
+              texto: limparMencoesNoTexto(m.texto, mapaNomesChatAberto, meusContatos),
+              tipo: (if msgEhVoz(m): "ptt" else: "chat"), eu: false)
   if not abrirConversaDoAutor(m): return
-  let ref0 = t("Sobre \"", "About \"", "Sobre \"") & trechoMsg(m) & "\": "
-  setWinText(hwndEditMsg, ref0)
+  modoEnvio = meResponder
+  alvoEnvioId = m.id
+  alvoOrigemChat = grupo
+  alvoCitMeta = meta
+  setWinText(hwndLblEdit, t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & quem & ": " & trechoMsg(m))
   discard SetFocus(hwndEditMsg)
-  discard SendMessageW(hwndEditMsg, EM_SETSEL, ref0.len.WPARAM, ref0.len.LPARAM)
+  falar(t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & quem &
+        t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
 
 proc abrirLinkDaMensagem(m: MsgUi, forcarPergunta: bool = false) =
   ## Enter, duplo clique ou menu: abre o link da mensagem no navegador padrão do Windows. A lista de mensagens é

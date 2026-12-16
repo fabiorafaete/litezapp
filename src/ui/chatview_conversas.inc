@@ -581,7 +581,7 @@ proc enviarTexto*() =
         citTipo: alvoCitMeta.tipo,
         citEu: alvoCitMeta.eu
       )
-      enviarResposta(chatAbertoId, alvoEnvioId, textoEnvio, mencoesCsv)
+      enviarResposta(chatAbertoId, alvoEnvioId, textoEnvio, mencoesCsv, alvoOrigemChat)
       sairModoEnvio(false)
     else:
       proxSaidasMeta.add SaidaMeta(rotuloMatch: rotuloSaida, mencionados: mencoesEnvioJids)

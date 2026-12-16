@@ -307,11 +307,14 @@ proc cancelarModoEnvio*() =
   modoEnvio = meNormal
   alvoEnvioId = ""
 
-proc enviarResposta*(chatId, msgId, texto: string, mencoesCsv: string = "") =
+proc enviarResposta*(chatId, msgId, texto: string, mencoesCsv: string = "", origemChat: string = "") =
+  ## origemChat: a conversa da mensagem citada, quando não é esta (responder em particular a um grupo).
   var payload = chatId & SEP_CAMPO & (if ehGrupo(chatId): "1" else: "0") &
     SEP_CAMPO & msgId & SEP_CAMPO & texto
-  if mencoesCsv.len > 0:
+  if mencoesCsv.len > 0 or origemChat.len > 0:
     payload &= SEP_CAMPO & mencoesCsv
+  if origemChat.len > 0:
+    payload &= SEP_CAMPO & origemChat
   enviarComando(CMD_RESPONDER, payload)
 
 proc enviarEdicao*(chatId, msgId, texto: string) =

@@ -155,6 +155,7 @@ var
   mapaNomesChatAberto = initTable[string, string]()
   chatComTipo, chatComPai, chatComNome: seq[string]   ## por conversa: "C" avisos / "S" subgrupo / ""; id e nome da comunidade
   comAvisos = false                 ## a conversa aberta é o grupo de avisos de uma comunidade
+  alvoOrigemChat = ""              ## responder em particular: o grupo da mensagem citada
   chatSoAdmin = false               ## só administrador envia aqui (avisos, ou subgrupo da comunidade com announce)
   comNomeAberta = ""                ## nome da comunidade da conversa aberta
   comMapa: seq[int]                 ## por linha da lista de grupos: -1 avisos, -2 título de seção, >= 0 índice em comIds

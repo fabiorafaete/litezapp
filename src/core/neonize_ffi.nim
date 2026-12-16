@@ -815,8 +815,9 @@ proc neonizeSendRawMessage*(destinoJid, msgBytes: string): PbSendMessageRet =
 
 proc neonizeSendMessage*(destinoJid, texto: string, quotedId: string = "",
                          quotedTexto: string = "", quotedParticipant: string = "",
-                         mentionedJids: seq[string] = @[], quotedMsgRaw: string = ""): PbSendMessageRet =
-  let msgBytes = codificarMensagemTexto(texto, quotedId, quotedTexto, quotedParticipant, "", mentionedJids, quotedMsgRaw)
+                         mentionedJids: seq[string] = @[], quotedMsgRaw: string = "",
+                         quotedRemoteJid: string = ""): PbSendMessageRet =
+  let msgBytes = codificarMensagemTexto(texto, quotedId, quotedTexto, quotedParticipant, quotedRemoteJid, mentionedJids, quotedMsgRaw)
   neonizeSendRawMessage(destinoJid, msgBytes)
 
 proc neonizeMontarRevoke*(chatJid, senderJid, msgId: string): tuple[msgBytes, erro: string] =

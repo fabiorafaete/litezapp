@@ -21,7 +21,7 @@ proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: 
 
 proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: string,
                            quotedId: string, mencoes: seq[string],
-                           msgFalha, msgOk: string): ResEnvio =
+                           msgFalha, msgOk: string, origemChat: string = ""): ResEnvio =
   if not goRodando or not neonizeConectado():
     return reOffline
   let chatNorm = normalizarJid(chatId)
@@ -31,7 +31,10 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
   var citEu = false
   if quotedId.len > 0:
     citTipo = "chat"
-    for m in carregarCacheChat(chatNorm):
+    # Responder em particular: a citada está no grupo de origem, não nesta conversa.
+    let chatCitada = if origemChat.len > 0: normalizarJid(origemChat) else: chatNorm
+    let citadaEmGrupo = grupo or ehGrupo(chatCitada)
+    for m in carregarCacheChat(chatCitada):
       if m.id != quotedId: continue
       quotedTexto = m.texto
       citEu = m.euMesmo
@@ -39,7 +42,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
       if m.tipo.len > 0: citTipo = m.tipo
       quotedParticipant =
         if m.euMesmo: (if e.meuUser.len > 0: e.meuUser & "@c.us" else: "")
-        elif grupo or ehGrupo(chatNorm):
+        elif citadaEmGrupo:
           (let r = e.msgRemetentes.getOrDefault(quotedId, ""); if r.len > 0: r else: m.remJid)
         else: chatNorm
       if not citEu:
@@ -48,7 +51,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
         let pelojid = if quotedParticipant.len > 0: resolverNomeContatoMsg(e, quotedParticipant, "") else: ""
         citAutor = if pelojid.len > 0 and pelojid != NOME_LID_DESCONHECIDO and "número oculto" notin pelojid:
                      pelojid
-                   else: nomeDoOculto(chatNorm, m.remetente)
+                   else: nomeDoOculto(chatCitada, m.remetente)
       break
     # Mídia citada vai como a original (prévia, legenda, duração), como no celular.
     try:
@@ -56,7 +59,8 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
       if mp.achou and mp.proto.len > 0: quotedRaw = mensagemParaCitacao(mp.proto)
     except CatchableError: discard
 
-  let ret = neonizeSendMessage(destJid, msg, quotedId, quotedTexto, quotedParticipant, mencoes, quotedRaw)
+  let ret = neonizeSendMessage(destJid, msg, quotedId, quotedTexto, quotedParticipant, mencoes, quotedRaw,
+                               (if origemChat.len > 0: normalizarJid(origemChat) else: ""))
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado():
       return reOffline

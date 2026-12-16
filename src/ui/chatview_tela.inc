@@ -890,6 +890,7 @@ proc sairModoEnvio(avisar: bool = true) =
   cancelarModoEnvio()
   if not eraEdicao:
     alvoCitMeta = ("", "", "", false)
+    alvoOrigemChat = ""
   setWinText(hwndLblEdit, t("Escrever mensagem", "Write a message", "Escribir mensaje"))
   if eraEdicao:
     mencoesAtivas = rascunhoMencoesPreEdicao
