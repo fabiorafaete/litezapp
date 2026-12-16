@@ -1,5 +1,8 @@
 ## Diálogo modal "Encaminhar para": busca + lista acessível de contatos + resumo de segurança.
 ## Seta abaixo na pesquisa vai para os contatos disponíveis e sincronizados; Espaço seleciona/desmarca.
+## Com `participantes` ("Adicionar participante" da ligação, padrão do WhatsApp): Espaço marca/desmarca
+## ("Selecionado, Nome"); Enter ou o botão adicionam os marcados, ou, sem nenhum marcado, o contato da lista.
+## `limite` (> 0) é o máximo de contatos marcados (vagas que sobram na chamada).
 import winim/lean
 import std/strutils
 import acessibilidade, winutil, registro, i18n
@@ -17,6 +20,8 @@ var
   vis: seq[int]            ## linha da lista -> índice de conversa
   textoItens = ""
   fim, confirmou, registrada = false
+  unicoAtual = false       ## modo participantes da ligação (marca vários, confirma sem revisão)
+  limiteAtual = 0          ## máximo de marcados no modo participantes (0 = sem limite)
 
 proc plural(n: int, um, varios: string): string =
   $n & (if n == 1: um else: varios)
@@ -46,6 +51,11 @@ proc alternarSelecaoAtual() =
   let r = SendMessageW(hLista, LB_GETCURSEL, 0, 0).int
   if r < 0 or r >= vis.len: return
   let idx = vis[r]
+  if unicoAtual and not marc[idx] and limiteAtual > 0 and contarMarcados() >= limiteAtual:
+    falar((if limiteAtual == 1: t("Limite da ligação: só mais 1 contato pode ser adicionado.", "Call limit: only 1 more contact can be added.", "Límite de la llamada: solo se puede añadir 1 contacto más.")
+           else: t("Limite da ligação: só mais ", "Call limit: only ", "Límite de la llamada: solo se pueden añadir ") & $limiteAtual &
+                 t(" contatos podem ser adicionados.", " more contacts can be added.", " contactos más.")))
+    return
   marc[idx] = not marc[idx]
   discard SendMessageW(hLista, WM_SETREDRAW, 0, 0)
   listaSubstituir(hLista, r, linhaDestinatario(idx))
@@ -54,11 +64,27 @@ proc alternarSelecaoAtual() =
   discard InvalidateRect(hLista, nil, TRUE)
   falar((if marc[idx]: t("Selecionado, ", "Selected, ", "Seleccionado, ")
          else: t("Desmarcado, ", "Unselected, ", "Desmarcado, ")) & nomes[idx] & ". " &
-        plural(contarMarcados(),
-          t(" destinatário", " recipient", " destinatario"),
-          t(" destinatários", " recipients", " destinatarios")))
+        (if unicoAtual: plural(contarMarcados(), t(" selecionado", " selected", " seleccionado"),
+                               t(" selecionados", " selected", " seleccionados"))
+         else: plural(contarMarcados(), t(" destinatário", " recipient", " destinatario"),
+                      t(" destinatários", " recipients", " destinatarios"))))
 
 proc revisar() =
+  if unicoAtual:
+    if contarMarcados() > 0:   # os marcados com Espaço
+      confirmou = true
+      fim = true
+      return
+    # nenhum marcado: o contato da lista (com o foco na pesquisa, o 1º do filtro)
+    let r = max(0, SendMessageW(hLista, LB_GETCURSEL, 0, 0).int)
+    if r >= vis.len:
+      falar(t("Nenhum contato selecionado.", "No contact selected.", "Ningún contacto seleccionado."))
+      return
+    for i in 0 ..< marc.len: marc[i] = false
+    marc[vis[r]] = true
+    confirmou = true
+    fim = true
+    return
   var sel: seq[string]
   for i, b in marc:
     if b: sel.add nomes[i]
@@ -104,9 +130,13 @@ proc dlgProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.}
     return DefWindowProcW(hwnd, msg, wp, lp)
 
 proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
-                       itens: string): seq[string] =
+                       itens: string, titulo = t("Encaminhar para", "Forward to", "Reenviar a"),
+                       rotuloOk = t("Enviar", "Send", "Enviar"),
+                       participantes = false, limite = 0): seq[string] =
   ## Devolve os ids das conversas escolhidas ([] se o usuário cancelou).
   if chatIds.len == 0 or chatIds.len != chatNomes.len: return
+  unicoAtual = participantes
+  limiteAtual = max(0, limite)
   ids = chatIds
   nomes = chatNomes
   textoItens = itens
@@ -123,7 +153,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
 
   var r: RECT
   discard GetWindowRect(pai, r.addr)
-  hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST or WS_EX_CONTROLPARENT, CLASSE, t("Encaminhar para", "Forward to", "Reenviar a"),
+  hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST or WS_EX_CONTROLPARENT, CLASSE, titulo,
     WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE,
     max(0, r.left + 60).int32, max(0, r.top + 60).int32, 560, 490, pai, 0, hInst, nil)
   if hDlg == 0: return      # janela não foi criada: nada a fechar nem a reabilitar
@@ -136,7 +166,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   hLista = criarControleDlg(hDlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     10, 74, 520, 316, ID_ENC_LISTA, font, WS_EX_CLIENTEDGE)
-  let bOk = criarControleDlg(hDlg, "BUTTON", t("Enviar", "Send", "Enviar"), WS_TABSTOP or BS_DEFPUSHBUTTON,
+  let bOk = criarControleDlg(hDlg, "BUTTON", rotuloOk, WS_TABSTOP or BS_DEFPUSHBUTTON,
     10, 400, 255, 40, IDOK, font)
   let bCancel = criarControleDlg(hDlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
     275, 400, 255, 40, IDCANCEL, font)
@@ -148,7 +178,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   discard SetForegroundWindow(hDlg)
   discard SetFocus(hBusca)
   if not leitorDeTelaAtivo():
-    falar(t("Encaminhar para. Pesquisar.", "Forward to. Search.", "Reenviar a. Buscar."))
+    falar(titulo & t(". Pesquisar.", ". Search.", ". Buscar."))
 
   var m: MSG
   try:
@@ -188,6 +218,9 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
             discard SetFocus(hBusca)
             if not leitorDeTelaAtivo(): falar(t("Pesquisar.", "Search.", "Buscar."))
             continue
+        if unicoAtual and m.wParam == VK_RETURN and (foco == hLista or foco == hBusca):
+          revisar()
+          continue
         if m.wParam == VK_RETURN and foco == bCancel:
           fim = true
           continue

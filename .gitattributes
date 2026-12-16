@@ -1,1 +1,4 @@
 services/lib/libmpv-2.dll filter=lfs diff=lfs merge=lfs -text
+
+# Código da DLL: guardado byte a byte, para os patches e os testes não mudarem com a quebra de linha do Windows.
+neonize-src/** -text

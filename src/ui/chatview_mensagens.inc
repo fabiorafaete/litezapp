@@ -27,6 +27,17 @@ proc formatarLinhaBase(m: MsgUi): string =
 
   let quemBase = if m.euMesmo: t("Você", "You", "Tú") else: m.remetente
   var sufixo = ""
+  let cm = classeMidia(m)
+  if usaLibMpv(cm):
+    # Mensagem de áudio / vídeo: o "botão" da linha alterna Reproduzir <-> Pausar (Enter), e volta no fim.
+    let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
+    let tocandoEsta = midiaAguardandoId == m.id or
+                      (midiaMsgId == m.id and midiaCarregada() and not midiaPausada())
+    return formatarTextoMsgComContexto(
+      sel, quemBase, textoExibicaoMidia(cm, m.texto), m.euMesmo, m.mencionados,
+      m.citAutor, m.citTexto, m.citTipo, m.citEu, false,
+      dur & " [" & rotuloBotaoMidia(cm, tocandoEsta) & "]", mapaNomesChatAberto, meusContatos
+    )
   if msgEhReproduzivel(m):
     let dur = if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
     sufixo = dur & t(" [Reproduzir]", " [Play]", " [Reproducir]")
@@ -180,7 +191,9 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
       citTipo: (if f.len >= 14: f[13] else: ""),
       citEu: (f.len >= 15 and f[14] == "1"),
       transcricao: (if f.len >= 16: f[15] else: ""),
-      reacoes: (if f.len >= 17: f[16] else: "")
+      reacoes: (if f.len >= 17: f[16] else: ""),
+      tipo: (if f.len >= 18: f[17] else: ""),
+      mime: (if f.len >= 19: f[18] else: "")
     )
 
 proc mesmaMsg(a, b: MsgUi): bool =
@@ -550,8 +563,10 @@ proc irParaMaisRecente() =
 
 proc limparEstadoChat*() =
   liberarLeituraLocal()    # chamado no fim do logout (EV_DESCONECTADO): o banco novo já existe
+  ligacoesLidas = false
   msgIdAguardandoDownload = ""
   pararReproducao()
+  pararMidiaChat()
   descartarVoz(false, false)
   sairModoEnvio(false)
   fecharSeletorMencoes(false)
@@ -966,6 +981,7 @@ proc abrirCanalComoConversa(ix: int) =
   mencoesAtivas.setLen(0)
   msgIdAguardandoDownload = ""
   pararReproducao()
+  pararMidiaChat()
   descartarVoz(false, false)
   resetarHistorico()
   chatAbertoId = c.id

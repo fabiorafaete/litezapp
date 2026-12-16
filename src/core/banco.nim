@@ -12,6 +12,7 @@
 import std/[os, strutils, tables, dynlib, hashes, algorithm, sets, times, json, base64]
 import dados, cripto, midia
 from nomecontato import lerNome
+import registroligacoes
 
 const
   LIB_SQLCIPHER = "sqlcipher.dll"
@@ -33,7 +34,12 @@ CREATE TABLE IF NOT EXISTS mensagens (
   transcricao TEXT NOT NULL DEFAULT '', reacoes TEXT NOT NULL DEFAULT '',
   rem_jid TEXT NOT NULL DEFAULT '', cit_jid TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
-CREATE INDEX IF NOT EXISTS ix_msg_ligacoes ON mensagens (chat_id, t) WHERE tipo = 'call_log';
+DROP INDEX IF EXISTS ix_msg_ligacoes;
+CREATE TABLE IF NOT EXISTS ligacoes (
+  id TEXT PRIMARY KEY, peer TEXT NOT NULL, grupo_id TEXT NOT NULL, criador TEXT NOT NULL, pessoas TEXT NOT NULL,
+  t INTEGER NOT NULL, duracao INTEGER NOT NULL, feita INTEGER NOT NULL, video INTEGER NOT NULL,
+  grupo INTEGER NOT NULL, resultado INTEGER NOT NULL, daqui INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_ligacoes_t ON ligacoes (t);
 CREATE TABLE IF NOT EXISTS sync_estado (chat_id TEXT PRIMARY KEY, ultimo_t INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS midias (
   msg_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, categoria TEXT NOT NULL,
@@ -566,7 +572,10 @@ proc apagarMsgsDoChat(chatId: string) =
     fim(st)
 
 const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid"
+                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, " &
+                    # MIME do documento (áudio/vídeo tocam na conversa): já gravado em midia_protos, sem coluna nova.
+                    "CASE WHEN tipo = 'document' THEN " &
+                    "COALESCE((SELECT p.mime FROM midia_protos p WHERE p.msg_id = mensagens.id), '') ELSE '' END"
 
 proc msgDaLinha(st: PStmt): MsgInfo =
   result = MsgInfo(id: col(st, 0), remetente: col(st, 1), texto: col(st, 2), hora: col(st, 3),
@@ -575,7 +584,7 @@ proc msgDaLinha(st: PStmt): MsgInfo =
                    tipo: col(st, 10), mencionados: deserializarMencionados(col(st, 11)),
                    mencoesNomes: col(st, 12), citAutor: col(st, 13), citTexto: col(st, 14),
                    citTipo: col(st, 15), citEu: colI(st, 16) != 0, transcricao: col(st, 17),
-                   reacoes: col(st, 18), remJid: col(st, 19), citJid: col(st, 20))
+                   reacoes: col(st, 18), remJid: col(st, 19), citJid: col(st, 20), mime: col(st, 21))
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
@@ -1028,29 +1037,44 @@ proc apagarMidiasDoChat*(chatId: string): int =
     finally:
       fim(st2)
 
-type
-  ResumoLigacao* = object
-    chatId*: string
-    t*: int64          ## instante da última ligação
-    ultimo*: string    ## texto da última (ex.: "Chamada de voz perdida")
-    perdidas*: int     ## ligações recebidas e perdidas, seguidas, no fim do histórico
+proc gravarLigacoesBanco*(regs: openArray[RegistroLigacao]) =
+  ## A mesma ligação pode vir daqui e do celular, ou ter mais de uma parte (você saiu e voltou): fica uma linha só.
+  ## Duas partes vistas aqui somam a duração; senão vale a medida aqui ou, sem ela, a do celular.
+  if regs.len == 0: return
+  emTransacao:
+    let st = preparar("""INSERT INTO ligacoes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        peer = CASE WHEN peer = '' THEN excluded.peer ELSE peer END,
+        grupo_id = CASE WHEN grupo_id = '' THEN excluded.grupo_id ELSE grupo_id END,
+        criador = CASE WHEN criador = '' THEN excluded.criador ELSE criador END,
+        pessoas = CASE WHEN length(excluded.pessoas) > length(pessoas) THEN excluded.pessoas ELSE pessoas END,
+        feita = max(feita, excluded.feita), t = min(t, excluded.t),
+        duracao = CASE WHEN daqui = 1 AND excluded.daqui = 1 THEN duracao + excluded.duracao
+                       WHEN daqui = 1 AND duracao > 0 THEN duracao
+                       WHEN excluded.daqui = 1 AND excluded.duracao > 0 THEN excluded.duracao
+                       ELSE max(duracao, excluded.duracao) END,
+        video = max(video, excluded.video), grupo = max(grupo, excluded.grupo),
+        resultado = min(resultado, excluded.resultado), daqui = max(daqui, excluded.daqui)""")
+    try:
+      for r in regs:
+        for i, campo in [r.id, r.peer, r.grupoId, r.criador, r.pessoas.join(",")]: liga(st, i + 1, campo)
+        for i, n in [r.t, int64(r.duracaoSeg), b(r.feita), b(r.video), b(r.grupo), int64(ord(r.resultado)), b(r.daqui)]:
+          liga(st, i + 6, n)
+        executar(st)
+    finally:
+      fim(st)
 
-proc resumoLigacoes*(): seq[ResumoLigacao] =
-  ## Uma linha por conversa que tem ligação registrada. `perdidas` zera quando você atende ou liga,
-  ## como o WhatsApp agrupa as perdidas seguidas.
-  let st = preparar("SELECT chat_id, t, texto, eu FROM mensagens WHERE tipo = 'call_log' ORDER BY chat_id, t")
+proc listarLigacoesBanco*(limite = 500): seq[RegistroLigacao] =
+  ## Da mais recente para a mais antiga.
+  let st = preparar("""SELECT id, peer, grupo_id, criador, pessoas, t, duracao, feita, video, grupo, resultado, daqui
+    FROM ligacoes ORDER BY t DESC, id LIMIT ?""")
   try:
-    var atual = ResumoLigacao()
+    liga(st, 1, int64(limite))
     while passo(st) == SQLITE_ROW:
-      let id = col(st, 0)
-      if id != atual.chatId:
-        if atual.chatId.len > 0: result.add atual
-        atual = ResumoLigacao(chatId: id)
-      atual.t = colI(st, 1)
-      atual.ultimo = col(st, 2)
-      if colI(st, 3) == 0 and atual.ultimo.endsWith("perdida"): inc atual.perdidas
-      else: atual.perdidas = 0
-    if atual.chatId.len > 0: result.add atual
+      var campos: seq[string]
+      for i in 0 .. 11: campos.add col(st, i)
+      var r: RegistroLigacao
+      if decodificar(campos.join("\x1f"), r): result.add r
   finally:
     fim(st)
 

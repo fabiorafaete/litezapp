@@ -250,7 +250,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblBusca, hwndEditBusca, hwndBtnOpcoesLista, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -312,19 +312,20 @@ proc marcarFiltro*(indice: int) =
   discard SendMessageW(hwndRadGrupos, BM_SETCHECK, (if indice == FILTRO_GRUPOS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
 
 proc definirRotuloBusca*(texto: string) =
-  if hwndLblBusca != 0 and getWinText(hwndLblBusca) != texto: setWinText(hwndLblBusca, texto)
+  ## Chamado a cada tecla da pesquisa: só mexe no nome do campo quando ele muda de verdade.
+  if hwndLblBusca == 0 or getWinText(hwndLblBusca) == texto: return
+  setWinText(hwndLblBusca, texto)
   definirNomeAcessivel(hwndEditBusca, texto)
 
 proc controlesChatAtivos*(): seq[HWND] =
-  ## Tab: guias -> filtros (só em Conversas) -> lista -> pesquisa -> Mais opções -> painel da conversa.
-  result = @[hwndTabs]
+  ## Tab: Mais opções -> pesquisa -> guias -> filtros (só em Conversas) -> lista -> painel da conversa.
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
   if naGuiaConversas():
     result.add @[hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
   if abaStatusAtiva() and hwndBtnNovoStatus != 0:
     result.add hwndBtnNovoStatus
   result.add hwndLblConv
   result.add hwndListConv
-  result.add @[hwndLblBusca, hwndEditBusca, hwndBtnOpcoesLista]
   if painelMsgAberto: result.add controlesPainelMsg()
 
 proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
@@ -335,6 +336,9 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hFonteChat = hFont
   resolverNome = nomeDaConversaPorId
   ehProprio = ehConversaPropria
+  contatosLigacao = proc(): seq[ItemContatoUi] {.nimcall.} =
+    if contatosSalvosLista.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
+    contatosSalvosLista
   iniciarChamadas(pai, hInst)   # janela da ligação (oculta até haver ligação)
   template btn(texto: string, id: int): HWND =
     CreateWindowW("BUTTON", texto, WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
@@ -348,7 +352,11 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD or WS_VSCROLL or LBS_NOTIFY or
       LBS_NOINTEGRALHEIGHT or WS_TABSTOP, 0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
 
-  # ordem de criação = ordem do Tab: guias -> filtros -> lista -> pesquisa -> Mais opções
+  # ordem de criação = ordem do Tab: Mais opções -> pesquisa -> guias -> filtros -> lista
+  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
+  hwndLblBusca  = rotulo("Pesquisar conversas")
+  hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
+  definirNomeAcessivel(hwndEditBusca, "Pesquisar conversas")
   initCommonControls()
   hwndTabs = CreateWindowExW(0, "SysTabControl32", t("Guias", "Tabs", "Pestañas"), WS_CHILD or WS_TABSTOP,
     0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
@@ -377,10 +385,6 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_NOVO_STATUS), hInst, nil)
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
-  hwndLblBusca  = rotulo("Pesquisar conversas")
-  hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
-  definirNomeAcessivel(hwndEditBusca, "Pesquisar conversas")
-  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
   hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndLblFix    = rotulo("Mensagens fixadas")
   hwndListFix   = lista(ID_LIST_FIX)
@@ -392,6 +396,12 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   for h in [hwndListConv, hwndListMsg]:
     listaAdicionar(h, t("Carregando...", "Loading...", "Cargando..."))
     discard SendMessageW(h, LB_SETCURSEL, 0, 0)
+  # Saída do vídeo da conversa (libmpv `wid`): sem WS_TABSTOP e fora de controlesChat, não entra no Tab
+  # nem recebe foco. Oculto; só aparece enquanto um vídeo toca. A lista não pinta por cima dele.
+  hwndPainelVideo = CreateWindowExW(0, "STATIC", "",
+    WS_CHILD or WS_CLIPSIBLINGS or WS_CLIPCHILDREN or SS_BLACKRECT, 0, 0, 0, 0, pai, 0, hInst, nil)
+  discard SetWindowLongPtrW(hwndListMsg, GWL_STYLE,
+    GetWindowLongPtrW(hwndListMsg, GWL_STYLE) or WS_CLIPSIBLINGS.LONG_PTR)
   hwndListMencoes = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_BORDER or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
     0, 0, 0, 0, pai, cast[HMENU](ID_LIST_MENCOES), GetModuleHandleW(nil), nil)
@@ -420,21 +430,24 @@ proc layoutChat*(w, h: int) =
   let larBtnOp = min(190, lw div 2)
   let altGuia = 34
   let altFiltro = 52
-  let altRodape = 56
-  mover(hwndTabs, 0, 0, lw, altGuia)
+  let altBusca = 58
+  mover(hwndLblBusca, 0, 0, lw - larBtnOp, 24)
+  mover(hwndBtnOpcoesLista, lw - larBtnOp, 0, larBtnOp, 24)
+  mover(hwndEditBusca, 0, 24, lw, 32)
+  mover(hwndTabs, 0, altBusca, lw, altGuia)
   let naGuiaConv = naGuiaConversas()
   let naAbaStatus = abaStatusAtiva()
   let largFiltro = max(lw div 3, 1)
   if hwndQuadroFiltros != 0:
     discard ShowWindow(hwndQuadroFiltros, if naGuiaConv: SW_SHOW else: SW_HIDE)
-    if naGuiaConv: mover(hwndQuadroFiltros, 0, altGuia, lw, altFiltro)
+    if naGuiaConv: mover(hwndQuadroFiltros, 0, altBusca + altGuia, lw, altFiltro)
   for i, hb in [hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]:
     if hb == 0: continue
     discard ShowWindow(hb, if naGuiaConv: SW_SHOW else: SW_HIDE)
     discard EnableWindow(hb, if naGuiaConv: TRUE else: FALSE)
     if naGuiaConv:
       let larg = if i == 2: lw - largFiltro * 2 else: largFiltro
-      mover(hb, largFiltro * i, altGuia + 18, larg, altFiltro - 22)
+      mover(hb, largFiltro * i, altBusca + altGuia + 18, larg, altFiltro - 22)
   # HWND_TOP punha os filtros na frente das guias na ordem do Tab. Ficam logo depois da guia.
   if naGuiaConv and hwndTabs != 0:
     for hb in [hwndRadGrupos, hwndRadNaoLidas, hwndRadTodas]:
@@ -442,19 +455,14 @@ proc layoutChat*(w, h: int) =
   if hwndBtnNovoStatus != 0:
     discard ShowWindow(hwndBtnNovoStatus, if naAbaStatus: SW_SHOW else: SW_HIDE)
     discard EnableWindow(hwndBtnNovoStatus, if naAbaStatus: TRUE else: FALSE)
-  var y = altGuia
+  var y = altBusca + altGuia
   if naGuiaConv: y += altFiltro
   elif naAbaStatus:
     mover(hwndBtnNovoStatus, 0, y, lw, 30)
     y += 32
   mover(hwndLblConv, 0, y, lw, 22)
   y += 22
-  let altLista = max(h - y - altRodape, 40)
-  mover(hwndListConv, 0, y, lw, altLista)
-  let yBusca = y + altLista
-  mover(hwndLblBusca, 0, yBusca, lw - larBtnOp, 24)
-  mover(hwndBtnOpcoesLista, lw - larBtnOp, yBusca, larBtnOp, 24)
-  mover(hwndEditBusca, 0, yBusca + 24, lw, 32)
+  mover(hwndListConv, 0, y, lw, max(h - y, 40))
 
   mover(hwndLblMsg, lw, 0, rw - 120, 24)
   mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
@@ -502,6 +510,7 @@ proc layoutChat*(w, h: int) =
     let larg = if i == bs.len - 1: rw - bw * i else: bw
     mover(hb, lw + bw * i, base - 60, larg, 60)
   posicionarFila(lw, base, rw)
+  if hwndPainelVideo != 0 and IsWindowVisible(hwndPainelVideo) != 0: posicionarPainelVideo()
 
 proc alternarCtrl(h: HWND, visivel: bool) =
   if h == 0: return

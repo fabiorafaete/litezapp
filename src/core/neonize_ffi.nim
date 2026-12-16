@@ -99,6 +99,11 @@ type
   FnCallSendVideo = proc(id, callId: cstring, data: pointer, length: cint): cint {.cdecl, gcsafe.}
   FnVideoCb* = proc(uuid, callId: cstring, data: pointer, length: cint) {.cdecl, gcsafe.}
   FnSetVideoCb = proc(cb: FnVideoCb) {.cdecl, gcsafe.}
+  FnCallAdd = proc(id, callId, target: cstring): pointer {.cdecl, gcsafe.}
+  FnCallJoin = proc(id, callId: cstring): pointer {.cdecl, gcsafe.}
+  FnSomPcIniciar = proc(id, callId: cstring): cint {.cdecl, gcsafe.}
+  FnSomPcEnviar* = proc(alca: cint, dados: ptr float32, n: cint): cint {.cdecl, gcsafe.}
+  FnSomPcParar = proc(alca: cint) {.cdecl, gcsafe.}
   FnFreeBytes = proc(p: ptr BytesReturn) {.cdecl, gcsafe.}
   FnFreePtr = proc(p: pointer) {.cdecl, gcsafe.}
   FnGetVersion = proc(): cstring {.cdecl, gcsafe.}
@@ -158,6 +163,8 @@ proc winMoveMem(dst: pointer, src: pointer, length: csize_t)
   {.stdcall, dynlib: "kernel32", importc: "RtlMoveMemory".}
 proc winSleep(ms: uint32)
   {.stdcall, dynlib: "kernel32", importc: "Sleep".}
+proc winSetEvent(hEvent: pointer): int32
+  {.stdcall, dynlib: "kernel32", importc: "SetEvent".}
 proc winPostMessage(h: pointer, msg: uint32, wp, lp: uint): int32
   {.stdcall, dynlib: "user32", importc: "PostMessageW".}
 
@@ -233,6 +240,12 @@ var
   fnCallSetVideoEnabled: FnCallVideoOn
   fnCallSendVideo: FnCallSendVideo
   fnSetVideoCallback: FnSetVideoCb
+  fnCallAddParticipant: FnCallAdd
+  fnCallMostrarVideoDe: FnCallAdd
+  fnCallJoin: FnCallJoin
+  fnSomPcIniciar: FnSomPcIniciar
+  fnSomPcEnviar: FnSomPcEnviar
+  fnSomPcParar: FnSomPcParar
 
   filaCs: CriticalSection
   csIniciado = false
@@ -240,6 +253,7 @@ var
   chHead, chTail: PNeonizeEvNode        ## eventos de ligação: fila própria, esvaziada pela janela da ligação
   avisoChHwnd: pointer                  ## janela avisada (PostMessage) a cada evento de ligação
   avisoChMsg: uint32
+  eventoWpp: pointer                    ## evento Win32 que acorda threadWpp sem esperar polling
   receptorVideo: FnVideoCb
 
   thrGo: Thread[cstring]
@@ -283,7 +297,9 @@ proc anexarNo(head, tail: var PNeonizeEvNode, no: PNeonizeEvNode) {.gcsafe.} =
 
 proc enfileirarRaw(kind, eventId, statusOrLen: cint, src: pointer, copyLen: csize_t) {.cdecl, gcsafe.} =
   let no = novoNo(kind, eventId, statusOrLen, src, copyLen)
-  if no != nil: anexarNo(filaHead, filaTail, no)
+  if no != nil:
+    anexarNo(filaHead, filaTail, no)
+    if eventoWpp != nil: discard winSetEvent(eventoWpp)
 
 proc cbChamada(uuid: cstring, payload: cstring) {.cdecl, gcsafe.} =
   ## SetCallCallback: "evento|callID|peer|video|mudo|detalhe". Vai para a fila de ligação e a janela é avisada
@@ -347,6 +363,10 @@ proc definirAvisoChamadaNeonize*(hwnd: pointer, msg: uint32) =
   ## Janela da ligação: recebe `msg` a cada evento de ligação da DLL (e esvazia com popChamadaNeonize).
   avisoChHwnd = hwnd
   avisoChMsg = msg
+
+proc definirEventoFilaNeonize*(ev: pointer) =
+  ## Evento auto-reset (CreateEventW) sinalizado quando a DLL enfileira eventos para threadWpp.
+  eventoWpp = ev
 
 proc popChamadaNeonize*(payload: var string): bool =
   if not csIniciado: return false
@@ -481,6 +501,14 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnCallSendVideo = cast[FnCallSendVideo](winGetProcAddress(dllHandle, cstring("CallSendVideo")))
   fnSetVideoCallback = cast[FnSetVideoCb](winGetProcAddress(dllHandle, cstring("SetVideoCallback")))
   if fnSetVideoCallback != nil and receptorVideo != nil: fnSetVideoCallback(receptorVideo)
+  # Chamada em grupo: convidar mais alguém (opcional, uma DLL antiga só fica sem o botão).
+  fnCallAddParticipant = cast[FnCallAdd](winGetProcAddress(dllHandle, cstring("CallAddParticipant")))
+  fnCallMostrarVideoDe = cast[FnCallAdd](winGetProcAddress(dllHandle, cstring("CallMostrarVideoDe")))
+  fnCallJoin = cast[FnCallJoin](winGetProcAddress(dllHandle, cstring("CallJoin")))
+  # Som do PC na ligação (litezapp_somdopc.go): opcional, uma DLL antiga só fica sem o botão.
+  fnSomPcIniciar = cast[FnSomPcIniciar](winGetProcAddress(dllHandle, cstring("LzSomPcIniciar")))
+  fnSomPcEnviar = cast[FnSomPcEnviar](winGetProcAddress(dllHandle, cstring("LzSomPcEnviar")))
+  fnSomPcParar = cast[FnSomPcParar](winGetProcAddress(dllHandle, cstring("LzSomPcParar")))
   # Mídia por arquivo (streaming, com progresso e cancelamento): opcionais, sem elas usa a memória.
   fnUploadFile = cast[FnUploadFile](winGetProcAddress(dllHandle, cstring("UploadFile")))
   fnDownloadToPath = cast[FnDownloadToPath](winGetProcAddress(dllHandle, cstring("DownloadToPath")))
@@ -597,6 +625,45 @@ proc definirReceptorVideo*(cb: FnVideoCb) =
   ## Quem desenha o vídeo do outro lado. O callback roda numa goroutine: só memória nativa, sem ORC.
   receptorVideo = cb
   if fnSetVideoCallback != nil: fnSetVideoCallback(cb)
+
+proc neonizeSelecionarVideoDisponivel*(): bool = fnCallMostrarVideoDe != nil
+
+proc neonizeCallMostrarVideoDe*(callId, participante: string): string =
+  ## Escolhe qual participante da chamada em grupo terá o vídeo enviado ao palco ("" = automático no 1º IDR).
+  if dllHandle == nil or fnCallMostrarVideoDe == nil: return "Esta versão da DLL não seleciona vídeo por participante."
+  erroDaDll(lerCStrEFree(fnCallMostrarVideoDe(cstring(GO_UUID), cstring(callId), cstring(participante))))
+
+# ---- Chamada em grupo ----
+proc neonizeAdicionarParticipanteDisponivel*(): bool = fnCallAddParticipant != nil
+
+proc neonizeCallAddParticipant*(callId, alvo: string): string =
+  ## Convida `alvo` (número ou JID) para a ligação já atendida; numa 1:1 ela vira chamada em grupo.
+  ## Bloqueia até o convite sair (até 20 s, na DLL): rodar na thread do WhatsApp. Sem dispositivo de som.
+  if dllHandle == nil or fnCallAddParticipant == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallAddParticipant(cstring(GO_UUID), cstring(callId), cstring(alvo))))
+
+proc neonizeEntrarEmChamadaDisponivel*(): bool = fnCallJoin != nil
+
+proc neonizeCallJoin*(callId: string): string =
+  ## Entra de novo numa chamada em grupo em andamento (evento "joinable"), com o mesmo id. Bloqueia até o
+  ## pedido sair (até 20 s, na DLL): rodar na thread do WhatsApp. "" = entrando; senão, o erro.
+  if dllHandle == nil or fnCallJoin == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallJoin(cstring(GO_UUID), cstring(callId))))
+
+# ---- Som do PC na ligação (a mistura com o microfone fica na DLL; a captura, em somdopc.nim) ----
+proc neonizeSomPcDisponivel*(): bool = fnSomPcIniciar != nil and fnSomPcEnviar != nil and fnSomPcParar != nil
+
+proc neonizeSomPcIniciar*(callId: string): int32 =
+  ## Liga a mistura na ligação. Devolve a alça (> 0) para o envio, ou 0 se a ligação não tem áudio aberto.
+  ## Não abre dispositivo: pode rodar na thread da interface.
+  if dllHandle == nil or not neonizeSomPcDisponivel(): return 0
+  int32(fnSomPcIniciar(cstring(GO_UUID), cstring(callId)))
+
+proc neonizeSomPcEnvio*(): FnSomPcEnviar = fnSomPcEnviar
+  ## Chamado direto pela thread de áudio da captura (C), sem passar pelo Nim.
+
+proc neonizeSomPcParar*(alca: int32) =
+  if alca > 0 and fnSomPcParar != nil: fnSomPcParar(cint(alca))
 
 proc workerNeonize(dbCstr: cstring) {.thread.} =
   {.gcsafe.}:

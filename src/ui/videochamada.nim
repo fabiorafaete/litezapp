@@ -21,6 +21,8 @@ const
   TUBO_BYTES = 4 * 1024 * 1024
   CAM_FPS = 30
   CAM_KBPS = 1200
+  CAM_FPS_SW = 15   ## QL7: sem GPU dedicada (codificação por software), reduz taxa e bitrate para PCs de 4 GB
+  CAM_KBPS_SW = 600
   OPCOES_MPV = [
     ("profile", "low-latency"), ("untimed", "yes"), ("demuxer-lavf-format", "h264"),
     ("demuxer-lavf-probesize", "4096"), ("demuxer-lavf-analyzeduration", "0"), ("cache", "no"),
@@ -48,6 +50,7 @@ type
     geracao: int
 
 proc camExiste(): cint {.importc: "cam_existe", cdecl.}
+proc camTemGpu(): cint {.importc: "cam_tem_gpu", cdecl.}
 proc camCriar(fps, kbps: cint): pointer {.importc: "cam_criar", cdecl.}
 proc camRodar(c: pointer, cb: FnQuadro, usuario: pointer): cint {.importc: "cam_rodar", cdecl, gcsafe.}
 proc camParar(c: pointer) {.importc: "cam_parar", cdecl.}
@@ -91,8 +94,12 @@ proc geracaoCamera*(): int = geracaoCam
 
 proc ligarCamera*(callId: string): bool =
   ## Abre a câmera e passa a enviar para a ligação `callId`. O fim (pedido ou falha) chega como WM_VIDEO_CAMERA.
+  ## QL7: sem codificador H.264 de hardware na GPU, opera automaticamente em 15 fps e 600 kbps.
   if argsCam != nil: return true
-  let cam = camCriar(CAM_FPS, CAM_KBPS)
+  let temGpu = camTemGpu() != 0
+  let fps = if temGpu: CAM_FPS else: CAM_FPS_SW
+  let kbps = if temGpu: CAM_KBPS else: CAM_KBPS_SW
+  let cam = camCriar(cint(fps), cint(kbps))
   if cam == nil: return false
   inc geracaoCam
   argsCam = createShared(ArgsCam)
@@ -179,6 +186,14 @@ proc mostrarPalcos*(remoto, local: bool): bool =
 
 proc girarRemoto*(quartos: int) =
   comandoMpv(palcoRemoto.ctx, ["set", "video-rotate", $((quartos mod 4) * 90)])
+
+proc selecionarVideoParticipanteDisponivel*(): bool = neonizeSelecionarVideoDisponivel()
+
+proc mostrarVideoDe*(callId, participante: string): string =
+  ## G3: troca o participante cujo H.264 é entregue ao palco remoto e reinicia o tubo para esperar o próximo IDR.
+  result = neonizeCallMostrarVideoDe(callId, participante)
+  if result.len == 0 and tuboRemoto != nil:
+    tuboReabrir(tuboRemoto)
 
 proc pararVideo*() =
   ## Fim da ligação: câmera e os dois palcos.

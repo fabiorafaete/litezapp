@@ -7,9 +7,29 @@ proc msgEhVoz(m: MsgUi): bool =
 proc msgEhImagemVideo(m: MsgUi): bool =
   m.chave.len == 0 and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo"))
 
+proc classeMidia(m: MsgUi): MidiaChat =
+  ## Pelo protocolo (tipo + MIME do documento), nunca pela extensão. Envio local ainda sem id: nada.
+  ## Postagem de canal também não: o arquivo dela não é baixado aqui.
+  if m.chave.len != 0 or m.id.len == 0 or ehApagada(m) or chatAbertoId.endsWith("@newsletter"): mcNenhuma
+  else: classificarMidiaComRotulo(m.tipo, m.mime, m.texto)
+
+proc msgEhMidiaMpv(m: MsgUi): bool =
+  ## Mensagem de áudio (PTT = false) ou vídeo: toca na libmpv (chatview_midia.inc), não no player da voz.
+  usaLibMpv(classeMidia(m))
+
 proc msgEhReproduzivel(m: MsgUi): bool =
-  m.chave.len == 0 and not m.texto.startsWith("Vídeo") and
+  ## Player da voz (miniaudio): mensagem de voz e o que não é mensagem de áudio/vídeo da libmpv.
+  m.chave.len == 0 and not m.texto.startsWith("Vídeo") and not msgEhMidiaMpv(m) and
     (m.ehAudio or msgEhVoz(m) or m.texto.startsWith("Áudio"))
+
+proc pararMidiaChat*() =
+  ## Para a mensagem de áudio/vídeo, oculta o painel de vídeo e destrói a instância da libmpv.
+  let antes = if midiaMsgId.len > 0: midiaMsgId else: midiaAguardandoId
+  midiaAguardandoId = ""
+  midiaMsgId = ""
+  stopAndDestroy()
+  if hwndPainelVideo != 0: discard ShowWindow(hwndPainelVideo, SW_HIDE)
+  if antes.len > 0: atualizarLinhaMidia(antes)
 
 proc qtdLinksMsg(m: MsgUi): int =
   ## Links abríveis no texto (regras em linkregras). Envio local ainda sem mensagem real e mensagem apagada: 0.
@@ -52,6 +72,10 @@ proc atualizarBotaoReproduzir*() =
     rotuloBotaoReprod(t("Reproduzir", "Play", "Reproducir"))
 
 proc verificarEsperaDownload*() =
+  if midiaAguardandoId.len > 0 and not midiaEsperaAnunciada and midiaEsperaDesde > 0 and
+     int64(GetTickCount64()) - midiaEsperaDesde > 1500:
+    midiaEsperaAnunciada = true
+    falar(t("Baixando.", "Downloading.", "Descargando."))
   if msgIdAguardandoDownload.len == 0:
     esperaAnunciada = true
     return
@@ -147,6 +171,7 @@ proc reproduzirMensagemSelecionada*() =
 
   msgIdAguardandoDownload = ""
   pararReproducao()
+  pararMidiaChat()
 
   velocidadeAtual = 1.0
   filaAudios.setLen(0)
@@ -173,6 +198,7 @@ proc reproduzirPrevia() =
   indiceFilaAtual = -1
   velocidadeAtual = 1.0
   msgIdAguardandoDownload = ""
+  pararMidiaChat()
   var erro = ""
   if not tocarArquivoLocal(arqVoz, "previa", erro):
     falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
@@ -207,6 +233,7 @@ proc alternarGravacao*() =
     falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   if estadoVoz == 0:
+    pararMidiaChat()   # o microfone não grava a mensagem de áudio/vídeo que estava tocando
     if iniciarGravacao():
       estadoVoz = 1
       atualizarBarraVoz()
@@ -234,6 +261,7 @@ proc atalhoGravacao(foco: HWND) =
   ## Ctrl+R: inicia a gravação; com ela em andamento, finaliza e já envia (mesmas regras e sons de antes).
   case estadoVoz
   of 0:
+    pararMidiaChat()
     if iniciarGravacao():
       estadoVoz = 1
       atualizarBarraVoz()

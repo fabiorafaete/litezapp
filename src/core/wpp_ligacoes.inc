@@ -34,6 +34,10 @@ proc finalizarChamadaForcada(e: var Estado, texto: string) =
 
 proc alvoParaDll(alvo: string): string =
   ## A DLL aceita @s.whatsapp.net, @lid e @g.us.
+  if ',' in alvo:                        # ligação em grupo feita só com contatos
+    var todos: seq[string]
+    for a in alvo.split(','): todos.add alvoParaDll(a)
+    return todos.join(",")
   let n = normalizarJid(alvo)
   if n.endsWith("@c.us"): n[0 ..< n.len - 5] & "@s.whatsapp.net" else: n
 
@@ -47,7 +51,8 @@ proc cmdLigar(e: var Estado, payload: string) =
   let geracao = try: parseInt(f[2]) except ValueError: -1
   template aindaEhEsta(): bool = chamadaOcupada() and geracaoChamada() == geracao
   if not aindaEhEsta(): return            # a janela já desistiu antes de o pedido sair
-  if not ehGrupo(alvo) and e.modo in {mConectado, mReconectando}:
+  let grupo = classificarAlvo(alvo) == alvoGrupo
+  if not grupo and e.modo in {mConectado, mReconectando}:
     garantirMeusIdsWpp(e)
     if ehMeuContato(e, alvo):
       registrarMeuId(e, alvo)
@@ -75,7 +80,7 @@ proc cmdLigar(e: var Estado, payload: string) =
     discard neonizeCallHangup(id)          # a janela desistiu enquanto a oferta saía (a vaga pode já ser de outra)
     return
   revelarIdChamada(id)
-  emitirCh(aeFase, id, dirSaida, faseChamando, peer = (if ehGrupo(alvo): "" else: alvo), video = video)
+  emitirCh(aeFase, id, dirSaida, faseChamando, peer = (if grupo: "" else: alvo), video = video)
 
 proc cmdChamadaAtender(e: var Estado, id: string) =
   let erro = neonizeCallAnswer(id)
@@ -109,7 +114,7 @@ proc cmdChamadaMudo(e: var Estado, payload: string) =
   let erro = neonizeCallSetMute(f[0], mudo)
   if erro.len > 0:
     logarFalhaLigacao("CallSetMute", erro)
-    negarLigacao("Não foi possível alterar o microfone.")
+    negarLigacao(t("Não foi possível alterar o microfone.", "Couldn't change the microphone.", "No se pudo cambiar el micrófono."))
     return
   emitirCh(aeMudo, f[0], dirSaida, mudo = mudo)
 
@@ -139,6 +144,52 @@ proc cmdChamadaCamera(e: var Estado, payload: string) =
     if erro.len > 0: erro = neonizeCallVideo(id, ovParar)
     if erro.len > 0: logarFalhaLigacao("Câmera (desligar)", erro)
 
+proc cmdChamadaAdicionar(e: var Estado, payload: string) =
+  ## payload = id SEP_CAMPO alvo. A janela já mostra "Ligando..."; só a falha volta (aeAdicaoFalhou).
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0 or f[1].len == 0: return
+  let erro = neonizeCallAddParticipant(f[0], f[1])
+  if erro.len > 0:
+    logarFalhaLigacao("CallAddParticipant", erro)
+    enviarEventoChamada(EventoChamada(acao: aeAdicaoFalhou, id: f[0], peer: f[1], texto: erro))
+
+proc cmdChamadaEntrar(e: var Estado, payload: string) =
+  ## payload = id SEP_CAMPO geração. A janela já está aberta em "Conectando..." com a vaga reservada; a DLL manda
+  ## preaccept + accept com o mesmo id e a mídia começa quando o servidor devolve o relay.
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0: return
+  let id = f[0]
+  let geracao = try: parseInt(f[1]) except ValueError: -1
+  template aindaEhEsta(): bool = chamadaOcupada() and geracaoChamada() == geracao
+  if not aindaEhEsta(): return
+  if e.modo notin {mConectado, mReconectando}:
+    liberarChamada()
+    naoIniciouLigacao(t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."), false)
+    return
+  let erro = neonizeCallJoin(id)
+  if erro.len > 0:
+    logarFalhaLigacao("CallJoin", erro)
+    if aindaEhEsta():
+      liberarChamada()
+      naoIniciouLigacao(textoFalhaEntrar(erro), false)
+    return
+  if not aindaEhEsta():
+    discard neonizeCallHangup(id)          # a janela desistiu enquanto o pedido saía
+    return
+  revelarIdChamada(id)
+  emitirCh(aeFase, id, dirSaida, faseConectando)   # confirma o pedido (a janela já está em "Conectando")
+
+proc cmdLigacoesGravar(payload: string) =
+  var regs: seq[RegistroLigacao]
+  for item in payload.split(SEP_REG):
+    var r: RegistroLigacao
+    if decodificar(item, r): regs.add r
+  if regs.len == 0: return
+  try:
+    gravarLigacoesBanco(regs)
+    enviarEvento(EV_LIGACOES)
+  except Exception as ex: escreverLog("LIGACAO: registro não gravado -> " & ex.msg)
+
 proc cmdChamadaRecusarOutra(e: var Estado, id: string) =
   ## Chegou uma 2ª ligação durante outra: recusa sozinha (não há ligação em espera).
   if id.len == 0: return
@@ -146,14 +197,16 @@ proc cmdChamadaRecusarOutra(e: var Estado, id: string) =
   if erro.len > 0: logarFalhaLigacao("CallHangup (2ª ligação)", erro)
 
 proc tickChamada(e: var Estado) =
-  ## Queda de conexão com ligação em curso: tolera TOLERANCIA_RECONEXAO_SEG (a DLL reconecta a mídia sozinha);
-  ## passou disso, ou saiu da conta, encerra de forma limpa (a janela para os toques e toca o de fim).
+  ## Queda de conexão com ligação em curso: enquanto a mídia UDP segue ativa (midiaReconectando == false), tolera
+  ## TOLERANCIA_SINALIZACAO_COM_MIDIA_SEG (120 s) para o WebSocket reconectar; quando a própria mídia UDP também caiu,
+  ## usa TOLERANCIA_RECONEXAO_SEG (20 s). Passou disso, ou saiu da conta, encerra de forma limpa.
   if not chamadaOcupada() or e.modo == mConectado:
     desconectadoDesde = 0.0
     return
   let agora = epochTime()
-  if e.modo == mReconectando and (desconectadoDesde == 0.0 or agora - desconectadoDesde < TOLERANCIA_RECONEXAO_SEG):
+  let tolerancia = if midiaReconectando.load(): TOLERANCIA_RECONEXAO_SEG else: TOLERANCIA_SINALIZACAO_COM_MIDIA_SEG
+  if e.modo == mReconectando and (desconectadoDesde == 0.0 or agora - desconectadoDesde < tolerancia):
     if desconectadoDesde == 0.0: desconectadoDesde = agora
     return
   desconectadoDesde = 0.0
-  finalizarChamadaForcada(e, "A ligação caiu: sem conexão com o WhatsApp.")
+  finalizarChamadaForcada(e, t("A ligação caiu: sem conexão com o WhatsApp.", "The call dropped: no connection to WhatsApp.", "La llamada se cortó: sin conexión con WhatsApp."))

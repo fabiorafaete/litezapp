@@ -5,6 +5,7 @@ import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplay
 import atualizadorapp
 import dialogoatualizacao
 import tema
+from somdopc import pararSomPc
 import config
 import i18n
 import emojis
@@ -171,7 +172,26 @@ proc trazerParaFrente() =
   discard SetForegroundWindow(hwndMain)
   if anexou: discard AttachThreadInput(tFg, tMeu, FALSE)
 
+type
+  EtapaJanela = enum ejNormal, ejSync, ejMidias
+
+var etapaJanela = ejNormal
+
+proc interromperEtapaJanela() =
+  ## A conexão caiu ou a sessão acabou no meio da sincronização ou das mídias: o título volta ao normal,
+  ## sem o som de conversas prontas (nada terminou).
+  if etapaJanela == ejNormal: return
+  etapaJanela = ejNormal
+  setWinText(hwndMain, "LiteZapp")
+
 proc voltarParaLogin(fala: string) =
+  interromperEtapaJanela()
+  somCarregandoTocado = false       # a próxima conta toca de novo os sons de carregar e de conversas prontas
+  somConversasTocado = false
+  bootUltimaFala = 0
+  bootUltimoPct = 0
+  progUltimoMarco = 0
+  progUltimoPct = 0
   aguardandoFone = false
   offlineCache = false
   aguardandoConversas = false
@@ -278,11 +298,6 @@ proc passouMarco(pct: int, ultimoMarco, ultimoPct: var int): bool =
   ultimoMarco = m
   true
 
-type
-  EtapaJanela = enum ejNormal, ejSync, ejMidias
-
-var etapaJanela = ejNormal
-
 proc janelaAtiva(): bool =
   ## O LiteZapp (ou uma caixa de diálogo dele) está em primeiro plano? O progresso de sincronização
   ## só é falado com a janela em uso: em outro programa o leitor de tela não deve ser interrompido.
@@ -350,6 +365,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_MIDIA_ABERTA:
     aoMidiaPronta(s)
   of EV_ERRO:
+    aoErroMidiaChat()
     if msgIdAguardandoDownload.len > 0:
       msgIdAguardandoDownload = ""
       pararReproducao()
@@ -423,7 +439,9 @@ proc tratarEvento(k: int, s: string) =
         offlineCache = true
         mostrarTela(tChat, focoInicialConversas())
   of EV_BUSCA: aoResultadoBusca(s)
+  of EV_LIGACOES: aoMudarRegistroLigacoes()
   of EV_PROGRESSO:
+    if telaAtual in {tLogin, tQr, tNumero}: return   # sobra da sessão que acabou
     # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
     if s == "Baixando mídias.":
       if config.baixarMidiasAuto(): aplicarEtapaJanela(ejMidias)
@@ -475,7 +493,9 @@ proc tratarEvento(k: int, s: string) =
       let apenasCache = f[1] == "1"
       let caminho = f[3]
       aoAudioParaTranscricao(msgId, caminho)
-      if not apenasCache and msgId == msgIdAguardandoDownload:
+      if not apenasCache and aoMidiaChatPronta(msgId, caminho):
+        discard   # mensagem de áudio/vídeo: tocou na libmpv
+      elif not apenasCache and msgId == msgIdAguardandoDownload:
         msgIdAguardandoDownload = ""
         var erro = ""
         if tocarArquivoLocal(caminho, msgId, erro):
@@ -512,6 +532,7 @@ proc tratarEvento(k: int, s: string) =
     # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
     # em segundo plano não segura o título.
     if s == "2" and etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
+    elif s notin ["1", "2"]: interromperEtapaJanela()   # sem conexão nada está sendo baixado
   of EV_BOOT_FIM:
     bootUltimaFala = 0
     bootUltimoPct = 0
@@ -655,6 +676,9 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_SETTINGCHANGE:
       tema.recarregarSeSistema(lParam)   # ignora trocas de configuração do Windows que não são de tema
       return 0
+    of WM_MIDIA_CHAT:
+      aoEventoMidiaChat()
+      return 0
     of WM_WPP_EVENTO:
       var k = 0
       var s = ""
@@ -753,6 +777,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
         if config.minimizarBandejaAoFechar() and not fecharPausando and
            telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
+          pararMidiaChat()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
           return 0
         if config.confirmarAntesSair():
           if MessageBoxW(hwnd,
@@ -769,7 +794,9 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
       discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
       removerBandeja(hwnd)
+      pararMidiaChat()
       pararSons()
+      pararSomPc()                       # captura do som do PC (se houver ligação compartilhando) antes da DLL parar
       encerrarMotorAudio()
       enviarComando(CMD_ENCERRAR, "1")   # WM_DESTROY so ocorre no fechamento real (Alt+F4 so oculta): sempre derruba o servidor
       PostQuitMessage(0)

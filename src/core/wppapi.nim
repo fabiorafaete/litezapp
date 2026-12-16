@@ -1,11 +1,13 @@
-import std/[json, os, strutils, locks, times, tables, algorithm, sets]
+import std/[json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
 from config import baixarMidiasAuto
+from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
 import std/math, ../utils/opusdec
 import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
+import registroligacoes                     # registro das ligações (aba Ligações)
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe, tipoDeEnvio
@@ -41,7 +43,7 @@ include "wpp_ligacoes.inc"
 include "wpp_status.inc"
 
 proc cmdSair(e: var Estado) =
-  finalizarChamadaForcada(e, "A ligação foi encerrada porque a sessão foi desconectada.")
+  finalizarChamadaForcada(e, t("A ligação foi encerrada porque a sessão foi desconectada.", "The call ended because the session was disconnected.", "La llamada finalizó porque la sesión se desconectó."))
   esquecerMemoriaChat()
   e.saidas.setLen(0)
   fixadasPorChat.clear()
@@ -217,6 +219,9 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_MUDO: cmdChamadaMudo(e, s)
         of CMD_CHAMADA_CAMERA: cmdChamadaCamera(e, s)
         of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
+        of CMD_CHAMADA_ADICIONAR: cmdChamadaAdicionar(e, s)
+        of CMD_CHAMADA_ENTRAR: cmdChamadaEntrar(e, s)
+        of CMD_LIGACOES_GRAVAR: cmdLigacoesGravar(s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
           if e.modo == mConectado:
@@ -240,15 +245,12 @@ proc threadWpp*() {.thread.} =
       tickStatus(e)   # Status: lista do banco, recibos/remoções pendentes e histórico de status@broadcast
       atualizarEstadoBandeja(e)
 
-      # Com eventos ou comandos esperando, não dorme: a fila anda sem os 60 ms de pausa por volta.
+      # Com eventos ou comandos esperando, não dorme; ocioso, aguarda eventoCmd (acorda < 0,1 ms em enviarComando).
       let t0 = epochTime()
-      if not (neonizeTemEventos() or haComandoPendente()): sleep(20)
+      if not (neonizeTemEventos() or haComandoPendente()):
+        aguardarComandoWpp(20)
       if epochTime() - t0 > 20.0:
         e.retomou = true
     except Exception:
       registrarExcecao("Erro no laço do Neonize")
       sleep(500)
-    let t1 = epochTime()
-    if not (neonizeTemEventos() or haComandoPendente()): sleep(40)
-    if epochTime() - t1 > 20.0:
-      e.retomou = true

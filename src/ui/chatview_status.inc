@@ -1018,6 +1018,7 @@ proc tocarStatusAtual(prefixoFala = "") =
       buscarCacheStatusWpp(item.messageId, pastaCacheStatus())
     else: ""
   fecharBarraRespostaStatus(false, retomarPlayback = false)
+  pararMidiaChat()   # um som por vez: a mensagem de áudio/vídeo da conversa para ao abrir um Status
   iniciarItemStatus(
     ItemPlayerStatus(
       contato: item.contato,

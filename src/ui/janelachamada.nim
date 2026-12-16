@@ -11,7 +11,14 @@
 ##   esperar o servidor); o pedido segue em segundo plano e a recusa, se houver, fecha a janela falando o motivo.
 ##
 ## Botões (iguais aos do WhatsApp):  recebendo: Atender, Recusar  |  chamando/tocando: Microfone ativado/desativado,
-##   Encerrar  |  em ligação: Microfone ativado/desativado (alterna e fala), Câmera ligada/desligada, Encerrar.
+##   Encerrar  |  em ligação: Microfone ativado/desativado (alterna e fala), Câmera ligada/desligada,
+##   Compartilhar som do PC / Parar som do PC (somdopc.nim: seletor da fonte e captura), Adicionar participante,
+##   Encerrar.
+##
+## Chamada em grupo: a lista "Participantes da ligação" aparece quando há mais alguém na chamada ou sendo chamado
+##   (setas percorrem; "Nome — Ligando...", "— Microfone ativado", "— Silenciado") e vem primeiro no Tab. Quem atende,
+##   recusa, sai ou muda o microfone é anunciado. "Adicionar participante" abre os contatos (encaminhar.nim) e
+##   convida o escolhido; numa ligação 1:1 isso a transforma em chamada em grupo.
 ##
 ## Vídeo (videochamada.nim): com câmera ligada de qualquer lado, a mesma janela cresce e mostra o palco (vídeo do outro
 ##   lado, com a sua câmera em miniatura no canto); sem vídeo dos dois lados, volta ao tamanho da ligação de voz.
@@ -26,8 +33,10 @@
 ##                         F11 é a alternativa para o microfone se Control Shift D estiver ocupado.
 ##                         Só existem enquanto a ligação está em curso.
 import winim/lean
-import std/[strutils, times]
-import chamadas, wppapi, sons, acessibilidade, registro, videochamada, i18n
+import std/[strutils, times, atomics]
+import chamadas, registroligacoes, wppapi, sons, acessibilidade, registro, videochamada, somdopc, contatos, encaminhar, i18n
+from neonize_ffi import neonizeAdicionarParticipanteDisponivel, neonizeEntrarEmChamadaDisponivel
+from winutil import listaAdicionar, listaTexto, listaSubstituir, leitorDeTelaAtivo
 from mencoes import pareceTelefone
 
 const
@@ -35,12 +44,22 @@ const
   ID_BTN_A = 301
   ID_BTN_B = 302
   ID_BTN_C = 303
+  ID_BTN_D = 304   ## som do PC
+  ID_BTN_E = 305   ## adicionar participante
+  ID_LISTA = 306   ## participantes da chamada
   ID_TIMER = 7
   TIMER_MS = 250
+  ID_TIMER_REGISTRO = 8
+  ESPERA_REGISTRO_MS = 400   ## o histórico do celular chega às centenas: junta tudo num comando só
   ID_ATALHO_BASE = 9100
   LARG_CLIENTE = 480
-  LARG_CLIENTE_CAMERA = 640   ## compacta com o botão da câmera: três botões lado a lado
+  LARG_CLIENTE_CAMERA = 640   ## compacta com três botões lado a lado (câmera ou som do PC)
+  LARG_CLIENTE_QUATRO = 800   ## compacta com quatro botões lado a lado
+  LARG_CLIENTE_CINCO = 900    ## compacta com cinco botões (câmera, som do PC e adicionar participante)
   ALT_CLIENTE = 270
+  ALT_CLIENTE_LISTA = 400     ## compacta com a lista de participantes
+  ALT_LISTA = 120
+  LARG_LISTA_VIDEO = 220      ## no vídeo, a lista fica à direita do palco
   LARG_VIDEO = 800
   ALT_VIDEO = 600
   ALT_BOTAO = 64
@@ -51,10 +70,21 @@ var
     ## Quem conhece os contatos (chatview.nim): id do WhatsApp -> nome. Vazio = não sei.
   ehProprio*: proc(id: string): bool {.nimcall.} = nil
     ## Quem conhece os contatos (chatview.nim): true quando o id é o do próprio usuário.
+  contatosLigacao*: proc(): seq[ItemContatoUi] {.nimcall.} = nil
+    ## Quem conhece os contatos (chatview.nim): a lista já carregada, para "Adicionar participante".
 
-  hwndJan, hwndTexto, hwndInfo, hwndDica, hwndBtnA, hwndBtnB, hwndBtnC: HWND
+  hwndJan, hwndTexto, hwndInfo, hwndDica, hwndBtnA, hwndBtnB, hwndBtnC, hwndBtnD, hwndBtnE: HWND
+  hwndRotuloLista, hwndLista: HWND        ## "Participantes da ligação"
+  procOriginalLista: WNDPROC
+  fonteJan: HFONT
+  participantes: seq[ParticipanteChamada] ## os outros da chamada em grupo (vazio = ligação 1:1)
+  presenca: PresencaChamada               ## quem já estava conectado, para anunciar só quem entra
+  pessoasLigacao: seq[string]             ## quem participou da ligação em curso (vai para o registro)
+  anunciosAposEntrar: seq[string]         ## entradas e saídas enquanto a sua entrada ainda conecta
   hwndVideo, hwndPip: HWND                ## palco: vídeo do outro lado e miniatura da sua câmera
   hwndPai: HWND                           ## janela principal do LiteZapp
+  hwndJanAnterior: HWND = 0               ## janela ativa antes da tela da ligação (restauração de foco Win32)
+  hwndCtrlAnterior: HWND = 0              ## controle com foco antes da tela da ligação (leitura imediata no NVDA)
   procOriginalBotao: WNDPROC
   cham: Chamada                           ## ligação em curso (cham.ativa)
   pedindo = false                         ## pedido de ligar enviado, servidor ainda não respondeu
@@ -71,10 +101,12 @@ var
   janelaCriada = false
   modoVideo = false                       ## janela grande, com o palco
   largCompacta = LARG_CLIENTE
+  altCompacta = ALT_CLIENTE
   queroCamera = false                     ## ligar a câmera assim que a ligação tiver id
   videoIniciado = false                   ## chamada de vídeo conectada: câmera de cada lado já decidida
   cameraAutomatica = false                ## câmera ligada sozinha ao atender (a falha fala outro texto)
   avisouSemMpv = false
+  participanteVideoId = ""                ## G3: id do participante cujo vídeo está selecionado no palco em grupo
 
 for a in AcaoAtalho: registrado[a] = -1
 
@@ -82,6 +114,8 @@ for a in AcaoAtalho: registrado[a] = -1
 # Utilidades
 # ------------------------------------------------------------------------------------------------
 proc tecla(vk: int): bool = (GetKeyState(vk.int32) and 0x8000) != 0
+
+proc contatoDesconhecido(): string = t("Contato desconhecido", "Unknown contact", "Contacto desconocido")
 
 proc nomeDe(id: string): string =
   if id.len == 0: return ""
@@ -94,7 +128,21 @@ proc nomeDe(id: string): string =
     for c in u:
       if c notin Digits: soDigitos = false
     result = if soDigitos and not id.endsWith("@lid") and not id.endsWith("@g.us"): "+" & u
-             else: t("Contato desconhecido", "Unknown contact", "Contacto desconocido")
+             else: contatoDesconhecido()
+
+proc desconhecido(n: string): bool = n.len == 0 or n == contatoDesconhecido() or pareceTelefone(n)
+
+proc nomeParticipante*(p: ParticipanteChamada): string =
+  ## Pelo lid ou, se ele não tiver nome, pelo telefone.
+  result = nomeDe(p.id)
+  if desconhecido(result) and p.pn.len > 0:
+    let n = nomeDe(p.pn)
+    if not desconhecido(n) or result == contatoDesconhecido(): result = n
+
+proc souEu*(id, pn: string): bool =
+  ehProprio != nil and (ehProprio(id) or (pn.len > 0 and ehProprio(pn)))
+
+proc listaVisivel(): bool = cham.ativa and participantes.len > 0
 
 proc rotuloAtalho(a: AcaoAtalho): string =
   if registrado[a] >= 0: ATALHOS_GLOBAIS[a][registrado[a]].rotulo else: ""
@@ -135,6 +183,7 @@ proc textoDica(): string =
     if rotuloAtalho(atAtender).len > 0: p.add t("Atender: ", "Answer: ", "Contestar: ") & rotuloAtalho(atAtender)
     if rotuloAtalho(atRecusar).len > 0: p.add t("Recusar: ", "Decline: ", "Rechazar: ") & rotuloAtalho(atRecusar)
   elif cham.ativa:
+    if listaVisivel() and selecionarVideoParticipanteDisponivel(): p.add t("Lista (Enter): Ver vídeo", "List (Enter): View video", "Lista (Enter): Ver video")
     if podeMudo(cham): p.add t("Microfone: ", "Microphone: ", "Micrófono: ") & ROTULO_ATALHO_MICROFONE_JANELA
     if visivel(hwndBtnC): p.add t("Câmera: ", "Camera: ", "Cámara: ") & ROTULO_ATALHO_CAMERA_JANELA
     if rotuloAtalho(atRecusar).len > 0:
@@ -149,6 +198,7 @@ proc textoInfo(): string =
   of faseTocando: t("Tocando...", "Ringing...", "Sonando...")
   of faseConectando: t("Conectando...", "Connecting...", "Conectando...")
   of faseEmLigacao:
+    if cham.reconectando: return TEXTO_RECONECTANDO   # padrão do WhatsApp: no lugar do tempo, até voltar
     let s = max(0, int(epochTime() - cham.conectouEm))
     let m = s div 60
     let seg = s mod 60
@@ -156,7 +206,8 @@ proc textoInfo(): string =
       (if cham.mudo: t(" — microfone desativado", " — microphone off", " — micrófono desactivado")
        else: t(" — microfone ativado", " — microphone on", " — micrófono activado")) &
       (if cham.camera: t(" — câmera ligada", " — camera on", " — cámara activada")
-       elif cham.video: t(" — câmera desligada", " — camera off", " — cámara desactivada") else: "")
+       elif cham.video: t(" — câmera desligada", " — camera off", " — cámara desactivada") else: "") &
+      (if somPcAtivo(): t(" — som do PC compartilhado", " — PC sound shared", " — sonido del PC compartido") else: "")
   of faseNenhuma: ""
 
 proc calcularPosicaoCanto(w, h: int32): tuple[x, y: int32] =
@@ -166,8 +217,9 @@ proc calcularPosicaoCanto(w, h: int32): tuple[x, y: int32] =
   result.y = max(areaTrab.top, areaTrab.bottom - h - 16)
 
 proc botoesVisiveis(): seq[HWND] =
-  ## Ordem do Tab: microfone (ou Atender), câmera, encerrar (ou Recusar).
-  for h in [hwndBtnA, hwndBtnC, hwndBtnB]:
+  ## Ordem do Tab (padrão do WhatsApp): participantes, microfone (ou Atender), câmera, som do PC,
+  ## adicionar participante, encerrar (ou Recusar) por último.
+  for h in [hwndLista, hwndBtnA, hwndBtnC, hwndBtnD, hwndBtnE, hwndBtnB]:
     if visivel(h): result.add h
 
 proc dispor() =
@@ -182,7 +234,12 @@ proc dispor() =
     yBotoes = max(140, h - ALT_BOTAO - 12)
     let topoPalco = 70
     let altPalco = max(40, yBotoes - 36 - topoPalco)
-    let largPalco = w - 32
+    let largLista = if listaVisivel(): LARG_LISTA_VIDEO + 12 else: 0
+    let largPalco = w - 32 - largLista
+    if largLista > 0:
+      discard MoveWindow(hwndRotuloLista, int32(w - 16 - LARG_LISTA_VIDEO), int32(topoPalco), LARG_LISTA_VIDEO, 24, TRUE)
+      discard MoveWindow(hwndLista, int32(w - 16 - LARG_LISTA_VIDEO), int32(topoPalco + 26), LARG_LISTA_VIDEO,
+                         int32(max(40, altPalco - 26)), TRUE)
     discard MoveWindow(hwndTexto, 16, 6, int32(w - 32), 30, TRUE)
     discard MoveWindow(hwndInfo, 16, 38, int32(w - 32), 28, TRUE)
     discard MoveWindow(hwndVideo, 16, int32(topoPalco), int32(largPalco), int32(altPalco), TRUE)
@@ -195,34 +252,87 @@ proc dispor() =
     yBotoes = 120
     discard MoveWindow(hwndTexto, 20, 16, int32(w - 40), 56, TRUE)
     discard MoveWindow(hwndInfo, 20, 76, int32(w - 40), 30, TRUE)
-    discard MoveWindow(hwndDica, 20, 200, int32(w - 40), 56, TRUE)
-  let botoes = botoesVisiveis()
+    if listaVisivel():
+      discard MoveWindow(hwndRotuloLista, 20, 112, int32(w - 40), 24, TRUE)
+      discard MoveWindow(hwndLista, 20, 138, int32(w - 40), ALT_LISTA, TRUE)
+      yBotoes = 138 + ALT_LISTA + 12
+    discard MoveWindow(hwndDica, 20, int32(yBotoes + ALT_BOTAO + 16), int32(w - 40), 56, TRUE)
+  var botoes = botoesVisiveis()
+  if botoes.len > 0 and botoes[0] == hwndLista: botoes.delete(0)
   if botoes.len > 0:
     let larg = (w - 40 - 12 * (botoes.len - 1)) div botoes.len
     for i, hb in botoes:
       discard MoveWindow(hb, int32(20 + i * (larg + 12)), int32(yBotoes), int32(larg), ALT_BOTAO, TRUE)
 
 proc botaoCameraVisivel(): bool = podeCamera(cham) and videoDisponivel()
+proc botaoSomPcVisivel(): bool = podeSomPc(cham) and somPcDisponivel()
+proc botaoAdicionarVisivel(): bool = podeAdicionarParticipante(cham) and neonizeAdicionarParticipanteDisponivel()
+
+proc larguraCompacta(): int =
+  ## Dois botões fixos (microfone e encerrar) mais câmera, som do PC e adicionar participante, quando aparecem.
+  case ord(botaoCameraVisivel()) + ord(botaoSomPcVisivel()) + ord(botaoAdicionarVisivel())
+  of 0: LARG_CLIENTE
+  of 1: LARG_CLIENTE_CAMERA
+  of 2: LARG_CLIENTE_QUATRO
+  else: LARG_CLIENTE_CINCO
+
+proc vendoVideoDe(p: ParticipanteChamada): bool =
+  participanteVideoId.len > 0 and mesmoParticipante(p, participanteVideoId, "")
+
+proc nomePalcoVideo(): string =
+  if participanteVideoId.len > 0:
+    let i = acharParticipante(participantes, participanteVideoId)
+    if i >= 0: return nomeParticipante(participantes[i])
+  cham.nome
+
+proc preencherLista() =
+  ## Atualiza o texto ao lado de cada nome sem tirar a seleção (o leitor de tela relê só o item que mudou).
+  let n = int(SendMessageW(hwndLista, LB_GETCOUNT, 0, 0))
+  if n != participantes.len:
+    let sel = int(SendMessageW(hwndLista, LB_GETCURSEL, 0, 0))
+    discard SendMessageW(hwndLista, LB_RESETCONTENT, 0, 0)
+    for p in participantes:
+      listaAdicionar(hwndLista, rotuloParticipante(nomeParticipante(p), p, vendoVideoDe(p)))
+    if participantes.len > 0:
+      discard SendMessageW(hwndLista, LB_SETCURSEL, WPARAM(clamp(sel, 0, participantes.high)), 0)
+    return
+  let sel = int(SendMessageW(hwndLista, LB_GETCURSEL, 0, 0))
+  for i, p in participantes:
+    let t = rotuloParticipante(nomeParticipante(p), p, vendoVideoDe(p))
+    if t != listaTexto(hwndLista, i): listaSubstituir(hwndLista, i, t)
+  if sel >= 0: discard SendMessageW(hwndLista, LB_SETCURSEL, WPARAM(sel), 0)
 
 proc posicionarBotoes() =
   let a = rotuloBotaoA(cham.fase, cham.mudo)
   let b = rotuloBotaoB(cham.fase, cham.direcao)
   let c = botaoCameraVisivel()
+  let d = botaoSomPcVisivel()
+  let e = botaoAdicionarVisivel()
+  let l = listaVisivel()
+  discard ShowWindow(hwndRotuloLista, if l: SW_SHOW else: SW_HIDE)
+  discard ShowWindow(hwndLista, if l: SW_SHOW else: SW_HIDE)
+  if l: preencherLista()
+  discard ShowWindow(hwndBtnE, if e: SW_SHOW else: SW_HIDE)
   discard ShowWindow(hwndBtnA, if a.len > 0: SW_SHOW else: SW_HIDE)
   discard ShowWindow(hwndBtnB, if b.len > 0: SW_SHOW else: SW_HIDE)
   discard ShowWindow(hwndBtnC, if c: SW_SHOW else: SW_HIDE)
+  discard ShowWindow(hwndBtnD, if d: SW_SHOW else: SW_HIDE)
   if a.len > 0: textoJanela(hwndBtnA, a)
   if b.len > 0: textoJanela(hwndBtnB, b)
   if c: textoJanela(hwndBtnC, rotuloCamera(cham.camera or queroCamera))
+  if d: textoJanela(hwndBtnD, rotuloSomPc(somPcAtivo()))
   dispor()
 
 proc ajustarModo() =
   ## Cresce para o palco quando algum lado liga a câmera; volta ao tamanho da voz quando os dois desligam.
   let querVideo = temVideo(cham)
-  let larg = if botaoCameraVisivel(): LARG_CLIENTE_CAMERA else: LARG_CLIENTE
-  if querVideo == modoVideo and (querVideo or larg == largCompacta): return   # no vídeo, vale o tamanho do usuário
+  let larg = larguraCompacta()
+  let alt = if listaVisivel(): ALT_CLIENTE_LISTA else: ALT_CLIENTE
+  if querVideo == modoVideo and (querVideo or (larg == largCompacta and alt == altCompacta)): return   # no vídeo, vale o tamanho do usuário
   modoVideo = querVideo
-  if not modoVideo: largCompacta = larg
+  if not modoVideo:
+    largCompacta = larg
+    altCompacta = alt
   var estilo = GetWindowLongPtrW(hwndJan, GWL_STYLE)
   if modoVideo: estilo = estilo or LONG_PTR(WS_THICKFRAME or WS_MAXIMIZEBOX)
   else:
@@ -230,7 +340,7 @@ proc ajustarModo() =
     if IsZoomed(hwndJan) != 0: discard ShowWindow(hwndJan, SW_RESTORE)
   discard SetWindowLongPtrW(hwndJan, GWL_STYLE, estilo)
   var area = if modoVideo: RECT(left: 0, top: 0, right: LARG_VIDEO, bottom: ALT_VIDEO)
-             else: RECT(left: 0, top: 0, right: int32(largCompacta), bottom: ALT_CLIENTE)
+             else: RECT(left: 0, top: 0, right: int32(largCompacta), bottom: int32(altCompacta))
   # DWORD do winim é int32: estilos com WS_POPUP (bit 31) estouram numa conversão comum.
   discard AdjustWindowRectEx(addr area, cast[DWORD](uint32(estilo and 0xFFFFFFFF)), FALSE,
                              cast[DWORD](uint32(GetWindowLongPtrW(hwndJan, GWL_EXSTYLE) and 0xFFFFFFFF)))
@@ -251,7 +361,7 @@ proc atualizarPalco() =
   discard ShowWindow(hwndVideo, if modoVideo: SW_SHOW else: SW_HIDE)
   discard ShowWindow(hwndPip, if modoVideo and cham.camera: SW_SHOW else: SW_HIDE)
   if modoVideo:
-    textoJanela(hwndVideo, t("Vídeo de ", "Video of ", "Video de ") & cham.nome)
+    textoJanela(hwndVideo, t("Vídeo de ", "Video of ", "Video de ") & nomePalcoVideo())
     if not mostrarPalcos(cham.cameraOutro, cham.camera) and not avisouSemMpv:
       avisouSemMpv = true
       falar(t("O vídeo não pode ser mostrado: componente libmpv indisponível. A ligação continua.",
@@ -262,7 +372,12 @@ proc atualizarPalco() =
 
 proc atualizarTela() =
   if not janelaCriada: return
-  let titulo = if cham.fase == faseEmLigacao: t("Chamada com ", "Call with ", "Llamada con ") & nomeExibido(cham)
+  var nomesGrupo: seq[string]
+  for p in participantes: nomesGrupo.add nomeParticipante(p)
+  let titulo = if nomesGrupo.len >= 2: tituloChamadaGrupo(nomesGrupo)
+               elif cham.grupo and cham.fase == faseEmLigacao: tituloChamadaGrupo([nomeExibido(cham)])
+               elif cham.fase == faseEmLigacao: t("Ligação com ", "Call with ", "Llamada con ") & nomeExibido(cham)
+               elif cham.reentrada: t("Entrando na ligação com ", "Joining the call with ", "Entrando en la llamada con ") & nomeExibido(cham)
                else: tituloLigacao(nomeExibido(cham), cham.direcao, cham.video, cham.grupo)
   textoJanela(hwndJan, titulo)
   textoJanela(hwndTexto, titulo)
@@ -273,12 +388,20 @@ proc atualizarTela() =
   segundoMostrado = -1
   if GetActiveWindow() == hwndJan:
     let f = GetFocus()
-    if (f in [hwndBtnA, hwndBtnB, hwndBtnC] and not visivel(f)) or f == 0 or f == hwndJan:
+    if (f in [hwndLista, hwndBtnA, hwndBtnB, hwndBtnC, hwndBtnD, hwndBtnE] and not visivel(f)) or f == 0 or f == hwndJan:
       discard SetFocus(if visivel(hwndBtnA): hwndBtnA else: hwndBtnB)
+
+proc salvarFocoAnterior() =
+  ## Guarda a janela e o controle com foco antes de ativar a janela da chamada.
+  let fg = GetForegroundWindow()
+  if fg != 0 and fg != hwndJan and IsChild(hwndJan, fg) == 0:
+    hwndJanAnterior = fg
+    hwndCtrlAnterior = GetFocus()
 
 proc mostrarJanela(comFoco: bool) =
   ## Recebida: aparece sem foco (não atrapalha jogo nem outro programa). Feita pelo usuário: vem com foco.
   if not janelaCriada: return
+  if comFoco: salvarFocoAnterior()
   var rc: RECT
   discard GetWindowRect(hwndJan, addr rc)
   let (x, y) = calcularPosicaoCanto(rc.right - rc.left, rc.bottom - rc.top)
@@ -291,13 +414,25 @@ proc mostrarJanela(comFoco: bool) =
     discard ShowWindow(hwndJan, SW_SHOWNOACTIVATE)
 
 proc fecharJanela() =
-  ## Se o usuário estava na janela da ligação, o foco volta para a janela principal.
+  ## Se o usuário estava na janela da ligação, restaura explicitamente a janela e o controle com foco para o NVDA.
   if not janelaCriada: return
-  let estavaNela = GetForegroundWindow() == hwndJan
+  let fg = GetForegroundWindow()
+  let estavaNela = fg == hwndJan or (fg != 0 and IsChild(hwndJan, fg) != 0)
   discard KillTimer(hwndJan, ID_TIMER)
   discard SetWindowPos(hwndJan, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE)
   discard ShowWindow(hwndJan, SW_HIDE)
-  if estavaNela and hwndPai != 0: discard SetForegroundWindow(hwndPai)
+  if estavaNela:
+    let alvoJan = if hwndJanAnterior != 0 and IsWindow(hwndJanAnterior) != 0 and IsWindowVisible(hwndJanAnterior) != 0:
+                    hwndJanAnterior
+                  else:
+                    hwndPai
+    if alvoJan != 0:
+      discard SetForegroundWindow(alvoJan)
+      if hwndCtrlAnterior != 0 and IsWindow(hwndCtrlAnterior) != 0 and IsWindowVisible(hwndCtrlAnterior) != 0 and
+         (hwndCtrlAnterior == alvoJan or IsChild(alvoJan, hwndCtrlAnterior) != 0):
+        discard SetFocus(hwndCtrlAnterior)
+  hwndJanAnterior = 0
+  hwndCtrlAnterior = 0
 
 proc garantirTimer() =
   if janelaCriada: discard SetTimer(hwndJan, ID_TIMER, TIMER_MS.UINT, nil)
@@ -310,14 +445,41 @@ proc pararToqueProprio() =
   ## Para o loop da ligação (toque recebido ou tom de chamada) na hora.
   somChamadaParar()
 
-proc fecharLigacaoLocal(texto: string) =
+proc lembrarPessoa(id: string) =
+  let c = canonicoLigacao(id)
+  if c.len > 0 and c notin pessoasLigacao and not souEu(c, ""): pessoasLigacao.add c
+
+proc registrarLigacao(motivo: string) =
+  ## Guarda a ligação que está terminando. Sem id, ela nem chegou a sair; entrar de novo sem conseguir não conta.
+  if not cham.ativa or cham.id.len == 0 or (cham.reentrada and cham.conectouEm <= 0): return
+  if not cham.grupo: lembrarPessoa(cham.peer)
+  let agora = epochTime()
+  let conectou = cham.conectouEm > 0
+  enviarComando(CMD_LIGACOES_GRAVAR, codificar(RegistroLigacao(
+    id: cham.id, peer: (if cham.grupo: "" else: cham.peer), grupoId: cham.grupoId,
+    criador: (if cham.direcao == dirEntrada: cham.peer else: ""), pessoas: pessoasLigacao,
+    t: int64(if cham.inicio > 0: cham.inicio else: agora),
+    duracaoSeg: (if conectou: int(agora - cham.conectouEm) else: 0),
+    feita: cham.direcao == dirSaida and not cham.reentrada, video: cham.video, grupo: cham.grupo or pessoasLigacao.len > 1,
+    resultado: resultadoLocal(cham.direcao, conectou, encerrando, motivo), daqui: true)))
+
+proc fecharLigacaoLocal(texto: string, motivo = "") =
   ## Encerra a ligação na tela: para os loops e toca o som de fim (uma vez), solta os atalhos e a vaga da
-  ## ligação, esconde a janela e fala o texto.
+  ## ligação, guarda o registro, esconde a janela e fala o texto.
+  registrarLigacao(motivo)
+  pessoasLigacao.setLen(0)
+  midiaReconectando.store(false)
+  cancelarSeletorSomPc()
+  pararSomPc()
+  participantes.setLen(0)
+  presenca = PresencaChamada()
+  anunciosAposEntrar.setLen(0)
   somChamadaFim()
   liberarChamada()
   for a in AcaoAtalho: soltarAtalho(a)
   pararVideo()
   cham = Chamada()
+  participanteVideoId = ""
   queroCamera = false
   videoIniciado = false
   cameraAutomatica = false
@@ -370,6 +532,212 @@ proc acaoMicrofone() =
     falar(t("Aguarde a ligação começar para alterar o microfone.", "Wait for the call to start before changing the microphone.", "Espera a que empiece la llamada para cambiar el micrófono."))
     return
   enviarComando(CMD_CHAMADA_MUDO, cham.id & SEP_CH & (if cham.mudo: "0" else: "1"))   # a fala confirma quando a DLL responde
+
+proc idParaSomPc(): string =
+  ## Lido depois do seletor: vazio se a ligação acabou (ou deixou de estar conectada) com ele aberto.
+  if podeSomPc(cham): cham.id else: ""
+
+proc acaoSomPc() =
+  ## Botão "Compartilhar som do PC" / "Parar som do PC". Parar não abre nada: para na hora.
+  if somPcAtivo():
+    pararSomPc()
+    atualizarTela()
+    # Com o foco no botão, o leitor de tela lê o rótulo novo; de fora, fala.
+    if GetFocus() != hwndBtnD: falar(TEXTO_SOM_PC_PARADO)
+    return
+  if not podeSomPc(cham):
+    if cham.ativa: falar(t("O som do PC pode ser compartilhado depois que a ligação for atendida.", "PC sound can be shared after the call is answered.", "El sonido del PC se puede compartir después de que contesten la llamada."))
+    return
+  if not somPcDisponivel():
+    falar(t("Esta versão do Neonize não compartilha o som do PC. Atualize a DLL da pasta bin.", "This version of Neonize doesn't share PC sound. Update the DLL in the bin folder.", "Esta versión de Neonize no comparte el sonido del PC. Actualiza la DLL de la carpeta bin."))
+    return
+  let texto = compartilharSomPc(hwndJan, idParaSomPc)
+  if not cham.ativa: return
+  atualizarTela()
+  if visivel(hwndBtnD) and GetForegroundWindow() == hwndJan: discard SetFocus(hwndBtnD)
+  if texto.len > 0: falar(texto, false)   # depois do rótulo do botão, que o leitor de tela lê ao voltar o foco
+
+proc limparListaSeSoSobrouOOutro() =
+  ## Ligação 1:1 em que ninguém mais entrou (convite que não saiu, recusado ou não atendido): sobra só a pessoa
+  ## da ligação e a lista some; a janela volta a ser a da ligação com ela (padrão do WhatsApp).
+  if cham.grupo: return
+  for p in participantes:
+    if p.estado != epConectado: return
+  if participantes.len <= 1: participantes.setLen(0)
+
+proc focarParticipante(i: int) =
+  if i < 0 or not visivel(hwndLista): return
+  discard SendMessageW(hwndLista, LB_SETCURSEL, WPARAM(i), 0)
+  discard SetFocus(hwndLista)
+
+proc acaoAdicionar() =
+  ## Botão "Adicionar participante": escolhe um contato e o convida. Na 1:1, a ligação vira chamada em grupo.
+  if not podeAdicionarParticipante(cham):
+    if cham.ativa: falar(t("Atenda a ligação para adicionar participantes.", "Answer the call to add participants.", "Contesta la llamada para añadir participantes."))
+    return
+  if not neonizeAdicionarParticipanteDisponivel():
+    falar(t("Esta versão do Neonize não adiciona participantes. Atualize a DLL da pasta bin.", "This version of Neonize doesn't add participants. Update the DLL in the bin folder.", "Esta versión de Neonize no añade participantes. Actualiza la DLL de la carpeta bin."))
+    return
+  let lista = if contatosLigacao != nil: contatosLigacao() else: @[]
+  if lista.len == 0:
+    enviarComando(CMD_LISTAR_CONTATOS)
+    falar(t("Carregando os contatos. Tente de novo em instantes.", "Loading contacts. Try again in a moment.", "Cargando los contactos. Inténtalo de nuevo en unos instantes."))
+    return
+  var ids, nomes: seq[string]
+  for c in lista:
+    if c.jid.len == 0 or c.jid == cham.peer or acharParticipante(participantes, c.jid) >= 0 or souEu(c.jid, ""):
+      continue
+    ids.add c.jid
+    nomes.add(if c.nomeCompleto.len > 0: c.nomeCompleto else: nomeDe(c.jid))
+  if ids.len == 0:
+    falar(t("Não há outros contatos para adicionar.", "There are no other contacts to add.", "No hay otros contactos para añadir."))
+    return
+  let vagas = vagasNaChamada(participantes.len,
+                             (if participantes.len == 0 and not cham.grupo and cham.peer.len > 0: 1 else: 0))
+  if vagas == 0:
+    falar(t("A ligação já está no limite de ", "The call is already at the limit of ", "La llamada ya está en el límite de ") & $LIMITE_CHAMADA_GRUPO & t(" pessoas.", " people.", " personas."))
+    return
+  # Padrão do WhatsApp: Espaço marca vários ("Selecionado, Nome"); Enter adiciona os marcados (ou o da lista).
+  let escolha = escolherDestinos(hwndJan, fonteJan, ids, nomes, "", titulo = ROTULO_ADICIONAR_PARTICIPANTE,
+                                 rotuloOk = ROTULO_ADICIONAR_A_LIGACAO, participantes = true, limite = vagas)
+  if escolha.len == 0 or not podeAdicionarParticipante(cham):   # cancelou, ou a ligação acabou com o diálogo aberto
+    if cham.ativa: discard SetFocus(hwndBtnE)
+    return
+  if participantes.len == 0 and not cham.grupo and cham.peer.len > 0:   # 1:1: a pessoa da ligação entra na lista
+    participantes.add ParticipanteChamada(id: cham.peer, estado: epConectado, mudo: cham.outroMudo, local: true)
+  let primeiro = participantes.len
+  for alvo in escolha:
+    if acharParticipante(participantes, alvo) >= 0: continue
+    participantes.add ParticipanteChamada(id: alvo, estado: epLigando, local: true, desde: epochTime())
+    enviarComando(CMD_CHAMADA_ADICIONAR, cham.id & SEP_CH & alvo)
+  atualizarTela()
+  if participantes.len > primeiro:
+    focarParticipante(primeiro)   # o leitor de tela lê "Nome — Ligando..."
+
+proc falarPessoasNaChamada() =
+  if participantes.len > 0: falar(textoPessoasNaChamada(pessoasNaChamada(participantes)), false)
+
+proc falarAnunciosAposEntrar() =
+  ## Entradas e saídas do instante em que você entrava: ditas antes, "Você entrou na ligação." as cortaria.
+  if anunciosAposEntrar.len == 0: return
+  for t in anunciosAposEntrar: falar(t, false)
+  anunciosAposEntrar.setLen(0)
+  falarPessoasNaChamada()
+
+proc aoParticipantes(texto: string) =
+  ## Lista nova da DLL: atualiza os estados e fala quem entrou, recusou, não atendeu ou saiu.
+  var contagemMudou = false
+  let entrando = cham.fase == faseConectando and (cham.reentrada or cham.direcao == dirEntrada)
+  if not cham.grupo and cham.peer.len > 0: comecarPresenca(presenca, cham.peer)
+  for m in aplicarListaParticipantes(participantes, texto, souEu):
+    if not deveAnunciar(presenca, m, cham.fase): continue
+    let t = textoMudancaParticipante(nomeParticipante(m.p), m.tipo)
+    if t.len > 0:
+      if entrando: anunciosAposEntrar.add t
+      else: falar(t, false)
+    if mudaContagem(m.tipo): contagemMudou = true
+  atualizarPresenca(presenca, participantes)
+  for p in participantes:              # inclusive quem foi chamado e não atendeu; convite local pode nem ter saído
+    if not p.local: lembrarPessoa(if p.pn.len > 0: p.pn else: p.id)
+  # Quem recusar ou não atender sai só da lista: a ligação continua com quem já está nela.
+  limparListaSeSoSobrouOOutro()
+  atualizarTela()
+  if contagemMudou and not entrando: falarPessoasNaChamada()
+  if participanteVideoId.len > 0 and acharParticipante(participantes, participanteVideoId) < 0:
+    participanteVideoId = ""
+    atualizarTela()
+
+proc acaoVerVideoParticipante(idx: int) =
+  ## G3: seleciona o participante `idx` da lista para exibir o vídeo dele no palco, anunciando com falar().
+  if not cham.ativa or cham.id.len == 0 or idx < 0 or idx >= participantes.len: return
+  let p = participantes[idx]
+  let nome = nomeParticipante(p)
+  if p.estado != epConectado:
+    falar(nome & t(" ainda não está conectado na ligação.", " isn't connected to the call yet.", " todavía no está en la llamada."))
+    return
+  if not selecionarVideoParticipanteDisponivel():
+    falar(t("Esta versão da DLL não seleciona vídeo por participante.", "This version of the DLL can't select video by participant.", "Esta versión de la DLL no selecciona el video por participante."))
+    return
+  let alvo = if p.id.len > 0 and p.pn.len > 0: p.id & "," & p.pn
+             elif p.id.len > 0: p.id
+             else: p.pn
+  let erro = mostrarVideoDe(cham.id, alvo)
+  if erro.len > 0:
+    escreverLog("LIGACAO video participante: " & erro)
+    falar(t("Não foi possível trocar o vídeo para ", "Couldn't switch the video to ", "No se pudo cambiar el video a ") & nome & ".")
+    return
+  participanteVideoId = if p.id.len > 0: p.id else: p.pn
+  if cham.video:
+    cham.cameraOutro = true
+  preencherLista()
+  atualizarTela()
+  falar(textoVerVideoDe(nome))
+
+proc menuParticipante(hwnd: HWND) =
+  let i = int(SendMessageW(hwnd, LB_GETCURSEL, 0, 0))
+  if i < 0 or i >= participantes.len: return
+  let nome = nomeParticipante(participantes[i])
+  let menu = CreatePopupMenu()
+  if menu == 0: return
+  defer: discard DestroyMenu(menu)
+  let flags = if participantes[i].estado == epConectado and selecionarVideoParticipanteDisponivel(): UINT(MF_STRING)
+              else: UINT(MF_STRING or MF_GRAYED)
+  discard AppendMenuW(menu, flags, 1, rotuloVerVideoDe(nome))
+  var rc: RECT
+  var pt: POINT
+  if SendMessageW(hwnd, LB_GETITEMRECT, WPARAM(i), cast[LPARAM](addr rc)) != LB_ERR:
+    pt = POINT(x: rc.left + 16, y: rc.bottom)
+    discard ClientToScreen(hwnd, addr pt)
+  else:
+    discard GetCursorPos(addr pt)
+  let cmd = int(TrackPopupMenu(menu, TPM_RETURNCMD or TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwndJan, nil))
+  if cmd == 1:
+    acaoVerVideoParticipante(i)
+
+proc aoMudoParticipante(id: string, mudo: bool) =
+  let i = acharParticipante(participantes, id)
+  if i < 0 or participantes[i].mudo == mudo: return
+  participantes[i].mudo = mudo
+  preencherLista()
+  falar(textoMudoParticipante(nomeParticipante(participantes[i]), mudo), false)
+
+proc aoAdicaoFalhou(id, texto: string) =
+  let i = acharParticipante(participantes, id)
+  let nome = if i >= 0: nomeParticipante(participantes[i]) else: nomeDe(id)
+  if i >= 0 and "already connected" in texto:
+    # Já está na chamada: fica na lista como conectado, não preso em "Ligando...".
+    participantes[i].estado = epConectado
+    participantes[i].local = false
+  elif i >= 0 and participantes[i].local: participantes.delete(i)
+  limparListaSeSoSobrouOOutro()
+  atualizarTela()
+  falar(textoFalhaAdicionar(nome, texto))   # o erro em si já foi para o log (logarFalhaLigacao)
+
+proc vigiarConvites() =
+  ## Convite que nunca apareceu na lista do servidor: depois de TEMPO_MAX_CONVITE_SEG, "não atendeu".
+  var i = participantes.high
+  var mudou = false
+  while i >= 0:
+    let p = participantes[i]
+    if p.local and p.estado == epLigando and epochTime() - p.desde > TEMPO_MAX_CONVITE_SEG:
+      participantes.delete(i)
+      mudou = true
+      falar(textoMudancaParticipante(nomeParticipante(p), mpNaoAtendeu), false)
+    dec i
+  if mudou:
+    limparListaSeSoSobrouOOutro()
+    atualizarTela()
+
+proc aoFimSomPc() =
+  ## Timer da ligação: o aplicativo escolhido fechou ou a captura parou sozinha.
+  case verificarSomPc()
+  of fspNada, fspSemLigacao: discard    # sem ligação: o aviso de fim da ligação já vem
+  of fspFonteFechou:
+    atualizarTela()
+    falar(textoSomPcFonteFechou(fonteSomPc()))
+  of fspParou:
+    atualizarTela()
+    falar(TEXTO_SOM_PC_PAROU)
 
 proc recursoVideo(m: MomentoVideo): RecursoVideo =
   ## DLL com vídeo e câmera presente? O motivo de não poder vai para o log.
@@ -461,6 +829,7 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
   ## Botão/atalho de ligar na conversa aberta. A janela abre NA HORA em "Chamando..." e o pedido segue ao servidor
   ## em segundo plano; a confirmação (ou o motivo de uma recusa) volta como evento.
   ## Chamada de vídeo sem câmera (ou sem suporte a vídeo na DLL) vira chamada de voz, avisando antes.
+  ## `chatId` "a,b,c": ligação em grupo feita só com contatos (aba Ligações); `nome` traz os nomes deles.
   if not janelaCriada:
     falar(t("Não foi possível abrir a janela da ligação.", "Could not open the call window.", "No se pudo abrir la ventana de la llamada."))
     return
@@ -478,8 +847,11 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
   if aviso.len > 0: aviso.add " "
   geracao = geracaoChamada()
   let grupo = classificarAlvo(chatId) == alvoGrupo
-  let nomeRes = nomeDe(chatId)
-  let nomeInicial = if nomeRes.len > 0 and not pareceTelefone(nomeRes) and nomeRes != t("Contato desconhecido", "Unknown contact", "Contacto desconocido"): nomeRes
+  let soContatos = ',' in chatId
+  if soContatos:
+    for p in chatId.split(','): lembrarPessoa(p)
+  let nomeRes = if soContatos: nome else: nomeDe(chatId)
+  let nomeInicial = if nomeRes.len > 0 and not pareceTelefone(nomeRes) and nomeRes != contatoDesconhecido(): nomeRes
                     elif nome.len > 0: nome
                     else: nomeRes
   pedindo = true
@@ -488,8 +860,8 @@ proc solicitarLigacao*(chatId, nome: string, videoPedido: bool) =
   pedidoVideo = video
   pedidoDesde = epochTime()
   cham = Chamada(ativa: true, direcao: dirSaida, video: video, grupo: grupo, peer: (if grupo: "" else: canonicoLigacao(chatId)),
-                 grupoId: (if grupo: chatId else: ""), nome: nomeInicial,
-                 fase: faseChamando)
+                 grupoId: (if grupo and not soContatos: chatId else: ""), nome: nomeInicial,
+                 fase: faseChamando, inicio: epochTime())
   atendendo = false
   encerrando = false
   queroCamera = video
@@ -524,15 +896,15 @@ proc atualizarNomeChamada*() =
   let alvo = if cham.grupo and cham.grupoId.len > 0: cham.grupoId else: cham.peer
   if alvo.len == 0: return
   let n = nomeDe(alvo)
-  if n.len > 0 and n != t("Contato desconhecido", "Unknown contact", "Contacto desconocido") and not pareceTelefone(n) and
-     (cham.nome.len == 0 or pareceTelefone(cham.nome) or cham.nome == t("Contato desconhecido", "Unknown contact", "Contacto desconocido")):
+  if n.len > 0 and n != contatoDesconhecido() and not pareceTelefone(n) and
+     (cham.nome.len == 0 or pareceTelefone(cham.nome) or cham.nome == contatoDesconhecido()):
     cham.nome = n
     if cham.direcao == dirSaida and not cham.grupo: pedidoNome = n
     atualizarTela()
 
 proc novaChamada(ev: EventoChamada) =
   cham = Chamada(ativa: true, id: ev.id, direcao: ev.direcao, video: ev.video, grupo: ev.grupo, peer: ev.peer,
-                 grupoId: ev.grupoId, fase: ev.fase, mudo: false)
+                 grupoId: ev.grupoId, fase: ev.fase, mudo: false, inicio: epochTime())
   calcularNomes(ev)
   atendendo = false
   encerrando = false
@@ -561,7 +933,7 @@ proc aoFase(ev: EventoChamada) =
       queroCamera = false
       if not ligarCameraLocal(not cham.video): falar(TEXTO_CAMERA_FALHOU, false)
   if ev.peer.len > 0 and (ev.peer != cham.peer or cham.nome.len == 0 or pareceTelefone(cham.nome) or
-                          cham.nome == t("Contato desconhecido", "Unknown contact", "Contacto desconocido")):
+                          cham.nome == contatoDesconhecido()):
     cham.peer = ev.peer
     calcularNomes(ev)
   if ord(ev.fase) < ord(antes):           # aviso atrasado (ex.: "Chamando" depois de "Tocando"): só o id vale
@@ -577,10 +949,17 @@ proc aoFase(ev: EventoChamada) =
     cham.conectouEm = epochTime()
     atendendo = false
     let avisoVideo = iniciarVideoConectado()
-    falar(textoAtendida(cham.direcao, cham.nome))
+    falar(if cham.reentrada: t("Você entrou na ligação.", "You joined the call.", "Entraste en la llamada.") else: textoAtendida(cham.direcao, cham.nome))
     if avisoVideo.len > 0: falar(avisoVideo, false)
+    falarAnunciosAposEntrar()
     if INICIAR_MICROFONE_MUDO and cham.id.len > 0: enviarComando(CMD_CHAMADA_MUDO, cham.id & SEP_CH & "1")
   of faseRecebendo, faseNenhuma: discard
+  of faseChamando, faseTocando:
+    # Ligação feita: "Chamando..." / "Tocando..." ficam na linha de estado da janela (o leitor de tela lê ao
+    # passar por ela). Falar a cada passo repetia o que o título da janela já tinha dito ao abrir.
+    if cham.direcao != dirSaida:
+      let t = textoFase(ev.fase, cham.nome)
+      if t.len > 0: falar(t)
   else:
     let t = textoFase(ev.fase, cham.nome)
     if t.len > 0: falar(t)
@@ -588,6 +967,7 @@ proc aoFase(ev: EventoChamada) =
   atualizarTela()
 
 proc aoFim(ev: EventoChamada) =
+  midiaReconectando.store(false)
   if not cham.ativa:
     pedindo = false
     if ev.texto.len > 0: falar(ev.texto)
@@ -596,7 +976,7 @@ proc aoFim(ev: EventoChamada) =
   let texto = if ev.texto.len > 0: ev.texto
               else: textoFim(cham.direcao, ev.resultado, cham.nome, ev.porMim or encerrando, ev.conectou,
                              ev.duracaoSeg, perdida)
-  fecharLigacaoLocal(texto)
+  fecharLigacaoLocal(texto, ev.resultado)
 
 proc aoNaoIniciou(ev: EventoChamada) =
   ## Pedido de ligar recusado (regra do app ou do servidor): a janela já aberta fecha e fala o motivo.
@@ -606,10 +986,16 @@ proc aoNaoIniciou(ev: EventoChamada) =
     falar(ev.texto)
 
 proc aoNegada(ev: EventoChamada) =
-  if ev.texto.len > 0: falar(ev.texto)
   if not cham.ativa:
+    if ev.texto.len > 0: falar(ev.texto)
     pedindo = false
+    liberarChamada()
     return
+  let txtLower = ev.texto.toLowerAscii()
+  if encerrando or "nenhuma chamada" in txtLower or ev.texto == textoFalhaAtender("nenhuma chamada"):
+    fecharLigacaoLocal(if ev.texto.len > 0: ev.texto else: textoFimLocal())
+    return
+  if ev.texto.len > 0: falar(ev.texto)
   # Pedido da ligação em curso que o servidor não cumpriu (atender, recusar, microfone): volta ao estado anterior.
   let refazerToque = (atendendo or encerrando) and cham.direcao == dirEntrada and cham.fase == faseRecebendo
   atendendo = false
@@ -620,7 +1006,9 @@ proc aoNegada(ev: EventoChamada) =
 
 proc tratarEvento(ev: EventoChamada) =
   # Aviso de OUTRA ligação (pedido atrasado de uma que já acabou) não mexe na atual.
-  if ev.acao in {aeFase, aeMudo, aeFim, aeCamera} and ev.id.len > 0 and cham.id.len > 0 and ev.id != cham.id: return
+  if ev.acao in {aeFase, aeMudo, aeFim, aeCamera, aeParticipantes, aeMudoParticipante, aeAdicaoFalhou,
+                 aeReconexao, aeVideoParticipante, aeAvisoCodec} and
+     ev.id.len > 0 and cham.id.len > 0 and ev.id != cham.id: return
   case ev.acao
   of aeNova:
     if not cham.ativa: novaChamada(ev)
@@ -633,6 +1021,7 @@ proc tratarEvento(ev: EventoChamada) =
       # Com o foco no botão, o leitor de tela já lê o rótulo novo ("Microfone desativado"): falar repetiria.
       # Pelo atalho de fora da janela, o rótulo não é lido, então fala.
       if GetFocus() != hwndBtnA: falar(textoMicrofone(ev.mudo))
+      if ev.mudo and somPcAtivo(): falar(t("O som do PC continua sendo compartilhado.", "PC sound is still being shared.", "El sonido del PC se sigue compartiendo."), false)
   of aeFim: aoFim(ev)
   of aeNegada: aoNegada(ev)
   of aeNaoIniciou: aoNaoIniciou(ev)
@@ -660,16 +1049,144 @@ proc tratarEvento(ev: EventoChamada) =
     if cham.ativa:
       cham.outroMudo = ev.mudo
       # Só com a janela da ligação em primeiro plano: em outro programa, o aviso só atrapalharia.
-      if cham.fase == faseEmLigacao and GetForegroundWindow() == hwndJan:
+      # Com a lista de participantes, quem fala é aeMudoParticipante (com o nome de quem mudou).
+      if cham.fase == faseEmLigacao and GetForegroundWindow() == hwndJan and not listaVisivel():
         falar(textoMicrofoneOutro(cham.nome, ev.mudo))
+  of aeParticipantes:
+    if cham.ativa: aoParticipantes(ev.texto)
+  of aeMudoParticipante:
+    if cham.ativa and not souEu(ev.peer, ""): aoMudoParticipante(ev.peer, ev.mudo)
+  of aeAdicaoFalhou:
+    if cham.ativa: aoAdicaoFalhou(ev.peer, ev.texto)
+  of aeReconexao:
+    # A conexão desta ponta caiu: a ligação continua e a DLL refaz a conexão (até 30 s, depois encerra).
+    if cham.ativa:
+      midiaReconectando.store(not ev.conectou)
+      if cham.reconectando != not ev.conectou:
+        cham.reconectando = not ev.conectou
+        atualizarTela()
+        falar(if cham.reconectando: TEXTO_RECONECTANDO else: TEXTO_RECONECTADO, false)
+  of aeVideoParticipante:
+    if cham.ativa:
+      participanteVideoId = ev.peer
+      cham.video = true
+      cham.cameraOutro = true
+      preencherLista()
+      atualizarTela()
+  of aeAvisoCodec:
+    if ev.texto.len > 0:
+      escreverLog("LIGACAO codec: " & ev.texto)
+      if cham.ativa: falar(ev.texto, false)
+
+# ------------------------------------------------------------------------------------------------
+# Chamadas em grupo em andamento (aba Ligações: "Ligação ativa com ...", Enter -> "Entrar na chamada")
+# ------------------------------------------------------------------------------------------------
+var
+  chamadasAtivas: seq[ChamadaAtiva]
+  aoMudarChamadasAtivas*: proc() {.nimcall.} = nil
+    ## Quem mostra a aba Ligações (chatview.nim): redesenha a lista quando uma chamada fica ativa ou acaba.
+
+proc listaChamadasAtivas*(): seq[ChamadaAtiva] = chamadasAtivas
+
+proc acharChamadaAtiva*(id: string, a: var ChamadaAtiva): bool =
+  for x in chamadasAtivas:
+    if x.id == id:
+      a = x
+      return true
+
+proc entrarEmChamadaAtiva*(id, nomes: string) =
+  ## "Entrar na chamada": abre a janela em "Entrando na ligação com ..." e pede à DLL para entrar de novo,
+  ## com o mesmo id; quem está nela aparece na lista da janela quando o servidor mandar o roster.
+  var a: ChamadaAtiva
+  if not acharChamadaAtiva(id, a):
+    falar(TEXTO_LIGACAO_TERMINOU)
+    return
+  if not janelaCriada:
+    falar(t("Não foi possível abrir a janela da ligação.", "Couldn't open the call window.", "No se pudo abrir la ventana de la llamada."))
+    return
+  if not neonizeEntrarEmChamadaDisponivel():
+    falar(t("Esta versão da DLL não permite entrar de novo na ligação.", "This version of the DLL doesn't allow rejoining the call.", "Esta versión de la DLL no permite volver a entrar en la llamada."))
+    return
+  if chamadaAtiva() or not reservarLigacaoSaida():
+    falar(t("Você já está em uma ligação.", "You're already in a call.", "Ya estás en una llamada."))
+    return
+  geracao = geracaoChamada()
+  pedindo = true
+  pedidoAlvo = ""
+  pedidoNome = ""
+  pedidoVideo = false
+  pedidoDesde = epochTime()
+  cham = Chamada(ativa: true, id: id, direcao: dirSaida, video: false, grupo: true, reentrada: true,
+                 nome: (if nomes.len > 0: nomes else: t("ligação em grupo", "group call", "llamada grupal")), fase: faseConectando,
+                 inicio: epochTime())
+  revelarIdChamada(id)
+  atendendo = false
+  encerrando = false
+  queroCamera = false
+  toqueDesde = epochTime()
+  garantirTimer()
+  sincronizarAtalhos()
+  atualizarTela()
+  mostrarJanela(comFoco = true)
+  if GetForegroundWindow() != hwndJan: falar(t("Entrando na ligação com ", "Joining the call with ", "Entrando en la llamada con ") & nomeExibido(cham) & ".")
+  enviarComando(CMD_CHAMADA_ENTRAR, id & SEP_CH & $geracao)
+
+proc registrarSemAtender(nz: EventoNeonizeCh, pessoas: seq[string] = @[]) =
+  ## Ligação que não passou pela janela: se nada melhor for registrado para o mesmo id, fica como perdida.
+  let minha = souEu(nz.peer, "")
+  enviarComando(CMD_LIGACOES_GRAVAR, codificar(RegistroLigacao(
+    id: nz.id, peer: (if minha or pessoas.len > 0: "" else: nz.peer), criador: (if minha: "" else: nz.peer),
+    pessoas: pessoas, t: int64(epochTime()), feita: minha, video: nz.video, grupo: pessoas.len > 0,
+    resultado: rlPerdida)))
+
+proc registrarChamadaAtiva(nz: EventoNeonizeCh) =
+  ## A ligação em grupo em andamento fica no registro com quem está nela, para ligar de novo quando acabar.
+  var pessoas: seq[string]
+  for p in pessoasDaChamadaAtiva(nz.detalhe):
+    let c = canonicoLigacao(if p.pn.len > 0: p.pn else: p.id)
+    if c.len > 0 and c notin pessoas and not souEu(p.id, p.pn): pessoas.add c
+  if pessoas.len > 0: registrarSemAtender(nz, pessoas)
+
+proc tratarChamadaAtivaDll(nz: EventoNeonizeCh): bool =
+  ## "joinable"/"joinable_end": lista da aba Ligações; nunca é evento da janela.
+  if nz.nome notin ["joinable", "joinable_end"]: return false
+  result = true
+  if nz.nome == "joinable": registrarChamadaAtiva(nz)
+  if aplicarEventoChamadaAtiva(chamadasAtivas, nz) and aoMudarChamadasAtivas != nil:
+    try: aoMudarChamadasAtivas()
+    except Exception: registrarExcecao("Erro ao atualizar as chamadas ativas")
+
+var registrosCelular: seq[string]   ## chegam às dezenas no histórico: vão num comando só (gravarRegistrosCelular)
+
+proc tratarRegistroCelular(nz: EventoNeonizeCh): bool =
+  ## "calllog": ligação do registro do celular; não mexe na janela. "calllog_fora": o que do servidor não deu para usar.
+  if nz.nome == "calllog_fora":
+    escreverLog("LIGACAO: registro do servidor incompleto: " & nz.detalhe)
+    return true
+  if nz.nome != "calllog": return false
+  var r: RegistroLigacao
+  if registroDoCelular(nz, r):
+    if r.criador.len > 0: r.criador = canonicoLigacao(r.criador)
+    for p in r.pessoas.mitems: p = canonicoLigacao(p)
+    if registrosCelular.len == 0: discard SetTimer(hwndJan, ID_TIMER_REGISTRO, ESPERA_REGISTRO_MS, nil)
+    registrosCelular.add codificar(r)
+  true
+
+proc gravarRegistrosCelular() =
+  discard KillTimer(hwndJan, ID_TIMER_REGISTRO)
+  if registrosCelular.len == 0: return
+  enviarComando(CMD_LIGACOES_GRAVAR, registrosCelular.join($SEP_REG))
+  registrosCelular.setLen(0)
 
 proc tratarEventoDll(nz: EventoNeonizeCh) =
   ## Evento da DLL: ligação recebida reserva a vaga (uma por vez; com outra em curso, recusa sozinha).
+  if tratarChamadaAtivaDll(nz) or tratarRegistroCelular(nz): return
   if nz.nome == "incoming":
     case reservarChamada(nz.id)
     of rvMesmaChamada: return
     of rvOcupado:
       enviarComando(CMD_CHAMADA_RECUSAR_OUTRA, nz.id)   # não há ligação em espera: a 2ª é recusada
+      registrarSemAtender(nz)
       return
     of rvOk: geracao = geracaoChamada()
   for ev in traduzirEventoNeonize(nz, cham, epochTime()): tratarEvento(ev)
@@ -701,6 +1218,11 @@ proc aoTimer() =
       pedirEncerrar()
       fecharLigacaoLocal(nomeExibido(cham) & t(" não atendeu.", " did not answer.", " no contestó."))
       return
+    if cham.reentrada and cham.fase == faseConectando and not pedindo and
+       agora - toqueDesde > TEMPO_MAX_CHAMANDO_SEG:
+      pedirEncerrar()
+      fecharLigacaoLocal(t("Não foi possível entrar na ligação.", "Couldn't join the call.", "No se pudo entrar en la llamada."))
+      return
   if cham.ativa and encerrando and epochTime() - encerrandoDesde > ESPERA_FIM_FORCADO_SEG:
     fecharLigacaoLocal(textoFimLocal())
   if pedindo and epochTime() - pedidoDesde > ESPERA_PEDIDO_SEG:
@@ -708,6 +1230,8 @@ proc aoTimer() =
     fecharLigacaoLocal(t("O WhatsApp não respondeu ao pedido de ligação. Verifique a internet.",
       "WhatsApp did not answer the call request. Check your internet.",
       "WhatsApp no respondió al pedido de llamada. Revisa tu internet."))
+  aoFimSomPc()
+  if participantes.len > 0: vigiarConvites()
   if cham.ativa and cham.fase == faseEmLigacao:
     let s = int(epochTime() - cham.conectouEm)
     if s != segundoMostrado:
@@ -755,6 +1279,40 @@ proc procBotao(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall
       return 0
   CallWindowProcW(procOriginalBotao, hwnd, msg, wp, lp)
 
+proc procLista(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
+  ## Lista de participantes: setas percorrem (padrão da lista); Enter / menu de contexto aciona "Ver vídeo de <nome>";
+  ## Tab/Shift+Tab, Control D/E e Esc como nos botões.
+  if msg == WM_KEYDOWN:
+    let repetida = (lp and (1 shl 30)) != 0
+    if tratarTeclaComum(wp, repetida): return 0
+    if wp == VK_RETURN.WPARAM:
+      if not repetida:
+        acaoVerVideoParticipante(int(SendMessageW(hwnd, LB_GETCURSEL, 0, 0)))
+      return 0
+    if wp == VK_APPS.WPARAM or (wp == VK_F10.WPARAM and tecla(VK_SHIFT)):
+      if not repetida: menuParticipante(hwnd)
+      return 0
+    if wp == VK_TAB.WPARAM:
+      focarOutroBotao(hwnd, tecla(VK_SHIFT))
+      return 0
+  elif msg == WM_CONTEXTMENU:
+    menuParticipante(hwnd)
+    return 0
+  elif msg == WM_CHAR:
+    if wp in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM, VK_TAB.WPARAM, 4, 5]: return 0
+  elif msg == WM_GETDLGCODE:
+    return DLGC_WANTARROWS or DLGC_WANTCHARS
+  elif msg == WM_SETFOCUS:
+    # Chegando pelo Tab: já com o 1º participante selecionado. Sem leitor de tela, o app fala.
+    if SendMessageW(hwnd, LB_GETCURSEL, 0, 0) < 0 and participantes.len > 0:
+      discard SendMessageW(hwnd, LB_SETCURSEL, 0, 0)
+    if not leitorDeTelaAtivo():
+      let i = int(SendMessageW(hwnd, LB_GETCURSEL, 0, 0))
+      if i >= 0 and i < participantes.len:
+        let p = participantes[i]
+        falar(ROTULO_PARTICIPANTES & ". " & rotuloParticipante(nomeParticipante(p), p, vendoVideoDe(p)))
+  CallWindowProcW(procOriginalLista, hwnd, msg, wp, lp)
+
 proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   case msg
   of WM_WPP_CHAMADA:
@@ -762,6 +1320,7 @@ proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
     return 0
   of WM_TIMER:
     if wp == ID_TIMER.WPARAM: aoTimer()
+    elif wp == ID_TIMER_REGISTRO.WPARAM: gravarRegistrosCelular()
     return 0
   of WM_HOTKEY:
     let a = int(wp) - ID_ATALHO_BASE
@@ -771,10 +1330,15 @@ proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
     return 0
   of WM_COMMAND:
     let id = int(wp and 0xFFFF)
+    let notif = int((wp shr 16) and 0xFFFF)
     if id == ID_BTN_A:
       if cham.fase == faseRecebendo: acaoAtender() else: acaoMicrofone()
     elif id == ID_BTN_B: acaoEncerrar()
     elif id == ID_BTN_C: acaoCamera()
+    elif id == ID_BTN_D: acaoSomPc()
+    elif id == ID_BTN_E: acaoAdicionar()
+    elif id == ID_LISTA and notif == LBN_DBLCLK:
+      acaoVerVideoParticipante(int(SendMessageW(hwndLista, LB_GETCURSEL, 0, 0)))
     return 0
   of WM_VIDEO_CAMERA:
     aoFimCamera(int(wp), int(lp))
@@ -804,8 +1368,16 @@ proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
       discard SetFocus(if visivel(hwndBtnA): hwndBtnA else: hwndBtnB)
     return 0
   of WM_ACTIVATE:
-    if (wp and 0xFFFF) != WA_INACTIVE.WPARAM and cham.ativa:
-      discard SetFocus(if visivel(hwndBtnA): hwndBtnA else: hwndBtnB)
+    if (wp and 0xFFFF) != WA_INACTIVE.WPARAM:
+      let ant = cast[HWND](lp)
+      if ant != 0 and ant != hwndJan and IsChild(hwndJan, ant) == 0 and hwndJanAnterior == 0:
+        hwndJanAnterior = ant
+        if ant == hwndPai:
+          let f = GetFocus()
+          if f != 0 and f != hwndJan and IsChild(hwndJan, f) == 0:
+            hwndCtrlAnterior = f
+      if cham.ativa:
+        discard SetFocus(if visivel(hwndBtnA): hwndBtnA else: hwndBtnB)
     return 0
   of WM_DESTROY:
     for a in AcaoAtalho: soltarAtalho(a)
@@ -839,8 +1411,15 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
     CreateWindowExW(0, classe, texto, WS_CHILD or estiloExtra, 0, 0, 0, 0, hwndJan, cast[HMENU](id), hInst, nil)
   hwndTexto = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   hwndInfo = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
+  # O rótulo vem logo antes da lista: é dele que o leitor de tela tira o nome "Participantes da ligação".
+  hwndRotuloLista = filho("STATIC", ROTULO_PARTICIPANTES, SS_LEFT, 0)
+  hwndLista = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", ROTULO_PARTICIPANTES,
+                              WS_CHILD or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
+                              0, 0, 0, 0, hwndJan, cast[HMENU](ID_LISTA), hInst, nil)
   hwndBtnA = filho("BUTTON", t("Atender", "Answer", "Contestar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_A)
   hwndBtnC = filho("BUTTON", rotuloCamera(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_C)
+  hwndBtnD = filho("BUTTON", rotuloSomPc(false), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_D)
+  hwndBtnE = filho("BUTTON", ROTULO_ADICIONAR_PARTICIPANTE, WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_E)
   hwndBtnB = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
   hwndDica = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   # Palco: sem foco nem clique (WS_DISABLED), para o teclado ficar sempre nos botões. O nome é lido pelo leitor de tela.
@@ -849,14 +1428,30 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
 
   let fonte = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                           CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, "Segoe UI")
-  for hc in [hwndTexto, hwndInfo, hwndBtnA, hwndBtnB, hwndBtnC, hwndDica]:
+  fonteJan = fonte
+  for hc in [hwndTexto, hwndInfo, hwndRotuloLista, hwndLista, hwndBtnA, hwndBtnB, hwndBtnC, hwndBtnD, hwndBtnE, hwndDica]:
     discard SendMessageW(hc, WM_SETFONT, cast[WPARAM](fonte), 1)
   procOriginalBotao = cast[WNDPROC](SetWindowLongPtrW(hwndBtnA, GWLP_WNDPROC, cast[LONG_PTR](procBotao)))
   discard SetWindowLongPtrW(hwndBtnB, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
   discard SetWindowLongPtrW(hwndBtnC, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
+  discard SetWindowLongPtrW(hwndBtnD, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
+  discard SetWindowLongPtrW(hwndBtnE, GWLP_WNDPROC, cast[LONG_PTR](procBotao))
+  procOriginalLista = cast[WNDPROC](SetWindowLongPtrW(hwndLista, GWLP_WNDPROC, cast[LONG_PTR](procLista)))
   iniciarVideo(hwndJan, hwndVideo, hwndPip)
   janelaCriada = true
   dispor()
   hwndPai = pai
   definirJanelaChamada(hwndJan)
   drenarEventos()        # algum evento pode ter chegado antes da janela existir
+
+proc aplicarTextosChamada() =
+  ## Troca de idioma com o programa aberto: os rótulos fixos da janela; os demais saem de atualizarTela.
+  if not janelaCriada: return
+  textoJanela(hwndRotuloLista, ROTULO_PARTICIPANTES)
+  textoJanela(hwndLista, ROTULO_PARTICIPANTES)
+  textoJanela(hwndBtnE, ROTULO_ADICIONAR_PARTICIPANTE)
+  textoJanela(hwndVideo, t("Vídeo", "Video", "Video"))
+  textoJanela(hwndPip, t("Sua câmera", "Your camera", "Tu cámara"))
+  if cham.ativa: atualizarTela()
+
+aoMudarIdioma(aplicarTextosChamada)

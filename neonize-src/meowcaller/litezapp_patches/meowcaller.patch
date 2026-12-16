@@ -1,0 +1,2886 @@
+diff --git a/audio/malgo/go.mod b/audio/malgo/go.mod
+index a65d542..453bc02 100644
+--- a/audio/malgo/go.mod
++++ b/audio/malgo/go.mod
+@@ -1,6 +1,6 @@
+ module github.com/purpshell/meowcaller/audio/malgo
+ 
+-go 1.25.0
++go 1.26.0
+ 
+ require (
+ 	github.com/gen2brain/malgo v0.11.23
+@@ -10,7 +10,7 @@ require (
+ require (
+ 	filippo.io/edwards25519 v1.2.0 // indirect
+ 	github.com/beeper/argo-go v1.1.2 // indirect
+-	github.com/coder/websocket v1.8.14 // indirect
++	github.com/coder/websocket v1.8.15 // indirect
+ 	github.com/elliotchance/orderedmap/v3 v3.1.0 // indirect
+ 	github.com/google/uuid v1.6.0 // indirect
+ 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
+@@ -25,15 +25,15 @@ require (
+ 	github.com/pion/transport/v4 v4.0.1 // indirect
+ 	github.com/rs/zerolog v1.35.1 // indirect
+ 	github.com/vektah/gqlparser/v2 v2.5.27 // indirect
+-	go.mau.fi/libsignal v0.2.2 // indirect
+-	go.mau.fi/util v0.9.9 // indirect
+-	go.mau.fi/whatsmeow v0.0.0-20260609091626-4e622162b959 // indirect
+-	golang.org/x/crypto v0.52.0 // indirect
+-	golang.org/x/net v0.55.0 // indirect
+-	golang.org/x/sync v0.20.0 // indirect
+-	golang.org/x/sys v0.45.0 // indirect
+-	golang.org/x/text v0.37.0 // indirect
+-	google.golang.org/protobuf v1.36.11 // indirect
++	go.mau.fi/libsignal v0.2.3 // indirect
++	go.mau.fi/util v0.11.1 // indirect
++	go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006 // indirect
++	golang.org/x/crypto v0.59.0 // indirect
++	golang.org/x/net v0.62.0 // indirect
++	golang.org/x/sync v0.25.0 // indirect
++	golang.org/x/sys v0.50.0 // indirect
++	golang.org/x/text v0.44.0 // indirect
++	google.golang.org/protobuf v1.36.12 // indirect
+ )
+ 
+ replace github.com/purpshell/meowcaller => ../../
+diff --git a/audio/malgo/go.sum b/audio/malgo/go.sum
+index 1775f6c..af5c45a 100644
+--- a/audio/malgo/go.sum
++++ b/audio/malgo/go.sum
+@@ -6,10 +6,8 @@ github.com/andreyvit/diff v0.0.0-20170406064948-c7f18ee00883 h1:bvNMNQO63//z+xNg
+ github.com/andreyvit/diff v0.0.0-20170406064948-c7f18ee00883/go.mod h1:rCTlJbsFo29Kk6CurOXKm700vrz8f0KW0JNfpkRJY/8=
+ github.com/beeper/argo-go v1.1.2 h1:UQI2G8F+NLfGTOmTUI0254pGKx/HUU/etbUGTJv91Fs=
+ github.com/beeper/argo-go v1.1.2/go.mod h1:M+LJAnyowKVQ6Rdj6XYGEn+qcVFkb3R/MUpqkGR0hM4=
+-github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
+-github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+-github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+-github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
++github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
++github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+ github.com/elliotchance/orderedmap/v3 v3.1.0 h1:j4DJ5ObEmMBt/lcwIecKcoRxIQUEnw0L804lXYDt/pg=
+ github.com/elliotchance/orderedmap/v3 v3.1.0/go.mod h1:G+Hc2RwaZvJMcS4JpGCOyViCnGeKf0bTYCGTO4uhjSo=
+ github.com/gen2brain/malgo v0.11.23 h1:3/VAI8DP9/Wyx1CUDNlUQJVdWUvGErhjHDqYcHVk9ME=
+@@ -25,8 +23,8 @@ github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHP
+ github.com/mattn/go-colorable v0.1.14/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=
+ github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
+ github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+-github.com/petermattis/goid v0.0.0-20260330135022-df67b199bc81 h1:WDsQxOJDy0N1VRAjXLpi8sCEZRSGarLWQevDxpTBRrM=
+-github.com/petermattis/goid v0.0.0-20260330135022-df67b199bc81/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
++github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab h1:Hn5vlRa0Br9/K866ZafCFIHz6M+xTnbV3sqMrPsT6pE=
++github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
+ github.com/pion/datachannel v1.6.0 h1:XecBlj+cvsxhAMZWFfFcPyUaDZtd7IJvrXqlXD/53i0=
+ github.com/pion/datachannel v1.6.0/go.mod h1:ur+wzYF8mWdC+Mkis5Thosk+u/VOL287apDNEbFpsIk=
+ github.com/pion/dtls/v3 v3.1.2 h1:gqEdOUXLtCGW+afsBLO0LtDD8GnuBBjEy6HRtyofZTc=
+@@ -41,39 +39,37 @@ github.com/pion/sctp v1.9.4 h1:cMxEu0F5tbP4qH07bKf1Zjf4rUih9LIo0qQt424e258=
+ github.com/pion/sctp v1.9.4/go.mod h1:N20Dq6LY+JvJDAh9VVh1JELngb2rQ8dPgds5yBWiPgw=
+ github.com/pion/transport/v4 v4.0.1 h1:sdROELU6BZ63Ab7FrOLn13M6YdJLY20wldXW2Cu2k8o=
+ github.com/pion/transport/v4 v4.0.1/go.mod h1:nEuEA4AD5lPdcIegQDpVLgNoDGreqM/YqmEx3ovP4jM=
+-github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+-github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+ github.com/rs/zerolog v1.35.1 h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI=
+ github.com/rs/zerolog v1.35.1/go.mod h1:EjML9kdfa/RMA7h/6z6pYmq1ykOuA8/mjWaEvGI+jcw=
+ github.com/sergi/go-diff v1.3.1 h1:xkr+Oxo4BOQKmkn/B9eMK0g5Kg/983T9DqqPHwYqD+8=
+ github.com/sergi/go-diff v1.3.1/go.mod h1:aMJSSKb2lpPvRNec0+w3fl7LP9IOFzdc9Pa4NFbPK1I=
+-github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
+-github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
++github.com/stretchr/testify v1.12.0 h1:K6Mr6jO9JICuend/5xzTM03ydSV3vdNRYAdPSukj8uI=
++github.com/stretchr/testify v1.12.0/go.mod h1:bOYBZb5qJ00vPzWfIqBUZPaxK8jWiXc6d3ErP4Ca9Gw=
+ github.com/vektah/gqlparser/v2 v2.5.27 h1:RHPD3JOplpk5mP5JGX8RKZkt2/Vwj/PZv0HxTdwFp0s=
+ github.com/vektah/gqlparser/v2 v2.5.27/go.mod h1:D1/VCZtV3LPnQrcPBeR/q5jkSQIPti0uYCP/RI0gIeo=
+-go.mau.fi/libsignal v0.2.2 h1:QV+XdzQkm3x3aSG7FcqfGSZuFXz83pRZPBFaPygHbOU=
+-go.mau.fi/libsignal v0.2.2/go.mod h1:CRlIQg2J8uYTfDFvNoO8/KcZjs5cey0vbc6oj/bssY0=
+-go.mau.fi/util v0.9.9 h1:ujDeXCo07HBor5oQLyO1tHklupmqVmPgasc53d7q/NE=
+-go.mau.fi/util v0.9.9/go.mod h1:pqt4Vcrt+5gcH/CgrHZg11qSx+b34o6mknGzOEA6waY=
+-go.mau.fi/whatsmeow v0.0.0-20260609091626-4e622162b959 h1:5MpMyxG2lGLgnN0zKfD6fnDBvyGXoOlruLK34tV281w=
+-go.mau.fi/whatsmeow v0.0.0-20260609091626-4e622162b959/go.mod h1:9hto2r5yVE5yyNTRrZErKNSflGBKxIplUVXAD3EJFDE=
+-golang.org/x/crypto v0.52.0 h1:RMs7fP2rXdep0CftQlK8Uf+kibLm7qkCcradZWYz988=
+-golang.org/x/crypto v0.52.0/go.mod h1:1QgfPxDqh0T2M/elOJtp9RvuR95kVjir0e6/BvEmGbc=
+-golang.org/x/exp v0.0.0-20260508232706-74f9aab9d74a h1:+3jdDGGB8NGb1Zktc737jlt3/A5f6UlwSzmvqUuufxw=
+-golang.org/x/exp v0.0.0-20260508232706-74f9aab9d74a/go.mod h1:d2fgXJLVs4dYDHUk5lwMIfzRzSrWCfGZb0ZqeLa/Vcw=
+-golang.org/x/net v0.55.0 h1:bcvxaJn3e1U6InsFWt1JUq1aSjnRxLzT2rtD2KfkDF8=
+-golang.org/x/net v0.55.0/go.mod h1:L5U2KuzuOe1lY7Z+aWVIKK6qEeJXnXV9yzGA+WCHJww=
+-golang.org/x/sync v0.20.0 h1:e0PTpb7pjO8GAtTs2dQ6jYa5BWYlMuX047Dco/pItO4=
+-golang.org/x/sync v0.20.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
++go.mau.fi/libsignal v0.2.3 h1:kSN5CEcW0DhKWqAo/bsBcQvlv0+MRz/x1tYbA+kuA8w=
++go.mau.fi/libsignal v0.2.3/go.mod h1:FyLu6+l3LSljimq16QFkLnC6PHsPYtn+B80R6JkTH70=
++go.mau.fi/util v0.11.1 h1:TOxiPZ0XLkpp3CBItIocTnW6rBsGv4fVLa70iBMTXh0=
++go.mau.fi/util v0.11.1/go.mod h1:663DkAQb9DjC+SBu+IPK73RgFg0QwLy/R9dN3IAvSI8=
++go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006 h1:qm8dH3ppx3H6ZdqooLaFd+Kdq7g/8F9lOErR3ljph2k=
++go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006/go.mod h1:UKPKm+xfnWFYwiLWl+P23/D7gJhTdhmu4JxN21nV9vA=
++golang.org/x/crypto v0.59.0 h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
++golang.org/x/crypto v0.59.0/go.mod h1:veDyUwATGs3c+vN3VfTbzViMGXeTBk3WyhBOkn+F/4U=
++golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 h1:lfvjMWyv5q5oJgIhGfBDf7Szvu8POtgSpMy2XbXlEFs=
++golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4/go.mod h1:J3U+E8RzytcGvwz+uJuAP4zULJ2TkAQBnmPZMexpdXs=
++golang.org/x/net v0.62.0 h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
++golang.org/x/net v0.62.0/go.mod h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI=
++golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
++golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=
+ golang.org/x/sys v0.0.0-20220712014510-0a85c31ab51e/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.45.0 h1:dO4czNzziLiiXplLQgBCEpCvXQ3dnkn0SdaZSYdQ+FY=
+-golang.org/x/sys v0.45.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+-golang.org/x/text v0.37.0 h1:Cqjiwd9eSg8e0QAkyCaQTNHFIIzWtidPahFWR83rTrc=
+-golang.org/x/text v0.37.0/go.mod h1:a5sjxXGs9hsn/AJVwuElvCAo9v8QYLzvavO5z2PiM38=
++golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
++golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
++golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=
+ golang.org/x/time v0.10.0 h1:3usCWA8tQn0L8+hFJQNgzpWbd89begxN66o1Ojdn5L4=
+ golang.org/x/time v0.10.0/go.mod h1:3BpzKBy/shNhVucY/MWOyx10tF3SFh9QdLuxbVysPQM=
+-google.golang.org/protobuf v1.36.11 h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE=
+-google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
++google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
++google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+diff --git a/audio/malgo/malgo.go b/audio/malgo/malgo.go
+index 6295836..1fab03d 100644
+--- a/audio/malgo/malgo.go
++++ b/audio/malgo/malgo.go
+@@ -5,183 +5,333 @@
+ // Devices speak the codec's native format directly — 16 kHz mono — so no resampling
+ // is needed. The underlying miniaudio backend (CoreAudio / WASAPI / ALSA /
+ // PulseAudio) is chosen by the OS.
++//
++// LiteZapp: the device callbacks are plain C (lz_audio.c) over a lock-free SPSC ring
++// (lz_anel.h); the real-time audio thread never enters the Go runtime. One miniaudio
++// context (real-time thread priority, 10 ms period, low-latency profile) is shared by
++// the microphone and the speaker of a call (Dispositivos). The speaker keeps playout
++// latency between 120 and 240 ms: above the ceiling it cuts the excess at the quietest
++// spot with a 5 ms crossfade, which also absorbs clock drift in long calls.
+ package malgo
+ 
++/*
++#cgo CFLAGS: -std=gnu11 -O2 -Wno-unused-result -Wno-unused-function -Wno-unused-variable
++#cgo !noasm,!arm,!arm64 CFLAGS: -msse2
++#cgo noasm CFLAGS: -DMA_NO_SSE2 -DMA_NO_AVX2 -DMA_NO_AVX512 -DMA_NO_NEON
++#cgo linux,!android LDFLAGS: -ldl -lpthread -lm
++#cgo linux,arm LDFLAGS: -latomic
++#cgo freebsd LDFLAGS: -ldl -lpthread -lm
++#cgo android LDFLAGS: -lm
++#include "lz_audio.h"
++*/
++import "C"
++
+ import (
+-	"encoding/binary"
++	"fmt"
++	"io"
+ 	"sync"
++	"unsafe"
+ 
+-	"github.com/gen2brain/malgo"
+ 	meowcaller "github.com/purpshell/meowcaller"
+ )
+ 
+-const numChannels = 1
++// micMaxBacklog bounds mic latency: frames captured while the call was still ringing (or
++// during a scheduling hiccup) are skipped so the peer always hears the most recent audio.
++const micMaxBacklog = 2
+ 
+-// Mic captures the OS default microphone as 16 kHz mono frames of
+-// meowcaller.FrameSamples and returns it as an AudioSource. The device callback
+-// delivers arbitrary chunk sizes, so frames are re-windowed into exact 60 ms frames;
+-// if the consumer falls behind, frames are dropped to keep the call real-time rather
+-// than accumulating latency.
+-func Mic() (meowcaller.AudioSource, error) {
+-	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
+-	if err != nil {
+-		return nil, err
++// LiteZapp: speaker latency window (samples at 16 kHz).
++const (
++	saidaAlvo  = 2 * meowcaller.FrameSamples // 120 ms: where a cut brings the queue back to
++	saidaTeto  = 4 * meowcaller.FrameSamples // 240 ms: above this the queue is cut
++	saidaRampa = 80                          // 5 ms crossfade at the cut (no click)
++)
++
++// esperaEntradaMs is the mic wait slice: ReadFrame re-checks Close at least this often.
++const esperaEntradaMs = 20
++
++// dispositivos is the shared miniaudio context of one call, released when both the mic
++// and the speaker using it are closed.
++type dispositivos struct {
++	mu   sync.Mutex
++	c    *C.LzAudio
++	refs int
++}
++
++func abrir(captura, reproducao bool) (*dispositivos, error) {
++	var erro C.int
++	c := C.lz_audio_abrir(C.uint32_t(meowcaller.SampleRate), cBool(captura), cBool(reproducao), &erro)
++	if c == nil {
++		return nil, fmt.Errorf("miniaudio: falha ao abrir o dispositivo de áudio (ma_result %d)", int(erro))
++	}
++	refs := 0
++	if captura {
++		refs++
++	}
++	if reproducao {
++		refs++
+ 	}
++	return &dispositivos{c: c, refs: refs}, nil
++}
+ 
+-	cfg := malgo.DefaultDeviceConfig(malgo.Capture)
+-	cfg.Capture.Format = malgo.FormatS16
+-	cfg.Capture.Channels = numChannels
+-	cfg.SampleRate = meowcaller.SampleRate
+-	cfg.Alsa.NoMMap = 1
++func cBool(b bool) C.int {
++	if b {
++		return 1
++	}
++	return 0
++}
+ 
+-	frames := make(chan []int16, 16)
+-	var acc []int16 // touched only by the (single) capture callback thread
+-	onData := func(_, in []byte, count uint32) {
+-		for i := 0; i+1 < len(in); i += 2 {
+-			acc = append(acc, int16(binary.LittleEndian.Uint16(in[i:])))
+-		}
+-		for len(acc) >= meowcaller.FrameSamples {
+-			f := make([]int16, meowcaller.FrameSamples)
+-			copy(f, acc[:meowcaller.FrameSamples])
+-			acc = acc[meowcaller.FrameSamples:]
+-			select {
+-			case frames <- f:
+-			default: // consumer slow: drop to stay real-time
+-			}
+-		}
++func (d *dispositivos) fecharCaptura() {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	if d.c != nil {
++		C.lz_audio_fechar_captura(d.c)
+ 	}
++	d.soltarLocked()
++}
+ 
+-	dev, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{Data: onData})
++func (d *dispositivos) fecharReproducao() {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	if d.c != nil {
++		C.lz_audio_fechar_reproducao(d.c)
++	}
++	d.soltarLocked()
++}
++
++func (d *dispositivos) soltarLocked() {
++	d.refs--
++	if d.refs <= 0 && d.c != nil {
++		C.lz_audio_liberar(d.c)
++		d.c = nil
++	}
++}
++
++// Dispositivos (LiteZapp) opens the microphone and the speaker of a call on ONE miniaudio
++// context. Close each one when the call ends; the context goes with the last of them.
++func Dispositivos() (meowcaller.AudioSource, meowcaller.AudioSink, error) {
++	d, err := abrir(true, true)
+ 	if err != nil {
+-		_ = ctx.Uninit()
+-		ctx.Free()
+-		return nil, err
++		return nil, nil, err
+ 	}
+-	if err := dev.Start(); err != nil {
+-		dev.Uninit()
+-		_ = ctx.Uninit()
+-		ctx.Free()
++	return novoMic(d), novoSpeaker(d), nil
++}
++
++// Mic captures the OS default microphone as 16 kHz mono frames of
++// meowcaller.FrameSamples and returns it as an AudioSource. The device callback
++// delivers arbitrary chunk sizes, so frames are re-windowed into exact 60 ms frames;
++// if the consumer falls behind, the oldest audio is dropped to keep the call real-time
++// rather than accumulating latency.
++func Mic() (meowcaller.AudioSource, error) {
++	d, err := abrir(true, false)
++	if err != nil {
+ 		return nil, err
+ 	}
+-
+-	return &micSource{ctx: ctx, dev: dev, frames: frames}, nil
++	return novoMic(d), nil
+ }
+ 
+ type micSource struct {
+-	ctx    *malgo.AllocatedContext
+-	dev    *malgo.Device
+-	frames <-chan []int16
++	d    *dispositivos
++	c    *C.LzAudio // valid until Close returns (the context outlives every ReadFrame)
++	pcm  []int16
++	done chan struct{} // LiteZapp: closed by Close; ReadFrame returns io.EOF right away
++
++	mu     sync.RWMutex // ReadFrame holds R while it touches C; Close takes W before releasing it
++	closed bool
++	once   sync.Once
++}
+ 
+-	once sync.Once
++func novoMic(d *dispositivos) *micSource {
++	return &micSource{d: d, c: d.c, pcm: make([]int16, meowcaller.FrameSamples), done: make(chan struct{})}
+ }
+ 
+ // ReadFrame blocks for the next captured frame and returns it as 16 kHz mono float32.
++// LiteZapp: it returns io.EOF as soon as the source is closed; before, a send loop
++// waiting on the mic stayed blocked forever after the call ended.
+ func (m *micSource) ReadFrame() ([]float32, error) {
+-	pcm, ok := <-m.frames
+-	if !ok {
+-		return nil, nil
++	for {
++		select {
++		case <-m.done:
++			return nil, io.EOF
++		default:
++		}
++		m.mu.RLock()
++		if m.closed {
++			m.mu.RUnlock()
++			return nil, io.EOF
++		}
++		disp := uint32(C.lz_audio_entrada_disponivel(m.c))
++		if limite := uint32(micMaxBacklog * meowcaller.FrameSamples); disp > limite {
++			C.lz_audio_descartar_entrada(m.c, C.uint32_t(disp-limite))
++			disp = limite
++		}
++		if disp >= meowcaller.FrameSamples {
++			C.lz_audio_ler_entrada(m.c, (*C.int16_t)(unsafe.Pointer(&m.pcm[0])), C.uint32_t(meowcaller.FrameSamples))
++			m.mu.RUnlock()
++			return pcmToFloat(m.pcm), nil
++		}
++		C.lz_audio_esperar_entrada(m.c, esperaEntradaMs)
++		m.mu.RUnlock()
+ 	}
+-	return pcmToFloat(pcm), nil
+ }
+ 
+-// Close stops capture and releases the device and miniaudio context.
++// Close stops capture and releases the device (and the shared context, if last).
+ func (m *micSource) Close() error {
+ 	m.once.Do(func() {
+-		_ = m.dev.Stop()
+-		m.dev.Uninit()
+-		_ = m.ctx.Uninit()
+-		m.ctx.Free()
++		close(m.done)
++		C.lz_audio_acordar_entrada(m.c)
++		m.mu.Lock() // waits for a ReadFrame still inside C (at most one wait slice)
++		m.closed = true
++		m.mu.Unlock()
++		m.d.fecharCaptura()
+ 	})
+ 	return nil
+ }
+ 
+ // Speaker plays received 16 kHz mono frames to the OS default speaker and returns it
+-// as an AudioSink. A small jitter buffer rides out scheduling gaps; underruns are
+-// zero-filled (silence) rather than glitching.
++// as an AudioSink. Underruns are zero-filled (silence) rather than glitching; the
++// queue is kept between saidaAlvo and saidaTeto (LiteZapp).
+ func Speaker() (meowcaller.AudioSink, error) {
+-	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
++	d, err := abrir(false, true)
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	return novoSpeaker(d), nil
++}
+ 
+-	cfg := malgo.DefaultDeviceConfig(malgo.Playback)
+-	cfg.Playback.Format = malgo.FormatS16
+-	cfg.Playback.Channels = numChannels
+-	cfg.SampleRate = meowcaller.SampleRate
+-
+-	in := make(chan []int16, 64)
+-	var (
+-		mu  sync.Mutex
+-		buf []int16
+-	)
+-	done := make(chan struct{})
+-	go func() {
+-		for f := range in {
+-			mu.Lock()
+-			buf = append(buf, f...)
+-			mu.Unlock()
+-		}
+-		close(done)
+-	}()
+-
+-	onData := func(out, _ []byte, count uint32) {
+-		need := int(count)
+-		mu.Lock()
+-		n := min(need, len(buf))
+-		for i := range n {
+-			binary.LittleEndian.PutUint16(out[i*2:], uint16(buf[i]))
+-		}
+-		buf = buf[n:]
+-		mu.Unlock()
+-		for i := n * 2; i < need*2; i++ {
+-			out[i] = 0 // zero-fill underrun
+-		}
++type speakerSink struct {
++	d *dispositivos
++	c *C.LzAudio
++
++	mu     sync.RWMutex // LiteZapp: WriteFrame holds R; Close takes W, so no write reaches a closed device
++	closed bool
++	once   sync.Once
++
++	prodMu sync.Mutex // the ring has one producer: concurrent WriteFrame calls take turns
++	pcm    []int16
++	trab   []int16
++	retido []int16 // last saidaRampa samples, held back so a later cut can crossfade into them
++	cortes uint64
++}
++
++func novoSpeaker(d *dispositivos) *speakerSink {
++	return &speakerSink{
++		d: d, c: d.c,
++		pcm:    make([]int16, 0, meowcaller.FrameSamples),
++		trab:   make([]int16, 0, meowcaller.FrameSamples+saidaRampa),
++		retido: make([]int16, 0, saidaRampa),
+ 	}
++}
+ 
+-	dev, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{Data: onData})
+-	if err != nil {
+-		_ = ctx.Uninit()
+-		ctx.Free()
+-		return nil, err
++// WriteFrame queues one 16 kHz mono frame for playback. It never blocks; LiteZapp: after
++// Close it returns io.ErrClosedPipe instead of panicking on a closed channel.
++func (s *speakerSink) WriteFrame(frame []float32) error {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	if s.closed {
++		return io.ErrClosedPipe
+ 	}
+-	if err := dev.Start(); err != nil {
+-		dev.Uninit()
+-		_ = ctx.Uninit()
+-		ctx.Free()
+-		return nil, err
++	s.prodMu.Lock()
++	defer s.prodMu.Unlock()
++	s.pcm = floatToPCMInto(s.pcm[:0], frame)
++	w := s.ajustar(s.pcm)
++	if len(w) > 0 {
++		C.lz_audio_escrever_saida(s.c, (*C.int16_t)(unsafe.Pointer(&w[0])), C.uint32_t(len(w)))
+ 	}
+-
+-	return &speakerSink{ctx: ctx, dev: dev, in: in, done: done}, nil
++	return nil
+ }
+ 
+-type speakerSink struct {
+-	ctx  *malgo.AllocatedContext
+-	dev  *malgo.Device
+-	in   chan []int16
+-	done chan struct{}
++// ajustar joins the held-back tail with the new frame and, when the queue would pass
++// saidaTeto, cuts it back to saidaAlvo at the quietest spot. It returns what to write
++// now; the last saidaRampa samples stay held back.
++func (s *speakerSink) ajustar(pcm []int16) []int16 {
++	nivel := int(C.lz_audio_saida_disponivel(s.c))
++	w := ajustarNivel(s.trab[:0], s.retido, pcm, nivel)
++	if len(w) < len(s.retido)+len(pcm) {
++		s.cortes++
++	}
++	n := len(w) - saidaRampa
++	if n < 0 {
++		n = 0
++	}
++	s.retido = append(s.retido[:0], w[n:]...)
++	s.trab = w
++	return w[:n]
++}
+ 
+-	once sync.Once
++// ajustarNivel builds held+pcm into dst and cuts it when the queue level plus what will be
++// written passes saidaTeto. Pure Go, so it is unit-tested without a device.
++func ajustarNivel(dst, retido, pcm []int16, nivel int) []int16 {
++	w := append(dst, retido...)
++	w = append(w, pcm...)
++	if nivel+len(w)-saidaRampa > saidaTeto {
++		w = encolher(w, nivel+len(w)-saidaRampa-saidaAlvo)
++	}
++	return w
+ }
+ 
+-// WriteFrame enqueues one 16 kHz mono frame for playback.
+-func (s *speakerSink) WriteFrame(frame []float32) error {
+-	s.in <- floatToPCM(frame)
+-	return nil
++// encolher removes r samples from w where the signal is quietest, joining the two sides
++// with a saidaRampa-sample crossfade. At most len(w)-saidaRampa samples are removed.
++func encolher(w []int16, r int) []int16 {
++	if r <= 0 || len(w) < 2*saidaRampa {
++		return w
++	}
++	if r > len(w)-saidaRampa {
++		r = len(w) - saidaRampa
++	}
++	janela := r + saidaRampa // region that disappears: crossfade head + cut
++	melhor, menor := 0, int64(-1)
++	for p := 0; p+janela <= len(w); p += saidaRampa {
++		var e int64
++		for _, v := range w[p : p+janela] {
++			e += int64(v) * int64(v)
++		}
++		if menor < 0 || e < menor {
++			menor, melhor = e, p
++		}
++	}
++	p := melhor
++	for i := 0; i < saidaRampa; i++ {
++		t := float32(i) / saidaRampa
++		a := float32(w[p+i])
++		b := float32(w[p+r+i])
++		w[p+i] = int16(a*(1-t) + b*t)
++	}
++	copy(w[p+saidaRampa:], w[p+r+saidaRampa:])
++	return w[:len(w)-r]
+ }
+ 
+-// Close stops playback, drains the jitter buffer, and releases the device and context.
++// Close stops playback and releases the device (and the shared context, if last).
+ func (s *speakerSink) Close() error {
+ 	s.once.Do(func() {
+-		close(s.in)
+-		<-s.done
+-		_ = s.dev.Stop()
+-		s.dev.Uninit()
+-		_ = s.ctx.Uninit()
+-		s.ctx.Free()
++		s.mu.Lock() // waits for a WriteFrame in progress
++		s.closed = true
++		s.mu.Unlock()
++		s.d.fecharReproducao()
+ 	})
+ 	return nil
+ }
+ 
++// QueuedSamples (LiteZapp) is how much audio the device has not taken yet (meowcaller.QueuedAudioSink).
++func (s *speakerSink) QueuedSamples() int {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	if s.closed {
++		return 0
++	}
++	return int(C.lz_audio_saida_disponivel(s.c))
++}
++
++// Faltas (LiteZapp) reports how many times the device asked for audio the queue did not
++// have (filled with silence), and how many times the queue was cut back to saidaAlvo.
++func (s *speakerSink) Faltas() (faltas uint32, cortes uint64) {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	if s.closed {
++		return 0, s.cortes
++	}
++	return uint32(C.lz_audio_faltas_saida(s.c)), s.cortes
++}
++
+ // pcmToFloat converts s16 mono samples to the codec's [-1, 1) float range.
+ func pcmToFloat(pcm []int16) []float32 {
+ 	out := make([]float32, len(pcm))
+@@ -191,10 +341,9 @@ func pcmToFloat(pcm []int16) []float32 {
+ 	return out
+ }
+ 
+-// floatToPCM converts the codec's float output back to clamped s16 mono.
+-func floatToPCM(f []float32) []int16 {
+-	out := make([]int16, len(f))
+-	for i, s := range f {
++// floatToPCMInto converts the codec's float output back to clamped s16 mono, appending to dst.
++func floatToPCMInto(dst []int16, f []float32) []int16 {
++	for _, s := range f {
+ 		v := s * 32768
+ 		switch {
+ 		case v > 32767:
+@@ -202,7 +351,36 @@ func floatToPCM(f []float32) []int16 {
+ 		case v < -32768:
+ 			v = -32768
+ 		}
+-		out[i] = int16(v)
++		dst = append(dst, int16(v))
+ 	}
+-	return out
++	return dst
++}
++
++// dispositivosSemHw (LiteZapp, tests) creates a micSource + speakerSink pair backed by the C
++// lock-free SPSC rings and Win32 wake event without requiring physical audio hardware.
++func dispositivosSemHw() (*micSource, *speakerSink, *dispositivos) {
++	c := C.lz_audio_abrir_sem_hw()
++	if c == nil {
++		panic("lz_audio_abrir_sem_hw: out of memory")
++	}
++	d := &dispositivos{c: c, refs: 2}
++	return novoMic(d), novoSpeaker(d), d
++}
++
++func injetarEntradaTeste(d *dispositivos, pcm []int16) uint32 {
++	if len(pcm) == 0 {
++		return 0
++	}
++	return uint32(C.lz_audio_injetar_entrada(d.c, (*C.int16_t)(unsafe.Pointer(&pcm[0])), C.uint32_t(len(pcm))))
++}
++
++func drenarSaidaTeste(d *dispositivos, dst []int16) uint32 {
++	if len(dst) == 0 {
++		return 0
++	}
++	return uint32(C.lz_audio_drenar_saida(d.c, (*C.int16_t)(unsafe.Pointer(&dst[0])), C.uint32_t(len(dst))))
++}
++
++func saidaDisponivelTeste(d *dispositivos) uint32 {
++	return uint32(C.lz_audio_saida_disponivel(d.c))
+ }
+diff --git a/audio_playout.go b/audio_playout.go
+index 843c51b..9ba34d6 100644
+--- a/audio_playout.go
++++ b/audio_playout.go
+@@ -11,20 +11,27 @@ type audioPlayoutFrame struct {
+ }
+ 
+ // audioPlayoutBuffer converts packet-oriented decoder output into a continuous
+-// RTP-timestamped PCM stream. Holding two packet intervals gives the downstream
+-// real-time track enough headroom for normal relay jitter.
++// RTP-timestamped PCM stream with a lightweight adaptive jitter target (60–180 ms).
+ type audioPlayoutBuffer struct {
+ 	pending        *audioPlayoutFrame
+ 	prefill        [][]float32
+ 	prefillSamples int
+ 	started        bool
++	targetFrames   int
++	cushionFrames  int
++	cleanFrames    int
++	voice          voiceConcealer // LiteZapp
++	pendingPlayed  bool           // LiteZapp: pending went out early; it is kept for its timestamp
+ }
+ 
+ func newAudioPlayoutBuffer() *audioPlayoutBuffer {
+-	return &audioPlayoutBuffer{}
++	return &audioPlayoutBuffer{targetFrames: audioPlayoutMinPrefillFrames}
+ }
+ 
+ func (p *audioPlayoutBuffer) Push(timestamp uint32, frame []float32, sink AudioSink) (startedNow bool, err error) {
++	if p.targetFrames < audioPlayoutMinPrefillFrames {
++		p.targetFrames = audioPlayoutMinPrefillFrames
++	}
+ 	if p.pending == nil {
+ 		p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame}
+ 		return false, nil
+@@ -36,15 +43,28 @@ func (p *audioPlayoutBuffer) Push(timestamp uint32, frame []float32, sink AudioS
+ 		return false, nil
+ 	}
+ 
++	if int(delta) >= 2*FrameSamples && int(delta) < 4*FrameSamples {
++		p.ObserveInstability()
++	} else if int(delta) == FrameSamples && p.targetFrames > audioPlayoutMinPrefillFrames {
++		p.cleanFrames++
++		if p.cleanFrames >= audioPlayoutStableDecayFrames {
++			p.cleanFrames = 0
++			p.targetFrames--
++		}
++	}
++
+ 	ready := alignAudioFrame(p.pending.pcm, int(delta))
++	played := p.pendingPlayed // LiteZapp: the clock may have played it already
++	p.pendingPlayed = false
+ 	p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame}
+ 	if p.started && sink != nil {
+-		return false, sink.WriteFrame(ready)
++		return false, p.advance(ready, int(delta), played, sink) // LiteZapp: litezapp_playout.go
+ 	}
+ 	if p.started {
+ 		p.started = false
+ 		p.prefill = nil
+ 		p.prefillSamples = 0
++		p.cushionFrames = 0
+ 	}
+ 
+ 	p.prefill = append(p.prefill, ready)
+@@ -53,28 +73,31 @@ func (p *audioPlayoutBuffer) Push(timestamp uint32, frame []float32, sink AudioS
+ 		p.prefillSamples -= len(p.prefill[0])
+ 		p.prefill = p.prefill[1:]
+ 	}
+-	if sink == nil || p.prefillSamples < audioPlayoutPrefillSamples {
++	if sink == nil || p.prefillSamples < p.TargetSamples() {
+ 		return false, nil
+ 	}
+ 
++	writtenSamples := 0
+ 	for len(p.prefill) > 0 {
+ 		buffered := p.prefill[0]
+-		if err = sink.WriteFrame(buffered); err != nil {
++		if err = p.write(buffered, sink); err != nil {
+ 			return false, err
+ 		}
++		writtenSamples += len(buffered)
+ 		p.prefillSamples -= len(buffered)
+ 		p.prefill = p.prefill[1:]
+ 	}
+ 	p.started = true
++	p.cushionFrames = max(writtenSamples/FrameSamples, audioPlayoutMinPrefillFrames)
+ 	p.prefill = nil
+ 	return true, nil
+ }
+ 
+ func (p *audioPlayoutBuffer) Flush(sink AudioSink) error {
+-	if !p.started || p.pending == nil || sink == nil {
++	if !p.started || p.pending == nil || p.pendingPlayed || sink == nil {
+ 		return nil
+ 	}
+-	err := sink.WriteFrame(p.pending.pcm)
++	err := p.write(p.pending.pcm, sink)
+ 	p.pending = nil
+ 	return err
+ }
+@@ -82,18 +105,20 @@ func (p *audioPlayoutBuffer) Flush(sink AudioSink) error {
+ func (p *audioPlayoutBuffer) Drain(sink AudioSink) error {
+ 	// Source of truth: https://github.com/purpshell/meowcaller/blob/fabad4acce2147da4e40c1e8c6a1643053ae8c59/datasheets/group-audio-mixer.md#L20-L27
+ 	frames := append([][]float32(nil), p.prefill...)
+-	if p.pending != nil {
++	if p.pending != nil && !p.pendingPlayed {
+ 		frames = append(frames, p.pending.pcm)
+ 	}
+ 	p.pending = nil
++	p.pendingPlayed = false
+ 	p.prefill = nil
+ 	p.prefillSamples = 0
+ 	p.started = false
++	p.cushionFrames = 0
+ 	if sink == nil {
+ 		return nil
+ 	}
+ 	for _, frame := range frames {
+-		if err := sink.WriteFrame(frame); err != nil {
++		if err := p.write(frame, sink); err != nil {
+ 			return err
+ 		}
+ 	}
+@@ -102,9 +127,11 @@ func (p *audioPlayoutBuffer) Drain(sink AudioSink) error {
+ 
+ func (p *audioPlayoutBuffer) reset(timestamp uint32, frame []float32) {
+ 	p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame}
++	p.pendingPlayed = false
+ 	p.prefill = nil
+ 	p.prefillSamples = 0
+ 	p.started = false
++	p.cushionFrames = 0
+ }
+ 
+ func alignAudioFrame(frame []float32, samples int) []float32 {
+diff --git a/audio_playout_test.go b/audio_playout_test.go
+index 2062315..4322977 100644
+--- a/audio_playout_test.go
++++ b/audio_playout_test.go
+@@ -27,15 +27,17 @@ func TestAudioPlayoutPadsShortFrameToCodecInterval(t *testing.T) {
+ 	if started, err := playout.Push(0, first, sink); err != nil || started {
+ 		t.Fatalf("first push = (%v, %v), want (false, nil)", started, err)
+ 	}
+-	if started, err := playout.Push(FrameSamples, short, sink); err != nil || started {
+-		t.Fatalf("second push = (%v, %v), want (false, nil)", started, err)
++	// Clean network starts with 1-frame (60 ms) prefill on the second packet.
++	if started, err := playout.Push(FrameSamples, short, sink); err != nil || !started {
++		t.Fatalf("second push = (%v, %v), want (true, nil)", started, err)
+ 	}
++	// Gap of 2*FrameSamples pads `short` to FrameSamples and triggers G2 PLC for the lost interval.
+ 	started, err := playout.Push(3*FrameSamples, current, sink)
+-	if err != nil || !started {
+-		t.Fatalf("third push = (%v, %v), want (true, nil)", started, err)
++	if err != nil || started {
++		t.Fatalf("third push = (%v, %v), want (false, nil)", started, err)
+ 	}
+-	if len(sink.frames) != 2 {
+-		t.Fatalf("writes = %d, want 2", len(sink.frames))
++	if len(sink.frames) != 3 {
++		t.Fatalf("writes = %d, want 3 (first + padded short + PLC)", len(sink.frames))
+ 	}
+ 	if len(sink.frames[0]) != FrameSamples || len(sink.frames[1]) != FrameSamples {
+ 		t.Fatalf("write lengths = [%d %d], want [%d %d]", len(sink.frames[0]), len(sink.frames[1]), FrameSamples, FrameSamples)
+@@ -50,11 +52,12 @@ func TestAudioPlayoutPadsShortFrameToCodecInterval(t *testing.T) {
+ 		}
+ 	}
+ 
+-	if started, err = playout.Push(4*FrameSamples, current, sink); err != nil || started {
++	// current is all-zero (quiet) and target rose to 2 after the gap, so clean frame expands cushion smoothly.
++	if started, err = playout.Push(4*FrameSamples, constantPCM(FrameSamples, 0.2), sink); err != nil || started {
+ 		t.Fatalf("steady push = (%v, %v), want (false, nil)", started, err)
+ 	}
+-	if len(sink.frames) != 3 || len(sink.frames[2]) != FrameSamples {
+-		t.Fatalf("steady writes = %v, want third %d-sample frame", frameLengths(sink.frames), FrameSamples)
++	if len(sink.frames) < 4 || len(sink.frames[len(sink.frames)-1]) != FrameSamples {
++		t.Fatalf("steady writes = %v, want %d-sample frames", frameLengths(sink.frames), FrameSamples)
+ 	}
+ }
+ 
+@@ -66,12 +69,13 @@ func TestAudioPlayoutDoesNotReplayElapsedGap(t *testing.T) {
+ 	if _, err := playout.Push(0, frame, sink); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if _, err := playout.Push(FrameSamples, frame, sink); err != nil {
+-		t.Fatal(err)
++	if started, err := playout.Push(FrameSamples, frame, sink); err != nil || !started {
++		t.Fatalf("start push = (%v, %v), want (true, nil)", started, err)
+ 	}
++	// DTX silence jump of 7*FrameSamples must not replay 7 frames of elapsed silence.
+ 	started, err := playout.Push(8*FrameSamples, frame, sink)
+-	if err != nil || !started {
+-		t.Fatalf("gap push = (%v, %v), want (true, nil)", started, err)
++	if err != nil || started {
++		t.Fatalf("gap push = (%v, %v), want (false, nil)", started, err)
+ 	}
+ 	if got := frameLengths(sink.frames); len(got) != 2 || got[0] != FrameSamples || got[1] != FrameSamples {
+ 		t.Fatalf("write lengths = %v, want [%d %d]", got, FrameSamples, FrameSamples)
+@@ -93,13 +97,16 @@ func TestAudioPlayoutHandlesTimestampWrap(t *testing.T) {
+ 	if _, err := playout.Push(start, make([]float32, FrameSamples), sink); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if _, err := playout.Push(0, make([]float32, FrameSamples), sink); err != nil {
+-		t.Fatal(err)
+-	}
+-	started, err := playout.Push(FrameSamples, make([]float32, FrameSamples), sink)
++	started, err := playout.Push(0, make([]float32, FrameSamples), sink)
+ 	if err != nil || !started {
+ 		t.Fatalf("wrap push = (%v, %v), want (true, nil)", started, err)
+ 	}
++	if _, err := playout.Push(FrameSamples, make([]float32, FrameSamples), sink); err != nil {
++		t.Fatal(err)
++	}
++	if len(sink.frames) != 2 {
++		t.Fatalf("writes across wrap = %d, want 2", len(sink.frames))
++	}
+ }
+ 
+ func TestAudioPlayoutResetsOnTimestampDiscontinuity(t *testing.T) {
+@@ -122,6 +129,8 @@ func TestAudioPlayoutResetsOnTimestampDiscontinuity(t *testing.T) {
+ 
+ func TestAudioPlayoutDrainHandsOffBufferedDirectFrames(t *testing.T) {
+ 	playout := newAudioPlayoutBuffer()
++	// Under elevated 2-frame target (120 ms), prefill holds the first frame until the third packet.
++	playout.ObserveInstability()
+ 	sink := &playoutTestSink{}
+ 	first := constantPCM(FrameSamples, 0.2)
+ 	second := constantPCM(FrameSamples, 0.3)
+diff --git a/e2e/harness_test.go b/e2e/harness_test.go
+index 58de134..b8fde59 100644
+--- a/e2e/harness_test.go
++++ b/e2e/harness_test.go
+@@ -152,7 +152,7 @@ func envOr(k, def string) string {
+ 	return def
+ }
+ 
+-// peer is one paired hypermeow client with a meowcaller client on top.
++// peer is one paired whatsmeow client with a meowcaller client on top.
+ type peer struct {
+ 	name string
+ 	wa   *whatsmeow.Client
+diff --git a/engine.go b/engine.go
+index 9c95c7b..6d3b1ee 100644
+--- a/engine.go
++++ b/engine.go
+@@ -38,10 +38,17 @@ type engine struct {
+ 	sendCallNode    func(context.Context, waBinary.Node) error
+ 	requestCallNode func(context.Context, waBinary.Node, string) (*waBinary.Node, error)
+ 	rawCallHookErr  error
++	// LiteZapp: replaces the ack-requested rekey fan-out in tests.
++	ackRekeyHook func(callID string, txID uint32)
++	// LiteZapp: this session's LID when there is no whatsmeow client (tests).
++	testOwnLID types.JID
++	// LiteZapp: group calls this client left that are still going (litezapp_joinable.go).
++	joinable joinableRegistry
+ 
+ 	// waitingRoomHeartbeatInterval, when set, replaces the package constant of the
+ 	// same name; tests use it to run the heartbeat fast.
+ 	waitingRoomHeartbeatInterval time.Duration
++	groupHeartbeatInterval       time.Duration // LiteZapp: zero means the default
+ 	// staleOffers are call-ids whose <offer> the server replayed from the offline
+ 	// queue too late to ring (see offerQueuedTooLong).
+ 	staleOffers map[string]struct{}
+@@ -118,8 +125,11 @@ type engineCall struct {
+ 	videoTx           *videoSender // video send pipeline, live while media runs
+ 	appDataTx         *appDataSender
+ 	rekeyPeer         func(string) error
++	preRegisterPeer   func(string) error // LiteZapp: pré-registra chaves SRTP no preaccept
+ 	group             bool
+ 	groupUpdate       *groupCallUpdate
++	heardRelay        *relayEndpoint // LiteZapp: group relay where participants were last heard
++	rejoining         bool           // LiteZapp: joining a call already going on, not answering an invite
+ 	groupReceivers    *participantReceiveRegistry
+ 	groupRawEpoch     []byte
+ 	groupEpochTxID    uint32
+@@ -127,6 +137,7 @@ type engineCall struct {
+ 	started           bool
+ 	cancel            context.CancelFunc // tears down this call's media goroutine
+ 	waitingRoomCancel context.CancelFunc
++	heartbeatCancel   context.CancelFunc // LiteZapp: stops the group heartbeat
+ 	inviteSelfDevice  groupCallDevice
+ 	invitePeerDevice  groupCallDevice
+ 
+@@ -142,6 +153,14 @@ type engineCall struct {
+ 	// to answer.
+ 	groupRekeyClaimTxID uint32
+ 	hasGroupRekeyClaim  bool
++	// LiteZapp: a rekey request from a call ACK whose roster had no remote device
++	// with a PID yet; answered once a same-transaction update fills them in.
++	ackRekeyTxID uint32
++	// LiteZapp: capability of each callee device that preaccepted, so the invite roster names the
++	// device that answered (not the last one to preaccept), and the direct call's peer address
++	// from before the group upgrade, to fall back to it (litezapp_participants.go).
++	preacceptDevices map[types.JID]groupCallDevice
++	directFrom       types.JID
+ 	// relayNudge wakes the media loop's relay refresh when a group update
+ 	// carries a relay allocation, so a relay migration is not left for the next
+ 	// keepalive tick.
+@@ -235,7 +254,7 @@ func (e *engine) install() {
+ 		case *events.CallTransport:
+ 			e.onRelay(ev.CallID, ev.Data)
+ 		case *events.CallTerminate:
+-			e.onTerminate(ev.CallID, ev.Reason)
++			e.onTerminateEvent(ev) // LiteZapp: per-sender (litezapp_participants.go)
+ 		case *events.CallReject:
+ 			e.onReject(ev)
+ 		case *events.UnknownCallEvent:
+@@ -629,7 +648,7 @@ func (e *engine) onOffer(ev *events.CallOffer) {
+ 
+ 	callKey, err := decryptInboundCallKey(context.Background(), e.c.wa, ev)
+ 	if err != nil {
+-		e.c.log.Warn().Err(err).Str("call_id", ev.CallID).Msg("decrypt callKey failed")
++		e.c.log.Error().Err(err).Str("call_id", ev.CallID).Msg("decrypt callKey failed") // LiteZapp: Error
+ 		return
+ 	}
+ 	e.c.log.Info().Int("key_bytes", len(callKey)).Str("call_id", ev.CallID).Msg("decrypted inbound callKey")
+@@ -694,6 +713,7 @@ func (e *engine) onOffer(ev *events.CallOffer) {
+ }
+ 
+ func (e *engine) onGroupOffer(ev *events.CallOffer, update groupCallUpdate) {
++	e.forgetJoinable(ev.CallID) // LiteZapp: invited again; it rings as a new invite
+ 	// Source of truth: https://github.com/purpshell/meowcaller/blob/33854919e64bdd4b053054ac9764d8fc63027b57/datasheets/voip-group-invite-accept.md#L28-L40
+ 	peer := ev.CallCreator
+ 	if peer.IsEmpty() {
+@@ -768,7 +788,11 @@ func (e *engine) answer(c *Call) error {
+ 	}
+ 	if m.group {
+ 		// Source of truth: https://github.com/purpshell/meowcaller/blob/676ebee3eca513b5348fab36cae5c560cc791238/datasheets/voip-group-invite-accept.md#L26-L45
+-		accept, err := signaling.BuildActiveGroupAccept(c.id, m.creator, e.nextCallNodeID(), m.localVideo || m.remoteVideo)
++		buildAccept := signaling.BuildActiveGroupAccept
++		if m.rejoining { // LiteZapp
++			buildAccept = signaling.BuildOngoingGroupJoin
++		}
++		accept, err := buildAccept(c.id, m.creator, e.nextCallNodeID(), m.localVideo || m.remoteVideo)
+ 		if err != nil {
+ 			return err
+ 		}
+@@ -938,8 +962,8 @@ func (e *engine) onRelay(callID string, data *waBinary.Node) {
+ 	e.mu.Unlock()
+ 	if rekeyPeer != nil {
+ 		if err := rekeyPeer(peerLID); err != nil {
+-			e.c.log.Warn().Err(err).Str("call_id", callID).Str("peer_lid", peerLID).
+-				Msg("failed to rekey media to relay-elected peer")
++			e.c.log.Error().Err(err).Str("call_id", callID).Str("peer_lid", peerLID).
++				Msg("failed to rekey media to relay-elected peer") // LiteZapp: Error
+ 		} else {
+ 			e.c.log.Info().Str("call_id", callID).Str("peer_lid", peerLID).
+ 				Msg("rekeyed media to relay-elected peer")
+@@ -952,6 +976,9 @@ func (e *engine) onRelay(callID string, data *waBinary.Node) {
+ // relay election). It does not send the accept; Answer does.
+ func (e *engine) onRelayLatency(ev *events.CallRelayLatency) {
+ 	m := e.lookup(ev.CallID)
++	if e.isGroupCall(ev.CallID) { // LiteZapp: in a group each device reports its own
++		return
++	}
+ 	if m == nil || m.direction != CallDirectionIncoming {
+ 		return
+ 	}
+@@ -999,14 +1026,25 @@ func (e *engine) onPreAccept(ev *events.CallPreAccept) {
+ 		m.call.setPhase(CallPhaseRinging)
+ 	}
+ 	device, hasDevice := inviteDeviceCapability(ev.From, ev.Data)
++	var preRegisterPeer func(string) error
+ 	e.mu.Lock()
+ 	if current := e.calls[ev.CallID]; current != nil {
+ 		if hasDevice {
+ 			current.invitePeerDevice = device
++			current.rememberPreacceptDevice(device) // LiteZapp
+ 		}
+ 		current.peerPreaccepted = true
++		if !current.group {
++			preRegisterPeer = current.preRegisterPeer
++		}
+ 	}
+ 	e.mu.Unlock()
++	if preRegisterPeer != nil && !ev.From.IsEmpty() {
++		if err := preRegisterPeer(ev.From.String()); err != nil {
++			e.c.log.Debug().Err(err).Str("call_id", ev.CallID).Str("from", ev.From.String()).
++				Msg("LiteZapp: pre-register peer SRTP keys failed")
++		}
++	}
+ 	e.announceInitialMuteState(ev.CallID, m.call)
+ 	e.c.log.Info().
+ 		Str("call_id", ev.CallID).
+@@ -1047,6 +1085,8 @@ func (e *engine) onAccept(ev *events.CallAccept) {
+ 	if current := e.calls[ev.CallID]; current != nil {
+ 		if device, ok := inviteDeviceCapability(ev.From, ev.Data); ok {
+ 			current.invitePeerDevice = device
++		} else {
++			current.invitePeerDevice = current.answeringDevice(ev.From) // LiteZapp
+ 		}
+ 		e.applyVoipSettingsCodec(current, ev.Data, ev.CallID)
+ 		if !ev.From.IsEmpty() {
+@@ -1061,7 +1101,7 @@ func (e *engine) onAccept(ev *events.CallAccept) {
+ 	e.mu.Unlock()
+ 	if rekeyPeer != nil {
+ 		if err := rekeyPeer(answeringPeer); err != nil {
+-			e.c.log.Warn().Err(err).Str("call_id", ev.CallID).Str("peer_lid", answeringPeer).Msg("failed to rekey media to answering device")
++			e.c.log.Error().Err(err).Str("call_id", ev.CallID).Str("peer_lid", answeringPeer).Msg("failed to rekey media to answering device") // LiteZapp: Error
+ 		} else {
+ 			e.c.log.Info().Str("call_id", ev.CallID).Str("peer_lid", answeringPeer).Msg("rekeyed media to answering device")
+ 		}
+@@ -1242,6 +1282,19 @@ func (e *engine) applyVoipSettingsCodec(m *engineCall, node *waBinary.Node, call
+ 		return
+ 	}
+ 	m.codec = selectAudioCodec(vs)
++	if m.codec != AudioCodecMlow {
++		// LiteZapp (QL1): live media pipeline runs MLow only; log explicit warning and notify accessible UI.
++		e.c.log.Error().
++			Str("call_id", callID).
++			Str("codec", m.codec.String()).
++			Bool("use_mlow_codec_v1", vs.UseMlowCodecV1).
++			Msg("LiteZapp: non-MLow audio codec negotiated in voip_settings; live media only supports MLow")
++		if call := m.call; call != nil {
++			codecName := m.codec.String()
++			go call.markUnsupportedCodec(codecName)
++		}
++		return
++	}
+ 	e.c.log.Info().
+ 		Str("call_id", callID).
+ 		Str("codec", m.codec.String()).
+@@ -1263,7 +1316,7 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
+ 				Msg("server error ack on a call stanza; keeping the call")
+ 			return
+ 		}
+-		e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Msg("call rejected by server")
++		e.c.log.Error().Str("call_id", callID).Str("error_code", errCode).Msg("call rejected by server") // LiteZapp: Error
+ 		e.finishCall(callID, "server:"+errCode)
+ 		return
+ 	}
+@@ -1274,7 +1327,34 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
+ 	}
+ 	if isGroup {
+ 		// Source of truth: https://github.com/purpshell/meowcaller/blob/7cb6045001dafd2514f53e85cd8c3e419c13adbe/datasheets/voip-initial-group-call.md#L27-L33
+-		e.applyGroupUpdate(groupCallUpdateFromSignaling(*groupUpdate))
++		update := groupCallUpdateFromSignaling(*groupUpdate)
++		e.applyGroupUpdate(update)
++		// LiteZapp: the ACK of a group invite offer (Call.AddParticipant) carries group_info
++		// rekey="1" when the server elects this device to distribute the transaction's media key.
++		// Upstream only answered rekey requests in group_update and call-link joins, so after
++		// adding someone no key was sent and nobody heard anybody. Answered only when another
++		// device is connected: an initial group offer's ACK (only us) must not consume the claim
++		// that a later group_update for the same transaction still needs. Off the ack handler,
++		// as the fan-out waits on network round-trips.
++		if update.RekeyRequested {
++			if len(groupRekeyRecipients(update, e.ownLID())) > 0 {
++				e.c.log.Info().
++					Str("call_id", update.CallID).
++					Uint32("transaction_id", update.TransactionID).
++					Msg("LiteZapp: group rekey requested in call ack, distributing media key")
++				e.answerAckRekey(update.CallID, update.TransactionID)
++			} else {
++				e.mu.Lock()
++				if m := e.calls[update.CallID]; m != nil {
++					m.ackRekeyTxID = update.TransactionID
++				}
++				e.mu.Unlock()
++				e.c.log.Info().
++					Str("call_id", update.CallID).
++					Uint32("transaction_id", update.TransactionID).
++					Msg("LiteZapp: group rekey requested in call ack, waiting for connected devices")
++			}
++		}
+ 		return
+ 	}
+ 	r := findRelay(ack)
+@@ -1338,6 +1418,10 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
+ 			if fn := m.call.onMuteStateFn(); fn != nil {
+ 				fn(muted)
+ 			}
++			// LiteZapp: who changed the mute (group calls show it per participant).
++			if fn := m.call.onParticipantMuteFn(); fn != nil {
++				fn(callNode.AttrGetter().OptionalJIDOrEmpty("from").ToNonAD(), muted)
++			}
+ 		}
+ 		e.c.log.Debug().
+ 			Str("call_id", callID).
+@@ -1482,6 +1566,7 @@ func (e *engine) finishCall(callID, reason string) {
+ 	if m != nil {
+ 		delete(e.calls, callID)
+ 	}
++	left := leftGroupCall(m, reason) // LiteZapp: may stay joinable
+ 	var cancel, waitingRoomCancel context.CancelFunc
+ 	var call *Call
+ 	var receivers *participantReceiveRegistry
+@@ -1490,6 +1575,10 @@ func (e *engine) finishCall(callID, reason string) {
+ 		m.cancel = nil
+ 		waitingRoomCancel = m.waitingRoomCancel
+ 		m.waitingRoomCancel = nil
++		if m.heartbeatCancel != nil {
++			m.heartbeatCancel()
++			m.heartbeatCancel = nil
++		}
+ 		clear(m.groupRawEpoch)
+ 		m.groupRawEpoch = nil
+ 		receivers = m.groupReceivers
+@@ -1506,6 +1595,9 @@ func (e *engine) finishCall(callID, reason string) {
+ 	if waitingRoomCancel != nil {
+ 		waitingRoomCancel()
+ 	}
++	if left != nil {
++		e.rememberJoinable(*left)
++	}
+ 	if call == nil || call.State() == CallPhaseEnded {
+ 		return
+ 	}
+@@ -1747,6 +1839,7 @@ type relayEndpoint struct {
+ }
+ 
+ type relayData struct {
++	group         bool     // LiteZapp: built from a group call's relay allocation (groupRelayData)
+ 	relayKeyASCII []byte   // raw <key> content — the STUN MESSAGE-INTEGRITY key
+ 	relayTokens   [][]byte // indexed <token id=…>
+ 	endpoints     []relayEndpoint
+@@ -1913,11 +2006,13 @@ func parseRelayData(node *waBinary.Node) *relayData {
+ // FNA-marked relay, so we must allocate on that same relay or the relay never bridges the
+ // peer's media (the callee connects but hears nothing).
+ func getMediaRelayEndpoint(rd *relayData, inbound bool) *relayEndpoint {
+-	if inbound {
+-		for i := range rd.endpoints {
+-			if e := &rd.endpoints[i]; e.isFNA {
+-				return e
+-			}
++	// LiteZapp: only a group allocation keeps the FNA-first rule for inbound. A received 1:1
++	// call on the offer's FNA relay got no audio from the caller (live logs, 2026-12-13): the
++	// caller's media was on the offer's Meta relay. startInboundRelayFallback still tries the
++	// FNA relay if no media arrives on this one.
++	if rd.group {
++		if e := selectGroupRelayEndpoint(rd); e != nil {
++			return e
+ 		}
+ 	}
+ 	for i := range rd.endpoints {
+diff --git a/engine_group_api.go b/engine_group_api.go
+index 466908d..ae24fdf 100644
+--- a/engine_group_api.go
++++ b/engine_group_api.go
+@@ -105,7 +105,8 @@ func (e *engine) inviteParticipant(ctx context.Context, callID, target string) e
+ 	if err != nil {
+ 		return err
+ 	}
+-	node, err := signaling.BuildGroupInviteOffer(signaling.GroupInviteOfferParams{
++	// LiteZapp: a call the server already holds as a group takes a different invite.
++	node, err := e.participantInviteNode(ctx, callID, signaling.GroupInviteOfferParams{
+ 		CallID: callID, To: targetLID, CallCreator: creator,
+ 		TargetDevices: targetDevices, Participants: participants, Video: video,
+ 	})
+@@ -205,17 +206,24 @@ func (e *engine) groupInviteRoster(
+ 	if err != nil || peer.IsEmpty() {
+ 		return types.EmptyJID, nil, false, errors.New("meowcaller: peer call identity is unavailable")
+ 	}
++	// LiteZapp: every device in the invite must be named by its LID. The added person derives each
++	// participant's media SSRC and key from that device ID; a received call's offer can name the
++	// caller's device by phone number, and then the added person never heard the caller.
++	selfDevice := m.inviteSelfDevice
++	selfDevice.JID = deviceOnLID(selfDevice.JID, self)
++	peerDevice := m.invitePeerDevice
++	peerDevice.JID = deviceOnLID(peerDevice.JID, peer)
+ 	participants := []signaling.GroupCallParticipant{
+ 		{
+ 			JID: self.ToNonAD(), State: "connected",
+-			Devices: []signaling.GroupCallDevice{signalingDeviceFromInternal(m.inviteSelfDevice)},
++			Devices: []signaling.GroupCallDevice{signalingDeviceFromInternal(selfDevice)},
+ 		},
+ 		{
+ 			JID: peer.ToNonAD(), State: "connected",
+-			Devices: []signaling.GroupCallDevice{signalingDeviceFromInternal(m.invitePeerDevice)},
++			Devices: []signaling.GroupCallDevice{signalingDeviceFromInternal(peerDevice)},
+ 		},
+ 	}
+-	return m.creator, participants, video, nil
++	return creatorOnLID(m.creator, peer, self, m.direction == CallDirectionIncoming), participants, video, nil
+ }
+ 
+ func signalingParticipantsFromUpdate(update groupCallUpdate) []signaling.GroupCallParticipant {
+diff --git a/engine_group_control.go b/engine_group_control.go
+index f5bdeca..389d645 100644
+--- a/engine_group_control.go
++++ b/engine_group_control.go
+@@ -58,7 +58,7 @@ func (e *engine) onUnknownCallEvent(node *waBinary.Node) {
+ 			Str("call_id", envelope.CallID).
+ 			Msg("group rekey received")
+ 		if err = e.ingestGroupEpoch(context.Background(), envelope); err != nil {
+-			e.c.log.Warn().Err(err).Str("call_id", envelope.CallID).Msg("group rekey ingest failed")
++			e.callFailure(envelope.CallID).Err(err).Str("call_id", envelope.CallID).Msg("group rekey ingest failed") // LiteZapp
+ 			return
+ 		}
+ 		e.c.log.Debug().
+@@ -157,6 +157,9 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
+ 	m := e.calls[update.CallID]
+ 	if m == nil {
+ 		e.mu.Unlock()
++		if e.updateJoinable(update) { // LiteZapp: a call this client left is still going
++			return false
++		}
+ 		e.c.log.Debug().
+ 			Str("call_id", update.CallID).
+ 			Uint32("transaction_id", update.TransactionID).
+@@ -182,15 +185,33 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
+ 		}
+ 		e.nudgeGroupRelay(update.CallID)
+ 		e.maybeStartMedia(update.CallID)
++		e.answerPendingAckRekey(update.CallID)
+ 		return true
+ 	}
+ 	stored := cloneGroupCallUpdate(update)
++	// LiteZapp: invites and departures arrive as new transactions whose roster lists the
++	// devices still in the call without their PIDs. A device keeps its PID for the whole
++	// call, so a connected device without one keeps the PID the committed roster gave it.
++	// Without this, whoever was already in the call became "inactive" and their audio was
++	// dropped until the next PID-bearing update (the third participant went silent).
++	if m.groupUpdate != nil && fillMissingGroupPIDs(&stored, *m.groupUpdate) {
++		e.c.log.Debug().
++			Str("call_id", update.CallID).
++			Uint32("transaction_id", update.TransactionID).
++			Msg("LiteZapp: kept PIDs of devices still connected")
++	}
++	// LiteZapp: group_update de entrada/saída sob a mesma transação de relay vem sem <relay>.
++	// Preservar o relay anterior mantém update.Relay != nil para que keepalive/nudge atualizem subscribed_pids.
++	if stored.Relay == nil && m.groupUpdate != nil && m.groupUpdate.Relay != nil {
++		preserved := cloneGroupCallUpdate(groupCallUpdate{Relay: m.groupUpdate.Relay})
++		stored.Relay = preserved.Relay
++	}
+ 	receivers := m.groupReceivers
+ 	e.mu.Unlock()
+ 
+ 	if receivers != nil {
+ 		if err := receivers.ApplyGroupUpdate(stored); err != nil {
+-			e.c.log.Warn().Err(err).Str("call_id", update.CallID).Msg("apply group media roster failed")
++			e.c.log.Error().Err(err).Str("call_id", update.CallID).Msg("apply group media roster failed") // LiteZapp: Error
+ 			return false
+ 		}
+ 	}
+@@ -208,6 +229,9 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
+ 		e.mu.Unlock()
+ 		return false
+ 	}
++	if !m.group && m.directFrom.IsEmpty() {
++		m.directFrom = m.from // LiteZapp: the direct call's peer, for revertToDirect
++	}
+ 	m.group = true
+ 	m.groupUpdate = &stored
+ 	if !update.CallCreator.IsEmpty() {
+@@ -242,6 +266,8 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
+ 		e.nudgeGroupRelay(update.CallID)
+ 	}
+ 	e.maybeStartMedia(update.CallID)
++	e.startGroupHeartbeat(update.CallID) // LiteZapp: a 1:1 call that became a group call
++	e.answerPendingAckRekey(update.CallID)
+ 	return true
+ }
+ 
+@@ -366,7 +392,7 @@ func (e *engine) answerGroupRekey(ctx context.Context, callID string, transactio
+ 		return
+ 	}
+ 	if err := e.distributeRequestedGroupEpoch(ctx, roster); err != nil {
+-		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("group rekey fanout failed")
++		e.callFailure(callID).Err(err).Str("call_id", callID).Msg("group rekey fanout failed") // LiteZapp
+ 	}
+ }
+ 
+@@ -477,32 +503,53 @@ func (e *engine) distributeRequestedGroupEpoch(ctx context.Context, update group
+ 	if _, err := rand.Read(rawKey); err != nil {
+ 		return err
+ 	}
+-	nodes := make([]waBinary.Node, len(recipients))
+-	for i, recipient := range recipients {
+-		ciphertext, encType, _, err := encryptCallKeyForDevice(ctx, e.c.wa, recipient, rawKey)
++	var deviceIdentity []byte
++	var fanoutErrors []error
++	type preparedRekey struct {
++		recipient types.JID
++		node      waBinary.Node
++	}
++	prepared := make([]preparedRekey, 0, len(recipients))
++	for _, recipient := range recipients {
++		ciphertext, encType, needIdentity, err := encryptCallKeyForDevice(ctx, e.c.wa, recipient, rawKey)
+ 		if err != nil {
+-			clear(rawKey)
+-			return fmt.Errorf("meowcaller: encrypt group epoch for %s: %w", recipient, err)
++			fanoutErrors = append(fanoutErrors, fmt.Errorf("meowcaller: encrypt group epoch for %s: %w", recipient, err))
++			continue
++		}
++		var devID []byte
++		if needIdentity && e.c.wa != nil && e.c.wa.Store != nil && e.c.wa.Store.Account != nil {
++			if len(deviceIdentity) == 0 {
++				deviceIdentity, err = proto.Marshal(e.c.wa.Store.Account)
++				if err != nil {
++					clear(rawKey)
++					return fmt.Errorf("meowcaller: marshal device identity for group rekey: %w", err)
++				}
++			}
++			devID = deviceIdentity
+ 		}
+ 		node, err := signaling.BuildGroupEncRekey(signaling.GroupEncRekeyParams{
+ 			CallID: update.CallID, To: recipient, CallCreator: update.CallCreator,
+ 			TransactionID: update.TransactionID, RequestID: e.nextCallNodeID(),
++			DeviceIdentity: devID,
+ 			DeviceKey: signaling.OfferDeviceKey{
+ 				DeviceJid: recipient, Ciphertext: ciphertext, EncType: encType,
+ 			},
+ 		})
+ 		if err != nil {
+-			clear(rawKey)
+-			return err
++			fanoutErrors = append(fanoutErrors, err)
++			continue
+ 		}
+-		nodes[i] = node
++		prepared = append(prepared, preparedRekey{recipient: recipient, node: node})
+ 	}
+-	var fanoutErrors []error
+-	for i, node := range nodes {
+-		if err := e.transmitCallNode(ctx, node); err != nil {
++	if len(prepared) == 0 {
++		clear(rawKey)
++		return errors.Join(fanoutErrors...)
++	}
++	for _, item := range prepared {
++		if err := e.transmitCallNode(ctx, item.node); err != nil {
+ 			fanoutErrors = append(
+ 				fanoutErrors,
+-				fmt.Errorf("meowcaller: send group epoch to %s: %w", recipients[i], err),
++				fmt.Errorf("meowcaller: send group epoch to %s: %w", item.recipient, err),
+ 			)
+ 		}
+ 	}
+diff --git a/engine_group_relay.go b/engine_group_relay.go
+index 184759f..0b2f59c 100644
+--- a/engine_group_relay.go
++++ b/engine_group_relay.go
+@@ -7,6 +7,7 @@ import (
+ 
+ 	"github.com/purpshell/meowcaller/rtp"
+ 	"github.com/purpshell/meowcaller/stun"
++	"github.com/rs/zerolog"
+ )
+ 
+ type groupRelayAllocateState struct {
+@@ -16,6 +17,7 @@ type groupRelayAllocateState struct {
+ 	transactionID uint32
+ 	hasGroup      bool
+ 	hbhFECSSRCs   [2]uint32
++	pids          []uint32 // LiteZapp: subscriptions of the last allocate sent
+ }
+ 
+ func newGroupRelayAllocateStateWithHBHFEC(
+@@ -62,7 +64,9 @@ func (s *groupRelayAllocateState) ApplyWithSubscriptions(
+ 	}
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+-	if s.hasGroup && relayUpdate.TransactionID <= s.transactionID {
++	// LiteZapp: also re-allocate when the connected remote PIDs change under the same relay
++	// transaction (someone left, joined or came back); the subscriptions name them by PID.
++	if s.hasGroup && relayUpdate.TransactionID <= s.transactionID && samePIDSet(s.pids, participantPIDs) {
+ 		return false, nil
+ 	}
+ 	if endpoint == nil || endpoint.relayName == "" || len(endpoint.addresses) == 0 ||
+@@ -109,7 +113,10 @@ func (s *groupRelayAllocateState) ApplyWithSubscriptions(
+ 	}
+ 	s.packet = append(s.packet[:0], packet...)
+ 	s.key = append(s.key[:0], relayUpdate.Key...)
+-	s.transactionID = relayUpdate.TransactionID
++	if relayUpdate.TransactionID > s.transactionID || !s.hasGroup {
++		s.transactionID = relayUpdate.TransactionID
++	}
++	s.pids = append(s.pids[:0], participantPIDs...)
+ 	s.hasGroup = true
+ 	return true, nil
+ }
+@@ -156,6 +163,7 @@ func groupRelayData(update groupCallUpdate, inbound bool) (*relayData, error) {
+ 	}
+ 	groupRelay := update.Relay
+ 	rd := &relayData{
++		group:         true, // LiteZapp
+ 		relayKeyASCII: bytes.Clone(groupRelay.Key),
+ 		relayTokens:   cloneByteSlices(groupRelay.Tokens),
+ 	}
+@@ -203,22 +211,33 @@ type relayChannel interface {
+ 
+ // relayLink is the media loop's relay channel. A group relay migration swaps
+ // the channel underneath it while the senders and the receive loop keep going.
++// LiteZapp: each connection has its own reader (pump), so the link can also keep standby
++// connections (litezapp_group_links.go) and take media from them.
+ type relayLink struct {
++	moveMu   sync.Mutex // LiteZapp (Q3): serializes concurrent relay migrations (keepalive, reconnector)
+ 	mu       sync.RWMutex
+-	ch       relayChannel
+-	endpoint *relayEndpoint
++	cur      *relayPort
++	standbys []*relayPort
+ 	swaps    uint64
+ 	closed   bool
++	inbox    chan relayInbound
++	done     chan struct{}
++	lastRead *relayPort // where the last received packet came from (receive loop only)
++	refused  sync.Map   // relays whose refused allocation was already logged
++	log      zerolog.Logger
+ }
+ 
+ func newRelayLink(ch relayChannel, endpoint *relayEndpoint) *relayLink {
+-	return &relayLink{ch: ch, endpoint: endpoint}
++	return &relayLink{
++		cur:   &relayPort{ch: ch, endpoint: endpoint},
++		inbox: make(chan relayInbound, 64), done: make(chan struct{}),
++	}
+ }
+ 
+ func (l *relayLink) current() (relayChannel, uint64) {
+ 	l.mu.RLock()
+ 	defer l.mu.RUnlock()
+-	return l.ch, l.swaps
++	return l.cur.ch, l.swaps
+ }
+ 
+ // replaced reports whether the channel taken at swaps has since been swapped
+@@ -232,6 +251,7 @@ func (l *relayLink) replaced(swaps uint64) bool {
+ // Send writes one packet to the current channel. A write that fails because
+ // the channel was swapped out under it goes to the replacement.
+ func (l *relayLink) Send(packet []byte) (int, error) {
++	l.sendToStandbys(packet) // LiteZapp
+ 	ch, swaps := l.current()
+ 	n, err := ch.Send(packet)
+ 	if err != nil && l.replaced(swaps) {
+@@ -241,16 +261,32 @@ func (l *relayLink) Send(packet []byte) (int, error) {
+ 	return n, err
+ }
+ 
+-// Recv reads from the current channel, moving on to the replacement when the
+-// channel it was reading from is swapped out.
++// Recv returns the next packet of the current channel, or media from a standby. The failure of
++// a channel that is no longer the current one is not an error.
+ func (l *relayLink) Recv(buf []byte) (int, error) {
++	l.mu.RLock()
++	first := l.cur
++	l.mu.RUnlock()
++	l.startPump(first)
+ 	for {
+-		ch, swaps := l.current()
+-		n, err := ch.Recv(buf)
+-		if err != nil && l.replaced(swaps) {
+-			continue
++		select {
++		case <-l.done:
++			return 0, errRelayLinkClosed
++		default:
++		}
++		select {
++		case <-l.done:
++			return 0, errRelayLinkClosed
++		case in := <-l.inbox:
++			if in.err != nil {
++				if !l.isCurrent(in.port) {
++					continue
++				}
++				return 0, in.err
++			}
++			l.lastRead = in.port
++			return copy(buf, in.data), nil
+ 		}
+-		return n, err
+ 	}
+ }
+ 
+@@ -263,16 +299,25 @@ func (l *relayLink) BufferedAmount() uint64 {
+ func (l *relayLink) Endpoint() *relayEndpoint {
+ 	l.mu.RLock()
+ 	defer l.mu.RUnlock()
+-	return l.endpoint
++	return l.cur.endpoint
+ }
+ 
+-// Close closes the current channel and ends the link: a reader sees the error
++// Close closes every channel and ends the link: a reader sees the error
+ // instead of waiting for a replacement.
+ func (l *relayLink) Close() error {
+ 	l.mu.Lock()
++	if l.closed {
++		l.mu.Unlock()
++		return nil
++	}
+ 	l.closed = true
+-	ch := l.ch
++	ch, standbys := l.cur.ch, l.standbys
++	l.standbys = nil
+ 	l.mu.Unlock()
++	close(l.done)
++	for _, p := range standbys {
++		_ = p.ch.Close()
++	}
+ 	return ch.Close()
+ }
+ 
+@@ -281,17 +326,18 @@ func (l *relayLink) Close() error {
+ // has been closed.
+ func (l *relayLink) swap(ch relayChannel, endpoint *relayEndpoint) error {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5d8f97fe2d73f96d2e042769b432be56b6dc747b/src/voip/transport/native.rs#L850-L864
++	next := &relayPort{ch: ch, endpoint: endpoint}
+ 	l.mu.Lock()
+ 	if l.closed {
+ 		l.mu.Unlock()
+ 		return fmt.Errorf("meowcaller: relay link closed during migration")
+ 	}
+-	retired := l.ch
+-	l.ch = ch
+-	l.endpoint = endpoint
++	retired := l.cur
++	l.cur = next
+ 	l.swaps++
+ 	l.mu.Unlock()
+-	_ = retired.Close()
++	l.startPump(next)
++	_ = retired.ch.Close()
+ 	return nil
+ }
+ 
+@@ -303,19 +349,17 @@ func groupRelayMigrationTarget(current *relayEndpoint, relayUpdate *groupCallRel
+ 	if relayUpdate == nil {
+ 		return nil, nil
+ 	}
+-	if current != nil && len(current.addresses) > 0 {
+-		for _, endpoint := range relayUpdate.Endpoints {
+-			if endpoint.RelayName == current.relayName && endpoint.IsFNA == current.isFNA &&
+-				endpoint.IPv4 == current.addresses[0].ipv4 && endpoint.Port == current.addresses[0].port {
+-				return nil, nil
+-			}
+-		}
+-	}
+ 	rd, err := groupRelayData(groupCallUpdate{Relay: relayUpdate}, inbound)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	target := *getMediaRelayEndpoint(rd, inbound)
++	// LiteZapp: as whatsapp-rust (commit_group_allocate), move only when the selected endpoint's
++	// coordinates change. Staying on the current relay just because the list still names it left
++	// an upgraded 1:1 call on the direct relay while the others used the group's relay.
++	if sameRelayAddress(current, &target) {
++		return nil, nil
++	}
+ 	return &target, nil
+ }
+ 
+diff --git a/engine_media.go b/engine_media.go
+index 8f3972d..3e740ad 100644
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -21,6 +21,7 @@ import (
+ 	"github.com/purpshell/meowcaller/srtp"
+ 	"github.com/purpshell/meowcaller/stun"
+ 	"github.com/rs/zerolog"
++	"go.mau.fi/whatsmeow/types"
+ )
+ 
+ // The live-relay media loop: connect+allocate to the elected relay, then run the
+@@ -100,11 +101,17 @@ func (e *engine) maybeStartMedia(callID string) {
+ 		call.setPhase(CallPhaseConnecting)
+ 	}
+ 	e.c.log.Info().Str("call_id", callID).Msg("starting media")
++	e.startGroupHeartbeat(callID) // LiteZapp
+ 	go func() {
++		defer recoverMediaPanic(e.c.log, callID, "maybeStartMedia", cancel) // LiteZapp (C2)
+ 		defer clear(callKey)
+ 		err := e.runMedia(mctx, callID, call, callKey, selfLID, peerLID, rd, inbound)
+ 		if err != nil {
+-			e.c.log.Warn().Err(err).Str("call_id", callID).Msg("media ended")
++			level := zerolog.WarnLevel
++			if mctx.Err() == nil { // LiteZapp: not a hang-up, the media failed
++				level = zerolog.ErrorLevel
++			}
++			e.c.log.WithLevel(level).Err(err).Str("call_id", callID).Msg("media ended")
+ 		}
+ 		if mctx.Err() == nil {
+ 			e.terminateAfterMediaLoss(callID, m)
+@@ -126,7 +133,7 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
+ 	}
+ 	to, creator := m.from, m.creator
+ 	e.mu.Unlock()
+-	e.c.log.Warn().Str("call_id", callID).Msg("media lost, ending call and telling the peer")
++	e.c.log.Error().Str("call_id", callID).Msg("media lost, ending call and telling the peer") // LiteZapp: Error
+ 	e.finishCall(callID, "media_lost")
+ 	if to.IsEmpty() || creator.IsEmpty() {
+ 		return
+@@ -234,6 +241,12 @@ func (e *engine) dialRelay(ctx context.Context, addr *net.UDPAddr) (*relay.Relay
+ // for a fresh IDR, as the peers lost whatever was in flight to the old relay.
+ func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *relayLink, target *relayEndpoint) error {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5d8f97fe2d73f96d2e042769b432be56b6dc747b/src/voip/transport/native.rs#L850-L864
++	// LiteZapp (Q3): serialize keepalive, relayReconnector and inbound fallback migrations on this link.
++	link.moveMu.Lock()
++	defer link.moveMu.Unlock()
++	if link.isClosed() {
++		return fmt.Errorf("meowcaller: relay link is closed")
++	}
+ 	addr := &net.UDPAddr{IP: net.ParseIP(target.addresses[0].ipv4), Port: int(target.addresses[0].port)}
+ 	e.c.log.Info().
+ 		Str("call_id", callID).
+@@ -275,6 +288,11 @@ func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *rel
+ // NOT VALIDATED: live-relay only.
+ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKey []byte, selfLID, peerLID string, rd *relayData, inbound bool) error {
+ 	log := e.c.log
++	// LiteZapp: the helper goroutines below keep running across a relay reconnect, so they
++	// no longer stop on a send error; this context stops them whenever the loop returns.
++	ctx, stopLoop := context.WithCancel(ctx)
++	defer stopLoop()
++	defer recoverMediaPanic(log, callID, "runMedia", stopLoop) // LiteZapp (C2)
+ 	selfParticipantID := rtp.FormatE2ESrtpParticipantID(selfLID)
+ 	ssrc, err := rtp.DeriveWasmParticipantSsrc(callID, selfParticipantID, 0, log)
+ 	if err != nil {
+@@ -304,59 +322,18 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 	if err != nil {
+ 		return err
+ 	}
+-	relayCh, allocate, err := e.connectAndAllocate(ctx, rd, streamSsrcs, inbound)
+-	if err != nil {
+-		return err
+-	}
+-	ch := newRelayLink(relayCh, getMediaRelayEndpoint(rd, inbound))
+-	defer ch.Close()
+-	relayNudge := make(chan struct{}, 1)
+-	e.mu.Lock()
+-	if m := e.calls[callID]; m != nil {
+-		m.relayNudge = relayNudge
+-	}
+-	e.mu.Unlock()
+-	allocateState := newGroupRelayAllocateStateWithHBHFEC(
+-		allocate,
+-		rd.relayKeyASCII,
+-		[2]uint32{hbhFECTXSSRC, hbhFECRXSSRC},
+-	)
+-
+-	// Send a consent ping (0x0801) immediately, together with the allocate and BEFORE any
+-	// RTP. The relay won't forward the peer's media until consent (ping → pong) is
+-	// established; RTP sent before the first ping is dropped and the relay never bridges.
+-	{
+-		var ptx [12]byte
+-		_, _ = rand.Read(ptx[:])
+-		initPing := stun.BuildWhatsappPing(ptx, log)
+-		_, _ = ch.Send(initPing[:])
+-		e.c.diag.Emit("stun", map[string]any{
+-			"event": "consent_ping_sent", "tx_id_hex": hex.EncodeToString(ptx[:]),
+-			"ping_hex": hex.EncodeToString(initPing[:]),
+-		})
+-	}
+-
+-	log.Info().
+-		Str("self_lid", selfLID).
+-		Str("peer_lid", peerLID).
+-		Str("ssrc", fmt.Sprintf("0x%08x", ssrc)).
+-		Str("video_ssrc", fmt.Sprintf("0x%08x", videoSelfSsrc)).
+-		Str("app_data_ssrc", fmt.Sprintf("0x%08x", appDataSelfSsrc)).
+-		Msg("media session")
+-	e.c.diag.Emit("ssrc", map[string]any{
+-		"call_id": callID, "ssrc": ssrc, "video_ssrc": videoSelfSsrc, "app_data_ssrc": appDataSelfSsrc,
+-		"stream_ssrcs": streamSsrcs, "self_lid": selfLID,
+-		"participant_id": selfParticipantID,
+-	})
+ 
+-	enc := mlow.NewMlowEncoder(mlow.WithLogger(log))
+ 	e.mu.Lock()
+ 	m := e.calls[callID]
+ 	audioReceivers := (*participantReceiveRegistry)(nil)
+ 	var groupMode atomic.Bool
++	var preacceptList []types.JID
+ 	if m != nil {
+ 		audioReceivers = m.groupReceivers
+ 		groupMode.Store(m.group)
++		for devJID := range m.preacceptDevices {
++			preacceptList = append(preacceptList, devJID)
++		}
+ 	}
+ 	e.mu.Unlock()
+ 	if audioReceivers == nil {
+@@ -461,21 +438,173 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			unpublishedReceivers = nil
+ 		}
+ 	}
+-	audioPlayout := newAudioPlayoutBuffer()
+-	var audioPlayoutMu sync.Mutex
+-	var groupMixing atomic.Bool
++	if !groupMode.Load() {
++		for _, devJID := range preacceptList {
++			_ = audioReceivers.PreRegisterPeerDevice(devJID.String())
++		}
++	}
++
++	var ch *relayLink
++	var allocateState *groupRelayAllocateState
++	var raceSess *relayRaceSession
++	var joinRelay *relayEndpoint // LiteZapp: relay the group was on when we left it; kept for joinRelayTx
++	var joinRelayTx uint32
++	joinedGroup := groupMode.Load()
++	if joinedGroup {
++		e.mu.Lock()
++		if cur := e.calls[callID]; cur != nil && cur.groupUpdate != nil && cur.groupUpdate.Relay != nil {
++			joinRelay = listedGroupEndpoint(cur.groupUpdate.Relay, cur.heardRelay)
++			joinRelayTx = cur.groupUpdate.Relay.TransactionID
++		}
++		e.mu.Unlock()
++		var relayCh *relay.RelayMediaChannel
++		var groupEp *relayEndpoint
++		var err error
++		if joinRelay != nil {
++			if relayCh, err = e.dialGroupRelay(ctx, joinRelay); err != nil {
++				log.Warn().Err(err).Str("relay_name", joinRelay.relayName).Msg("LiteZapp: the group's previous relay did not answer")
++				joinRelay = nil
++			} else {
++				groupEp = joinRelay
++				log.Info().Str("call_id", callID).Str("relay_name", joinRelay.relayName).
++					Msg("LiteZapp: joining on the relay the group was using")
++			}
++		}
++		if relayCh == nil {
++			relayCh, groupEp, err = e.connectGroupRelay(ctx, rd, inbound)
++		}
++		if err != nil {
++			return err
++		}
++		ch = newRelayLink(relayCh, groupEp)
++		allocateState = newGroupRelayAllocateStateWithHBHFEC(
++			nil,
++			rd.relayKeyASCII,
++			[2]uint32{hbhFECTXSSRC, hbhFECRXSSRC},
++		)
++	} else {
++		var winner *relayRaceCandidate
++		raceSess, winner, err = e.startDirectRelayRace(ctx, callID, rd, streamSsrcs, nil)
++		if err != nil {
++			return err
++		}
++		rawCh, ok := winner.ch.(*relay.RelayMediaChannel)
++		if !ok || rawCh == nil {
++			raceSess.closeAll()
++			return fmt.Errorf("meowcaller: invalid winner relay channel")
++		}
++		ch = newRelayLink(rawCh, winner.ep)
++		allocateState = newGroupRelayAllocateStateWithHBHFEC(
++			winner.allocate,
++			rd.relayKeyASCII,
++			[2]uint32{hbhFECTXSSRC, hbhFECRXSSRC},
++		)
++		defer raceSess.closeAll()
++		// LiteZapp: the race's other allocated relays stay warm for a group upgrade.
++		raceSess.mu.Lock()
++		raceSess.keepFn = func(c *relayRaceCandidate) bool {
++			raw, ok := c.ch.(*relay.RelayMediaChannel)
++			return ok && raw != nil && ch.keepStandby(raw, c.ep, newGroupRelayAllocateStateWithHBHFEC(
++				c.allocate, rd.relayKeyASCII, [2]uint32{hbhFECTXSSRC, hbhFECRXSSRC}), false)
++		}
++		raceSess.mu.Unlock()
++	}
++	ch.log = log // LiteZapp
++	defer ch.Close()
++	// LiteZapp: garante que finishCall -> cancel() desbloqueie ch.Recv(buf) imediatamente.
++	stopWatch := context.AfterFunc(ctx, func() {
++		ch.Close()
++		if raceSess != nil {
++			raceSess.closeAll()
++		}
++	})
++	defer stopWatch()
++
++	relayNudge := make(chan struct{}, 1)
++	e.mu.Lock()
++	if cur := e.calls[callID]; cur != nil {
++		cur.relayNudge = relayNudge
++		if !groupMode.Load() {
++			cur.preRegisterPeer = audioReceivers.PreRegisterPeerDevice
++		}
++	}
++	e.mu.Unlock()
+ 	defer func() {
+-		if groupMixing.Load() {
+-			return
++		e.mu.Lock()
++		if cur := e.calls[callID]; cur != nil {
++			cur.preRegisterPeer = nil
+ 		}
+-		audioPlayoutMu.Lock()
+-		defer audioPlayoutMu.Unlock()
+-		_, sink := callPlayerSink(call)
+-		_ = audioPlayout.Flush(sink)
++		e.mu.Unlock()
+ 	}()
++
++	log.Info().
++		Str("self_lid", selfLID).
++		Str("peer_lid", peerLID).
++		Str("ssrc", fmt.Sprintf("0x%08x", ssrc)).
++		Str("video_ssrc", fmt.Sprintf("0x%08x", videoSelfSsrc)).
++		Str("app_data_ssrc", fmt.Sprintf("0x%08x", appDataSelfSsrc)).
++		Msg("media session")
++	e.c.diag.Emit("ssrc", map[string]any{
++		"call_id": callID, "ssrc": ssrc, "video_ssrc": videoSelfSsrc, "app_data_ssrc": appDataSelfSsrc,
++		"stream_ssrcs": streamSsrcs, "self_lid": selfLID,
++		"participant_id": selfParticipantID,
++	})
++
++	enc := mlow.NewMlowEncoder(mlow.WithLogger(log))
++	audioPlayout := newAudioPlayoutBuffer()
++	var audioPlayoutMu sync.Mutex
++	var groupMixing atomic.Bool
++	var audioReception rtp.RtcpReceptionStatsSet
++	var videoReception rtp.RtcpReceptionStatsSet
+ 	audioMixer := newParticipantAudioMixer()
++	if groupMode.Load() {
++		e.mu.Lock()
++		current := e.calls[callID]
++		var update *groupCallUpdate
++		if current != nil && current.groupUpdate != nil {
++			cloned := cloneGroupCallUpdate(*current.groupUpdate)
++			update = &cloned
++		}
++		e.mu.Unlock()
++		if update == nil || update.Relay == nil {
++			return fmt.Errorf("meowcaller: group media started without an authoritative relay snapshot")
++		}
++		var relayTx [12]byte
++		if _, err := rand.Read(relayTx[:]); err != nil {
++			return fmt.Errorf("generate group relay transaction ID: %w", err)
++		}
++		ep := ch.Endpoint()
++		_, err = allocateState.ApplyWithSubscriptions(
++			ep,
++			update.Relay,
++			streamSsrcs,
++			appDataSelfSsrc,
++			connectedRemoteParticipantPIDs(*update, audioReceivers.selfID),
++			relayTx,
++			func(packet []byte) error {
++				_, sendErr := ch.Send(packet)
++				return sendErr
++			},
++		)
++		if err != nil {
++			return fmt.Errorf("send initial group relay allocation: %w", err)
++		}
++		audioReception.Retain(audioReceivers.ActiveAudioSSRCs())
++		videoReception.Retain(audioReceivers.ActiveVideoSSRCs())
++		activeParticipantIDs := audioReceivers.ActiveParticipantIDs()
++		audioMixer.Retain(activeParticipantIDs)
++		groupMixing.Store(shouldStartParticipantMixing(activeParticipantIDs))
++	}
++	// LiteZapp: from the reorder queue to playout (litezapp_audio_in.go).
++	audioIn := &inboundAudio{
++		e: e, call: call, callID: callID, log: log, receivers: audioReceivers,
++		reorder: newAudioReorderBuffer(), playout: audioPlayout, playoutMu: &audioPlayoutMu,
++		mixer: audioMixer, mixing: &groupMixing,
++	}
++	defer audioIn.Close()
+ 	var audioSinkFramer participantAudioSinkFramer
+ 	go func() {
++		defer recoverMediaPanic(log, callID, "audio_mixer", stopLoop) // LiteZapp (C2)
+ 		ticker := time.NewTicker(time.Duration(participantAudioMixChunkSamples) * time.Second / SampleRate)
+ 		defer ticker.Stop()
+ 		playoutStarted := false
+@@ -486,6 +615,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				return
+ 			case <-ticker.C:
+ 			}
++			audioIn.Tick() // LiteZapp: nobody runs out of audio while there is something to play
+ 			if !groupMixing.Load() {
+ 				continue
+ 			}
+@@ -550,6 +680,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 	// Inbound calls are torn down by the caller within ~400ms if the relay bind never
+ 	// comes alive; check at 400ms and 900ms and say so explicitly.
+ 	go func() {
++		defer recoverMediaPanic(log, callID, "relay_watchdog", stopLoop) // LiteZapp (C2)
+ 		for _, d := range []time.Duration{400 * time.Millisecond, 900 * time.Millisecond} {
+ 			select {
+ 			case <-ctx.Done():
+@@ -562,15 +693,27 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		}
+ 	}()
+ 
++	// LiteZapp: WhatsApp-style reconnect when the relay goes silent (litezapp_reconnect.go).
++	reconnector := e.startRelayReconnector(ctx, callID, call, ch, func() error {
++		return allocateState.SendCurrent(func(packet []byte) error {
++			_, sendErr := ch.Send(packet)
++			return sendErr
++		})
++	}, allocateState.forgetGroupAllocation)
++	var relayJoiner groupRelayJoiner  // LiteZapp: litezapp_group_links.go
++	var announcer groupRelayAnnouncer // LiteZapp: litezapp_group_announce.go
++
+ 	// Keepalive: re-send the Allocate AND a WhatsApp ping (0x0801) ~1 Hz. This matches the
+ 	// working capture exactly — allocate+ping every second, NO STUN binding-requests at
+ 	// all; the relay answers allocate-success + pong and bridges the peer's media.
+ 	// Binding-requests instead flip the relay into ICE-consent mode and the bridge never
+ 	// forms.
+ 	go func() {
++		defer recoverMediaPanic(log, callID, "keepalive", stopLoop) // LiteZapp (C2)
+ 		t := time.NewTicker(time.Second)
+ 		defer t.Stop()
+ 		var tickCount uint64
++		var proximaMigracao time.Time // LiteZapp (Q4): backoff on transient migration error without killing the call
+ 		for {
+ 			select {
+ 			case <-ctx.Done():
+@@ -582,6 +725,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			_, _ = rand.Read(tx[:])
+ 			ping := stun.BuildWhatsappPing(tx, log)
+ 			allocateSent := false
++			var refreshStandby func(*relayPort) bool // LiteZapp
+ 			e.mu.Lock()
+ 			currentCall := e.calls[callID]
+ 			if currentCall != nil && currentCall.group {
+@@ -599,15 +743,22 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				e.mu.Unlock()
+ 				if update != nil && update.Relay != nil {
+ 					target, err := groupRelayMigrationTarget(ch.Endpoint(), update.Relay, inbound)
++					// LiteZapp: the relay chosen on joining stays until the server sends a newer allocation.
++					if joinRelay != nil && update.Relay.TransactionID <= joinRelayTx && sameRelayAddress(ch.Endpoint(), joinRelay) {
++						target = nil
++					}
++					target = ch.readyGroupTarget(update.Relay, target) // LiteZapp
+ 					if err != nil {
+ 						log.Warn().Err(err).Str("call_id", callID).Msg("group relay allocation has no usable endpoint")
+-					} else if target != nil {
+-						if err = e.migrateGroupRelay(ctx, callID, ch, target); err != nil {
+-							log.Warn().Err(err).Str("call_id", callID).Msg("group relay reconnect failed, ending media")
+-							_ = ch.Close()
+-							return
++					} else if target != nil && !time.Now().Before(proximaMigracao) {
++						if err = e.moveGroupRelay(ctx, callID, ch, target, allocateState); err != nil {
++							// LiteZapp (Q4): keep the current link and relayReconnector alive; retry after 5 s.
++							proximaMigracao = time.Now().Add(5 * time.Second)
++							log.Warn().Err(err).Str("call_id", callID).Msg("LiteZapp: group relay migration failed, retrying in 5s")
++						} else {
++							proximaMigracao = time.Time{}
++							allocateState.forgetGroupAllocation()
+ 						}
+-						allocateState.forgetGroupAllocation()
+ 					}
+ 					var relayTx [12]byte
+ 					if _, err := rand.Read(relayTx[:]); err == nil {
+@@ -628,6 +779,39 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 							log.Warn().Err(err).Str("call_id", callID).Msg("failed to refresh group relay allocation")
+ 						}
+ 					}
++					// LiteZapp: be on every relay of the group (litezapp_group_links.go), and remember where
++					// people are, for a rejoin.
++					remotes := connectedRemoteParticipantPIDs(*update, audioReceivers.selfID)
++					if len(remotes) > 0 && relayJoiner.due(time.Now(), ch, update.Relay) {
++						go func(update groupCallUpdate) {
++							defer relayJoiner.busy.Store(false)
++							e.joinGroupRelays(ctx, callID, ch, update, [2]uint32{hbhFECTXSSRC, hbhFECRXSSRC})
++						}(*update)
++					}
++					if a, ok := announcer.due(time.Now(), ch, update, e.ownLID()); ok {
++						go e.announceGroupRelays(ctx, callID, a)
++					}
++					heard := ch.groupRelayHeard(time.Now())
++					e.mu.Lock()
++					if cur := e.calls[callID]; cur != nil && heard != nil {
++						cur.heardRelay = heard
++					}
++					e.mu.Unlock()
++					refreshStandby = func(p *relayPort) bool {
++						ch.mu.RLock()
++						alloc, endpoint := p.alloc, p.endpoint
++						ch.mu.RUnlock()
++						var standbyTx [12]byte
++						if _, err := rand.Read(standbyTx[:]); err != nil || alloc == nil {
++							return false
++						}
++						sent, err := alloc.ApplyWithSubscriptions(endpoint, update.Relay, streamSsrcs, appDataSelfSsrc, remotes, standbyTx,
++							func(packet []byte) error {
++								_, sendErr := p.ch.Send(packet)
++								return sendErr
++							})
++						return err == nil && sent
++					}
+ 				}
+ 				activeParticipantIDs := audioReceivers.ActiveParticipantIDs()
+ 				audioMixer.Retain(activeParticipantIDs)
+@@ -642,14 +826,15 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				}
+ 			}
+ 			if !allocateSent {
+-				if err := allocateState.SendCurrent(func(packet []byte) error {
++				// LiteZapp: a failed send is the relay dropping; relayReconnector restores it.
++				_ = allocateState.SendCurrent(func(packet []byte) error {
+ 					_, sendErr := ch.Send(packet)
+ 					return sendErr
+-				}); err != nil {
+-					return
+-				}
++				})
+ 			}
++			ch.markPing() // LiteZapp
+ 			_, _ = ch.Send(ping[:])
++			ch.keepStandbysAlive(ping[:], refreshStandby) // LiteZapp
+ 			tickCount++
+ 			e.c.diag.Emit("stun", map[string]any{
+ 				"event": "keepalive", "tick": tickCount,
+@@ -664,6 +849,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 	// Player has real audio (nextFrame() == nil means send silence).
+ 	frameInterval := time.Duration(FrameSamples) * time.Second / SampleRate
+ 	go func() {
++		defer recoverMediaPanic(log, callID, "audio_send", stopLoop) // LiteZapp (C2)
+ 		silence := make([]float32, FrameSamples)
+ 		ticker := time.NewTicker(frameInterval)
+ 		defer ticker.Stop()
+@@ -676,7 +862,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			}
+ 			frame := silence
+ 			if player, _ := callPlayerSink(call); player != nil {
+-				if f := player.nextFrame(); f != nil && (call == nil || !call.IsMuted()) {
++				if f := player.nextFrame(); f != nil && (call == nil || call.sendsPlayerAudio()) { // LiteZapp: sendWhileMuted
+ 					frame = f
+ 				}
+ 			}
+@@ -693,12 +879,15 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				"payload_len": len(payload), "packet_len": len(packet),
+ 			})
+ 			if _, err := ch.Send(packet); err != nil {
+-				return
++				continue // LiteZapp: relay dropping; relayReconnector restores it
+ 			}
+ 			if txCount++; txCount == 1 {
+ 				log.Info().Int("bytes", len(packet)).Msg("first RTP sent to relay, outbound media flowing")
+ 				e.c.diag.Emit("meta", map[string]any{"event": "first_rtp_sent", "call_id": callID, "bytes": len(packet)})
+-				go e.markMediaFlowing(callID, call)
++				go func() {
++					defer recoverMediaPanic(log, callID, "mark_flowing", nil) // LiteZapp (C2)
++					e.markMediaFlowing(callID, call)
++				}()
+ 			}
+ 		}
+ 	}()
+@@ -801,50 +990,11 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		e.mu.Unlock()
+ 	}()
+ 
+-	var audioReception rtp.RtcpReceptionStatsSet
+-	var videoReception rtp.RtcpReceptionStatsSet
+-	if groupMode.Load() {
+-		e.mu.Lock()
+-		current := e.calls[callID]
+-		var update *groupCallUpdate
+-		if current != nil && current.groupUpdate != nil {
+-			cloned := cloneGroupCallUpdate(*current.groupUpdate)
+-			update = &cloned
+-		}
+-		e.mu.Unlock()
+-		if update == nil || update.Relay == nil {
+-			return fmt.Errorf("meowcaller: group media started without an authoritative relay snapshot")
+-		}
+-		var relayTx [12]byte
+-		if _, err := rand.Read(relayTx[:]); err != nil {
+-			return fmt.Errorf("generate group relay transaction ID: %w", err)
+-		}
+-		_, err = allocateState.ApplyWithSubscriptions(
+-			getMediaRelayEndpoint(rd, inbound),
+-			update.Relay,
+-			streamSsrcs,
+-			appDataSelfSsrc,
+-			connectedRemoteParticipantPIDs(*update, audioReceivers.selfID),
+-			relayTx,
+-			func(packet []byte) error {
+-				_, sendErr := ch.Send(packet)
+-				return sendErr
+-			},
+-		)
+-		if err != nil {
+-			return fmt.Errorf("send initial group relay allocation: %w", err)
+-		}
+-		audioReception.Retain(audioReceivers.ActiveAudioSSRCs())
+-		videoReception.Retain(audioReceivers.ActiveVideoSSRCs())
+-		activeParticipantIDs := audioReceivers.ActiveParticipantIDs()
+-		audioMixer.Retain(activeParticipantIDs)
+-		groupMixing.Store(shouldStartParticipantMixing(activeParticipantIDs))
+-	}
+-
+ 	// WhatsApp associates the RTP streams with an SRTCP session. Periodic compound
+ 	// SR+SDES packets are required for the caller's video to start flowing to the
+ 	// answerer, and give the peer a target for PLI/FIR recovery feedback.
+ 	go func() {
++		defer recoverMediaPanic(log, callID, "srtcp_reports", stopLoop) // LiteZapp (C2)
+ 		ticker := time.NewTicker(1500 * time.Millisecond)
+ 		defer ticker.Stop()
+ 		var sent uint64
+@@ -877,7 +1027,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 					},
+ 				)
+ 				if err != nil {
+-					return
++					continue // LiteZapp: relay dropping; relayReconnector restores it
+ 				}
+ 				videoStats := txVideoPipe.SenderStats()
+ 				if videoStats.PacketsSent > 0 {
+@@ -894,7 +1044,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 						},
+ 					)
+ 					if err != nil {
+-						return
++						continue // LiteZapp: relay dropping; relayReconnector restores it
+ 					}
+ 				}
+ 				sent++
+@@ -910,20 +1060,58 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		}
+ 	}()
+ 
++	if !groupMode.Load() && raceSess != nil {
++		raceSess.attachSecondaryHandlers(
++			func(packet []byte) bool {
++				pkt, _, valid := relay.UnwrapGroupForwardingPacket(packet)
++				if !valid || relay.ClassifyRelayPacket(pkt) != relay.RelayPacketRtp {
++					return false
++				}
++				if _, ok := audioReceivers.UnprotectAudioPacket(pkt); ok {
++					return true
++				}
++				if _, ok := audioReceivers.UnprotectVideo(pkt); ok {
++					return true
++				}
++				return false
++			},
++			func(winner *relayRaceCandidate) error {
++				return e.promoteRaceCandidate(callID, ch, allocateState, reconnector, winner)
++			},
++		)
++	}
++
+ 	buf := make([]byte, 1500)
+-	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
+-	lateAudio := newLateAudioFilter()
++	var rtpSeen, authRtpCount, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
+ 	var lateAudioDropped uint64
+ 	for {
+ 		if ctx.Err() != nil {
+ 			return ctx.Err()
+ 		}
+-		n, err := ch.Recv(buf)
++		var n int
++		var err error
++		if raceSess != nil {
++			select {
++			case firstPkt := <-raceSess.firstRTPCh:
++				n = copy(buf, firstPkt)
++			default:
++				n, err = ch.Recv(buf)
++			}
++		} else {
++			n, err = ch.Recv(buf)
++		}
+ 		if err != nil {
++			if reconnector.waitForReconnect(ctx, ch) {
++				continue
++			}
+ 			return fmt.Errorf("relay recv: %w", err)
+ 		}
++		if ch.fromCurrent() {
++			reconnector.observeRx() // LiteZapp: a standby's media must not hide the loss of the current relay
++		}
+ 		currentRosterGeneration, activeReceivers := audioReceivers.ActiveReceiverSnapshot()
+ 		if !hasRosterGeneration || currentRosterGeneration != rosterGeneration {
++			audioIn.RetainReceivers() // LiteZapp
+ 			for receiver, state := range videoReceiveStates {
+ 				if _, active := activeReceivers[receiver]; active {
+ 					continue
+@@ -944,8 +1132,10 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		rawPkt := buf[:n]
+ 		pkt, groupWrapped, groupValid := relay.UnwrapGroupForwardingPacket(rawPkt)
+ 		if !groupValid {
+-			if groupForwardingInvalid++; groupForwardingInvalid == 1 {
+-				log.Warn().Int("packet_bytes", n).Msg("invalid group-forwarding relay packet")
++			// LiteZapp: log the header and keep counting, so a new relay format shows up in the log.
++			if groupForwardingInvalid++; groupForwardingInvalid == 1 || groupForwardingInvalid%500 == 0 {
++				log.Warn().Int("packet_bytes", n).Uint64("invalid_total", groupForwardingInvalid).
++					Hex("head", rawPkt[:min(n, 24)]).Msg("invalid group-forwarding relay packet")
+ 			}
+ 			continue
+ 		}
+@@ -991,13 +1181,18 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			continue
+ 		case relay.RelayPacketStun:
+ 			mt, isStun := stun.StunMessageType(pkt)
++			if isStun {
++				ch.reportRefusal(ch.lastRelayName(), mt) // LiteZapp
++			}
+ 			if isStun && mt == stun.MsgBindingRequest {
+ 				resp, answered, err := allocateState.SendBindingSuccess(pkt, func(packet []byte) error {
+ 					_, sendErr := ch.Send(packet)
+ 					return sendErr
+ 				})
+ 				if err != nil {
+-					return fmt.Errorf("relay send binding-success: %w", err)
++					// LiteZapp (Q5): transient send error while link drops; let relayReconnector restore it.
++					log.Debug().Err(err).Str("call_id", callID).Msg("LiteZapp: relay send binding-success failed")
++					continue
+ 				}
+ 				if answered {
+ 					e.c.diag.Emit("stun", map[string]any{
+@@ -1009,6 +1204,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		case relay.RelayPacketOther:
+ 			continue
+ 		}
++		reconnector.observePeerRTP()
+ 		if rtpSeen++; rtpSeen == 1 {
+ 			log.Info().Int("bytes", n).Msg("first RTP-classified packet from relay, relay is bridging the peer's media")
+ 		}
+@@ -1185,14 +1381,16 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			})
+ 			continue
+ 		}
+-		if lateAudio.late(vh.Ssrc, vh.SequenceNumber) {
++		// LiteZapp: descarta apenas duplicatas ou pacotes realmente anteriores ao ponto de reprodução;
++		// pacotes fora de ordem entram no buffer ordenado de 3 quadros antes da decodificação MLow.
++		if audioIn.TooOldOrDuplicate(vh.Ssrc, vh.SequenceNumber) {
+ 			if lateAudioDropped++; lateAudioDropped == 1 {
+ 				log.Debug().Uint32("ssrc", vh.Ssrc).Uint16("seq", vh.SequenceNumber).Msg("dropping late or duplicate audio RTP")
+ 			}
+ 			e.c.diag.Emit("rtp", map[string]any{"event": "late_dropped", "ssrc": vh.Ssrc, "seq": vh.SequenceNumber})
+ 			continue
+ 		}
+-		audio, ok := audioReceivers.DecodeAudio(pkt)
++		unprotectedAudio, ok := audioReceivers.UnprotectAudioPacket(pkt)
+ 		if !ok {
+ 			if unprotectFail++; unprotectFail == 1 {
+ 				log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", n).Msg("audio RTP did not match an authenticated active participant")
+@@ -1200,53 +1398,21 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			e.c.diag.Emit("srtp", map[string]any{"event": "unprotect_failed", "ssrc": vh.Ssrc, "bytes": n})
+ 			continue
+ 		}
+-		lateAudio.accept(vh.Ssrc, vh.SequenceNumber)
+-		audioReception.Observe(audio.SSRC, vh.SequenceNumber, audio.Timestamp, uint64(time.Now().UnixMilli()), SampleRate)
+-		e.c.diag.Emit("rtp", map[string]any{
+-			"event": "in", "ssrc": audio.SSRC, "seq": vh.SequenceNumber,
+-			"ts": audio.Timestamp, "pt": vh.PayloadType, "marker": vh.Marker,
+-			"participant_id": audio.ParticipantID, "pid": audio.PID, "has_pid": audio.HasPID,
+-		})
+-		e.c.diag.Emit("srtp", map[string]any{
+-			"event": "frame_authenticated", "ssrc": audio.SSRC, "seq": vh.SequenceNumber,
+-			"participant_id": audio.ParticipantID, "pid": audio.PID, "has_pid": audio.HasPID,
+-		})
+-		e.c.diag.Emit("media_in", map[string]any{
+-			"seq": vh.SequenceNumber, "samples": len(audio.PCM),
+-			"pcm_rms": rmsFloat32(audio.PCM), "participant_id": audio.ParticipantID,
+-		})
+-		mixedMode := groupMixing.Load()
+-		playoutLocked := false
+-		if !mixedMode {
+-			audioPlayoutMu.Lock()
+-			playoutLocked = true
+-			mixedMode = groupMixing.Load()
+-		}
+-		if mixedMode {
+-			audioMixer.Add(audio.ParticipantID, audio.PCM)
+-		} else {
+-			_, sink := callPlayerSink(call)
+-			playoutStarted, playoutErr := audioPlayout.Push(audio.Timestamp, audio.PCM, sink)
+-			if playoutErr != nil {
+-				log.Warn().Err(playoutErr).Msg("failed to write timestamp-aligned WhatsApp audio")
+-			}
+-			if playoutStarted {
+-				log.Info().Int("prefill_ms", audioPlayoutPrefillSamples*1000/SampleRate).Msg("started timestamp-aligned inbound audio playout")
+-			}
+-		}
+-		if playoutLocked {
+-			audioPlayoutMu.Unlock()
++		authRtpCount++
++		ch.markHeard() // LiteZapp: this relay carries someone's voice
++		if raceSess != nil && authRtpCount >= 5 {
++			raceSess.stopLosers()
+ 		}
+-		if rtpIn++; rtpIn == 1 {
+-			log.Info().Msg("first RTP decoded from relay, inbound audio flowing")
+-			e.c.diag.Emit("meta", map[string]any{"event": "first_rtp_in", "call_id": callID})
+-			if call != nil {
+-				call.setPhase(CallPhaseActive)
+-				if fn := call.onReadyFn(); fn != nil {
+-					fn()
+-				}
+-			}
++		if groupMode.Load() || groupWrapped {
++			reconnector.observeGroupRTP()
+ 		}
++		now := time.Now()
++		audioReception.Observe(unprotectedAudio.Header.Ssrc, unprotectedAudio.Header.SequenceNumber, unprotectedAudio.Header.Timestamp, uint64(now.UnixMilli()), SampleRate)
++		e.c.diag.Emit("srtp", map[string]any{
++			"event": "frame_authenticated", "ssrc": unprotectedAudio.Header.Ssrc, "seq": unprotectedAudio.Header.SequenceNumber,
++			"participant_id": unprotectedAudio.ParticipantID, "pid": unprotectedAudio.PID, "has_pid": unprotectedAudio.HasPID,
++		})
++		audioIn.Push(now, unprotectedAudio) // LiteZapp
+ 	}
+ }
+ 
+diff --git a/go.mod b/go.mod
+index 033239b..ff10414 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,6 +1,6 @@
+ module github.com/purpshell/meowcaller
+ 
+-go 1.25.0
++go 1.26.0
+ 
+ require (
+ 	github.com/hajimehoshi/go-mp3 v0.3.4
+@@ -9,24 +9,27 @@ require (
+ 	github.com/pion/logging v0.2.4
+ 	github.com/pion/opus v0.1.0
+ 	github.com/pion/sctp v1.9.4
+-	github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88
+ 	github.com/rs/zerolog v1.35.1
+-	google.golang.org/protobuf v1.36.11
++	go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006
++	google.golang.org/protobuf v1.36.12
+ )
+ 
+ require (
+ 	filippo.io/edwards25519 v1.2.0 // indirect
++	github.com/beeper/argo-go v1.1.2 // indirect
+ 	github.com/coder/websocket v1.8.15 // indirect
++	github.com/elliotchance/orderedmap/v3 v3.1.0 // indirect
+ 	github.com/google/uuid v1.6.0 // indirect
+ 	github.com/mattn/go-colorable v0.1.14 // indirect
+ 	github.com/mattn/go-isatty v0.0.20 // indirect
+ 	github.com/pion/randutil v0.1.0 // indirect
+ 	github.com/pion/transport/v4 v4.0.1 // indirect
+-	github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11 // indirect
+-	go.mau.fi/util v0.9.12-0.20260717235539-f9ffa7eca58d // indirect
+-	golang.org/x/crypto v0.54.0 // indirect
+-	golang.org/x/net v0.57.0 // indirect
+-	golang.org/x/sync v0.22.0 // indirect
+-	golang.org/x/sys v0.47.0 // indirect
+-	golang.org/x/text v0.40.0 // indirect
++	github.com/vektah/gqlparser/v2 v2.5.27 // indirect
++	go.mau.fi/libsignal v0.2.3 // indirect
++	go.mau.fi/util v0.11.1 // indirect
++	golang.org/x/crypto v0.59.0 // indirect
++	golang.org/x/net v0.62.0 // indirect
++	golang.org/x/sync v0.25.0 // indirect
++	golang.org/x/sys v0.50.0 // indirect
++	golang.org/x/text v0.44.0 // indirect
+ )
+diff --git a/go.sum b/go.sum
+index 67ea8ac..9522517 100644
+--- a/go.sum
++++ b/go.sum
+@@ -1,9 +1,15 @@
+ filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
+ filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
++github.com/agnivade/levenshtein v1.2.1 h1:EHBY3UOn1gwdy/VbFwgo4cxecRznFk7fKWN1KOX7eoM=
++github.com/agnivade/levenshtein v1.2.1/go.mod h1:QVVI16kDrtSuwcpd0p1+xMC6Z/VfhtCyDIjcwga4/DU=
++github.com/andreyvit/diff v0.0.0-20170406064948-c7f18ee00883 h1:bvNMNQO63//z+xNgfBlViaCIJKLlCJ6/fmUseuG0wVQ=
++github.com/andreyvit/diff v0.0.0-20170406064948-c7f18ee00883/go.mod h1:rCTlJbsFo29Kk6CurOXKm700vrz8f0KW0JNfpkRJY/8=
++github.com/beeper/argo-go v1.1.2 h1:UQI2G8F+NLfGTOmTUI0254pGKx/HUU/etbUGTJv91Fs=
++github.com/beeper/argo-go v1.1.2/go.mod h1:M+LJAnyowKVQ6Rdj6XYGEn+qcVFkb3R/MUpqkGR0hM4=
+ github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
+ github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+-github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+-github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
++github.com/elliotchance/orderedmap/v3 v3.1.0 h1:j4DJ5ObEmMBt/lcwIecKcoRxIQUEnw0L804lXYDt/pg=
++github.com/elliotchance/orderedmap/v3 v3.1.0/go.mod h1:G+Hc2RwaZvJMcS4JpGCOyViCnGeKf0bTYCGTO4uhjSo=
+ github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
+ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
+ github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+@@ -15,8 +21,8 @@ github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHP
+ github.com/mattn/go-colorable v0.1.14/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=
+ github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
+ github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+-github.com/petermattis/goid v0.0.0-20260713124913-97594f28f5ca h1:GHSUVE4yOgX4E7kTRzpxCPbCOYkd3Kj8Dgdod30OI1E=
+-github.com/petermattis/goid v0.0.0-20260713124913-97594f28f5ca/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
++github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab h1:Hn5vlRa0Br9/K866ZafCFIHz6M+xTnbV3sqMrPsT6pE=
++github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
+ github.com/pion/datachannel v1.6.0 h1:XecBlj+cvsxhAMZWFfFcPyUaDZtd7IJvrXqlXD/53i0=
+ github.com/pion/datachannel v1.6.0/go.mod h1:ur+wzYF8mWdC+Mkis5Thosk+u/VOL287apDNEbFpsIk=
+ github.com/pion/dtls/v3 v3.1.2 h1:gqEdOUXLtCGW+afsBLO0LtDD8GnuBBjEy6HRtyofZTc=
+@@ -31,35 +37,37 @@ github.com/pion/sctp v1.9.4 h1:cMxEu0F5tbP4qH07bKf1Zjf4rUih9LIo0qQt424e258=
+ github.com/pion/sctp v1.9.4/go.mod h1:N20Dq6LY+JvJDAh9VVh1JELngb2rQ8dPgds5yBWiPgw=
+ github.com/pion/transport/v4 v4.0.1 h1:sdROELU6BZ63Ab7FrOLn13M6YdJLY20wldXW2Cu2k8o=
+ github.com/pion/transport/v4 v4.0.1/go.mod h1:nEuEA4AD5lPdcIegQDpVLgNoDGreqM/YqmEx3ovP4jM=
+-github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+-github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+-github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88 h1:HuHIp7gS/ZUrwSbWfD0ddchti9wQn4teCTY5s/1stpU=
+-github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88/go.mod h1:PiCnzHA8H+kDlvW7XLoigDWRGRmjfZweN5WH2qiFx+s=
+-github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11 h1:ZeZ6sUkmZY+v6ULce+O7cuuzUmvu9d3t5sY2CTrJ2AQ=
+-github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11/go.mod h1:B5KZPsgswdf1eCvC+PZ7z45g5OECgqy6Zb0o7I5CcNQ=
+ github.com/rs/zerolog v1.35.1 h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI=
+ github.com/rs/zerolog v1.35.1/go.mod h1:EjML9kdfa/RMA7h/6z6pYmq1ykOuA8/mjWaEvGI+jcw=
+-github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
+-github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
+-go.mau.fi/util v0.9.12-0.20260717235539-f9ffa7eca58d h1:bUGRidYrauEwLoBvGLLPPQ0lgQUecT0z/ND+vHz07jM=
+-go.mau.fi/util v0.9.12-0.20260717235539-f9ffa7eca58d/go.mod h1:xunp/oIQfFD68HHcNHfG0pOiHkvEtDhTweeIwKJ//+Q=
+-golang.org/x/crypto v0.54.0 h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=
+-golang.org/x/crypto v0.54.0/go.mod h1:KWL8ny2AZdGR2cWmzeHrp2azQPGogOv+HeQaVEXC2dk=
+-golang.org/x/exp v0.0.0-20260709172345-9ea1abe57597 h1:qLvzZeaANDgyVOA8pyHCOStGlXn0rseXma+GQjeuv2g=
+-golang.org/x/exp v0.0.0-20260709172345-9ea1abe57597/go.mod h1:EdfpwwqSu+0Li0mzskwHU6FWDV3t9Q+RZDo3QMUtL3Q=
+-golang.org/x/net v0.57.0 h1:K5+3DljvIuDG9/Jv9rvyMywYNFCQ9RSUY6OOTTkT+tE=
+-golang.org/x/net v0.57.0/go.mod h1:KpXc8iv+r3XplLAG/f7Jsf9RPszJzdR0f58q9vGOuEU=
+-golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=
+-golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
++github.com/sergi/go-diff v1.3.1 h1:xkr+Oxo4BOQKmkn/B9eMK0g5Kg/983T9DqqPHwYqD+8=
++github.com/sergi/go-diff v1.3.1/go.mod h1:aMJSSKb2lpPvRNec0+w3fl7LP9IOFzdc9Pa4NFbPK1I=
++github.com/stretchr/testify v1.12.0 h1:K6Mr6jO9JICuend/5xzTM03ydSV3vdNRYAdPSukj8uI=
++github.com/stretchr/testify v1.12.0/go.mod h1:bOYBZb5qJ00vPzWfIqBUZPaxK8jWiXc6d3ErP4Ca9Gw=
++github.com/vektah/gqlparser/v2 v2.5.27 h1:RHPD3JOplpk5mP5JGX8RKZkt2/Vwj/PZv0HxTdwFp0s=
++github.com/vektah/gqlparser/v2 v2.5.27/go.mod h1:D1/VCZtV3LPnQrcPBeR/q5jkSQIPti0uYCP/RI0gIeo=
++go.mau.fi/libsignal v0.2.3 h1:kSN5CEcW0DhKWqAo/bsBcQvlv0+MRz/x1tYbA+kuA8w=
++go.mau.fi/libsignal v0.2.3/go.mod h1:FyLu6+l3LSljimq16QFkLnC6PHsPYtn+B80R6JkTH70=
++go.mau.fi/util v0.11.1 h1:TOxiPZ0XLkpp3CBItIocTnW6rBsGv4fVLa70iBMTXh0=
++go.mau.fi/util v0.11.1/go.mod h1:663DkAQb9DjC+SBu+IPK73RgFg0QwLy/R9dN3IAvSI8=
++go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006 h1:qm8dH3ppx3H6ZdqooLaFd+Kdq7g/8F9lOErR3ljph2k=
++go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006/go.mod h1:UKPKm+xfnWFYwiLWl+P23/D7gJhTdhmu4JxN21nV9vA=
++golang.org/x/crypto v0.59.0 h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
++golang.org/x/crypto v0.59.0/go.mod h1:veDyUwATGs3c+vN3VfTbzViMGXeTBk3WyhBOkn+F/4U=
++golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 h1:lfvjMWyv5q5oJgIhGfBDf7Szvu8POtgSpMy2XbXlEFs=
++golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4/go.mod h1:J3U+E8RzytcGvwz+uJuAP4zULJ2TkAQBnmPZMexpdXs=
++golang.org/x/net v0.62.0 h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
++golang.org/x/net v0.62.0/go.mod h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI=
++golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
++golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=
+ golang.org/x/sys v0.0.0-20220712014510-0a85c31ab51e/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+-golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+-golang.org/x/text v0.40.0 h1:Ub2Z6/xjgF1WrYQz2nuITOEegKFtiIy+rieRJ5lHZKs=
+-golang.org/x/text v0.40.0/go.mod h1:hpnzDAfGV753zIKo+wk3u1bVKCGPbrnF7+7LBF/UHVY=
++golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
++golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
++golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=
+ golang.org/x/time v0.10.0 h1:3usCWA8tQn0L8+hFJQNgzpWbd89begxN66o1Ojdn5L4=
+ golang.org/x/time v0.10.0/go.mod h1:3BpzKBy/shNhVucY/MWOyx10tF3SFh9QdLuxbVysPQM=
+-google.golang.org/protobuf v1.36.11 h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE=
+-google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
++google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
++google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+diff --git a/group_audio_mixer.go b/group_audio_mixer.go
+index 38588b5..90a2706 100644
+--- a/group_audio_mixer.go
++++ b/group_audio_mixer.go
+@@ -14,11 +14,17 @@ const (
+ type participantAudioMixQueue struct {
+ 	pending []float32
+ 	started bool
++	longest int            // LiteZapp: samples in the longest packet, see limit
++	voice   voiceConcealer // LiteZapp
++	endTS   uint32         // LiteZapp: RTP time right after the newest audio, see AddAt
++	hasEnd  bool
+ }
+ 
+ type participantAudioMixer struct {
+ 	mu            sync.Mutex
+ 	streams       map[string]*participantAudioMixQueue
++	order         []string  // LiteZapp: sorted stream IDs, kept in step with streams (no per-chunk sort)
++	mixBuf        []float32 // LiteZapp (G4): reused 10 ms mix buffer (zero heap alloc per tick)
+ 	allowed       map[string]struct{}
+ 	rosterApplied bool
+ }
+@@ -32,6 +38,7 @@ func newParticipantAudioMixer() *participantAudioMixer {
+ 	// NOT VALIDATED: validated once live group-call playout includes every connected remote participant.
+ 	return &participantAudioMixer{
+ 		streams: make(map[string]*participantAudioMixQueue),
++		mixBuf:  make([]float32, participantAudioMixChunkSamples),
+ 		allowed: make(map[string]struct{}),
+ 	}
+ }
+@@ -58,14 +65,19 @@ func (m *participantAudioMixer) Add(participantID string, pcm []float32) bool {
+ 	if queue == nil {
+ 		queue = &participantAudioMixQueue{}
+ 		m.streams[participantID] = queue
++		m.order = insertSortedID(m.order, participantID)
+ 	}
+-	if len(pcm) >= participantAudioMixerMaxSamples {
+-		queue.pending = append(queue.pending[:0], pcm[len(pcm)-participantAudioMixerMaxSamples:]...)
++	queue.longest = max(queue.longest, min(len(pcm), participantAudioMixerMaxPacket))
++	pcm = queue.voice.Real(pcm) // LiteZapp
++	limit := queue.limit()
++	if len(pcm) >= limit {
++		queue.pending = append(queue.pending[:0], pcm[len(pcm)-limit:]...)
+ 		return true
+ 	}
+-	overflow := len(queue.pending) + len(pcm) - participantAudioMixerMaxSamples
++	overflow := len(queue.pending) + len(pcm) - limit
+ 	if overflow > 0 {
+-		queue.pending = append([]float32(nil), queue.pending[overflow:]...)
++		// LiteZapp: drop the oldest samples in place instead of allocating a new buffer.
++		queue.dropOldest(overflow)
+ 	}
+ 	queue.pending = append(queue.pending, pcm...)
+ 	return true
+@@ -89,6 +101,7 @@ func (m *participantAudioMixer) Retain(participantIDs []string) {
+ 			delete(m.streams, participantID)
+ 		}
+ 	}
++	m.order = slices.DeleteFunc(m.order, func(id string) bool { return m.streams[id] == nil })
+ }
+ 
+ func (m *participantAudioMixer) MixChunk() ([]float32, bool) {
+@@ -97,15 +110,15 @@ func (m *participantAudioMixer) MixChunk() ([]float32, bool) {
+ 	m.mu.Lock()
+ 	defer m.mu.Unlock()
+ 
+-	participantIDs := make([]string, 0, len(m.streams))
+-	for participantID := range m.streams {
+-		participantIDs = append(participantIDs, participantID)
++	// LiteZapp (G4): reuse internal mixBuf instead of allocating every 10 ms.
++	if len(m.mixBuf) != participantAudioMixChunkSamples {
++		m.mixBuf = make([]float32, participantAudioMixChunkSamples)
++	} else {
++		clear(m.mixBuf)
+ 	}
+-	slices.Sort(participantIDs)
+-
+-	mixed := make([]float32, participantAudioMixChunkSamples)
++	mixed := m.mixBuf
+ 	contributed := false
+-	for _, participantID := range participantIDs {
++	for _, participantID := range m.order {
+ 		queue := m.streams[participantID]
+ 		if !queue.started {
+ 			if len(queue.pending) < participantAudioMixerPrefillSamples {
+@@ -113,7 +126,7 @@ func (m *participantAudioMixer) MixChunk() ([]float32, bool) {
+ 			}
+ 			queue.started = true
+ 		}
+-		if len(queue.pending) < participantAudioMixChunkSamples {
++		if len(queue.pending) < participantAudioMixChunkSamples && !queue.conceal() { // LiteZapp: conceal
+ 			queue.started = false
+ 			continue
+ 		}
+@@ -130,11 +143,7 @@ func (m *participantAudioMixer) MixChunk() ([]float32, bool) {
+ 		return nil, false
+ 	}
+ 	for i, sample := range mixed {
+-		if sample > 1 {
+-			mixed[i] = 1
+-		} else if sample < -1 {
+-			mixed[i] = -1
+-		}
++		mixed[i] = softLimit(sample) // LiteZapp: soft knee instead of a hard clip
+ 	}
+ 	return mixed, true
+ }
+diff --git a/group_audio_mixer_test.go b/group_audio_mixer_test.go
+index fa0582d..d144550 100644
+--- a/group_audio_mixer_test.go
++++ b/group_audio_mixer_test.go
+@@ -1,6 +1,8 @@
+ package meowcaller
+ 
+-import "testing"
++import (
++	"testing"
++)
+ 
+ type constantFrameParticipantDecoder struct {
+ 	value float32
+@@ -56,11 +58,12 @@ func TestParticipantAudioMixerSumsConcurrentStreamsAndClamps(t *testing.T) {
+ 		t.Fatalf("mixed chunk = (%d samples, %v)", len(chunk), ok)
+ 	}
+ 	for i, sample := range chunk {
+-		want := float32(1)
++		// LiteZapp: sums above the knee are soft-limited (litezapp_mixer.go), within ±1.
++		want := softLimit(0.4 + 0.7)
+ 		if i%2 == 1 {
+-			want = -1
++			want = softLimit(-0.6 - 0.7)
+ 		}
+-		if sample != want {
++		if sample != want || sample > 1 || sample < -1 {
+ 			t.Fatalf("mixed sample %d = %f, want %f", i, sample, want)
+ 		}
+ 	}
+@@ -120,8 +123,10 @@ func TestParticipantAudioMixerBoundsQueueByDroppingOldestAudio(t *testing.T) {
+ 		constantPCM(FrameSamples, 0.1),
+ 		constantPCM(participantAudioMixerMaxSamples, 0.5)...,
+ 	)
+-	if !mixer.Add("peer", pcm) {
+-		t.Fatal("peer PCM was rejected")
++	for off := 0; off < len(pcm); off += FrameSamples { // LiteZapp: one 60 ms packet at a time
++		if !mixer.Add("peer", pcm[off:off+FrameSamples]) {
++			t.Fatal("peer PCM was rejected")
++		}
+ 	}
+ 	pcm[FrameSamples] = 0.9
+ 
+@@ -217,8 +222,8 @@ func TestParticipantAudioMixerTransitionWaitsForSecondRemote(t *testing.T) {
+ 	if shouldStartParticipantMixing([]string{"peer"}) {
+ 		t.Fatal("invite-stage roster with one remote enabled group mixing")
+ 	}
+-	if len(sink.frames) != 0 || playout.pending == nil || len(playout.prefill) != 1 {
+-		t.Fatal("invite-stage roster disturbed buffered direct audio")
++	if len(sink.frames) != 1 || playout.pending == nil {
++		t.Fatal("invite-stage roster disturbed direct audio playout")
+ 	}
+ 	if !shouldStartParticipantMixing([]string{"peer", "added"}) {
+ 		t.Fatal("connected second remote did not enable group mixing")
+diff --git a/group_control_types.go b/group_control_types.go
+index 5c41b61..4ab2e8a 100644
+--- a/group_control_types.go
++++ b/group_control_types.go
+@@ -64,6 +64,7 @@ type groupCallRelayEndpoint struct {
+ 	IsFNA       bool
+ 	IPv4        string
+ 	Port        uint16
++	CrossRegion bool // LiteZapp
+ }
+ 
+ type groupCallEncRekey struct {
+@@ -150,7 +151,8 @@ func groupCallUpdateFromSignaling(update signaling.GroupCallUpdate) groupCallUpd
+ 			out.Relay.Endpoints[i] = groupCallRelayEndpoint{
+ 				RelayID: endpoint.RelayID, TokenID: endpoint.TokenID,
+ 				AuthTokenID: endpoint.AuthTokenID, RelayName: endpoint.RelayName,
+-				IsFNA: endpoint.IsFNA, IPv4: endpoint.IPv4, Port: endpoint.Port,
++				CrossRegion: endpoint.CrossRegion,
++				IsFNA:       endpoint.IsFNA, IPv4: endpoint.IPv4, Port: endpoint.Port,
+ 			}
+ 		}
+ 	}
+diff --git a/group_media_receive.go b/group_media_receive.go
+index e016e3a..7d58a44 100644
+--- a/group_media_receive.go
++++ b/group_media_receive.go
+@@ -25,6 +25,7 @@ type decodedParticipantAudio struct {
+ 	HasPID        bool
+ 	SSRC          uint32
+ 	Timestamp     uint32
++	Recovered     [][]float32 // LiteZapp: quadros anteriores recuperados via SplitRed (quando ativo)
+ 	PCM           []float32
+ }
+ 
+@@ -303,6 +304,11 @@ func (r *participantReceiveRegistry) prepareGroupUpdateLocked(
+ 				return nil, fmt.Errorf("meowcaller: duplicate group participant device %s", participantID)
+ 			}
+ 			receiver := r.byDeviceID[participantID]
++			// LiteZapp: a new PID for the same device means it left and came back; its RTP
++			// sequence, rollover counter and decoder start over. Only its stream is rebuilt.
++			if receiver != nil && receiver.hasPID && receiver.pid != device.PID {
++				receiver = nil
++			}
+ 			if receiver == nil {
+ 				var err error
+ 				receiver, err = r.newReceiver(participant.JID, device.JID, device.PID, true)
+@@ -853,27 +859,9 @@ func (r *participantReceiveRegistry) DecodeAudio(packet []byte) (decodedParticip
+ 	}
+ 	r.mu.RLock()
+ 	defer r.mu.RUnlock()
+-	receiver := r.bySSRC[header.Ssrc]
+-	if receiver == nil {
+-		r.log.Debug().Uint32("ssrc", header.Ssrc).Msg("dropping audio from inactive participant SSRC")
+-		return decodedParticipantAudio{}, false
+-	}
+-
+-	receiver.mu.Lock()
+-	defer receiver.mu.Unlock()
+-	authenticatedHeader, payload, ok := receiver.pipe.UnprotectAudio(packet)
++	media, ok := r.unprotectAudioLocked(header, packet)
+ 	if !ok {
+-		r.log.Debug().
+-			Uint32("ssrc", header.Ssrc).
+-			Str("participant_id", receiver.participantID).
+-			Msg("participant audio failed authentication")
+ 		return decodedParticipantAudio{}, false
+ 	}
+-	pcm := receiver.decoder.Decode(payload)
+-	return decodedParticipantAudio{
+-		ParticipantID: receiver.participantID,
+-		UserJID:       receiver.userJID, DeviceJID: receiver.deviceJID,
+-		PID: receiver.pid, HasPID: receiver.hasPID, SSRC: authenticatedHeader.Ssrc,
+-		Timestamp: authenticatedHeader.Timestamp, PCM: pcm,
+-	}, true
++	return r.decodeOrderedLocked(media, 0), true
+ }
+diff --git a/livecall.go b/livecall.go
+index 79d560a..ba145e7 100644
+--- a/livecall.go
++++ b/livecall.go
+@@ -51,6 +51,14 @@ type Call struct {
+ 	handRaises                map[types.JID]bool
+ 	onScreenShare             func(ScreenShareState)
+ 	screenShares              map[types.JID]ScreenShareState
++
++	// LiteZapp: methods in litezapp_call.go and litezapp_reconnect.go.
++	sendWhileMuted     bool                             // see SetSendWhileMuted
++	onParticipantMute  func(from types.JID, muted bool) // see OnParticipantMute
++	onReconnecting     func(reconnecting bool)          // see OnReconnecting
++	onUnsupportedCodec func(codec string)               // see OnUnsupportedCodec
++	unsupportedCodec   string
++	codecWarned        bool
+ }
+ 
+ // GroupCallState is a sanitized group-call roster. Transaction zero may contain
+diff --git a/mlow/decoder.go b/mlow/decoder.go
+index 8c0385b..a62b205 100644
+--- a/mlow/decoder.go
++++ b/mlow/decoder.go
+@@ -53,42 +53,8 @@ func (d *MlowDecoder) Reset() {
+ 
+ // Decode decodes one RTP MLow payload into a 60 ms (960-sample) PCM frame, float in [-1, 1].
+ func (d *MlowDecoder) Decode(payload []byte) []float32 {
+-	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/decoder.rs#L54-L72
+-	if len(payload) == 0 {
+-		d.log.Trace().Msg("decode: empty payload, emitting silence")
+-		return make([]float32, opusFrameSamps)
+-	}
+-	// SplitRed multi-frame container (0x92 <count>), seen in video calls with DTX on:
+-	// WhatsApp packs several sequential 60 ms MLow frames into one RTP payload as
+-	// length-delimited sub-frames (main last). Without this, meowcaller decoded the raw
+-	// container as a bare frame — range-decoding the count/length header bytes as audio →
+-	// near-silence/noise (the video-call symptom). Split it and decode every sub-frame in
+-	// order, concatenating, so playout matches the RTP timestamp span. This is a different
+-	// layout (extra count byte) from red.go's DepackSplitRed.
+-	// Source of truth: https://github.com/JotaDev66/WaCalls/blob/2d6a1f666426049a89ef9541414e771acdcf8a16/internal/voip/media/mlow/decoder.go#L66-L93
+-	if subs, ok := splitContainer(payload); ok {
+-		d.log.Trace().Int("sub_frames", len(subs)).Int("payload_bytes", len(payload)).Msg("decode: 0x92 SplitRed container")
+-		var out []float32
+-		for _, sf := range subs {
+-			out = append(out, d.decodeFrame(sf)...)
+-		}
+-		return out
+-	}
+-	d.log.Trace().Int("payload_bytes", len(payload)).Int32("redundancy", d.redundancy).Msg("decode packet")
+-	if d.redundancy > 0 {
+-		frames, err := DepackSplitRed(payload, d.log)
+-		if err != nil {
+-			d.log.Debug().Err(err).Int("payload_bytes", len(payload)).Msg("decode: RED depack failed, emitting silence")
+-			return make([]float32, opusFrameSamps)
+-		}
+-		var main []byte
+-		if len(frames) > 0 {
+-			main = frames[len(frames)-1].Data // the main (current) frame is last
+-		}
+-		d.log.Trace().Int("red_frames", len(frames)).Int("main_bytes", len(main)).Msg("decode: RED depacked")
+-		return d.decodeFrame(main)
+-	}
+-	return d.decodeFrame(payload)
++	_, main := d.DecodeRedundant(payload, 0)
++	return main
+ }
+ 
+ // splitContainer parses a 0x92 multi-frame SplitRed container into its sequential
+diff --git a/relay/group_forwarding.go b/relay/group_forwarding.go
+index 32f4ecc..6780334 100644
+--- a/relay/group_forwarding.go
++++ b/relay/group_forwarding.go
+@@ -21,7 +21,14 @@ func UnwrapGroupForwardingPacket(data []byte) (payload []byte, wrapped, valid bo
+ 	case 7:
+ 		headerBytes = 18
+ 	default:
+-		return nil, true, false
++		// LiteZapp: the known subtypes follow headerBytes = 4 + 2*subtype (2->8, 4->12, 7->18).
++		// A participant that rejoined from the WhatsApp phone app came forwarded with another
++		// subtype; every packet was dropped and nobody was heard (log 2026-12-13 16:08:46).
++		// Accept any subtype whose header length lands on an RTP/RTCP version-2 packet.
++		if data[1] == 0 || data[1] > 32 {
++			return nil, true, false
++		}
++		headerBytes = 4 + 2*int(data[1])
+ 	}
+ 	if len(data) < headerBytes+12 || data[headerBytes]>>6 != 2 {
+ 		return nil, true, false
+diff --git a/rtp/rtp.go b/rtp/rtp.go
+index 29af618..61e47ef 100644
+--- a/rtp/rtp.go
++++ b/rtp/rtp.go
+@@ -49,7 +49,7 @@ var OpusPrimingFrame2 = [5]byte{0x90, 0xb8, 0x14, 0x14, 0xc4}
+ // IsWhatsappOpusRtpPayload reports whether the payload type is WhatsApp Opus.
+ func IsWhatsappOpusRtpPayload(payloadType uint8) bool {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/41095d4e6ba4610e054e9ede3af1d5e88a83faee/wacore/src/voip/rtp.rs#L28-L30
+-	return payloadType == RtpPayloadTypeOpus || payloadType == 121
++	return payloadType == RtpPayloadTypeOpus || payloadType == RtpPayloadTypeMlowRed || payloadType == RtpPayloadTypeMlow
+ }
+ 
+ // IsOpusDtxPayload reports DTX / comfort-noise frames (RFC 0x10, mlow 0x90, warmup).
+diff --git a/rtp/rtp_test.go b/rtp/rtp_test.go
+index ecc0ee5..ec8f6bb 100644
+--- a/rtp/rtp_test.go
++++ b/rtp/rtp_test.go
+@@ -235,7 +235,8 @@ func TestClassifiers(t *testing.T) {
+ 	if !IsOpusMlowSpeechPayload(bytes.Repeat([]byte{0x48}, 20)) || IsOpusMlowSpeechPayload(bytes.Repeat([]byte{0x48}, 4)) {
+ 		t.Error("mlow speech classification wrong")
+ 	}
+-	if !IsWhatsappOpusRtpPayload(120) || !IsWhatsappOpusRtpPayload(121) || IsWhatsappOpusRtpPayload(96) {
++	if !IsWhatsappOpusRtpPayload(120) || !IsWhatsappOpusRtpPayload(121) || !IsWhatsappOpusRtpPayload(122) ||
++		IsWhatsappOpusRtpPayload(96) || IsWhatsappOpusRtpPayload(123) {
+ 		t.Error("payload-type classification wrong")
+ 	}
+ }
+diff --git a/signaling/group.go b/signaling/group.go
+index 090b80b..8ef340d 100644
+--- a/signaling/group.go
++++ b/signaling/group.go
+@@ -117,6 +117,7 @@ type GroupCallRelayEndpoint struct {
+ 	Address     []byte
+ 	IPv4        string
+ 	Port        uint16
++	CrossRegion bool // LiteZapp: named by xtoken_id; its latency is reported as xlatency
+ }
+ 
+ // GroupCallEncRekey is one encrypted shared-key epoch delivered to this device.
+@@ -504,7 +505,7 @@ func parseGroupRelayEndpoint(node *waBinary.Node) (GroupCallRelayEndpoint, error
+ 		return endpoint, err
+ 	}
+ 	if !hasToken {
+-		if endpoint.TokenID, _, err = optionalUint32Attr(attrs, "xtoken_id"); err != nil {
++		if endpoint.TokenID, endpoint.CrossRegion, err = optionalUint32Attr(attrs, "xtoken_id"); err != nil {
+ 			return endpoint, err
+ 		}
+ 	}
+@@ -522,12 +523,13 @@ func parseGroupRelayEndpoint(node *waBinary.Node) (GroupCallRelayEndpoint, error
+ 
+ // GroupEncRekeyParams contains one direct shared-key epoch delivery.
+ type GroupEncRekeyParams struct {
+-	CallID        string
+-	To            types.JID
+-	CallCreator   types.JID
+-	TransactionID uint32
+-	RequestID     string
+-	DeviceKey     OfferDeviceKey
++	CallID         string
++	To             types.JID
++	CallCreator    types.JID
++	TransactionID  uint32
++	RequestID      string
++	DeviceKey      OfferDeviceKey
++	DeviceIdentity []byte // LiteZapp: obrigatório quando EncType=="pkmsg" de aparelho pareado
+ }
+ 
+ // BuildGroupEncRekey builds one keygen-v2 group epoch stanza.
+@@ -554,6 +556,12 @@ func BuildGroupEncRekey(params GroupEncRekeyParams) (waBinary.Node, error) {
+ 			{Tag: "enc", Attrs: waBinary.Attrs{"v": "2", "type": params.DeviceKey.EncType, "count": "0"}, Content: bytes.Clone(params.DeviceKey.Ciphertext)},
+ 		},
+ 	}
++	if len(params.DeviceIdentity) > 0 {
++		action.Content = append(action.Content.([]waBinary.Node), waBinary.Node{
++			Tag:     "device-identity",
++			Content: bytes.Clone(params.DeviceIdentity),
++		})
++	}
+ 	return callWrap(params.To, &params.RequestID, action), nil
+ }
+ 

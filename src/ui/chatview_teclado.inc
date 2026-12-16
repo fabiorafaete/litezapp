@@ -208,14 +208,20 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     return true
   # --- pesquisa ---
   if foco == hwndEditBusca and not altOn and not ctrlOn:
-    if msg.wParam == VK_UP:
-      discard SetFocus(hwndListConv)
-      if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0 and
-         SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int > 0:
-        discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+    if msg.wParam == VK_DOWN:          # desce direto aos resultados
+      if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
+        discard SetFocus(hwndBtnNovoStatus)
+        if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
+        return true
+      if listaConvIds.len > 0 or statusGruposVisiveis.len > 0 or abaCanaisAtiva():
+        discard SetFocus(hwndListConv)
+        if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0:
+          discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+      else:
+        falar(textoContagemConversas())
       return true
-    if msg.wParam == VK_DOWN:
-      return true                      # a pesquisa fica abaixo da lista: não pula para outro controle
+    if msg.wParam == VK_UP:
+      return true                      # é o topo: não deixa o Windows pular para outro controle
     if msg.wParam == VK_RETURN:
       dispararBuscaConteudo(true)
       return true
@@ -229,8 +235,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   # --- botão Novo status (guia Status) ---
   if foco == hwndBtnNovoStatus and not ctrlOn and not altOn and not shiftOn:
     if msg.wParam == VK_UP:
-      discard SetFocus(hwndTabs)
-      falar(nomeAbaAtual() & ".")
+      discard SetFocus(hwndEditBusca)
+      falar(rotuloBuscaAtual() & ".")
       return true
     if msg.wParam == VK_DOWN:
       discard SetFocus(hwndListConv)
@@ -249,8 +255,17 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListConv and msg.wParam == VK_APPS and not ctrlOn and not altOn:
     if not repetidaTecla: abrirMenuConversa()
     return true
-  # Seta para cima na primeira conversa não sai da lista (como toda lista do Windows): a lista se reordena
-  # sozinha quando chega mensagem, e sair dela sem querer confundia. Filtros e guias: Shift+Tab.
+  # Seta para cima na primeira linha -> pesquisa (ou botão Novo status na guia Status). Segurar a tecla para no topo.
+  if foco == hwndListConv and msg.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn and
+     SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
+    if repetidaTecla: return true
+    if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
+      discard SetFocus(hwndBtnNovoStatus)
+      if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
+    else:
+      discard SetFocus(hwndEditBusca)
+      falar(rotuloBuscaAtual() & ".")
+    return true
   if ctrlOn and not altOn and msg.wParam == ord('F').WPARAM and foco != hwndEditMsg:
     discard SetFocus(hwndEditBusca)
     falar(rotuloBuscaAtual() & ".")
@@ -264,7 +279,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       else: -1
     if abaIdx >= 0 and abaIdx < N_GUIAS:
       if not repetidaTecla:
-        selecionarAbaPorIndice(abaIdx, foco)
+        selecionarAbaPorIndice(abaIdx, foco, irParaLista = true)
       return true
 
   if foco == hwndEditMsg and not altOn and
@@ -303,6 +318,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       mencoesAtivas.setLen(0)
       msgIdAguardandoDownload = ""
       pararReproducao()
+      pararMidiaChat()
       atualizarBotaoReproduzir()
       enviarComando(CMD_FECHAR_CHAT)
       itemLigacao = 0
@@ -528,6 +544,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if not repetidaTecla: apagarAlvos()
     return true
 
+  if tratarTeclaMidia(msg.wParam, foco, ctrlOn, shiftOn, altOn): return true
+
   if foco == hwndListMsg and msg.wParam == ord('V').WPARAM:
     falar(alternarVelocidade())
     return true
@@ -549,6 +567,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if idx >= 0 and idx < msgsAtuais.len:
         if msg.wParam == VK_RETURN and msgEhEnquete(msgsAtuais[idx]):
           abrirEnquete(msgsAtuais[idx].id, chatAbertoId)
+        elif msgEhMidiaMpv(msgsAtuais[idx]):
+          reproduzirMidiaMsg(msgsAtuais[idx])   # vídeo e mensagem de áudio; a prévia segue em "Visualizar mídia"
         elif msg.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
           visualizarMidia(msgsAtuais[idx])
         elif msgEhReproduzivel(msgsAtuais[idx]):
@@ -644,7 +664,9 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   if code == LBN_DBLCLK and id == ID_LIST_MSG:
     let idx = indiceMsgSelecionada()
-    if idx >= 0 and idx < msgsAtuais.len and msgEhImagemVideo(msgsAtuais[idx]):
+    if idx >= 0 and idx < msgsAtuais.len and msgEhMidiaMpv(msgsAtuais[idx]):
+      reproduzirMidiaMsg(msgsAtuais[idx])
+    elif idx >= 0 and idx < msgsAtuais.len and msgEhImagemVideo(msgsAtuais[idx]):
       visualizarMidia(msgsAtuais[idx])
     elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
          qtdLinksMsg(msgsAtuais[idx]) > 0:

@@ -208,7 +208,7 @@ proc aplicarTextosConfiguracoes() =
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
   if hwndLblVolGeral != 0: setWinText(hwndLblVolGeral, t("Volume geral", "Overall volume", "Volumen general"))
-  if hwndLblVolLigacao != 0: setWinText(hwndLblVolLigacao, t("Volume do toque de chamada", "Ringtone volume", "Volumen del tono de llamada"))
+  if hwndLblVolLigacao != 0: setWinText(hwndLblVolLigacao, t("Volume do toque de ligação", "Ringtone volume", "Volumen del tono de llamada"))
   if hwndLblListaSons != 0: setWinText(hwndLblListaSons, t("Sons (setas para ouvir cada um)", "Sounds (arrows to hear each one)", "Sonidos (flechas para oír cada uno)"))
   if hwndListaSons != 0:
     let sel = SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int
@@ -368,7 +368,7 @@ proc tratarComandoSons(id, code: int) =
         discard SetFocus(hwndCbArquivoSel)
         discard SendMessageW(hwndCbArquivoSel, CB_SHOWDROPDOWN, TRUE.WPARAM, 0)
       else:
-        falar("Esse som é do próprio aplicativo e não pode ser trocado.")
+        falar(t("Esse som é do próprio aplicativo e não pode ser trocado.", "This sound belongs to the app and can't be changed.", "Este sonido es propio de la aplicación y no se puede cambiar."))
   of ID_CB_ARQUIVO_SEL:
     if code == CBN_SELCHANGE:
       let i = SendMessageW(hwndCbArquivoSel, CB_GETCURSEL, 0, 0).int
@@ -408,10 +408,10 @@ proc recarregarControlesDispositivos() =
     indiceDoNome(dispositivosEntradaCombo, config.dispositivoEntradaId()).WPARAM, 0)
 
 proc categoriaNivelMic(nivel: int): string =
-  if nivel <= 2: "sem som"
-  elif nivel < 20: "som baixo"
-  elif nivel < 60: "som médio"
-  else: "som alto"
+  if nivel <= 2: t("sem som", "no sound", "sin sonido")
+  elif nivel < 20: t("som baixo", "low sound", "sonido bajo")
+  elif nivel < 60: t("som médio", "medium sound", "sonido medio")
+  else: t("som alto", "loud sound", "sonido alto")
 
 proc pararTesteMicrofone() =
   if not testandoMic: return
@@ -419,7 +419,7 @@ proc pararTesteMicrofone() =
   discard KillTimer(hwndCfg, TIMER_FALA_MIC_ID)
   audio.pararTesteMicrofone()
   discard SendMessageW(hwndProgressMic, PBM_SETPOS, 0, 0)
-  setWinText(hwndBtnTestarMic, "Testar microfone")
+  setWinText(hwndBtnTestarMic, t("Testar microfone", "Test microphone", "Probar micrófono"))
   testandoMic = false
 
 proc tratarComandoDispositivos(id, code: int) =
@@ -433,7 +433,7 @@ proc tratarComandoDispositivos(id, code: int) =
       else:
         discard SendMessageW(hwndCbSaida, CB_SETCURSEL,
           indiceDoNome(dispositivosSaidaCombo, config.dispositivoSaidaId()).WPARAM, 0)
-        falar("Não foi possível trocar o dispositivo de saída agora.")
+        falar(t("Não foi possível trocar o dispositivo de saída agora.", "Couldn't change the output device right now.", "No se pudo cambiar el dispositivo de salida ahora."))
   of ID_CB_ENTRADA:
     if code == CBN_SELCHANGE:
       let i = SendMessageW(hwndCbEntrada, CB_GETCURSEL, 0, 0).int
@@ -443,7 +443,7 @@ proc tratarComandoDispositivos(id, code: int) =
   of ID_BTN_ATUALIZAR_DISP:
     if code == BN_CLICKED:
       recarregarControlesDispositivos()
-      falar("Lista de dispositivos atualizada.")
+      falar(t("Lista de dispositivos atualizada.", "Device list updated.", "Lista de dispositivos actualizada."))
   of ID_BTN_TESTAR_MIC:
     if code == BN_CLICKED:
       if testandoMic:
@@ -451,11 +451,11 @@ proc tratarComandoDispositivos(id, code: int) =
       elif audio.iniciarTesteMicrofone():
         discard SetTimer(hwndCfg, TIMER_MEDIDOR_MIC_ID, 100, nil)
         discard SetTimer(hwndCfg, TIMER_FALA_MIC_ID, 900, nil)
-        setWinText(hwndBtnTestarMic, "Parar teste")
-        falar("Testando microfone. Fale perto do microfone para ouvir o nível.")
+        setWinText(hwndBtnTestarMic, t("Parar teste", "Stop test", "Detener prueba"))
+        falar(t("Testando microfone. Fale perto do microfone para ouvir o nível.", "Testing microphone. Speak near the microphone to hear the level.", "Probando el micrófono. Habla cerca del micrófono para oír el nivel."))
         testandoMic = true
       else:
-        falar("Não foi possível abrir o microfone para teste.")
+        falar(t("Não foi possível abrir o microfone para teste.", "Couldn't open the microphone for testing.", "No se pudo abrir el micrófono para la prueba."))
   else: discard
 
 proc abrirUrl(url: string) =
@@ -722,7 +722,7 @@ proc criarAbaSons(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   result = @[]
   hwndLblVolGeral = rotulo(hInst, pai, "Volume geral", 16, y0 + 4, 150, 20)
   hwndTrackVolGeral = trackbarVolume(hInst, pai, ID_TRACK_VOL_GERAL, 170, y0, 280)
-  hwndLblVolLigacao = rotulo(hInst, pai, "Volume do toque de chamada", 16, y0 + 40, 150, 34)
+  hwndLblVolLigacao = rotulo(hInst, pai, "Volume do toque de ligação", 16, y0 + 40, 150, 34)
   hwndTrackVolLigacao = trackbarVolume(hInst, pai, ID_TRACK_VOL_LIGACAO, 170, y0 + 36, 280)
   result.add [hwndLblVolGeral, hwndTrackVolGeral, hwndLblVolLigacao, hwndTrackVolLigacao]
 

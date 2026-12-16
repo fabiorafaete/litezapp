@@ -5,7 +5,7 @@ nimcache/
 src/utils/manifesto_app.res
 
 # Gerados ao rodar o app
-log/
+/log/
 log_run.txt
 aceite.ok
 

@@ -84,6 +84,9 @@ const
   CMD_ENQUETE_CRIAR*  = 79 ## chatId, grupo, várias respostas, pergunta, opções (SEP_REG), com SEP_CAMPO
   CMD_AGENDAR*        = 80 ## chatId SEP_CAMPO grupo(1/0) SEP_CAMPO quando (Unix) SEP_CAMPO nome da conversa SEP_CAMPO texto
   CMD_DESAGENDAR*     = 81 ## id da mensagem agendada: cancela
+  CMD_CHAMADA_ADICIONAR* = 82 ## id da ligação SEP_CAMPO número/JID: convida mais alguém (vira chamada em grupo)
+  CMD_CHAMADA_ENTRAR* = 83    ## id da chamada em grupo em andamento SEP_CAMPO geração: entra de novo nela
+  CMD_LIGACOES_GRAVAR* = 84   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -139,6 +142,7 @@ const
   EV_CANAL_ACAO* = 57      ## idCanal SEP_CAMPO acao SEP_CAMPO ok(1/0) SEP_CAMPO detalhe (nome do canal, emoji ou erro)
   EV_ENQUETE* = 58         ## JSON da enquete: msgId, pergunta, maximo, opcoes [{id, nome}], votos [{de, nome, opcoes, eu}]
   EV_ENQUETE_VOTO* = 59    ## msgId da enquete que recebeu um voto (a tela pede os dados de novo, se estiver aberta)
+  EV_LIGACOES*         = 60 ## o registro das ligações mudou: a aba Ligações relê o banco
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'
@@ -152,6 +156,9 @@ const
   BOOT_MAX_VOZ          = 30
   BOOT_MAX_IMAGENS      = 10
   BOOT_MAX_DOCS         = 5
+  ## Só com "Baixar mídias automaticamente" marcada. Mensagem de voz maior que isto e vídeo baixam apenas
+  ## quando a pessoa abre, salva ou dá play.
+  BOOT_MAX_BYTES_VOZ    = 5 * 1024 * 1024
   BOOT_MAX_FALHAS_SEGUIDAS = 8
 
   HIST_PAUSA_SEG        = 3.0    ## respiro entre um passo e outro do histórico em segundo plano
@@ -171,8 +178,10 @@ var
   filaEv, filaCmd: Fila
   hwndDestino: int = 0
   encerrandoApp: bool = false
+  eventoCmd: HANDLE = CreateEventW(nil, FALSE, FALSE, nil) ## acorda threadWpp na hora (Q6a: sem sleep 20+40 ms)
 
 initLock(lockFilas)
+if eventoCmd != 0: definirEventoFilaNeonize(cast[pointer](eventoCmd))
 
 proc novoItem(kind: int, s: string): Item =
   result.kind = kind
@@ -251,6 +260,14 @@ proc enviarComando*(kind: int, s: string = "") =
     empurrar(filaCmd, novoItem(kind, s))
   finally:
     release(lockFilas)
+  if eventoCmd != 0:
+    discard SetEvent(eventoCmd)
+
+proc aguardarComandoWpp(ms: int = 20) =
+  if eventoCmd != 0:
+    discard WaitForSingleObject(eventoCmd, DWORD(ms))
+  else:
+    sleep(ms)
 
 proc notificarRetomada*() =
   enviarComando(CMD_RETOMAR)
