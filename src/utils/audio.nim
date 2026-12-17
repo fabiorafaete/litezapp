@@ -74,6 +74,8 @@ static size_t g_micCap = 0;
 static bool g_isCapturing = false;
 static char* g_capBuffer = NULL;
 static size_t g_capSize = 0;
+static int g_capCanais = 1;   /* 1 = microfone (mono); 2 = som do computador (estéreo) */
+int lz_cap_canais(void) { return g_capCanais; }
 static size_t g_capCap = 0;
 static volatile int g_capPaused = 0;
 static int g_capDeviceLigado = 0;
@@ -148,23 +150,28 @@ static void lz_misturar_microfone(void) {
         g_micCap = 0;
         return;
     }
-    size_t nL = g_capSize / 2;
-    size_t nM = g_micSize / 2;
+    /* O microfone é mono: a mesma voz vai nos dois lados do som do computador. */
+    size_t ch = g_capCanais > 1 ? 2 : 1;
+    size_t nL = g_capSize / 2 / ch;     /* quadros do computador */
+    size_t nM = g_micSize / 2;          /* quadros do microfone */
     size_t n = nL > nM ? nL : nM;
-    int16_t* out = (int16_t*)malloc(n * 2);
+    int16_t* out = (int16_t*)malloc(n * ch * 2);
     if (!out) return;
     int16_t* loop = (int16_t*)g_capBuffer;
     int16_t* mic = (int16_t*)g_micBuffer;
     for (size_t i = 0; i < n; i++) {
-        int32_t s = (i < nL ? (int32_t)loop[i] : 0) + (i < nM ? (int32_t)mic[i] : 0);
-        if (s > 32767) s = 32767;
-        if (s < -32768) s = -32768;
-        out[i] = (int16_t)s;
+        int32_t m = i < nM ? (int32_t)mic[i] : 0;
+        for (size_t c = 0; c < ch; c++) {
+            int32_t s = (i < nL ? (int32_t)loop[i * ch + c] : 0) + m;
+            if (s > 32767) s = 32767;
+            if (s < -32768) s = -32768;
+            out[i * ch + c] = (int16_t)s;
+        }
     }
     free(g_capBuffer);
     g_capBuffer = (char*)out;
-    g_capSize = n * 2;
-    g_capCap = n * 2;
+    g_capSize = n * ch * 2;
+    g_capCap = n * ch * 2;
     free(g_micBuffer);
     g_micBuffer = NULL;
     g_micSize = 0;
@@ -325,6 +332,7 @@ void lz_monitor_microfone_parar(void) {
 int start_miniaudio_capture(void) {
     if (g_isCapturing) return -1;
     g_capSize = 0;
+    g_capCanais = 1;
     g_capPaused = 0;
     g_capNivelAtual = 0.0f;
     if (!g_capBuffer) {
@@ -374,6 +382,7 @@ int start_miniaudio_capture(void) {
 int start_miniaudio_loopback(int comMic) {
     if (g_isCapturing) return -1;
     g_capSize = 0;
+    g_capCanais = 2;
     g_capPaused = 0;
     g_capNivelAtual = 0.0f;
     g_micAtivo = 0;
@@ -387,9 +396,9 @@ int start_miniaudio_loopback(int comMic) {
 
     ma_device_config config = ma_device_config_init(ma_device_type_loopback);
     config.capture.format    = ma_format_s16;
-    config.capture.channels  = 1;
+    config.capture.channels  = 2;
     config.playback.format   = ma_format_s16;
-    config.playback.channels = 1;
+    config.playback.channels = 2;
     config.sampleRate        = 48000;
     config.dataCallback      = ma_capture_data_callback;
 
@@ -500,39 +509,46 @@ static HRESULT STDMETHODCALLTYPE lz_h_done(void* This, void* op) {
     return 0;
 }
 
-static void lz_pb_emit(int idx, float mono) {
+static int16_t lz_pb_s16(float x) {
+    int32_t s = (int32_t)(x * 32767.0f);
+    if (s > 32767) s = 32767;
+    if (s < -32768) s = -32768;
+    return (int16_t)s;
+}
+
+static void lz_pb_emit(int idx, float esq, float dir) {
     if (g_pbRate[idx] < 1000) g_pbRate[idx] = 48000;
     g_pbFase[idx] += 48000.0 / (double)g_pbRate[idx];
     while (g_pbFase[idx] >= 1.0) {
         g_pbFase[idx] -= 1.0;
-        int32_t s = (int32_t)(mono * 32767.0f);
-        if (s > 32767) s = 32767;
-        if (s < -32768) s = -32768;
-        int16_t v = (int16_t)s;
-        if (g_pbSize[idx] + 2 > g_pbLim[idx]) {
+        int16_t v[2] = { lz_pb_s16(esq), lz_pb_s16(dir) };
+        if (g_pbSize[idx] + 4 > g_pbLim[idx]) {
             size_t ncap = g_pbLim[idx] ? g_pbLim[idx] * 2 : 1024 * 128;
             char* nb = (char*)realloc(g_pbBuf[idx], ncap);
             if (!nb) return;
             g_pbBuf[idx] = nb;
             g_pbLim[idx] = ncap;
         }
-        memcpy(g_pbBuf[idx] + g_pbSize[idx], &v, 2);
-        g_pbSize[idx] += 2;
+        memcpy(g_pbBuf[idx] + g_pbSize[idx], v, 4);
+        g_pbSize[idx] += 4;
     }
 }
 
 static void lz_pb_quadro(int idx, const BYTE* data, UINT32 frames, DWORD flags) {
     int ch = g_pbCh[idx] > 0 ? g_pbCh[idx] : 1;
     for (UINT32 i = 0; i < frames; i++) {
-        float acc = 0.0f;
-        if (!(flags & 2)) {
-            for (int c = 0; c < ch; c++) {
-                if (g_pbFloat[idx]) acc += ((const float*)data)[i * ch + c];
-                else acc += ((const int16_t*)data)[i * ch + c] / 32768.0f;
+        float esq = 0.0f, dir = 0.0f;
+        if (!(flags & 2)) {   /* 2 = silêncio */
+            int cd = ch >= 2 ? 1 : 0;
+            if (g_pbFloat[idx]) {
+                esq = ((const float*)data)[i * ch];
+                dir = ((const float*)data)[i * ch + cd];
+            } else {
+                esq = ((const int16_t*)data)[i * ch] / 32768.0f;
+                dir = ((const int16_t*)data)[i * ch + cd] / 32768.0f;
             }
-            acc /= (float)ch;
         }
-        lz_pb_emit(idx, acc);
+        lz_pb_emit(idx, esq, dir);
     }
 }
 
@@ -713,6 +729,7 @@ int start_captura_processos(const uint32_t* pids, int n, int comMic) {
     if (g_isCapturing || !pids || n < 1) return -1;
     if (n > LZ_NPROC) n = LZ_NPROC;
     g_capSize = 0;
+    g_capCanais = 2;
     g_capPaused = 0;
     g_micAtivo = 0;
     g_micSize = 0;
@@ -1079,9 +1096,9 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
     OpusEncoder* encoder = opus_encoder_create(sample_rate, channels, OPUS_APPLICATION_VOIP, &err);
     if (err != OPUS_OK || !encoder) return -1;
 
-    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000));
+    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(channels == 2 ? 128000 : 64000));
     opus_encoder_ctl(encoder, OPUS_SET_VBR(1));
-    opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
+    opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(channels == 2 ? OPUS_SIGNAL_MUSIC : OPUS_SIGNAL_VOICE));
 
     int lookahead = 0;
     opus_encoder_ctl(encoder, OPUS_GET_LOOKAHEAD(&lookahead));
@@ -1166,6 +1183,7 @@ proc start_miniaudio_capture(): cint {.importc, nodecl.}
 proc start_miniaudio_loopback(comMic: cint): cint {.importc, nodecl.}
 proc start_captura_processos(pids: ptr uint32, n: cint, comMic: cint): cint {.importc, nodecl.}
 proc stop_miniaudio_capture(outData: ptr pointer): csize_t {.importc, nodecl.}
+proc lz_cap_canais(): cint {.importc, nodecl.}
 proc pause_miniaudio_capture(p: cint) {.importc, nodecl.}
 proc lz_audio_listar_dispositivos(tipoCaptura: cint, outNomes: pointer, maxN: cint): cint {.importc, nodecl.}
 proc lz_audio_definir_entrada_preferida(nome: cstring) {.importc, nodecl.}
@@ -2092,7 +2110,7 @@ proc pararGravacao*(enviar: bool, somEnvio = true): string =
     except Exception: discard
 
   let numSamples = pcmSize div csize_t(sizeof(int16))
-  let res = gravar_pcm_para_ogg_opus(arqOgg.cstring, cast[ptr int16](pcmData), numSamples.csize_t, 48000, 1)
+  let res = gravar_pcm_para_ogg_opus(arqOgg.cstring, cast[ptr int16](pcmData), numSamples.csize_t, 48000, lz_cap_canais())
   
   {.emit: "free(`pcmData`);".}
 
