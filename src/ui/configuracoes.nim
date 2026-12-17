@@ -19,6 +19,7 @@ import midia
 import std/os
 import atualizadorapp
 import versao
+import configview
 
 const
   CLASSE = "LitZapConfiguracoesClass"
@@ -26,12 +27,13 @@ const
   LARGURA = 560
   ALTURA_RODAPE = 44   ## faixa fixa no fim da janela com os botões OK/Cancelar, fora das abas
   ALTURA = 460 + ALTURA_RODAPE
-  N_ABAS = 5
+  N_ABAS = 6
   ABA_GERAL = 0
   ABA_SONS = 1
   ABA_DISPOSITIVOS = 2
   ABA_MIDIA = 3
-  ABA_SOBRE = 4
+  ABA_TRANSCRICAO = 4
+  ABA_SOBRE = 5
   # Mensagens do controle de abas (SysTabControl32) — mesmos valores de ui/chatview.nim, repetidos
   # aqui para não criar uma dependência entre os dois módulos.
   TABM_INSERIR = 0x133E   # TCM_INSERTITEMW
@@ -89,6 +91,12 @@ const
   ID_BTN_ABRIR_PASTA_MIDIA = 500
   ID_BTN_LIMPAR_MIDIA      = 501
   ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
+  # Controles da aba Transcrições (as escolhas ficam em ui/configview.nim)
+  ID_CHK_TRANSCREVER   = 800
+  ID_BTN_TRANS_MOTOR   = 801
+  ID_BTN_TRANS_QUALID  = 802   ## no computador; ocupa o mesmo lugar da chave (só um aparece)
+  ID_BTN_TRANS_CHAVE   = 803   ## online
+  ID_BTN_TRANS_IDIOMA  = 804
   # Controles da aba Sobre
   ID_BTN_VERIFICAR_AGORA = 600
   ID_BTN_DEV_BASE        = 610   ## + índice em DESENVOLVEDORES
@@ -146,6 +154,8 @@ var
   hwndBtnOk, hwndBtnCancelar: HWND
   hwndChkBaixarMidias, hwndLblMidia, hwndLblVersao, hwndLblCreditos: HWND
   hwndBtnDev: array[3, HWND]
+  # Controles da aba Transcrições
+  hwndChkTranscrever, hwndBtnTransMotor, hwndBtnTransQualid, hwndBtnTransChave, hwndBtnTransIdioma: HWND
 
 type
   SnapshotConfig = object
@@ -167,6 +177,7 @@ proc nomesAbas(): array[N_ABAS, string] =
    t("Sons do Aplicativo", "App sounds", "Sonidos de la app"),
    t("Dispositivos de Som", "Sound devices", "Dispositivos de sonido"),
    t("Armazenamento de mídia", "Media storage", "Almacenamiento"),
+   t("Transcrições", "Transcripts", "Transcripciones"),
    t("Sobre", "About", "Acerca de")]
 
 proc nomesTemas(): array[3, string] =
@@ -264,6 +275,12 @@ proc aplicarTextosConfiguracoes() =
   if btnAbrir != 0: setWinText(btnAbrir, t("Abrir pasta", "Open folder", "Abrir carpeta"))
   let btnLimpar = GetDlgItem(hwndCfg, ID_BTN_LIMPAR_MIDIA)
   if btnLimpar != 0: setWinText(btnLimpar, t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"))
+  if hwndChkTranscrever != 0:
+    setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz", "Transcribe voice messages", "Transcribir mensajes de voz"))
+    setWinText(hwndBtnTransMotor, textoTranscricaoMotor())
+    setWinText(hwndBtnTransQualid, textoTranscricaoQualidade())
+    setWinText(hwndBtnTransChave, textoTranscricaoChave())
+    setWinText(hwndBtnTransIdioma, textoTranscricaoIdioma())
   if hwndLblVersao != 0: setWinText(hwndLblVersao, t("LiteZapp versão ", "LiteZapp version ", "LiteZapp versión ") & VERSAO_APP)
   let btnVer = GetDlgItem(hwndCfg, ID_BTN_VERIFICAR_AGORA)
   if btnVer != 0: setWinText(btnVer, t("Verificar atualizações agora", "Check for updates now", "Buscar actualizaciones ahora"))
@@ -284,11 +301,19 @@ proc centralizar(hwnd, hOwner: HWND, w, h: int) =
   else:
     discard SetWindowPos(hwnd, 0, 200, 200, w.int32, h.int32, SWP_NOZORDER)
 
+proc mostrarBotoesTranscricao(abaVisivel: bool) =
+  ## Qualidade (no computador) e Chave (online) ficam no mesmo lugar: só um aparece, conforme onde transcrever.
+  if hwndBtnTransQualid == 0: return
+  let online = transcricaoOnline()
+  discard ShowWindow(hwndBtnTransQualid, if abaVisivel and not online: SW_SHOW else: SW_HIDE)
+  discard ShowWindow(hwndBtnTransChave, if abaVisivel and online: SW_SHOW else: SW_HIDE)
+
 proc mostrarAba(indice: int) =
   for i, pagina in paginas:
     let visivel = i == indice
     for h in pagina:
       discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
+  mostrarBotoesTranscricao(indice == ABA_TRANSCRICAO)
   if indice != ABA_SONS and hwndCbArquivoSel != 0:
     discard ShowWindow(hwndCbArquivoSel, SW_HIDE)   # fora de `paginas`: "Alterar som" é quem o mostra
 
@@ -620,6 +645,33 @@ proc tratarComandoMidia(id, code: int) =
       config.definirBaixarMidiasAuto(checkboxMarcado(hwndChkBaixarMidias))
   else: discard
 
+proc atualizarAbaTranscricao() =
+  marcarCheckbox(hwndChkTranscrever, transcricaoLigada())
+  setWinText(hwndBtnTransMotor, textoTranscricaoMotor())
+  setWinText(hwndBtnTransQualid, textoTranscricaoQualidade())
+  setWinText(hwndBtnTransChave, textoTranscricaoChave())
+  setWinText(hwndBtnTransIdioma, textoTranscricaoIdioma())
+  let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
+  mostrarBotoesTranscricao(aba == ABA_TRANSCRICAO)
+
+proc tratarComandoTranscricao(id, code: int) =
+  if code != BN_CLICKED: return
+  case id
+  of ID_CHK_TRANSCREVER:
+    definirTranscricaoLigada(checkboxMarcado(hwndChkTranscrever))
+    return
+  of ID_BTN_TRANS_MOTOR: escolherMotorTranscricao(hwndCfg)
+  of ID_BTN_TRANS_QUALID: escolherQualidadeTranscricao(hwndCfg)
+  of ID_BTN_TRANS_CHAVE: pedirChaveTranscricao(hwndCfg)
+  of ID_BTN_TRANS_IDIOMA: escolherIdiomaTranscricao(hwndCfg)
+  else: return
+  atualizarAbaTranscricao()
+  # Volta ao botão usado; se ele sumiu (trocou entre computador e online), vai para "Onde transcrever".
+  var alvo = GetDlgItem(hwndCfg, id.int32)
+  if alvo == 0 or IsWindowVisible(alvo) == 0: alvo = hwndBtnTransMotor
+  discard SetFocus(alvo)
+  if not leitorDeTelaAtivo(): falar(getWinText(alvo))
+
 proc tratarComandoSobre(id, code: int) =
   if id == ID_BTN_VERIFICAR_AGORA:
     if code == BN_CLICKED: atualizadorapp.verificarAtualizacoes(hwndCfg, true)
@@ -747,6 +799,7 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   recarregarControlesGeral()
   recarregarControlesSons()
   recarregarControlesDispositivos()
+  desfazerTranscricao()
 
 proc tratarComandoRodape(id, code: int) =
   case id
@@ -773,6 +826,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     tratarComandoSons(id, code)
     tratarComandoDispositivos(id, code)
     tratarComandoMidia(id, code)
+    tratarComandoTranscricao(id, code)
     tratarComandoSobre(id, code)
     tratarComandoRodape(id, code)
     return 0
@@ -930,6 +984,20 @@ proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
   result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar]
 
+proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
+  let y0 = Y_CONTEUDO
+  let larg = (LARGURA - 48).int32
+  proc botao(id, y, h: int): HWND =
+    CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
+      16, y.int32, larg, h.int32, pai, cast[HMENU](id), hInst, nil)
+  hwndChkTranscrever = checkbox(hInst, pai, "Transcrever mensagens de voz", ID_CHK_TRANSCREVER, 16, y0, 440)
+  hwndBtnTransMotor = botao(ID_BTN_TRANS_MOTOR, y0 + 36, 44)
+  hwndBtnTransQualid = botao(ID_BTN_TRANS_QUALID, y0 + 88, 44)
+  hwndBtnTransChave = botao(ID_BTN_TRANS_CHAVE, y0 + 88, 44)
+  hwndBtnTransIdioma = botao(ID_BTN_TRANS_IDIOMA, y0 + 140, 54)
+  # Qualidade e Chave ficam fora de `paginas`: mostrarBotoesTranscricao decide qual aparece.
+  result = @[hwndChkTranscrever, hwndBtnTransMotor, hwndBtnTransIdioma]
+
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   hwndLblVersao = rotulo(hInst, pai, "LiteZapp versão " & VERSAO_APP, 16, y0, 300, 20)
@@ -988,8 +1056,8 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   paginas[ABA_SONS] = criarAbaSons(hInst, hwnd)
   paginas[ABA_DISPOSITIVOS] = criarAbaDispositivos(hInst, hwnd)
   paginas[ABA_MIDIA] = criarAbaMidia(hInst, hwnd)
+  paginas[ABA_TRANSCRICAO] = criarAbaTranscricao(hInst, hwnd)
   paginas[ABA_SOBRE] = criarAbaSobre(hInst, hwnd)
-  # Todas as 5 abas do modelo já têm conteúdo real — nenhum índice de ABAS sobra para placeholder.
 
   # Rodapé: fora de `paginas`, então fica visível em qualquer aba (mostrarAba não os esconde).
   hwndBtnOk = CreateWindowW("BUTTON", "OK", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
@@ -1004,6 +1072,9 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnOk, hFont)
   setFont(hwndBtnCancelar, hFont)
   setFont(hwndCbArquivoSel, hFont)   ## fora de `paginas` (fica escondido até "Alterar som" abrir)
+  setFont(hwndBtnTransQualid, hFont)
+  setFont(hwndBtnTransChave, hFont)
+  marcarCheckbox(hwndChkTranscrever, transcricaoLigada())
   recarregarControlesGeral()
   recarregarControlesSons()
   recarregarControlesDispositivos()
@@ -1015,6 +1086,7 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
     return
   let hInst = cast[HINSTANCE](GetModuleHandle(nil))
   registrarClasse(hInst)
+  iniciarTranscricao(hwndOwner)   # lê a transcrição salva e guarda a cópia para o Cancelar
   hwndCfg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Configurações", "Settings", "Ajustes"),
     WS_POPUP or WS_CAPTION or WS_SYSMENU,
     0, 0, LARGURA, ALTURA, hwndOwner, 0, hInst, nil)
