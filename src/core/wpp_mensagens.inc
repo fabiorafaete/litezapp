@@ -556,12 +556,26 @@ proc resolverNomeContatoMsg(e: Estado, jidRaw, pushname: string): string =
   if ehNumeroOculto(pushname): return numeroOcultoLegivel(pushname)
   NOME_LID_DESCONHECIDO
 
+proc guardarTituloDaPrevia(em: PbE2EMessage) =
+  ## A prévia do WhatsApp já trouxe o título do link: o botão "Reproduzir vídeo" usa, sem buscar na internet.
+  if em.tituloLink.len == 0: return
+  try:
+    let titulo = limparTitulo(em.tituloLink)
+    if titulo.len == 0: return
+    for l in extrairLinks(em.text):
+      var v: InfoVideo
+      if analisarVideo(l.url, v):      # a prévia é do primeiro link
+        guardarTituloVideo(v.urlPagina, titulo)
+      return
+  except Exception: registrarExcecao("Título da prévia do link")
+
 proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo: bool,
                       rawTs: int64, ack: int, pushName: string, em: PbE2EMessage): MsgInfo =
   var ehAudio = false
   var dur = 0
   let txt = textoDeE2E(em, ehAudio, dur)
   if txt.len == 0: return
+  guardarTituloDaPrevia(em)
   let ts = normalizarTempoSeg(rawTs)
   var menc: seq[string]
   for mj in em.ctx.mentionedJids:

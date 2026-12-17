@@ -1,7 +1,7 @@
 ## LiteZapp — janela principal e telas de autenticação.
 import winim/lean
 import std/[strutils, os]
-import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
+import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, videoweb, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
 import setaslistas
 import atualizadorapp
 import dialogoatualizacao
@@ -682,6 +682,12 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_MIDIA_CHAT:
       aoEventoMidiaChat()
       return 0
+    of WM_VIDEO_WEB:
+      aoEventoVideoWeb()
+      return 0
+    of WM_TITULO_VIDEO:
+      aoTituloVideo()
+      return 0
     of WM_WPP_EVENTO:
       var k = 0
       var s = ""
@@ -1057,6 +1063,7 @@ proc main() =
       except Exception:
         registrarExcecao("Erro no laço de mensagens")
     encerrarStatusPlayer()
+    encerrarVideoWeb()
     encerrarDownloadModelo()
     encerrarTranscricao()
     aguardarEncerramentoWpp(10.0)   # deixa o thread do backend fechar banco e sessão Neonize

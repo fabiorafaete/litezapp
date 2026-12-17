@@ -88,6 +88,7 @@ const
   CMD_CHAMADA_ENTRAR* = 83    ## id da chamada em grupo em andamento SEP_CAMPO geração: entra de novo nela
   CMD_LIGACOES_GRAVAR* = 84   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
   CMD_CONTATOS_ENVIAR* = 85   ## chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG)
+  CMD_TITULO_VIDEO*   = 86    ## endereço do vídeo SEP_CAMPO título: guarda no banco (botão "Reproduzir vídeo")
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -370,6 +371,7 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 83: "CMD_CHAMADA_ENTRAR"
   of 84: "CMD_LIGACOES_GRAVAR"
   of 85: "CMD_CONTATOS_ENVIAR"
+  of 86: "CMD_TITULO_VIDEO"
   of 99: "CMD_ENCERRAR"
   else: "#" & $k
 

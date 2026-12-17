@@ -234,6 +234,7 @@ proc atualizarBarraVoz()
 proc atualizarBotaoReproduzir*()
 proc preencherMsgs*(payload: string)
 proc redesenharMarcas(i: int = -1)
+proc linhaDaMsg(i: int): int
 proc atualizarConversasComMeusContatos()
 proc fecharSeletorMencoes*(anunciar: bool = false)
 
@@ -246,6 +247,7 @@ proc listaAviso(texto: string) =
 
 proc resetarHistorico() =
   limparSel()
+  esquecerPedidosTitulo()
   todasMsgs.setLen(0)
   idPrimeiraVisivel = ""
   fimHistorico = false
@@ -664,7 +666,9 @@ proc focarMensagensDesdeNaoLidas() =
   ## A seleção muda antes do foco, para a fala do foco ser a mensagem certa.
   let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
   if total > 0:
-    let sel = if naoLidasAoEntrar > 0: max(0, total - naoLidasAoEntrar) else: total - 1
+    # Conta em mensagens, não em linhas: o botão de vídeo também é uma linha.
+    let sel = if naoLidasAoEntrar > 0 and linhaMsg.len > 0: linhaDaMsg(max(0, msgsAtuais.len - naoLidasAoEntrar))
+              else: total - 1
     discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
   discard SetFocus(hwndListMsg)
 

@@ -24,6 +24,8 @@ proc msgEhReproduzivel(m: MsgUi): bool =
 
 proc pararMidiaChat*() =
   ## Para a mensagem de áudio/vídeo, oculta o painel de vídeo e destrói a instância da libmpv.
+  ## O vídeo de link (WebView2) para junto: quem chama daqui quer a conversa sem nenhuma mídia aberta.
+  pararVideoDeLink()
   let antes = if midiaMsgId.len > 0: midiaMsgId else: midiaAguardandoId
   midiaAguardandoId = ""
   midiaMsgId = ""
@@ -44,7 +46,8 @@ proc indiceMsgSelecionada*(): int =
   if row >= 0 and row < linhaMsg.len: linhaMsg[row] else: -1
 
 proc linhaDaMsg(i: int): int =
-  for r in 0 ..< linhaMsg.len:
+  ## Linha da própria mensagem. Os botões de vídeo dela, quando há, ficam nas linhas logo acima.
+  for r in countdown(linhaMsg.len - 1, 0):
     if linhaMsg[r] == i: return r
   -1
 

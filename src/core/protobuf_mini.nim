@@ -101,6 +101,7 @@ type
     temporariasTs*: int64  ## quando a mudança foi feita (ephemeralSettingTimestamp); 0 = não informado
     pollOpcoes*: seq[string] ## kind "poll": nomes das opções (a pergunta fica em `text`)
     pollMax*: int          ## kind "poll": selectableOptionsCount (1 = uma resposta; 0 = várias)
+    tituloLink*: string    ## título da prévia do link (ExtendedTextMessage.title)
     contatos*: seq[PbContato] ## kind "contact": o contato (ContactMessage) ou a lista (ContactsArrayMessage)
 
   PbNeonizeMessage* = object
@@ -645,6 +646,8 @@ proc decodificarExtendedText(buf: string): PbE2EMessage =
     case campo
     of 1:
       if wt == 2: result.text = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
+    of 6:
+      if wt == 2: result.tituloLink = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
     of 17:
       if wt == 2: result.ctx = decodificarContextInfo(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
     else:

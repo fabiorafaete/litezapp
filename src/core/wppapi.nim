@@ -10,6 +10,8 @@ import chamadas except duracaoPorExtenso   # regras das ligações de voz e víd
 import registroligacoes                     # registro das ligações (aba Ligações)
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)
+from linkregras import extrairLinks
+from regras_player import InfoVideo, analisarVideo, limparTitulo
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe, tipoDeEnvio
 export registro
 
@@ -184,6 +186,9 @@ proc threadWpp*() {.thread.} =
         of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
         of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
         of CMD_CONTATOS_ENVIAR: cmdContatosEnviar(e, s)
+        of CMD_TITULO_VIDEO:
+          let pTit = s.split(SEP_CAMPO, 1)
+          if pTit.len == 2: guardarTituloVideo(pTit[0], pTit[1])
         of CMD_AGENDAR: cmdAgendar(e, s)
         of CMD_DESAGENDAR: cmdDesagendar(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)

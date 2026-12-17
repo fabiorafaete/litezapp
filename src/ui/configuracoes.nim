@@ -23,15 +23,16 @@ import versao
 const
   CLASSE = "LitZapConfiguracoesClass"
   ID_TAB = 1
-  LARGURA = 560
+  LARGURA = 640
   ALTURA_RODAPE = 44   ## faixa fixa no fim da janela com os botões OK/Cancelar, fora das abas
   ALTURA = 460 + ALTURA_RODAPE
-  N_ABAS = 5
+  N_ABAS = 6
   ABA_GERAL = 0
   ABA_SONS = 1
   ABA_DISPOSITIVOS = 2
   ABA_MIDIA = 3
-  ABA_SOBRE = 4
+  ABA_REPRODUCAO = 4
+  ABA_SOBRE = 5
   # Mensagens do controle de abas (SysTabControl32) — mesmos valores de ui/chatview.nim, repetidos
   # aqui para não criar uma dependência entre os dois módulos.
   TABM_INSERIR = 0x133E   # TCM_INSERTITEMW
@@ -89,6 +90,8 @@ const
   ID_BTN_ABRIR_PASTA_MIDIA = 500
   ID_BTN_LIMPAR_MIDIA      = 501
   ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
+  # Controles da aba Reprodução
+  ID_CHK_VIDEO_LINK        = 550   ## desmarcado por padrão: vídeo de link tocado dentro da conversa
   # Controles da aba Sobre
   ID_BTN_VERIFICAR_AGORA = 600
   ID_BTN_DEV_BASE        = 610   ## + índice em DESENVOLVEDORES
@@ -144,13 +147,14 @@ var
   silenciarListaSons = false
   # Rodapé
   hwndBtnOk, hwndBtnCancelar: HWND
+  hwndChkVideoLink: HWND
   hwndChkBaixarMidias, hwndLblMidia, hwndLblVersao, hwndLblCreditos: HWND
   hwndBtnDev: array[3, HWND]
 
 type
   SnapshotConfig = object
     idioma: config.Idioma
-    autostart, minimizar, confirmar, autoUpdate, notificacao, baixarMidias: bool
+    autostart, minimizar, confirmar, autoUpdate, notificacao, baixarMidias, videoLink: bool
     tema: config.Tema
     dispositivoSaida, dispositivoEntrada: string
     volumeGeral, volumeLigacao: int
@@ -167,6 +171,7 @@ proc nomesAbas(): array[N_ABAS, string] =
    t("Sons do Aplicativo", "App sounds", "Sonidos de la app"),
    t("Dispositivos de Som", "Sound devices", "Dispositivos de sonido"),
    t("Armazenamento de mídia", "Media storage", "Almacenamiento"),
+   t("Reprodução", "Playback", "Reproducción"),
    t("Sobre", "About", "Acerca de")]
 
 proc nomesTemas(): array[3, string] =
@@ -256,6 +261,7 @@ proc aplicarTextosConfiguracoes() =
   if hwndLblTesteMic != 0: setWinText(hwndLblTesteMic, t("Teste do microfone", "Microphone test", "Prueba del micrófono"))
   if hwndBtnTestarMic != 0: setWinText(hwndBtnTestarMic, t("Testar microfone", "Test microphone", "Probar micrófono"))
   if hwndChkBaixarMidias != 0: setWinText(hwndChkBaixarMidias, t("Baixar mídias automaticamente", "Download media automatically", "Descargar archivos automáticamente"))
+  if hwndChkVideoLink != 0: setWinText(hwndChkVideoLink, t("Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)", "Try to play videos from links (YouTube, TikTok, and others)", "Intentar reproducir videos desde el enlace (YouTube, TikTok y otros)"))
   if hwndLblMidia != 0: setWinText(hwndLblMidia, t(
     "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
     "Folder where LiteZapp keeps media downloaded from WhatsApp:",
@@ -620,6 +626,10 @@ proc tratarComandoMidia(id, code: int) =
       config.definirBaixarMidiasAuto(checkboxMarcado(hwndChkBaixarMidias))
   else: discard
 
+proc tratarComandoReproducao(id, code: int) =
+  if id == ID_CHK_VIDEO_LINK and code == BN_CLICKED:
+    config.definirVideoNaConversa(checkboxMarcado(hwndChkVideoLink))
+
 proc tratarComandoSobre(id, code: int) =
   if id == ID_BTN_VERIFICAR_AGORA:
     if code == BN_CLICKED: atualizadorapp.verificarAtualizacoes(hwndCfg, true)
@@ -680,6 +690,7 @@ proc tratarComandoGeral(id, code: int) =
           MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) == IDYES:
         capturandoAtalho = false
         config.restaurarPadroes()
+        marcarCheckbox(hwndChkVideoLink, config.videoNaConversa())
         if autostart.autostartAtivo(): discard autostart.definirAutostart(false)
         tema.recarregar()
         discard audio.definirDispositivoSaida("")   # restaurarPadroes() já zerou os dois no config.cfg;
@@ -701,6 +712,7 @@ proc capturarSnapshot(): SnapshotConfig =
   result.autoUpdate = config.verificarAtualizacoesAuto()
   result.notificacao = config.mostrarNotificacaoMensagem()
   result.baixarMidias = config.baixarMidiasAuto()
+  result.videoLink = config.videoNaConversa()
   result.dispositivoSaida = config.dispositivoSaidaId()
   result.dispositivoEntrada = config.dispositivoEntradaId()
   result.volumeGeral = sons.volumeSons()
@@ -729,6 +741,8 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   config.definirMostrarNotificacaoMensagem(s.notificacao)
   config.definirBaixarMidiasAuto(s.baixarMidias)
   marcarCheckbox(hwndChkBaixarMidias, s.baixarMidias)
+  config.definirVideoNaConversa(s.videoLink)
+  marcarCheckbox(hwndChkVideoLink, s.videoLink)
   if audio.definirDispositivoSaida(s.dispositivoSaida):
     config.definirDispositivoSaidaId(s.dispositivoSaida)
   audio.definirDispositivoEntrada(s.dispositivoEntrada)
@@ -773,6 +787,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     tratarComandoSons(id, code)
     tratarComandoDispositivos(id, code)
     tratarComandoMidia(id, code)
+    tratarComandoReproducao(id, code)
     tratarComandoSobre(id, code)
     tratarComandoRodape(id, code)
     return 0
@@ -930,6 +945,12 @@ proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
   result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar]
 
+proc criarAbaReproducao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
+  hwndChkVideoLink = checkbox(hInst, pai, "Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)",
+    ID_CHK_VIDEO_LINK, 16, Y_CONTEUDO, 580)
+  marcarCheckbox(hwndChkVideoLink, config.videoNaConversa())
+  result = @[hwndChkVideoLink]
+
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   hwndLblVersao = rotulo(hInst, pai, "LiteZapp versão " & VERSAO_APP, 16, y0, 300, 20)
@@ -988,8 +1009,9 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   paginas[ABA_SONS] = criarAbaSons(hInst, hwnd)
   paginas[ABA_DISPOSITIVOS] = criarAbaDispositivos(hInst, hwnd)
   paginas[ABA_MIDIA] = criarAbaMidia(hInst, hwnd)
+  paginas[ABA_REPRODUCAO] = criarAbaReproducao(hInst, hwnd)
   paginas[ABA_SOBRE] = criarAbaSobre(hInst, hwnd)
-  # Todas as 5 abas do modelo já têm conteúdo real — nenhum índice de ABAS sobra para placeholder.
+  # Todas as abas do modelo já têm conteúdo real — nenhum índice de ABAS sobra para placeholder.
 
   # Rodapé: fora de `paginas`, então fica visível em qualquer aba (mostrarAba não os esconde).
   hwndBtnOk = CreateWindowW("BUTTON", "OK", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,

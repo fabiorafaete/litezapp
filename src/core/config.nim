@@ -55,6 +55,7 @@ type
     verificarAtualizacoesAuto: bool
     mostrarNotificacaoMensagem: bool
     baixarMidiasAuto: bool
+    videoNaConversa: bool        ## chave geral do vídeo de link tocado dentro da conversa
     dispositivoSaidaId: string
     dispositivoEntradaId: string
     atalhoMostrarMods: int       ## RegisterHotKey: 1 Alt, 2 Ctrl, 4 Shift, 8 Win. 0 = nenhum.
@@ -64,6 +65,7 @@ var
   cfg: Config
   carregada = false
   baixarMidiasAutoLigado = false   ## cópia sem memória do GC: a thread do WhatsApp só lê este bool
+  ouvinteVideo: proc () {.closure.}  ## a conversa aberta: mostra ou tira os botões de vídeo na hora
   idiomaUi* = 0                    ## 0 pt, 1 en, 2 es. Inteiro, para a tradução ser lida fora da thread da interface.
 
 proc arquivoConfig(): string = dirDados() / "config.cfg"
@@ -77,6 +79,7 @@ proc padroes(): Config =
     verificarAtualizacoesAuto: true,
     mostrarNotificacaoMensagem: true,
     baixarMidiasAuto: false,
+    videoNaConversa: false,
     dispositivoSaidaId: "",
     dispositivoEntradaId: "")
 
@@ -93,6 +96,7 @@ proc salvarConfig*() =
     t.add "verificar_atualizacoes_auto=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
     t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
+    t.add "video_na_conversa=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
     if cfg.atalhoMostrarTecla > 0:
@@ -134,6 +138,7 @@ proc carregarConfig*() =
       of "verificar_atualizacoes_auto": cfg.verificarAtualizacoesAuto = valor != "0"
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
       of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
+      of "video_na_conversa": cfg.videoNaConversa = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
       of "atalho_mostrar":
@@ -159,11 +164,19 @@ proc carregarConfig*() =
 proc garantirConfig() =
   if not carregada: carregarConfig()
 
+proc aoMudarVideoNaConversa*(p: proc () {.closure.}) =
+  ouvinteVideo = p
+
+proc avisarVideoNaConversa(antes: bool) =
+  if cfg.videoNaConversa != antes and not ouvinteVideo.isNil: ouvinteVideo()
+
 proc restaurarPadroes*() =
+  let videoAntes = cfg.videoNaConversa
   cfg = padroes()
   baixarMidiasAutoLigado = cfg.baixarMidiasAuto
   idiomaUi = cfg.idioma.ord
   salvarConfig()
+  avisarVideoNaConversa(videoAntes)
 
 # ---- Leitura --------------------------------------------------------------------------------------
 
@@ -198,6 +211,11 @@ proc mostrarNotificacaoMensagem*(): bool =
 proc baixarMidiasAuto*(): bool {.gcsafe.} =
   ## Não lê `cfg`: a thread do WhatsApp chama isto dentro de tickMidias.
   baixarMidiasAutoLigado
+
+proc videoNaConversa*(): bool =
+  ## Configurações, categoria Reprodução (video_na_conversa no config.cfg). Desligada, o padrão: sem botão "Reproduzir vídeo", sem busca de título e sem player.
+  garantirConfig()
+  cfg.videoNaConversa
 
 proc dispositivoSaidaId*(): string =
   garantirConfig()
@@ -243,6 +261,13 @@ proc definirBaixarMidiasAuto*(v: bool) =
   garantirConfig()
   cfg.baixarMidiasAuto = v
   salvarConfig()
+
+proc definirVideoNaConversa*(v: bool) =
+  garantirConfig()
+  let antes = cfg.videoNaConversa
+  cfg.videoNaConversa = v
+  salvarConfig()
+  avisarVideoNaConversa(antes)
 
 proc definirDispositivoSaidaId*(v: string) =
   garantirConfig()

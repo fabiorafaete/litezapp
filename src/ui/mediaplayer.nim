@@ -175,7 +175,7 @@ proc alternarVelocidadeMidia*(): string =
 
 proc reiniciarVelocidadeMidia*() = velocidade = 1.0
 
-proc tempoTexto(seg: float): string =
+proc tempoTexto*(seg: float): string =
   let t = max(0, int(seg + 0.5))
   $(t div 60) & ":" & align($(t mod 60), 2, '0')
 

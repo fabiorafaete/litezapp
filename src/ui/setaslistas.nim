@@ -1,6 +1,7 @@
 ## Listas só andam para cima e para baixo: seta para a esquerda ou para a direita (sem Shift, Ctrl
 ## ou Alt) numa lista do Windows (ListBox) não faz nada, em qualquer janela do LiteZapp.
 ## Shift/Ctrl + setas continuam livres (avançar o áudio, trocar o status etc.).
+## Com um menu aberto elas passam: o foco continua na lista, mas quem anda é o menu.
 ## Um gancho só, no thread da tela, vale também para os diálogos que têm laço próprio.
 import winim/lean
 import std/strutils
@@ -16,12 +17,17 @@ proc ehListaSimples(h: HWND): bool =
   if nome.toLowerAscii() != "listbox": return false
   (GetWindowLongW(h, GWL_STYLE) and LBS_MULTICOLUMN) == 0
 
+proc menuAberto(): bool =
+  var info = GUITHREADINFO(cbSize: DWORD(sizeof(GUITHREADINFO)))
+  GetGUIThreadInfo(GetCurrentThreadId(), info.addr) != 0 and (info.flags and GUI_INMENUMODE) != 0
+
 proc aoMensagem(code: int32, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   if code == HC_ACTION and lParam != 0:
     let m = cast[ptr MSG](lParam)
     if m.message == WM_KEYDOWN and (m.wParam == VK_LEFT or m.wParam == VK_RIGHT) and
        (GetKeyState(VK_SHIFT) and 0x8000) == 0 and (GetKeyState(VK_CONTROL) and 0x8000) == 0 and
-       (GetKeyState(VK_MENU) and 0x8000) == 0 and ehListaSimples(m.hwnd):
+       (GetKeyState(VK_MENU) and 0x8000) == 0 and ehListaSimples(m.hwnd) and
+       not menuAberto():
       m.message = WM_NULL
   CallNextHookEx(gancho, code, wParam, lParam)
 

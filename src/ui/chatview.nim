@@ -5,8 +5,9 @@ import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, ane
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, contatos, novaconversa, novostatus
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete, agendar
-from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia
-import mediaplayer, midiaregras
+from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
+import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
+from config import nil
 from std/times import epochTime, now, DateTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
@@ -16,9 +17,9 @@ from telefones import formatarFoneLimpo
 from registro import registrarExcecao
 import i18n
 from dados import dirDados, StatusMetaInfo, alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
-from banco import lerTranscricaoBanco, DURACAO_STATUS_SEG
+from banco import lerTranscricaoBanco, lerTitulosVideo, DURACAO_STATUS_SEG
 export msgacoes
-export WM_MIDIA_CHAT
+export WM_MIDIA_CHAT, WM_VIDEO_WEB, WM_TITULO_VIDEO
 
 const
   ID_LIST_CONV       = 201
@@ -238,6 +239,14 @@ var
 proc pararMidiaChat*()   # chatview_audio.inc: para a mensagem de áudio/vídeo e libera a libmpv
 proc atualizarLinhaMidia(msgId: string)   # chatview_midia.inc: refaz o rótulo do botão na linha
 proc posicionarPainelVideo()              # chatview_midia.inc: painel de vídeo no canto da conversa
+# chatview_videoweb.inc: vídeo de link tocado na conversa (botão "Reproduzir vídeo" acima da mensagem)
+proc linhasDaMsg(m: MsgUi): seq[string]
+proc posicaoBotaoVideo(r: int): int
+proc carregarTitulosVideo(msgs: openArray[MsgUi])
+proc pedirTitulosQueFaltam()
+proc esquecerTitulosVideo()
+proc pararVideoDeLink()
+proc atualizarBotoesVideo(msgId = "", url = "")
 proc nomesGuias*(): array[N_GUIAS, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
@@ -259,6 +268,7 @@ include "chatview_audio.inc"
 include "chatview_conversas.inc"
 include "chatview_mensagens.inc"
 include "chatview_midia.inc"
+include "chatview_videoweb.inc"
 include "chatview_acoes.inc"
 include "chatview_teclado.inc"
 
@@ -308,5 +318,6 @@ proc aplicarTextosChat*() =
   atualizarBarraVoz()
   atualizarBotaoReproduzir()
   atualizarTextoNaoLidas()
+  atualizarBotoesVideo()
 
 aoMudarIdioma(aplicarTextosChat)

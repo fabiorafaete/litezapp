@@ -48,6 +48,7 @@ Alt+R — Responde a mensagem selecionada.
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
+Enter ou Espaço em Reproduzir vídeo (linha acima da mensagem com link do YouTube, TikTok, Instagram e outros) — Toca o vídeo na própria conversa; o botão vira Pausar. Precisa estar ligado em Configurações, categoria Reprodução.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
 Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
@@ -146,8 +147,10 @@ Ctrl+V — Pastes text or a file into the message field.
 Alt+R — Replies to the selected message.
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
-Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio.
-Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio.
+Enter or Space on Play video (the line above a message with a YouTube, TikTok, Instagram, or similar link) — Plays the video in the chat itself; the button becomes Pause. Has to be turned on in Settings, Playback category.
+Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio or video.
+Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or video.
+Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio message that is playing.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
 Application key on a chat in the list — The first option is Contact info or Group info.
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
@@ -243,8 +246,10 @@ Ctrl+V — Pega texto o un archivo en el campo de mensaje.
 Alt+R — Responde el mensaje seleccionado.
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
-Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio.
-Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio.
+Enter o Espacio en Reproducir video (la línea encima del mensaje con un enlace de YouTube, TikTok, Instagram y otros) — Reproduce el video en el propio chat; el botón pasa a Pausar. Hay que activarlo en Ajustes, categoría Reproducción.
+Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio o video.
+Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio o video.
+Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del mensaje de audio en reproducción.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.

@@ -20,7 +20,7 @@ As DLLs necessárias para rodar o app ficam num pacote separado, na release `bin
 
 Extraia todas as DLLs do zip na pasta `bin/` ao lado do executável do liteZapp (o app também procura na própria pasta do executável).
 
-Conteúdo: Neonize (`neonize-windows-amd64.dll`), SQLCipher (`sqlcipher.dll`), OpenSSL (`libcrypto-1_1-x64.dll`, `libssl-1_1-x64.dll`), NVDA Controller Client (32 e 64 bits), libmpv (`libmpv-2.dll`) e Whisper/ggml (`whisper.dll`, `ggml*.dll`).
+Conteúdo: Neonize (`neonize-windows-amd64.dll`), SQLCipher (`sqlcipher.dll`), OpenSSL (`libcrypto-1_1-x64.dll`, `libssl-1_1-x64.dll`), NVDA Controller Client (32 e 64 bits), libmpv (`libmpv-2.dll`), WebView2 (`WebView2Loader.dll`, vídeos de link na conversa) e Whisper/ggml (`whisper.dll`, `ggml*.dll`).
 
 ## Publicar uma nova versão
 

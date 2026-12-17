@@ -94,25 +94,33 @@ proc indiceTodas(id: string): int =
     if todasMsgs[i].id == id: return i
   -1
 
-proc ultimaLinhaDaMsg(i: int): int =
-  for r in countdown(linhaMsg.len - 1, 0):
-    if linhaMsg[r] == i: return r
-  -1
-
 proc mesmaMsg(a, b: MsgUi): bool
 
-proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bool) =
+proc reconstruirLista(inicio: int, selId: string, irParaFim: bool) =
   let ini = max(0, min(inicio, max(todasMsgs.len - 1, 0)))
   # Mesma janela com mensagens novas no fim e/ou linhas alteradas: troca só essas linhas e acrescenta
   # as novas. Sem LB_RESETCONTENT o leitor de tela não perde a posição e a lista não pisca.
   let nAnt = msgsAtuais.len
-  var incremental = nAnt > 0 and todasMsgs.len - ini >= nAnt and linhasTela.len == nAnt and
-                    linhaMsg.len == nAnt and SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int == nAnt
+  # Seleção num botão de vídeo: continua nele (contado a partir da linha da mensagem) depois de refazer a lista.
+  let linhaSel = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  var acimaDaMsg = 0
+  if posicaoBotaoVideo(linhaSel) >= 0 and msgsAtuais[linhaMsg[linhaSel]].id == selId:
+    acimaDaMsg = linhaDaMsg(linhaMsg[linhaSel]) - linhaSel
+  carregarTitulosVideo(todasMsgs.toOpenArray(ini, todasMsgs.high))
+  var linhas: seq[seq[string]]      # por mensagem: os botões de vídeo e a própria mensagem
+  for i in ini ..< todasMsgs.len: linhas.add linhasDaMsg(todasMsgs[i])
+  var incremental = nAnt > 0 and linhas.len >= nAnt and linhaMsg.len >= nAnt and linhasTela.len == linhaMsg.len and
+                    SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int == linhaMsg.len
   if incremental:
+    var r = 0
     for i in 0 ..< nAnt:
-      if not mesmaMsg(msgsAtuais[i], todasMsgs[ini + i]):
+      var n = 0
+      while r + n < linhaMsg.len and linhaMsg[r + n] == i: inc n
+      r += n
+      if n != linhas[i].len or not mesmaMsg(msgsAtuais[i], todasMsgs[ini + i]):
         incremental = false
         break
+    if r != linhaMsg.len: incremental = false
   # Lista visível: cada LB_ADDSTRING acorda o NVDA na hora. Num grupo isso segura a interface
   # por vários segundos. Esconde, enche e mostra de novo sem ativar; o leitor vê só o item focado.
   let esconder = not incremental and IsWindowVisible(hwndListMsg) != 0
@@ -122,32 +130,35 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
   try:
     if incremental:
       msgsAtuais = todasMsgs[ini .. ^1]
+      var r = 0
       for i in 0 ..< nAnt:
-        let txt = formatarLinhaCompleta(msgsAtuais[i])
-        if txt != linhasTela[i]: listaSubstituir(hwndListMsg, i, txt)
+        for txt in linhas[i]:
+          if txt != linhasTela[r]: listaSubstituir(hwndListMsg, r, txt)
+          inc r
       for i in nAnt ..< msgsAtuais.len:
-        let txt = formatarLinhaCompleta(msgsAtuais[i])
-        listaAdicionar(hwndListMsg, txt)
-        linhasTela.add txt
-        linhaMsg.add(i)
+        for txt in linhas[i]:
+          listaAdicionar(hwndListMsg, txt)
+          linhasTela.add txt
+          linhaMsg.add(i)
     else:
       discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
       msgsAtuais.setLen(0)
       if todasMsgs.len > 0: msgsAtuais = todasMsgs[ini .. ^1]
       linhaMsg.setLen(0)
       linhasTela.setLen(0)
-      for i, m in msgsAtuais:
-        let txt = formatarLinhaCompleta(m)
-        listaAdicionar(hwndListMsg, txt)
-        linhasTela.add txt
-        linhaMsg.add(i)
+      for i in 0 ..< msgsAtuais.len:
+        for txt in linhas[i]:
+          listaAdicionar(hwndListMsg, txt)
+          linhasTela.add txt
+          linhaMsg.add(i)
       if msgsAtuais.len == 0: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
     idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
     var sel = -1
-    if not irParaFim and selId.len > 0:
+    if (not irParaFim or acimaDaMsg > 0) and selId.len > 0:
       for i, m in msgsAtuais:
         if m.id == selId:
-          sel = if selUltima: ultimaLinhaDaMsg(i) else: linhaDaMsg(i)
+          sel = linhaDaMsg(i)
+          if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
     if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
     if sel >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
@@ -157,6 +168,7 @@ proc reconstruirLista(inicio: int, selId: string, selUltima: bool, irParaFim: bo
     if tinhaFoco: discard SetFocus(hwndListMsg)
     discard InvalidateRect(hwndListMsg, nil, TRUE)
   atualizarBotaoReproduzir()
+  pedirTitulosQueFaltam()
 
 proc msgsDoCorpo(corpo: string): seq[MsgUi] =
   for reg in corpo.split(SEP_REG):
@@ -227,7 +239,7 @@ proc refrescarLocais() =
   todasMsgs = reais & msgsLocais()
   var inicio = if idPrimeiraVisivel.len > 0: indiceTodas(idPrimeiraVisivel) else: -1
   if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
-  reconstruirLista(inicio, selId, false, estavaNoFim)
+  reconstruirLista(inicio, selId, estavaNoFim)
 
 proc descartarSaidasProntas(chat: string) =
   var restantes: seq[Saida]
@@ -308,7 +320,6 @@ proc preencherMsgs*(payload: string) =
   var inicio = if primeiroAntes.len > 0: indiceTodas(primeiroAntes) else: -1
   if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
   var alvo = selId
-  var alvoUltima = false
   var irFim = estavaNoFim and not aguardandoMais
 
   if aguardandoMais and inicio > 0:
@@ -319,11 +330,10 @@ proc preencherMsgs*(payload: string) =
       alvo = todasMsgs[0].id
     else:
       alvo = todasMsgs[inicio - 1].id
-      alvoUltima = true
       inicio = max(0, inicio - JANELA_MSGS)
     modoCarga = 0
 
-  reconstruirLista(inicio, alvo, alvoUltima, irFim)
+  reconstruirLista(inicio, alvo, irFim)
   msgPrimeiraCarga = false
 
 proc substituirLinha(r: int, texto: string) =
@@ -331,7 +341,9 @@ proc substituirLinha(r: int, texto: string) =
   let atual = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
   listaSubstituir(hwndListMsg, r, texto)
-  if atual >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
+  # Só se a troca mexeu nela: selecionar de novo faz o leitor de tela reler a linha atual.
+  if atual >= 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != atual:
+    discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndListMsg, nil, TRUE)
 
@@ -535,7 +547,7 @@ proc paginarLocal(): bool =
   if velhas.len == 0 or velhas[^1].id.len == 0: return false
   let ancora = velhas[^1].id
   todasMsgs = velhas & todasMsgs
-  reconstruirLista(0, ancora, true, false)
+  reconstruirLista(0, ancora, false)
   if not leitorDeTelaAtivo():
     let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
     if r >= 0: falar(listaTexto(hwndListMsg, r))
@@ -546,7 +558,7 @@ proc subirMensagens(): bool =
   if row > 0 or todasMsgs.len == 0: return false
   let ini = indiceTodas(idPrimeiraVisivel)
   if ini > 0:
-    reconstruirLista(max(0, ini - JANELA_MSGS), todasMsgs[ini - 1].id, true, false)
+    reconstruirLista(max(0, ini - JANELA_MSGS), todasMsgs[ini - 1].id, false)
     if not leitorDeTelaAtivo():
       let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
       if r >= 0: falar(listaTexto(hwndListMsg, r))
@@ -557,9 +569,9 @@ proc subirMensagens(): bool =
 
 proc irParaMaisAntiga() =
   if todasMsgs.len == 0: return
-  reconstruirLista(0, todasMsgs[0].id, false, false)
+  reconstruirLista(0, todasMsgs[0].id, false)
   if not leitorDeTelaAtivo():
-    falar(listaTexto(hwndListMsg, 0))
+    falar(listaTexto(hwndListMsg, max(0, linhaDaMsg(0))))
   if not fimHistorico: pedirMaisAntigas(2)
 
 proc irParaMaisRecente() =
@@ -644,6 +656,7 @@ proc limparEstadoChat*() =
   msgsAtuais.setLen(0)
   linhaMsg.setLen(0)
   linhasTela.setLen(0)
+  esquecerTitulosVideo()
   discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
   listaAdicionar(hwndListConv, t("Carregando...", "Loading...", "Cargando..."))
   listaAviso(t("Carregando...", "Loading...", "Cargando..."))

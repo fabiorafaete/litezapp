@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS agendadas (
 CREATE TABLE IF NOT EXISTS agendadas_recebidas (
   rkid TEXT PRIMARY KEY, evento_b64 TEXT NOT NULL DEFAULT '', chave TEXT NOT NULL DEFAULT '',
   quando INTEGER NOT NULL DEFAULT 0, criado_em INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS titulos_video (url TEXT PRIMARY KEY, titulo TEXT NOT NULL);
 """
 
 type
@@ -1156,6 +1157,34 @@ proc lerTranscricaoBanco*(msgId: string): string =
   except Exception:
     fecharBanco()
     result = ""
+
+# ---------------------------------------------------------------- títulos dos vídeos de link
+
+proc guardarTituloVideo*(url, titulo: string) =
+  ## Só o endereço e o título: o vídeo nunca é guardado.
+  if url.len == 0 or titulo.len == 0: return
+  let st = preparar("INSERT OR REPLACE INTO titulos_video (url, titulo) VALUES (?, ?)")
+  try:
+    liga(st, 1, url)
+    liga(st, 2, titulo)
+    executar(st)
+  finally:
+    fim(st)
+
+proc lerTitulosVideo*(urls: seq[string]): seq[(string, string)] =
+  ## Para a thread da interface: os títulos já conhecidos desses endereços.
+  if urls.len == 0 or not abrirBancoLeitura(): return
+  try:
+    let st = preparar("SELECT titulo FROM titulos_video WHERE url = ?")
+    try:
+      for u in urls:
+        liga(st, 1, u)
+        if passo(st) == SQLITE_ROW: result.add (u, col(st, 0))
+        discard api.cReset(st)
+    finally:
+      fim(st)
+  except Exception:
+    fecharBanco()
 
 # ---------------------------------------------------------------- status (metadados 24h e recibos)
 

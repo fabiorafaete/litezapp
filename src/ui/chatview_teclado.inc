@@ -618,6 +618,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     return true
 
   if tratarTeclaMidia(msg.wParam, foco, ctrlOn, shiftOn, altOn): return true
+  if tratarTeclaVideoWeb(msg.wParam, foco, ctrlOn, shiftOn, altOn): return true
 
   if foco == hwndListMsg and msg.wParam == ord('V').WPARAM:
     falar(alternarVelocidade())
@@ -637,7 +638,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListMsg and (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE):
     if (msg.lParam and (1 shl 30)) == 0:
       let idx = indiceMsgSelecionada()
-      if idx >= 0 and idx < msgsAtuais.len:
+      if acionarBotaoVideo(): discard      # linha "Reproduzir vídeo", acima da mensagem com o link
+      elif idx >= 0 and idx < msgsAtuais.len:
         if msg.wParam == VK_RETURN and msgEhEnquete(msgsAtuais[idx]):
           abrirEnquete(msgsAtuais[idx].id, chatAbertoId)
         elif msgEhMidiaMpv(msgsAtuais[idx]):
@@ -736,6 +738,7 @@ proc tratarComandoChat*(id, code: int): bool =
     abrirConversaSelecionada()
     return true
   if code == LBN_DBLCLK and id == ID_LIST_MSG:
+    if acionarBotaoVideo(): return true
     let idx = indiceMsgSelecionada()
     if idx >= 0 and idx < msgsAtuais.len and msgEhMidiaMpv(msgsAtuais[idx]):
       reproduzirMidiaMsg(msgsAtuais[idx])

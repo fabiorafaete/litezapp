@@ -647,7 +647,7 @@ proc irParaMsgFixada(id: string) =
   var linha = -1
   if ini >= 0 and i >= ini: linha = linhaDaMsg(i - ini)
   if linha < 0:
-    reconstruirLista(max(0, i - 20), id, false, false)
+    reconstruirLista(max(0, i - 20), id, false)
   else:
     discard SendMessageW(hwndListMsg, LB_SETCURSEL, linha.WPARAM, 0)
     atualizarBotaoReproduzir()

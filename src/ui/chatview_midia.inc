@@ -32,6 +32,7 @@ proc posicionarPainelVideo() =
   if w < 2 or h < 2: return
   discard SetWindowPos(hwndPainelVideo, HWND_TOP, int32(rc.right) - w.int32, rc.top, w.int32, h.int32,
                        SWP_NOACTIVATE)
+  ajustarVideoWeb()
 
 proc iniciarMidiaDoArquivo(msgId, caminho: string) =
   midiaAguardandoId = ""
