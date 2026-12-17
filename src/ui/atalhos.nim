@@ -19,6 +19,8 @@ CONVERSAS E MENSAGENS
 Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades, Ligações e Canais). Nas configurações, troca a categoria.
 Ctrl+1 a Ctrl+6 — Vai direto à lista de uma guia, na mesma ordem. Ctrl+1 abre Conversas no filtro marcado.
 Guia Canais — Enter abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções (Alt+M) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
+Contatos na conversa — Anexar, Contato envia um ou mais contatos: Espaço marca, Enter envia. Numa mensagem de contato, tecla Aplicação: Conversar ou Adicionar.
+Mensagens agendadas — Aparece no menu Anexar só enquanto houver alguma pendente. De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado; fora disso, o LiteZapp precisa estar aberto.
 Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
@@ -116,6 +118,8 @@ CHATS AND MESSAGES
 Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, Calls, and Channels). In settings, it changes the category.
 Ctrl+1 to Ctrl+6 — Goes straight to the list of a tab, in the same order. Ctrl+1 opens Chats with the selected filter.
 Channels tab — Enter opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options (Alt+M) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
+Contacts in a chat — Attach, Contact sends one or more contacts: Space selects, Enter sends. On a contact message, Applications key: Message or Add.
+Scheduled messages — Appears in the Attach menu only while at least one is pending. From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off; otherwise LiteZapp must be open.
 Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
@@ -211,6 +215,8 @@ CHATS Y MENSAJES
 Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades, Llamadas y Canales). En ajustes, cambia la categoría.
 Ctrl+1 a Ctrl+6 — Va directo a la lista de una pestaña, en el mismo orden. Ctrl+1 abre Chats con el filtro marcado.
 Pestaña Canales — Enter abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones (Alt+M) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
+Contactos en el chat — Adjuntar, Contacto envía uno o más contactos: Espacio marca, Intro envía. En un mensaje de contacto, tecla Aplicaciones: Enviar mensaje o Añadir.
+Mensajes programados — Aparece en el menú Adjuntar solo mientras haya alguno pendiente. De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada; si no, LiteZapp debe estar abierto.
 Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.

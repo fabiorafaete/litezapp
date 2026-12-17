@@ -8,7 +8,7 @@ import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n
 type
   AcaoMsg* = enum
     amNenhuma
-    amAbrirEnquete, amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
+    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar
 
   RespostaLink* = enum
@@ -76,7 +76,8 @@ proc podeApagarParaTodos*(alvos: seq[MsgUi]): bool =
     if not m.euMesmo or m.id.len == 0: return false
   true
 
-proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
+proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): seq[AcaoMsg] =
+  ## contatoSalvo: mensagem de contato em que todos já estão na agenda (não há o que adicionar).
   if alvos.len == 0: return
   let unica = alvos.len == 1
   var algumaApagada = false
@@ -89,6 +90,9 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
   let autor = if unica: autorDaMsg(m) else: ""
 
   if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
+  if unica and msgEhContato(m):                                                            # só contato
+    result.add amConversarContato
+    if not contatoSalvo: result.add amAdicionarContato
   if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
   if unica and not ehApagada(m): result.add amResponder                                    # 2
   if grupo and deTerceiro and autor.len > 0: result.add amResponderPrivado                 # 3
@@ -116,6 +120,8 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool): seq[AcaoMsg] =
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
   of amAbrirEnquete: t("Abrir enquete", "Open poll", "Abrir encuesta")
+  of amConversarContato: t("Conversar", "Message", "Enviar mensaje")
+  of amAdicionarContato: t("Adicionar", "Add", "Añadir")
   of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
   of amResponder: t("Responder", "Reply", "Responder")
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
@@ -216,10 +222,10 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
 
 var soAcoesDeCanal* = false   ## postagem de canal aberta como conversa: só copiar, abrir link e reagir
 
-proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string): AcaoMsg =
+proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string, contatoSalvo = false): AcaoMsg =
   ## Menu da tecla Aplicação. Se escolher uma reação, `emoji` volta preenchido (vazio = remover).
   emoji = ""
-  var acoes = acoesDisponiveis(alvos, grupo)
+  var acoes = acoesDisponiveis(alvos, grupo, contatoSalvo)
   if soAcoesDeCanal:
     var so: seq[AcaoMsg]
     for a in acoes:
@@ -316,6 +322,10 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
   discard EnableWindow(pai, TRUE)
   if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
   discard SetForegroundWindow(pai)
+
+proc escolherContatoDaMsg*(pai: HWND, titulo: string, linhas: seq[string]): int =
+  ## Mensagem com vários contatos: qual deles? Devolve a posição, ou -1 se cancelou.
+  dialogoLista(pai, titulo, linhas, titulo & ".", true)
 
 proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): bool =
   ## Menu acessível de reações (`Ctrl+Shift+R`): 6 emojis na conversa ou 8 emojis no Status.

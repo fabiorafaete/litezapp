@@ -59,6 +59,7 @@ type
   FnSendAppState = proc(id: cstring, buf: pointer, size: cint): pointer {.cdecl, gcsafe.}
   FnBuildEdit = proc(id: cstring, chatBuf: pointer, chatLen: cint, msgId: cstring, novoBuf: pointer, novoLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnStrStr = proc(id, valor: cstring): pointer {.cdecl, gcsafe.}
+  FnRemoverContato = proc(id, jids: cstring): pointer {.cdecl, gcsafe.}
   FnPutContactName = proc(id: cstring, buf: pointer, size: cint, fullName, firstName: cstring): pointer {.cdecl, gcsafe.}
   FnPutPinned = proc(id: cstring, buf: pointer, size: cint, pinned: bool): pointer {.cdecl, gcsafe.}
   FnUpdateBlocklist = proc(id: cstring, buf: pointer, size: cint, action, dhash: cstring): ptr BytesReturn {.cdecl, gcsafe.}
@@ -78,6 +79,7 @@ type
   FnLzCom1 = proc(id, comunidade: cstring): pointer {.cdecl, gcsafe.}
   FnLzCom2 = proc(id, comunidade, grupo: cstring): pointer {.cdecl, gcsafe.}
   FnLzAgendar = proc(id, chat, texto: cstring, quando: clonglong): pointer {.cdecl, gcsafe.}   ## litezapp_agendar.go
+  FnLzAbrirAgendada = proc(evento, chave: cstring, quando: clonglong): pointer {.cdecl, gcsafe.}
   FnLzDesagendar = proc(id, chat, msgId, rkid: cstring): pointer {.cdecl, gcsafe.}
   # Canais (newsletters)
   FnCanalMsgs = proc(id: cstring, buf: pointer, size: cint, count, before: cint): ptr BytesReturn {.cdecl, gcsafe.}
@@ -98,6 +100,7 @@ type
   FnCallId = proc(id, callId: cstring): pointer {.cdecl, gcsafe.}
   FnCallMute = proc(id, callId: cstring, muted: bool): pointer {.cdecl, gcsafe.}
   FnCallVideoOn = proc(id, callId: cstring, enabled: cint): pointer {.cdecl, gcsafe.}
+  FnCallPedirQuadroChave = proc(id, callId: cstring): cint {.cdecl, gcsafe.}
   FnCallSendVideo = proc(id, callId: cstring, data: pointer, length: cint): cint {.cdecl, gcsafe.}
   FnVideoCb* = proc(uuid, callId: cstring, data: pointer, length: cint) {.cdecl, gcsafe.}
   FnSetVideoCb = proc(cb: FnVideoCb) {.cdecl, gcsafe.}
@@ -143,7 +146,9 @@ const
     54'u8,  # ChatClearEv
     56'u8,  # AppStateSyncCompleteEv
     58'u8,  # ContactSyncEv
-    59'u8   # PushNameEv
+    59'u8,  # PushNameEv
+    100'u8, # LiteZapp: mensagem agendada que o servidor publicou (litezapp_agendar.go)
+    101'u8  # LiteZapp: chave de uma mensagem agendada por outra pessoa (litezapp_agendar.go)
   ]
 
 proc winLoadLibEx(lpFileName: WideCString, hFile: pointer, dwFlags: uint32): pointer
@@ -199,6 +204,7 @@ var
   fnSubscribePresence: FnSendAppState
   fnSendPresence: FnStrStr
   fnPutContactName: FnPutContactName
+  fnRemoverContato: FnRemoverContato                 ## litezapp_contatos.go
   fnPutPinned: FnPutPinned
   fnUpdateBlocklist: FnUpdateBlocklist
   fnGetBlocklist: FnGetBlocklist
@@ -220,6 +226,7 @@ var
   fnEntrarGrupoComunidade: FnLzCom2
   fnAgendarMensagem: FnLzAgendar
   fnDesagendarMensagem: FnLzDesagendar
+  fnAbrirAgendada: FnLzAbrirAgendada
   fnCanaisSeguidos: FnGetBytesStr                    ## GetSubscribedNewsletters
   fnCanalAtualizacoes: FnCanalMsgs                   ## GetNewsletterMessages
   fnSeguirCanal, fnDeixarCanal: FnSendAppState       ## FollowNewsletter / UnfollowNewsletter
@@ -247,6 +254,7 @@ var
   fnSetVideoCallback: FnSetVideoCb
   fnCallAddParticipant: FnCallAdd
   fnCallMostrarVideoDe: FnCallAdd
+  fnCallPedirQuadroChave: FnCallPedirQuadroChave
   fnCallJoin: FnCallJoin
   fnSomPcIniciar: FnSomPcIniciar
   fnSomPcEnviar: FnSomPcEnviar
@@ -455,6 +463,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSubscribePresence = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SubscribePresence")))
   fnSendPresence = cast[FnStrStr](winGetProcAddress(dllHandle, cstring("SendPresence")))
   fnPutContactName = cast[FnPutContactName](winGetProcAddress(dllHandle, cstring("PutContactName")))
+  fnRemoverContato = cast[FnRemoverContato](winGetProcAddress(dllHandle, cstring("RemoverContato")))
   fnPutPinned = cast[FnPutPinned](winGetProcAddress(dllHandle, cstring("PutPinned")))
   fnUpdateBlocklist = cast[FnUpdateBlocklist](winGetProcAddress(dllHandle, cstring("UpdateBlocklist")))
   fnGetBlocklist = cast[FnGetBlocklist](winGetProcAddress(dllHandle, cstring("GetBlocklist")))
@@ -468,6 +477,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSairComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzSairComunidade")))
   fnEntrarGrupoComunidade = cast[FnLzCom2](winGetProcAddress(dllHandle, cstring("LzEntrarGrupoComunidade")))
   fnAgendarMensagem = cast[FnLzAgendar](winGetProcAddress(dllHandle, cstring("LzAgendarMensagem")))
+  fnAbrirAgendada = cast[FnLzAbrirAgendada](winGetProcAddress(dllHandle, cstring("LzAbrirAgendada")))
   fnDesagendarMensagem = cast[FnLzDesagendar](winGetProcAddress(dllHandle, cstring("LzDesagendarMensagem")))
   fnLeaveGroup = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("LeaveGroup")))
   fnCanaisSeguidos = cast[FnGetBytesStr](winGetProcAddress(dllHandle, cstring("GetSubscribedNewsletters")))
@@ -511,6 +521,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   # Chamada em grupo: convidar mais alguém (opcional, uma DLL antiga só fica sem o botão).
   fnCallAddParticipant = cast[FnCallAdd](winGetProcAddress(dllHandle, cstring("CallAddParticipant")))
   fnCallMostrarVideoDe = cast[FnCallAdd](winGetProcAddress(dllHandle, cstring("CallMostrarVideoDe")))
+  fnCallPedirQuadroChave = cast[FnCallPedirQuadroChave](winGetProcAddress(dllHandle, cstring("CallPedirQuadroChave")))
   fnCallJoin = cast[FnCallJoin](winGetProcAddress(dllHandle, cstring("CallJoin")))
   # Som do PC na ligação (litezapp_somdopc.go): opcional, uma DLL antiga só fica sem o botão.
   fnSomPcIniciar = cast[FnSomPcIniciar](winGetProcAddress(dllHandle, cstring("LzSomPcIniciar")))
@@ -632,6 +643,10 @@ proc definirReceptorVideo*(cb: FnVideoCb) =
   ## Quem desenha o vídeo do outro lado. O callback roda numa goroutine: só memória nativa, sem ORC.
   receptorVideo = cb
   if fnSetVideoCallback != nil: fnSetVideoCallback(cb)
+
+proc neonizePedirQuadroChave*(uuid, callId: cstring) {.gcsafe.} =
+  ## Pede ao outro lado um quadro-chave (a DLL limita a repetição). Roda dentro do callback de vídeo: não aloca.
+  if fnCallPedirQuadroChave != nil: discard fnCallPedirQuadroChave(uuid, callId)
 
 proc neonizeSelecionarVideoDisponivel*(): bool = fnCallMostrarVideoDe != nil
 
@@ -1003,6 +1018,15 @@ proc neonizePutPinned*(jid: string, fixada: bool): string =
   if b.len == 0: return "JID inválido."
   lerCStrEFree(fnPutPinned(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), fixada))
 
+proc neonizeRemoverContato*(jids: openArray[string]): string =
+  ## Exclui o contato da agenda do WhatsApp (servidor e celular). jids: formas da mesma pessoa. "" = excluído.
+  if dllHandle == nil or fnRemoverContato == nil: return "RemoverContato indisponível na DLL."
+  var lista: seq[string]
+  for j in jids:
+    let w = jidParaWhatsAppString(j)
+    if w.len > 0 and w notin lista: lista.add w
+  lerCStrEFree(fnRemoverContato(cstring(GO_UUID), cstring(lista.join(","))))
+
 proc neonizePutContactName*(jid, nomeCompleto, primeiroNome: string): string =
   ## Grava o nome na base local do whatsmeow (de onde GetAllContacts lê). Nomes vazios = deixa de ser salvo.
   if dllHandle == nil or fnPutContactName == nil: return "PutContactName indisponível na DLL."
@@ -1159,6 +1183,13 @@ proc neonizeAgendarMensagem*(chat, texto: string, quando: int64): tuple[msgId, r
   let f = r.split('\x1f')
   if f.len == 3 and f[0] == "OK": return (f[1], f[2], "")
   ("", "", (if r.startsWith("ERR:"): r[4 .. ^1].strip() else: r))
+
+proc neonizeAbrirAgendada*(eventoB64, chave: string, quando: int64): tuple[eventoB64, erro: string] =
+  ## Mensagem agendada recebida + a chave dela -> o mesmo evento com a mensagem aberta, na hora marcada. Sem rede.
+  if dllHandle == nil or fnAbrirAgendada == nil: return ("", "LzAbrirAgendada" & SEM_FUNCAO)
+  let r = lerCStrEFree(fnAbrirAgendada(cstring(eventoB64), cstring(chave), clonglong(quando)))
+  if r.startsWith("OK\x1f"): return (r[3 .. ^1], "")
+  ("", (if r.startsWith("ERR:"): r[4 .. ^1].strip() else: r))
 
 proc neonizeDesagendarMensagem*(chat, msgId, rkid: string): string =
   ## Cancela no servidor. Devolve "" se deu certo, senão o erro.

@@ -12,5 +12,7 @@ Mudanças (todas marcadas com "LiteZapp"):
    versão e só parte da agenda; sem isso a cópia completa pedida pelo LiteZapp era descartada.
 3. `litezapp_leitura.go` e `appstate/litezapp_leitura.go` (arquivos nossos): `LerAppState` lê a cópia completa de uma
    coleção no servidor sem gravar versão nem MACs. Usado para o registro de ligações (`call_log`, coleção "regular").
+4. notification.go, `handleMexNotification`: repassa o aviso de que uma mensagem agendada saiu ou foi recusada, e a chave das
+   que outras pessoas agendaram para cá (`litezapp_agendada.go` e `types/events/litezapp_agendada.go`, arquivos nossos).
 
 Ao atualizar o whatsmeow: copie a versão nova para cá e reaplique as partes marcadas com "LiteZapp".

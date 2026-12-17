@@ -890,6 +890,10 @@ proc lerTextoCompleto(m: MsgUi) =
   mostrarTextoMensagem(hwndPai, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
   discard SetFocus(hwndListMsg)
 
+proc conversarComContatoDaMsg(m: MsgUi): bool   # em chatview_acoes.inc
+proc adicionarContatoDaMsg(m: MsgUi)            # em chatview_acoes.inc
+proc contatosDaMsgSalvos(m: MsgUi): bool        # em chatview_acoes.inc
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -897,7 +901,8 @@ proc abrirMenuMensagem() =
   let grupo = ehGrupoId(chatAbertoId)
   var emoji = ""
   soAcoesDeCanal = chatAbertoId.endsWith("@newsletter")
-  let acao = escolherAcaoMsg(hwndPai, alvos, grupo, emoji)
+  let acao = escolherAcaoMsg(hwndPai, alvos, grupo, emoji,
+                             contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and contatosDaMsgSalvos(alvos[0]))
   case acao
   of amDados: mostrarDadosMsg(hwndPai, alvos[0], grupo, meusContatos, mapaNomesChatAberto)
   of amResponder: iniciarResposta(alvos[0])
@@ -933,13 +938,16 @@ proc abrirMenuMensagem() =
       redesenharMsgsPorId(@[alvos[0].id])
   of amEditar: iniciarEdicao(alvos[0])
   of amVisualizar: visualizarMidia(alvos[0])
+  of amConversarContato:
+    if not conversarComContatoDaMsg(alvos[0]): discard SetFocus(hwndListMsg)
+  of amAdicionarContato: adicionarContatoDaMsg(alvos[0])
   of amAbrirEnquete: abrirEnquete(alvos[0].id, chatAbertoId)
   of amTranscrever: transcreverMensagemSelecionada()
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
   of amNenhuma: discard
-  if acao in {amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
 
 # --- Enquetes: a janela fica em ui/enquete.nim; aqui só se liga aos eventos do núcleo ---------------

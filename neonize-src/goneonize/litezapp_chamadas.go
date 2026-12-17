@@ -54,6 +54,7 @@ type managedCall struct {
 	videoAlvo   string            // JID escolhido em CallMostrarVideoDe ("" = automático no 1º IDR)
 	videoAlvoPn string            // JID equivalente (LID <-> PN) do participante escolhido
 	videoSsrcId map[uint32]string // SSRC -> JID sem aparelho (libera palco se o participante sair)
+	videoTempo  relogioVideo      // tempo real entre os quadros da câmera
 	closed      bool
 	cleanupOnce sync.Once // LiteZapp: limpeza idempotente de sessão em todo encerramento
 }
@@ -69,6 +70,7 @@ type videoRelay struct {
 	waitIDR  atomic.Bool
 	orient   atomic.Int32
 	onOrient func(int)
+	pedirIDR func() // quadro descartado à espera de um IDR: pede um ao outro lado
 }
 
 const videoRelayDepth = 4
@@ -94,13 +96,14 @@ func annexBHasIDR(au []byte) bool {
 	return false
 }
 
-func newVideoRelay(uuid, callID string, onOrient func(int)) *videoRelay {
+func newVideoRelay(uuid, callID string, onOrient func(int), pedirIDR func()) *videoRelay {
 	vr := &videoRelay{
 		frames:   make(chan []byte, videoRelayDepth),
 		stop:     make(chan struct{}),
 		cUUID:    C.CString(uuid),
 		cCallID:  C.CString(callID),
 		onOrient: onOrient,
+		pedirIDR: pedirIDR,
 	}
 	vr.orient.Store(-1)
 	go vr.run()
@@ -134,6 +137,7 @@ func (vr *videoRelay) WriteVideo(au []byte) error {
 	idr := annexBHasIDR(au)
 	if vr.waitIDR.Load() {
 		if !idr {
+			vr.pedirIDR()
 			return nil
 		}
 		vr.waitIDR.Store(false)
@@ -145,6 +149,7 @@ func (vr *videoRelay) WriteVideo(au []byte) error {
 	}
 	if !idr {
 		vr.waitIDR.Store(true)
+		vr.pedirIDR()
 		return nil
 	}
 	for {
@@ -159,6 +164,7 @@ func (vr *videoRelay) WriteVideo(au []byte) error {
 	case vr.frames <- bytes.Clone(au):
 	default:
 		vr.waitIDR.Store(true)
+		vr.pedirIDR()
 	}
 	return nil
 }
@@ -396,7 +402,7 @@ func (mc *managedCall) attachVideo() {
 	callID := c.ID()
 	vr := newVideoRelay(mc.uuid, callID, func(o int) {
 		emitCallEvent(mc.uuid, "video_orient", callID, c.Peer().String(), c.IsReceivingVideo(), c.IsMuted(), fmt.Sprint(o))
-	})
+	}, func() { c.RequestRemoteKeyframe(mc.videoSSRC.Load()) })
 	mc.mu.Lock()
 	if mc.closed || mc.video != nil {
 		mc.mu.Unlock()
@@ -430,11 +436,13 @@ func (mc *managedCall) attachVideo() {
 			cur := mc.videoSSRC.Load()
 			if cur == 0 {
 				if !annexBHasIDR(f.AccessUnit) {
+					c.RequestRemoteKeyframe(f.SSRC)
 					return
 				}
 				mc.videoSSRC.CompareAndSwap(0, f.SSRC)
 			} else if cur != f.SSRC {
 				if !annexBHasIDR(f.AccessUnit) {
+					c.RequestRemoteKeyframe(f.SSRC)
 					return
 				}
 				mc.videoSSRC.Store(f.SSRC)
@@ -454,6 +462,7 @@ func (mc *managedCall) attachVideo() {
 				}
 				if mc.videoSSRC.Load() != f.SSRC {
 					if !annexBHasIDR(f.AccessUnit) {
+						c.RequestRemoteKeyframe(f.SSRC)
 						return
 					}
 					mc.videoSSRC.Store(f.SSRC)
@@ -462,6 +471,7 @@ func (mc *managedCall) attachVideo() {
 				cur := mc.videoSSRC.Load()
 				if cur == 0 {
 					if !annexBHasIDR(f.AccessUnit) {
+						c.RequestRemoteKeyframe(f.SSRC)
 						return
 					}
 					if mc.videoSSRC.CompareAndSwap(0, f.SSRC) && remetente != "" {
@@ -904,6 +914,9 @@ func CallSetMute(id *C.char, callID *C.char, muted C.bool) (ret *C.char) {
 	}
 	mc.mu.Lock()
 	defer mc.mu.Unlock()
+	if !m && mc.mix != nil && mc.mix.micMudo.Load() {
+		mc.mix.descartarCaptado() // antes de micMudo e do Resume: o que foi captado no mudo nunca é lido
+	}
 	// Com o som do PC compartilhado, o mudo só zera o microfone (dentro do mixSom); o Player segue tocando.
 	compartilhando := false
 	if mc.mix != nil {
@@ -1073,8 +1086,44 @@ func CallMostrarVideoDe(id *C.char, callID *C.char, participant *C.char) (ret *C
 	vr := mc.video
 	mc.mu.Unlock()
 	vr.resetForNextIDR()
+	// Pede já o IDR de quem foi escolhido; enquanto ele não vier, attachVideo repete o pedido a cada quadro.
+	for _, ssrc := range mc.ssrcsDoVideo(alvo, alvoPn) {
+		mc.call.RequestRemoteKeyframe(ssrc)
+	}
 
 	return nil
+}
+
+// ssrcsDoVideo devolve os fluxos de vídeo já vistos de um participante, por qualquer uma das duas identidades.
+func (mc *managedCall) ssrcsDoVideo(alvo, alvoPn string) []uint32 {
+	mc.videoAlvoMu.RLock()
+	defer mc.videoAlvoMu.RUnlock()
+	var out []uint32
+	for ssrc, dono := range mc.videoSsrcId {
+		if dono != "" && (dono == alvo || dono == alvoPn) {
+			out = append(out, ssrc)
+		}
+	}
+	return out
+}
+
+// CallPedirQuadroChave: a janela descartou vídeo recebido (tubo do player cheio ou reaberto) e espera um IDR.
+// Pode vir de dentro do SetVideoCallback. 0 = pedido, 1 = sem chamada.
+//
+//export CallPedirQuadroChave
+func CallPedirQuadroChave(id *C.char, callID *C.char) (ret C.int) {
+	defer func() {
+		if r := recover(); r != nil {
+			registrarPanicoChamada("CallPedirQuadroChave", r)
+			ret = 1
+		}
+	}()
+	mc := findManagedCall(C.GoString(id), C.GoString(callID))
+	if mc == nil || mc.call == nil {
+		return 1
+	}
+	mc.call.RequestRemoteKeyframe(mc.videoSSRC.Load())
+	return 0
 }
 
 //export CallSetVideoEnabled
@@ -1101,7 +1150,7 @@ func CallSendVideo(id *C.char, callID *C.char, data *C.uchar, length C.int) (ret
 	if mc == nil || mc.call == nil {
 		return 1
 	}
-	if err := mc.call.SendVideo(C.GoBytes(unsafe.Pointer(data), length)); err != nil {
+	if err := mc.call.SendVideoWithDuration(C.GoBytes(unsafe.Pointer(data), length), mc.videoTempo.passo(time.Now())); err != nil {
 		return 2
 	}
 	return 0

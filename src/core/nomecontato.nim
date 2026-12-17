@@ -5,7 +5,7 @@
 ## agenda. Contato salvo (FullName/FirstName) aparece só com o nome salvo, em qualquer lugar.
 ##
 ## Quem não está salvo, por lugar:
-##   remetenteGrupo     mensagem em grupo, resposta e menção  "~Ana" (sem perfil: só o número)
+##   remetenteGrupo     mensagem em grupo, resposta e menção  "~Ana +55 11 99999-9999" (sem perfil: só o número)
 ##   autorPreviaGrupo   prévia do grupo na lista              "~Ana" (sem perfil: o número)
 ##   tituloPrivado      título da conversa na lista e no cabeçalho: só o número
 ##   secundarioCabecalho dado complementar do cabeçalho         "~Ana"
@@ -101,10 +101,11 @@ proc comTil(perfil: string): string {.inline.} = "~" & perfil
 
 proc remetenteGrupo*(id: IdentidadeContato): string =
   ## Quem enviou a mensagem no grupo (também resposta, menção e lista de membros):
-  ## salvo -> "Ana Souza"; não salvo com perfil -> "~Ana"; sem perfil -> só o número.
+  ## salvo -> "Ana Souza"; não salvo -> "~Ana +55 11 99999-9999", ou só o número, ou só "~Ana".
   if id.salvo.len > 0: return id.salvo
-  if id.perfil.len > 0: return comTil(id.perfil)
+  if id.perfil.len > 0 and id.fone.len > 0: return comTil(id.perfil) & " " & id.fone
   if id.fone.len > 0: return id.fone
+  if id.perfil.len > 0: return comTil(id.perfil)
   ""
 
 proc autorPreviaGrupo*(id: IdentidadeContato): string =

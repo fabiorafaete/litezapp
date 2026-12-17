@@ -1,3 +1,45 @@
+diff --git a/appstate/encode.go b/appstate/encode.go
+index 88a4110..52335e1 100644
+--- a/appstate/encode.go
++++ b/appstate/encode.go
+@@ -24,6 +24,10 @@ type MutationInfo struct {
+ 	Version int32
+ 	// Value contains the data for the mutation.
+ 	Value *waSyncAction.SyncActionValue
++
++	// LiteZapp: SET (zero) or REMOVE, and the key of the record being removed (nil = latest key).
++	Operation waServerSync.SyncdMutation_SyncdOperation
++	KeyID     []byte
+ }
+ 
+ // PatchInfo contains information about a patch to the app state.
+@@ -274,6 +278,12 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
+ 	for _, mutationInfo := range patchInfo.Mutations {
+ 		mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
+ 
++		// LiteZapp: a REMOVE has to use the key its record was stored with.
++		keyID, keys, err := proc.mutationKey(ctx, mutationInfo, keyID, keys)
++		if err != nil {
++			return nil, err
++		}
++
+ 		indexBytes, err := json.Marshal(mutationInfo.Index)
+ 		if err != nil {
+ 			return nil, fmt.Errorf("failed to marshal mutation index: %w", err)
+@@ -296,11 +306,11 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
+ 			return nil, fmt.Errorf("failed to encrypt mutation: %w", err)
+ 		}
+ 
+-		valueMac := generateContentMAC(waServerSync.SyncdMutation_SET, encryptedContent, keyID, keys.ValueMAC)
++		valueMac := generateContentMAC(mutationInfo.Operation, encryptedContent, keyID, keys.ValueMAC)
+ 		indexMac := concatAndHMAC(sha256.New, keys.Index, indexBytes)
+ 
+ 		mutations = append(mutations, &waServerSync.SyncdMutation{
+-			Operation: waServerSync.SyncdMutation_SET.Enum(),
++			Operation: mutationInfo.Operation.Enum(),
+ 			Record: &waServerSync.SyncdRecord{
+ 				Index: &waServerSync.SyncdIndex{Blob: indexMac},
+ 				Value: &waServerSync.SyncdValue{Blob: append(encryptedContent, valueMac...)},
 diff --git a/appstate.go b/appstate.go
 index b2db962..1093b80 100644
 --- a/appstate.go
@@ -14,8 +56,23 @@ index b2db962..1093b80 100644
  		cli.Log.Infof("Ignoring app state recovery response for %s as current version %d is newer than or equal to recovery version %d", reqID, currentVersion, snapshot.GetVersion().GetVersion())
  		return true
  	}
+diff --git a/notification.go b/notification.go
+index df50070..9fe91e5 100644
+--- a/notification.go
++++ b/notification.go
+@@ -474,6 +474,10 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
+ 		} else if wrapper.Data.NotifyAccountReachoutTimelock != nil {
+ 			wrapper.Data.NotifyAccountReachoutTimelock.Mex = mnd
+ 			cli.dispatchEvent(wrapper.Data.NotifyAccountReachoutTimelock)
++		} else if agendada := agendadaPublicadaLz(childData); agendada != nil { // LiteZapp: mensagem agendada saiu
++			cli.dispatchEvent(agendada)
++		} else if revelada := agendadaReveladaLz(childData, mnd.Timestamp); revelada != nil { // LiteZapp: chave da recebida
++			cli.dispatchEvent(revelada)
+ 		}
+ 	}
+ }
 diff --git a/send.go b/send.go
-index 687ab80..699190f 100644
+index 687ab80..4e8d528 100644
 --- a/send.go
 +++ b/send.go
 @@ -161,6 +161,11 @@ type SendRequestExtra struct {
@@ -43,3 +100,14 @@ index 687ab80..699190f 100644
  		} else {
  			groupParticipants, err = cli.getBroadcastListParticipants(ctx, to)
  			if err != nil {
+@@ -1032,6 +1043,10 @@ func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
+ 			} else {
+ 				return types.EditAttributeAdminRevoke
+ 			}
++		case waE2E.ProtocolMessage_MESSAGE_UNSCHEDULE: // LiteZapp: cancelar mensagem agendada, como o app oficial
++			if msg.ProtocolMessage.GetKey().GetFromMe() {
++				return types.EditAttributeSenderRevoke
++			}
+ 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
+ 			if msg.ProtocolMessage.EditedMessage != nil {
+ 				return types.EditAttributeMessageEdit

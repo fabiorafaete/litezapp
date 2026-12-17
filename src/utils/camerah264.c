@@ -581,8 +581,10 @@ Tubo *tubo_criar(int cap) {
     return t;
 }
 
-void tubo_escrever(Tubo *t, const unsigned char *d, int n, int idr) {
-    if (!t || !d || n <= 0) return;
+/* Devolve 1 se o quadro foi descartado e o tubo espera um quadro-chave; 0 se entrou (ou o tubo está fechado). */
+int tubo_escrever(Tubo *t, const unsigned char *d, int n, int idr) {
+    int falta = 0;
+    if (!t || !d || n <= 0) return 0;
     if (idr < 0) { int sps; idr = nalTipos(d, n, &sps) || sps; }
     EnterCriticalSection(&t->cs);
     if (!t->fechado) {
@@ -600,8 +602,10 @@ void tubo_escrever(Tubo *t, const unsigned char *d, int n, int idr) {
                 t->aguardaIdr = 1;
             }
         }
+        falta = t->aguardaIdr;
     }
     LeaveCriticalSection(&t->cs);
+    return falta;
 }
 
 void tubo_fechar(Tubo *t) {

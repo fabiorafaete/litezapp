@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	meowcaller "github.com/purpshell/meowcaller"
@@ -135,6 +136,8 @@ type micSource struct {
 	pcm  []int16
 	done chan struct{} // LiteZapp: closed by Close; ReadFrame returns io.EOF right away
 
+	esvaziar atomic.Bool // LiteZapp: see DiscardCaptured
+
 	mu     sync.RWMutex // ReadFrame holds R while it touches C; Close takes W before releasing it
 	closed bool
 	once   sync.Once
@@ -160,6 +163,10 @@ func (m *micSource) ReadFrame() ([]float32, error) {
 			return nil, io.EOF
 		}
 		disp := uint32(C.lz_audio_entrada_disponivel(m.c))
+		if m.esvaziar.Swap(false) {
+			C.lz_audio_descartar_entrada(m.c, C.uint32_t(disp))
+			disp = 0
+		}
 		if limite := uint32(micMaxBacklog * meowcaller.FrameSamples); disp > limite {
 			C.lz_audio_descartar_entrada(m.c, C.uint32_t(disp-limite))
 			disp = limite
@@ -173,6 +180,11 @@ func (m *micSource) ReadFrame() ([]float32, error) {
 		m.mu.RUnlock()
 	}
 }
+
+// DiscardCaptured (LiteZapp) makes the next ReadFrame drop everything captured so far, so audio from
+// while the microphone was muted is never sent. Only ReadFrame consumes the ring, so it only leaves a
+// mark here: no lock, and the audio callback is not involved.
+func (m *micSource) DiscardCaptured() { m.esvaziar.Store(true) }
 
 // Close stops capture and releases the device (and the shared context, if last).
 func (m *micSource) Close() error {

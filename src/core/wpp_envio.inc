@@ -270,6 +270,34 @@ proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, "Mensagem de voz enviada.")
 
+proc cmdContatosEnviar(e: var Estado, payload: string) =
+  ## payload: chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG). Vai numa mensagem só, com vCard.
+  let f = campos(payload, 2)
+  if f.len < 2: return
+  let chatNorm = normalizarJid(f[0])
+  var lista: seq[PbContato]
+  for reg in f[1].split(SEP_REG):
+    let p = reg.split('=', 1)
+    if p.len < 2 or p[0].len < 8 or p[1].strip().len == 0: continue
+    lista.add PbContato(nome: p[1].strip(), vcard: montarVcard(p[1], p[0]))
+  if chatNorm.len == 0 or lista.len == 0: return
+  if not goRodando or not neonizeConectado():
+    enviarEvento(EV_ERRO, t("Sem conexão. O contato não foi enviado.", "No connection. The contact wasn't sent.", "Sin conexión. El contacto no se envió."))
+    return
+  let msgBytes = codificarMensagemContatos(lista, $lista.len & t(" contatos", " contacts", " contactos"))
+  let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
+  if ret.erro.len > 0 or ret.id.len == 0:
+    escreverLog("CONTATO: envio falhou: " & ret.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível enviar o contato. ", "Couldn't send the contact. ", "No se pudo enviar el contacto. ") & ret.erro)
+    return
+  try: registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, proto: msgBytes)])
+  except Exception: discard
+  let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
+  let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
+  discard registrarEnviada(e, chatNorm, mi,
+    if lista.len == 1: t("Contato enviado.", "Contact sent.", "Contacto enviado.")
+    else: $lista.len & t(" contatos enviados.", " contacts sent.", " contactos enviados."))
+
 proc cmdEnviarAudio(e: var Estado, payload: string): ResEnvio =
   let f = campos(payload, 3)
   if f.len < 3: return reFalhou

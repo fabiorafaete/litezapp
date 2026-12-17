@@ -308,6 +308,8 @@ proc aplicarEdicaoLocal(e: var Estado, chatCanon, alvoId, texto: string) =
                                   ult.euMesmo, ult.ack, ult.t, ultAutor, "", ult.duracao)
     if e.modo == mConectado: marcarChatsDirty(e)
 
+proc guardarAgendadaTrancada(e: var Estado, rkid, payload: string) {.gcsafe.}
+
 proc tratarMensagemNeonize(e: var Estado, payload: string) =
   let nm = decodificarNeonizeMessage(payload)
   let src = nm.info.source
@@ -352,6 +354,10 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
     var perfilNovo = aprenderPerfil(e, senderCanon, pushLimpo)
     if rawSenderCanon != senderCanon and aprenderPerfil(e, rawSenderCanon, pushLimpo): perfilNovo = true
     if perfilNovo: atualizarPerfisNaTela(e)   # perfil que chegou agora: participantes e conversa aberta
+
+  if nm.msg.kind == "agendada":            # só aparece na hora marcada, quando a chave chega
+    if not src.isFromMe: guardarAgendadaTrancada(e, nm.msg.targetId, payload)
+    return
 
   # Protocolo: revogação / edição
   if nm.msg.kind == "protocol_revoke" and nm.msg.targetId.len > 0:
@@ -531,6 +537,9 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if e.modo == mConectado and not e.syncPrimeira:
     marcarChatsDirty(e)
 
+proc tratarAgendadaPublicada(e: var Estado, payload: string) {.gcsafe.}
+proc tratarAgendadaRevelada(e: var Estado, payload: string) {.gcsafe.}
+
 proc tratarReciboNeonize(e: var Estado, payload: string) =
   let rc = decodificarReceipt(payload)
   if rc.messageIds.len == 0: return
@@ -559,6 +568,8 @@ proc tratarReciboNeonize(e: var Estado, payload: string) =
       return
   if chatCanon.len == 0: return
   let tAck = normalizarTempoSeg(if rc.timestamp > 0: rc.timestamp else: getTime().toUnix())
+  try: anotarAckAgendada(rc.messageIds, ackNovo)   # agendada ainda fora da conversa: o recibo espera por ela
+  except CatchableError: discard
 
   if chatCanon != chatEmMemoria and chatCanon != e.chatId:
     # Conversa fechada: UPDATE direto das mensagens citadas (grupos mandam um recibo por participante).
@@ -701,6 +712,10 @@ proc processarEventosNeonize(e: var Estado) =
         if pv.readReceiptsChanged or pv.settings.readReceipts != 0:
           e.privacidadeCarregada = true
           e.confirmacaoLeitura = pv.settings.readReceipts != 7
+      of 100: # mensagem agendada que o servidor publicou (litezapp_agendar.go)
+        tratarAgendadaPublicada(e, ev.payload)
+      of 101: # chave de uma mensagem agendada por outra pessoa (litezapp_agendar.go)
+        tratarAgendadaRevelada(e, ev.payload)
       of 27: # OfflineSyncCompletedEv
         e.offlineSyncConcluido = true
         if e.offlineDesde > 0:

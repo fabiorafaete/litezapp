@@ -166,6 +166,9 @@ proc aoResultadoContato*(payload: string) =
       salvarContatoLocalUi("", jid, nome)
     elif acao == "r" and jid.len > 0:
       removerContatoLocalUi(jid)
+  elif acao == "r" and jid.len > 0 and nome.len > 0:   # o servidor não excluiu: o contato volta à lista
+    salvarContatoLocalUi("", jid, nome)
+    atualizarContatosNovaConversa(contatosSalvosLista)
   notificarResultadoContato(ok, acao, jid, nome, msgErro)
 
 proc nomeDaConversaPorId(id: string): string =

@@ -57,7 +57,7 @@ proc camParar(c: pointer) {.importc: "cam_parar", cdecl.}
 proc camPedirIdr(c: pointer) {.importc: "cam_pedir_idr", cdecl.}
 proc camDestruir(c: pointer) {.importc: "cam_destruir", cdecl.}
 proc tuboCriar(cap: cint): pointer {.importc: "tubo_criar", cdecl.}
-proc tuboEscrever(t: pointer, d: pointer, n: cint, idr: cint) {.importc: "tubo_escrever", cdecl, gcsafe.}
+proc tuboEscrever(t: pointer, d: pointer, n: cint, idr: cint): cint {.importc: "tubo_escrever", cdecl, gcsafe.}
 proc tuboFechar(t: pointer) {.importc: "tubo_fechar", cdecl.}
 proc tuboReabrir(t: pointer) {.importc: "tubo_reabrir", cdecl.}
 proc tuboAbrirMpv(usuario: pointer, uri: cstring, info: pointer): cint {.importc: "tubo_abrir_mpv", cdecl, gcsafe.}
@@ -76,11 +76,13 @@ var
 # Câmera
 # ------------------------------------------------------------------------------------------------
 proc aoVideoRemoto(uuid, callId: cstring, dados: pointer, n: cint) {.cdecl, gcsafe.} =
-  {.cast(gcsafe).}: tuboEscrever(tuboRemoto, dados, n, -1)
+  ## Com o quadro descartado, pede outro quadro-chave: sem isso a imagem ficaria parada até ele vir sozinho.
+  {.cast(gcsafe).}:
+    if tuboEscrever(tuboRemoto, dados, n, -1) != 0: neonizePedirQuadroChave(uuid, callId)
 
 proc aoQuadroLocal(usuario: pointer, au: pointer, n: cint, idr: cint) {.cdecl, gcsafe.} =
   let a = cast[ptr ArgsCam](usuario)
-  {.cast(gcsafe).}: tuboEscrever(tuboLocal, au, n, idr)
+  {.cast(gcsafe).}: discard tuboEscrever(tuboLocal, au, n, idr)
   discard neonizeCallSendVideo(a.idCham, au, n)
 
 proc threadCamera(a: ptr ArgsCam) {.thread.} =

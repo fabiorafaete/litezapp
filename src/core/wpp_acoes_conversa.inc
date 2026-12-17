@@ -147,7 +147,7 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
         deuErro = true
         break
       let em = decodificarE2EMessage(pacote)
-      if em.kind in ["ptt", "audio", "image", "video", "document", "sticker"]:
+      if em.kind in ["ptt", "audio", "image", "video", "document", "sticker", "contact"]:
         try: registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: destNorm, mime: em.mimetype, proto: pacote)])
         except Exception: discard
       let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
@@ -240,7 +240,7 @@ var nomesReemitidos {.threadvar.}: string
 proc reemitirChatComOculto(e: var Estado) =
   ## Contatos ou participantes chegaram depois de a conversa aberta ir para a tela (ela abre com as mensagens
   ## gravadas, antes de conectar): se ela mostrava algum número mascarado, ou se agora se conhece o nome salvo
-  ## ou o nome de perfil de quem enviou, vai de novo com os nomes de agora.
+  ## ou o nome de perfil (novo ou trocado) ou o telefone de quem enviou, vai de novo com os nomes de agora.
   if e.chatId.len == 0: return
   let msgs = carregarCacheChat(e.chatId)
   var memo = initTable[string, string]()
@@ -254,7 +254,8 @@ proc reemitirChatComOculto(e: var Estado) =
     let agora = lerNome(memo[m.remJid])
     let gravado = lerNome(m.remetente)
     if agora.salvo != gravado.salvo and agora.salvo.len > 0 or
-       agora.salvo.len == 0 and agora.perfil.len > 0 and gravado.perfil.len == 0:
+       agora.salvo.len == 0 and (agora.perfil.len > 0 and agora.perfil != gravado.perfil or
+                                 agora.fone.len > 0 and gravado.fone.len == 0):
       mudou = true
   if not mudou: return
   var assinatura = e.chatId
@@ -486,6 +487,15 @@ proc esquecerContatoLocal(e: var Estado, jid: string) =
     nomesJidsGlobal.del(j)
     nomesJidsGlobal.del(parteUsuario(j))
 
+proc removerContatoNoServidor(e: var Estado, jid: string): string =
+  ## Exclui da agenda do WhatsApp (some também do celular). O mesmo contato pode estar gravado pelo número, pelo
+  ## número com/sem o 9º dígito ou pelo @lid. "" = excluído; senão o erro.
+  let pn = if jid.endsWith("@lid"): normalizarJid(e.lidFone.getOrDefault(jid, "")) else: jid
+  var formas = @[jid, pn, (if jid.endsWith("@lid"): "" else: lidDoNumero(e, jid))]
+  let alt = chaveBrAlternativa(digitosTelefone(pn))
+  if alt.len > 0: formas.add alt & "@c.us"
+  neonizeRemoverContato(formas)
+
 proc cmdSalvarContato(e: var Estado, payload: string) {.gcsafe.} =
   ## idAnterior SEP_CAMPO numeroOuJid SEP_CAMPO nome SEP_CAMPO sobrenome SEP_CAMPO modo(a/e)
   ## Vai para a agenda do celular (app state "contact") e para a base local na hora.
@@ -517,6 +527,8 @@ proc cmdSalvarContato(e: var Estado, payload: string) {.gcsafe.} =
         if errLocal.len > 0: escreverLog("CONTATO local (" & j & "): " & errLocal)
     # Editou e trocou o número: o número antigo deixa de ser este contato aqui.
     if modo == "e" and idAnterior.len > 0 and idAnterior != contatoAlvo and idAnterior != lid:
+      let errAnt = removerContatoNoServidor(e, idAnterior)
+      if errAnt.len > 0: escreverLog("CONTATO_EDITAR: o número antigo não saiu da agenda: " & errAnt)
       esquecerContatoLocal(e, idAnterior)
     limparLidsContatosRemovidos([idAnterior, contatoAlvo, lid])
     e.ultimoChats = 0
@@ -524,11 +536,23 @@ proc cmdSalvarContato(e: var Estado, payload: string) {.gcsafe.} =
     emitirResultadoContato(true, modo, contatoAlvo, completo, "")
 
 proc cmdRemoverContato(e: var Estado, payload: string) {.gcsafe.} =
-  ## O WhatsApp não aceita remover da agenda do celular por aqui (o Neonize só envia inclusões e alterações):
-  ## o contato sai da lista deste computador; no celular, continua até ser removido por lá.
+  ## Exclui no servidor do WhatsApp (e, com isso, no celular) e só então esquece aqui. Se o servidor não
+  ## aceitar, a tela recebe o nome de volta para repor o contato na lista.
   let jid = normalizarJid(payload.strip())
   if jid.len == 0: return
   {.cast(gcsafe).}:
+    let nome = buscarRegistroAgenda(e.contatosAgenda, jid, parteUsuario(jid), e.lidFone).nomeSalvo
+    if e.modo != mConectado:
+      emitirResultadoContato(false, "r", jid, nome,
+        t("Sem conexão com o WhatsApp. O contato não foi removido.", "No connection to WhatsApp. The contact wasn't removed.", "Sin conexión con WhatsApp. El contacto no se quitó."))
+      return
+    let err = removerContatoNoServidor(e, jid)
+    if err.len > 0:
+      escreverLog("CONTATO_REMOVER: o servidor não excluiu: " & err)
+      emitirResultadoContato(false, "r", jid, nome,
+        t("Não foi possível remover o contato no WhatsApp. Tente de novo.", "Couldn't remove the contact on WhatsApp. Try again.", "No se pudo quitar el contacto en WhatsApp. Inténtalo de nuevo."))
+      return
+    escreverLog("CONTATO_REMOVER: excluído no servidor.")
     esquecerContatoLocal(e, jid)
     e.ultimoChats = 0
     atualizarAgendaContatos(e, forcar = true)
@@ -549,8 +573,13 @@ proc metaDoGrupo(e: var Estado, groupId: string): string =
     (if g.isLocked: "1" else: "0") & SEP_CAMPO & (if g.isAnnounce: "1" else: "0") & SEP_CAMPO &
     $g.ephemeralTimer & SEP_CAMPO & (if g.temTopico: "1" else: "0")
 
+proc renovarParticipante(e: var Estado, p: var ParticipanteGrupo): bool {.gcsafe.}
+
 proc emitirParticipantesGrupo(e: var Estado, groupId: string) =
   ## EV_PARTICIPANTES_GRUPO: groupId SEP_GRUPO souAdmin SEP_GRUPO regs SEP_GRUPO meta (metaDoGrupo).
+  ## Vai sempre com os nomes de agora: o grupo pode ter sido lido antes de a agenda e os perfis chegarem.
+  if e.grupoParticipantes.hasKey(groupId):
+    for p in e.grupoParticipantes[groupId].mitems: discard renovarParticipante(e, p)
   var regs: seq[string]
   for p in e.grupoParticipantes.getOrDefault(groupId, @[]):
     regs.add(
@@ -575,22 +604,38 @@ proc exibicaoParticipante(salvo, push, num, oculto: string, soLid: bool): string
                    (if oculto.len > 0: numeroOcultoLegivel(oculto)
                     elif soLid: NOME_LID_DESCONHECIDO else: num))
 
+proc renovarParticipante(e: var Estado, p: var ParticipanteGrupo): bool {.gcsafe.} =
+  ## Participante já guardado com o que se sabe agora: nome salvo, perfil e o telefone de quem só tinha @lid.
+  ## Nunca perde o perfil já conhecido (pode ter vindo só com o grupo). true se algo mudou.
+  var jid = p.jid
+  var numero = p.numero
+  if jid.endsWith("@lid"):
+    let fone = foneDoLid(e, jid)
+    if fone.len > 0 and not fone.endsWith("@lid"):
+      jid = fone
+      numero = parteUsuario(fone)
+  var nome = p.nome
+  if e.contatosAgenda.len > 0: nome = buscarRegistroAgenda(e.contatosAgenda, jid, numero, e.lidFone).nomeSalvo
+  let push = primeiroNaoVazio(perfilDe(e, jidsDaPessoa(jid)), p.pushname)
+  if jid == p.jid and numero == p.numero and nome == p.nome and push == p.pushname: return false
+  p.jid = jid
+  p.numero = numero
+  p.nome = nome
+  p.pushname = push
+  p.nomeExibicao = exibicaoParticipante(nome, push, numero, "", jid.endsWith("@lid"))
+  registrarParticipanteNoMapa(nomesJidsGlobal, p)
+  true
+
 proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.} =
   ## A agenda foi relida (PushName, contatos ou nome comercial que chegaram depois): os participantes já
-  ## guardados sem nome salvo e sem perfil ganham o que se sabe agora. Sem isso, ficavam só com o número até
-  ## o grupo ser consultado de novo. Só mexe em quem estava sem nome; a conversa aberta recebe a lista nova.
+  ## guardados ganham o que se sabe agora. Sem isso, ficavam só com o número até o grupo ser consultado de novo.
+  ## No grupo aberto, todos (perfil trocado, contato salvo, telefone descoberto), e a tela recebe a lista nova. Nos
+  ## outros, só quem está sem nome: o resto se renova ao ir para a tela (emitirParticipantesGrupo).
   for gId, parts in e.grupoParticipantes.mpairs:
     var mudou = false
     for p in parts.mitems:
-      if p.nome.len > 0 or p.pushname.len > 0: continue
-      let reg = buscarRegistroAgenda(e.contatosAgenda, p.jid, p.numero, e.lidFone)
-      let push = if reg.nomeSalvo.len > 0: "" else: perfilDe(e, jidsDaPessoa(p.jid))
-      if reg.nomeSalvo.len == 0 and push.len == 0: continue
-      p.nome = reg.nomeSalvo
-      p.pushname = push
-      p.nomeExibicao = exibicaoParticipante(p.nome, push, p.numero, "", p.jid.endsWith("@lid"))
-      registrarParticipanteNoMapa(nomesJidsGlobal, p)
-      mudou = true
+      if gId != e.chatId and (p.nome.len > 0 or p.pushname.len > 0): continue
+      if renovarParticipante(e, p): mudou = true
     if mudou and gId == e.chatId:
       emitirParticipantesGrupo(e, gId)
 

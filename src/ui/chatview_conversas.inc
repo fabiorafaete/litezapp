@@ -641,6 +641,36 @@ proc abrirSeletorEmojisConversa*() =
   if bloqueadoSomenteLeitura(): return
   abrirSeletorEmojisParaEdit(hwndPai, hFonteChat, hwndEditMsg)
 
+proc enviarContatos() =
+  ## Anexar > Contato: marca um ou mais contatos salvos (o mesmo seletor do Novo grupo) e envia à conversa aberta.
+  if contatosSalvosLista.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
+  let destino = chatAbertoId
+  var itens: seq[ItemMarcavel]
+  var nomes = initTable[string, string]()
+  for c in prepararContatosSalvos(contatosSalvosLista):
+    var dig = c.item.digitos
+    if dig.len < 8: dig = mapaLidFoneUi.getOrDefault(normalizarJidContato(c.item.jid))
+    if dig.len < 8 or nomes.hasKey(dig): continue      # sem telefone não há vCard
+    nomes[dig] = c.item.nomeCompleto
+    itens.add itemMarcavel(dig, c.item.nomeCompleto, dig)
+  if itens.len == 0:
+    falar(t("Nenhum contato salvo carregado ainda. Tente de novo em instantes.",
+            "No saved contacts loaded yet. Try again in a moment.",
+            "Todavía no hay contactos guardados. Inténtalo de nuevo en un momento."))
+    return
+  let marcados = escolherVarios(hwndPai, t("Enviar contatos", "Send contacts", "Enviar contactos"),
+    t("Contatos", "Contacts", "Contactos"), t("Enviar", "Send", "Enviar"), itens,
+    proc (n: int): string =
+      if n <= 0: t("Selecione pelo menos 1 contato.", "Select at least 1 contact.", "Selecciona al menos 1 contacto.")
+      else: "")
+  if marcados.len == 0: return
+  var regs: seq[string]
+  for dig in marcados:
+    regs.add dig & "=" & nomes[dig].multiReplace(($SEP_REG, " "), ($SEP_CAMPO, " "))
+  enviarComando(CMD_CONTATOS_ENVIAR, destino & SEP_CAMPO & regs.join($SEP_REG))
+  falar(if marcados.len == 1: t("Enviando contato.", "Sending contact.", "Enviando contacto.")
+        else: t("Enviando ", "Sending ", "Enviando ") & $marcados.len & t(" contatos.", " contacts.", " contactos."), false)
+
 proc escolherAnexoComMenu*() =
   if chatAbertoId.len == 0:
     falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
@@ -652,13 +682,17 @@ proc escolherAnexoComMenu*() =
   AppendMenuW(hMenu, MF_STRING, 2002, t("&Documento", "&Document", "&Documento"))
   AppendMenuW(hMenu, MF_STRING, 2003, t("&Áudio", "&Audio", "&Audio"))
   AppendMenuW(hMenu, MF_STRING, 2004, t("&Qualquer arquivo", "&Any file", "&Cualquier archivo"))
+  AppendMenuW(hMenu, MF_STRING, 2008, t("&Contato", "&Contact", "Co&ntacto"))
   AppendMenuW(hMenu, MF_STRING, 2005, t("&Enquete", "P&oll", "&Encuesta"))
   AppendMenuW(hMenu, MF_STRING, 2006, t("A&gendar mensagem", "&Schedule message", "Pro&gramar mensaje"))
-  AppendMenuW(hMenu, MF_STRING, 2007, t("&Mensagens agendadas", "Scheduled &messages", "&Mensajes programados"))
+  let comAgendadas = temAgendadas()
+  if comAgendadas:                         # só existe enquanto houver alguma pendente
+    AppendMenuW(hMenu, MF_STRING, 2007, t("&Mensagens agendadas", "Scheduled &messages", "&Mensajes programados"))
 
   var rc: RECT
   GetWindowRect(hwndBtnAnexar, rc.addr)
-  falar(t("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, enquete ou agendar mensagem.", "Attach. Photo or video, document, audio, any file, poll, or schedule message.", "Adjuntar. Foto o video, documento, audio, cualquier archivo, encuesta o programar mensaje."))
+  falar(t("Anexar. Foto ou vídeo, documento, áudio, qualquer arquivo, contato, enquete ou agendar mensagem.", "Attach. Photo or video, document, audio, any file, contact, poll, or schedule message.", "Adjuntar. Foto o video, documento, audio, cualquier archivo, contacto, encuesta o programar mensaje.") &
+        (if comAgendadas: t(" Há mensagens agendadas.", " There are scheduled messages.", " Hay mensajes programados.") else: ""))
   let cmd = TrackPopupMenu(hMenu, 0x0020 or 0x0100 or 0x0080, rc.left, rc.top, 0, hwndPai, nil)
   DestroyMenu(hMenu)
 
@@ -670,6 +704,10 @@ proc escolherAnexoComMenu*() =
   of 2004: tipo = "Todos"
   of 2005:
     criarEnquete(hwndPai, chatAbertoId, chatAbertoId.endsWith("@g.us"), chatAbertoNome)
+    discard SetFocus(hwndEditMsg)
+    return
+  of 2008:
+    enviarContatos()
     discard SetFocus(hwndEditMsg)
     return
   of 2006:

@@ -24,6 +24,7 @@ const
   INICIAR_MICROFONE_MUDO* = false    ## true: ao conectar, o microfone já começa desativado (Control D ativa)
 
   # ---- Tempos (segundos) -----------------------------------------------------------------------
+  ESPERA_MUDO_SEG* = 3.0             ## depois de alguém entrar ou sair, o microfone só atualiza a lista, sem fala
   ESPERA_FIM_FORCADO_SEG* = 6.0      ## encerrar/cancelar sem resposta: a janela fecha sozinha depois disto
   TEMPO_MAX_CHAMANDO_SEG* = 60.0     ## feita sem atender: desliga ("não atendeu"); o meowcaller não tem limite próprio
   TEMPO_MAX_TOQUE_SEG* = 75.0        ## recebida sem atender: reserva para o aviso de fim perdido. Maior que o limite
@@ -459,6 +460,7 @@ type
     mudo*: bool
     local*: bool              ## convidado por aqui e ainda não confirmado pela lista do servidor
     desde*: float             ## epochTime do convite (local)
+    entrouEm*: float          ## epochTime em que conectou (ou voltou); 0 = já estava antes de haver lista
 
   TipoMudanca* = enum
     mpEntrouLigando, mpEntrou, mpAtendeu, mpSaiu, mpRecusou, mpNaoAtendeu, mpReconectando, mpVoltou
@@ -506,7 +508,7 @@ proc acharParticipante*(v: seq[ParticipanteChamada], id: string; pn = ""): int =
   -1
 
 proc aplicarListaParticipantes*(v: var seq[ParticipanteChamada], texto: string,
-                                souEu: proc(id, pn: string): bool): seq[MudancaParticipante] =
+                                souEu: proc(id, pn: string): bool, agora = 0.0): seq[MudancaParticipante] =
   ## Junta a lista da DLL ("jid,pn,estado;...") à da janela e devolve o que mudou (para falar).
   ## Convidados locais só saem pela lista depois de aparecerem nela (ou pelo tempo, na janela).
   var vistos: seq[int]
@@ -520,7 +522,8 @@ proc aplicarListaParticipantes*(v: var seq[ParticipanteChamada], texto: string,
     of ceLigando, ceConectado:
       let est = if classe == ceConectado: epConectado else: epLigando
       if i < 0:
-        let novo = ParticipanteChamada(id: id, pn: pn, estado: est)
+        let novo = ParticipanteChamada(id: id, pn: pn, estado: est,
+                                       entrouEm: (if est == epConectado: agora else: 0.0))
         v.add novo
         vistos.add v.high
         result.add MudancaParticipante(tipo: (if est == epConectado: mpEntrou else: mpEntrouLigando), p: novo)
@@ -531,9 +534,11 @@ proc aplicarListaParticipantes*(v: var seq[ParticipanteChamada], texto: string,
         if pn.len > 0: v[i].pn = pn
         if est == epConectado and v[i].estado == epLigando:
           v[i].estado = epConectado
+          v[i].entrouEm = agora
           result.add MudancaParticipante(tipo: mpAtendeu, p: v[i])
         elif est == epConectado and v[i].estado == epReconectando:
           v[i].estado = epConectado
+          v[i].entrouEm = agora
           result.add MudancaParticipante(tipo: mpVoltou, p: v[i])
         elif est == epLigando and v[i].estado == epConectado and not v[i].local:
           # Já estava na chamada e deixou de estar conectada sem sair da lista: a conexão dela caiu e o
@@ -626,18 +631,17 @@ proc textoFalhaAdicionar*(nome, erro: string): string =
   elif "call is full" in erro: t("A ligação já está no limite de ", "The call is already at the limit of ", "La llamada ya está en el límite de ") & $LIMITE_CHAMADA_GRUPO & t(" pessoas.", " people.", " personas.")
   else: t("Não foi possível adicionar ", "Couldn't add ", "No se pudo añadir a ") & nome & t(" à ligação.", " to the call.", " a la llamada.")
 
-proc pessoasNaChamada*(v: openArray[ParticipanteChamada]): int =
-  ## Você mais quem está conectado (ou reconectando); quem ainda toca não conta.
-  result = 1
-  for p in v:
-    if p.estado in {epConectado, epReconectando}: inc result
+proc anuncioEspera*(c: Chamada, t: TipoMudanca): bool =
+  ## Entradas e saídas antes de "em ligação" esperam a fala "Você entrou..." / "Fulano atendeu.", que interrompe
+  ## o leitor de tela e as cortaria. Na ligação feita, recusa e falta de resposta são ditas na hora.
+  if c.fase == faseEmLigacao: return false
+  if c.direcao == dirEntrada or c.reentrada: return c.fase == faseConectando
+  t in {mpEntrou, mpAtendeu, mpSaiu}
 
-proc textoPessoasNaChamada*(n: int): string =
-  $n & (if n == 1: t(" pessoa na ligação.", " person in the call.", " persona en la llamada.") else: t(" pessoas na ligação.", " people in the call.", " personas en la llamada."))
-
-proc mudaContagem*(t: TipoMudanca): bool =
-  ## Mudanças que alteram quantas pessoas estão na chamada (a fala diz o total depois).
-  t in {mpAtendeu, mpSaiu, mpEntrou}
+proc deveFalarMudo*(p: ParticipanteChamada, conectouEm, mudouEm, agora: float): bool =
+  ## Só quem já estava na ligação e trocou o microfone. Logo depois de alguém entrar ou sair (`mudouEm`), ou de você
+  ## conectar (`conectouEm`), os aparelhos mandam o estado em que já estavam: a lista mostra, mas não é troca.
+  p.estado == epConectado and conectouEm > 0 and agora - max(p.entrouEm, max(conectouEm, mudouEm)) >= ESPERA_MUDO_SEG
 
 proc textoMudoParticipante*(nome: string, mudo: bool): string =
   if mudo: nome & t(" silenciado.", " muted.", " silenciado.") else: nome & t(" ativou o microfone.", " turned the microphone on.", " activó el micrófono.")

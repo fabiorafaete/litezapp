@@ -24,6 +24,10 @@ type MutationInfo struct {
 	Version int32
 	// Value contains the data for the mutation.
 	Value *waSyncAction.SyncActionValue
+
+	// LiteZapp: SET (zero) or REMOVE, and the key of the record being removed (nil = latest key).
+	Operation waServerSync.SyncdMutation_SyncdOperation
+	KeyID     []byte
 }
 
 // PatchInfo contains information about a patch to the app state.
@@ -274,6 +278,12 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 	for _, mutationInfo := range patchInfo.Mutations {
 		mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
 
+		// LiteZapp: a REMOVE has to use the key its record was stored with.
+		keyID, keys, err := proc.mutationKey(ctx, mutationInfo, keyID, keys)
+		if err != nil {
+			return nil, err
+		}
+
 		indexBytes, err := json.Marshal(mutationInfo.Index)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal mutation index: %w", err)
@@ -296,11 +306,11 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 			return nil, fmt.Errorf("failed to encrypt mutation: %w", err)
 		}
 
-		valueMac := generateContentMAC(waServerSync.SyncdMutation_SET, encryptedContent, keyID, keys.ValueMAC)
+		valueMac := generateContentMAC(mutationInfo.Operation, encryptedContent, keyID, keys.ValueMAC)
 		indexMac := concatAndHMAC(sha256.New, keys.Index, indexBytes)
 
 		mutations = append(mutations, &waServerSync.SyncdMutation{
-			Operation: waServerSync.SyncdMutation_SET.Enum(),
+			Operation: mutationInfo.Operation.Enum(),
 			Record: &waServerSync.SyncdRecord{
 				Index: &waServerSync.SyncdIndex{Blob: indexMac},
 				Value: &waServerSync.SyncdValue{Blob: append(encryptedContent, valueMac...)},

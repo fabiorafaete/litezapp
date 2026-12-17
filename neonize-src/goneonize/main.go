@@ -1654,6 +1654,14 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice 
 				}
 				eventChan <- MessageEvent{eventType: 76, message: &ev}
 			}
+		case *events.LzAgendadaPublicada: // LiteZapp: mensagem agendada saiu (ver litezapp_agendar.go)
+			if subscribers[eventoAgendadaLz] {
+				eventChan <- MessageEvent{eventType: eventoAgendadaLz, message: avisoAgendadaLz(v)}
+			}
+		case *events.LzAgendadaRevelada: // LiteZapp: chave de mensagem agendada recebida (ver litezapp_agendar.go)
+			if subscribers[eventoReveladaLz] {
+				eventChan <- MessageEvent{eventType: eventoReveladaLz, message: avisoReveladaLz(v)}
+			}
 		}
 
 		// C.free(unsafe.Pointer(CData))

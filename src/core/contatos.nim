@@ -189,3 +189,74 @@ proc numeroInicialNovoContato*(buscaRaw, ddiPadrao: string): string =
       return "+" & qDig
     return "+" & ddiDig & qDig
   baseDdi
+
+# --- vCard: o formato em que o WhatsApp manda um contato na conversa ---------------------------------
+
+type ContatoVcard* = object
+  nome*: string        ## nome para mostrar
+  digitos*: string     ## número com DDI (waid ou telefone com "+"); vazio = não dá para saber se é WhatsApp
+  telefone*: string    ## o telefone como veio escrito no vCard
+
+proc escaparVcard(s: string): string =
+  for c in limparCampoContato(s):
+    if c in {'\\', ',', ';'}: result.add '\\'
+    result.add c
+
+proc desescaparVcard(s: string): string =
+  var i = 0
+  while i < s.len:
+    if s[i] == '\\' and i + 1 < s.len:
+      inc i
+      result.add(if s[i] in {'n', 'N'}: ' ' else: s[i])
+    else: result.add s[i]
+    inc i
+
+proc montarVcard*(nomeCompleto, digitos: string): string =
+  ## vCard 3.0 como o do WhatsApp: o `waid` é o que faz o celular mostrar "Conversar".
+  let (nome, sobrenome) = dividirNomeSobrenome(nomeCompleto)
+  "BEGIN:VCARD\nVERSION:3.0\n" &
+    "N:" & escaparVcard(sobrenome) & ";" & escaparVcard(nome) & ";;;\n" &
+    "FN:" & escaparVcard(nomeCompleto) & "\n" &
+    "TEL;type=CELL;waid=" & digitos & ":" & formatarFoneLimpo(digitos) & "\n" &
+    "END:VCARD"
+
+proc lerVcard*(vcard: string, nomeExibido = ""): ContatoVcard =
+  ## Nome e número de um vCard recebido. Havendo vários telefones, vale o primeiro que é do WhatsApp (waid).
+  ## `nomeExibido` (displayName da mensagem) tem prioridade sobre o FN.
+  var linhas: seq[string]
+  for l in vcard.splitLines():
+    if l.len > 0 and l[0] in {' ', '\t'} and linhas.len > 0: linhas[^1].add l[1 .. ^1]   # linha dobrada
+    else: linhas.add l
+  var fn, n, waid = ""
+  for l in linhas:
+    let dp = l.find(':')
+    if dp <= 0: continue
+    let partes = l[0 ..< dp].split(';')
+    let valor = l[dp + 1 .. ^1].strip()
+    var campo = partes[0].toUpperAscii()
+    if '.' in campo: campo = campo[campo.rfind('.') + 1 .. ^1]        # "item1.TEL"
+    case campo
+    of "FN":
+      if fn.len == 0: fn = desescaparVcard(valor)
+    of "N":
+      if n.len == 0:
+        let p = valor.replace("\\;", " ").split(';')
+        n = desescaparVcard((if p.len > 1: p[1] & " " else: "") & p[0])
+    of "TEL":
+      var id = ""
+      for p in partes[1 .. ^1]:
+        if p.toLowerAscii().startsWith("waid="):
+          for c in p:
+            if c in Digits: id.add c
+      if result.telefone.len == 0 or (waid.len == 0 and id.len >= 8): result.telefone = valor
+      if waid.len == 0 and id.len >= 8: waid = id
+    else: discard
+  result.digitos = waid
+  if waid.len == 0 and result.telefone.startsWith("+"):
+    var dig = ""
+    for c in result.telefone:
+      if c in Digits: dig.add c
+    if dig.len >= 8: result.digitos = dig
+  for c in [nomeExibido, fn, n, result.telefone]:
+    result.nome = limparCampoContato(c)
+    if result.nome.len > 0: break

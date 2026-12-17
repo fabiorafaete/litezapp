@@ -284,3 +284,14 @@ Ao atualizar o meowcaller: reaplique as partes marcadas com "LiteZapp".
     - RTCP revisto e sem mudança: perda, jitter e LSR/DLSR já são informados. Não há NACK nem FEC de voz negociados pelo
       WhatsApp neste fluxo; a redundância do tipo 121 continua usada quando vem.
     - Falta confirmar em ligação real.
+
+32. Vídeo que se recupera, tempo do RTP real e microfone limpo ao sair do mudo (`litezapp_video.go`, `rtp/litezapp_h264.go`).
+    - PLI: era pedido só no instante da perda. Agora `needsRemoteKeyframe` continua pedindo enquanto não chega um IDR íntegro,
+      no limite de sempre (300 ms, `shouldSendVideoPLI`).
+    - `Call.RequestRemoteKeyframe(ssrc)`: o programa descartou vídeo já recebido. Usado pela fila do `videoRelay`, pela troca
+      de participante (`CallMostrarVideoDe`) e pelo tubo do player, com a função nova da DLL `CallPedirQuadroChave`.
+    - `CallSendVideo` usa `SendVideoWithDuration` com o tempo real entre quadros (`goneonize/litezapp_relogiovideo.go`); o
+      tempo dos quadros descartados por congestionamento é somado ao próximo (`withSkippedLocked`), até 1 s.
+    - Relatório de recepção de vídeo também com a nossa câmera desligada (`videoReportDue`), no mesmo formato de antes.
+    - `audio/malgo/malgo.go`, `DiscardCaptured`: ao sair do mudo, a próxima leitura joga fora o que foi captado nele.
+    - Falta confirmar em ligação real.

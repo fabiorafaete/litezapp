@@ -1,6 +1,6 @@
 ## Tela de Chat e Regras de Navegação Acessível Limpa.
 import winim/lean
-import std/[strutils, os, tables, sets, json]
+import std/[strutils, os, tables, sets, json, sequtils]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, anexos, sons, janelachamada
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, contatos, novaconversa, novostatus
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
