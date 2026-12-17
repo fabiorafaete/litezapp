@@ -1096,7 +1096,7 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
     OpusEncoder* encoder = opus_encoder_create(sample_rate, channels, OPUS_APPLICATION_VOIP, &err);
     if (err != OPUS_OK || !encoder) return -1;
 
-    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(channels == 2 ? 128000 : 64000));
+    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000));
     opus_encoder_ctl(encoder, OPUS_SET_VBR(1));
     opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(channels == 2 ? OPUS_SIGNAL_MUSIC : OPUS_SIGNAL_VOICE));
 
