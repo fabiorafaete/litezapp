@@ -1,6 +1,6 @@
 ## Barra de menus nativa (tecla Alt) da janela principal do LiteZapp:
 ##   &Menu:           Nova conversa (Ctrl+N), Desconectar deste dispositivo, Fechar (Alt+F4)
-##   &Configurações:  Configurações do aplicativo (F4)
+##   &Configurações:  Configurações do aplicativo (Ctrl+,)
 ##   A&juda:          Atalhos (F1), Verificar atualizações
 import winim/lean
 import winutil
@@ -35,7 +35,7 @@ proc aplicarTextosMenu() =
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_NOVA_CONVERSA), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), w1[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_DESCONECTAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), w2[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_FECHAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_FECHAR), w3[0].addr)
-  var w4 = textoMenu(t("Configurações do &aplicativo\tF4", "App &settings\tF4", "Ajustes de la &aplicación\tF4"))
+  var w4 = textoMenu(t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
   discard ModifyMenuW(hSubConfig, UINT(ID_MENU_CONFIGURACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), w4[0].addr)
   var w6 = textoMenu(t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
   var w7 = textoMenu(t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
@@ -61,7 +61,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), "&Menu")
 
   hSubConfig = CreatePopupMenu()
-  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "Configurações do &aplicativo\tF4")
+  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "Configurações do &aplicativo\tCtrl+,")
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), "&Configurações")
 
   hSubAjuda = CreatePopupMenu()

@@ -93,10 +93,10 @@ const
   ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
   # Controles da aba Transcrições (as escolhas ficam em ui/configview.nim)
   ID_CHK_TRANSCREVER   = 800
-  ID_BTN_TRANS_MOTOR   = 801
-  ID_BTN_TRANS_QUALID  = 802   ## no computador; ocupa o mesmo lugar da chave (só um aparece)
+  ID_CB_TRANS_MOTOR    = 801
+  ID_CB_TRANS_QUALID   = 802   ## no computador; ocupa o mesmo lugar da chave (só um aparece)
   ID_BTN_TRANS_CHAVE   = 803   ## online
-  ID_BTN_TRANS_IDIOMA  = 804
+  ID_CB_TRANS_IDIOMA   = 804
   # Controles da aba Sobre
   ID_BTN_VERIFICAR_AGORA = 600
   ID_BTN_DEV_BASE        = 610   ## + índice em DESENVOLVEDORES
@@ -155,7 +155,9 @@ var
   hwndChkBaixarMidias, hwndLblMidia, hwndLblVersao, hwndLblCreditos: HWND
   hwndBtnDev: array[3, HWND]
   # Controles da aba Transcrições
-  hwndChkTranscrever, hwndBtnTransMotor, hwndBtnTransQualid, hwndBtnTransChave, hwndBtnTransIdioma: HWND
+  hwndChkTranscrever, hwndCbTransMotor, hwndCbTransQualid, hwndBtnTransChave, hwndCbTransIdioma: HWND
+  hwndLblTransMotor, hwndLblTransQualid, hwndLblTransIdioma: HWND
+  qualidadePendente = false   ## qualidade trocada e o download ainda não pedido (pede ao sair da caixa)
 
 type
   SnapshotConfig = object
@@ -277,10 +279,14 @@ proc aplicarTextosConfiguracoes() =
   if btnLimpar != 0: setWinText(btnLimpar, t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"))
   if hwndChkTranscrever != 0:
     setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz", "Transcribe voice messages", "Transcribir mensajes de voz"))
-    setWinText(hwndBtnTransMotor, textoTranscricaoMotor())
-    setWinText(hwndBtnTransQualid, textoTranscricaoQualidade())
+    setWinText(hwndLblTransMotor, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"))
+    setWinText(hwndLblTransQualid, t("Qualidade no computador", "On-computer quality", "Calidad en el equipo"))
+    setWinText(hwndLblTransIdioma, t("Idioma da maioria das mensagens que você recebe",
+      "Language of most messages you receive", "Idioma de la mayoría de los mensajes que recibes"))
+    encherCombo(hwndCbTransMotor, nomesMotorTranscricao(), indiceMotorTranscricao())
+    encherCombo(hwndCbTransQualid, nomesQualidadeTranscricao(), indiceQualidadeTranscricao())
+    encherCombo(hwndCbTransIdioma, nomesIdiomaTranscricao(), indiceIdiomaTranscricao())
     setWinText(hwndBtnTransChave, textoTranscricaoChave())
-    setWinText(hwndBtnTransIdioma, textoTranscricaoIdioma())
   if hwndLblVersao != 0: setWinText(hwndLblVersao, t("LiteZapp versão ", "LiteZapp version ", "LiteZapp versión ") & VERSAO_APP)
   let btnVer = GetDlgItem(hwndCfg, ID_BTN_VERIFICAR_AGORA)
   if btnVer != 0: setWinText(btnVer, t("Verificar atualizações agora", "Check for updates now", "Buscar actualizaciones ahora"))
@@ -303,9 +309,11 @@ proc centralizar(hwnd, hOwner: HWND, w, h: int) =
 
 proc mostrarBotoesTranscricao(abaVisivel: bool) =
   ## Qualidade (no computador) e Chave (online) ficam no mesmo lugar: só um aparece, conforme onde transcrever.
-  if hwndBtnTransQualid == 0: return
+  if hwndCbTransQualid == 0: return
   let online = transcricaoOnline()
-  discard ShowWindow(hwndBtnTransQualid, if abaVisivel and not online: SW_SHOW else: SW_HIDE)
+  let noPc: int32 = if abaVisivel and not online: SW_SHOW else: SW_HIDE
+  discard ShowWindow(hwndLblTransQualid, noPc)
+  discard ShowWindow(hwndCbTransQualid, noPc)
   discard ShowWindow(hwndBtnTransChave, if abaVisivel and online: SW_SHOW else: SW_HIDE)
 
 proc mostrarAba(indice: int) =
@@ -647,30 +655,46 @@ proc tratarComandoMidia(id, code: int) =
 
 proc atualizarAbaTranscricao() =
   marcarCheckbox(hwndChkTranscrever, transcricaoLigada())
-  setWinText(hwndBtnTransMotor, textoTranscricaoMotor())
-  setWinText(hwndBtnTransQualid, textoTranscricaoQualidade())
+  encherCombo(hwndCbTransMotor, nomesMotorTranscricao(), indiceMotorTranscricao())
+  encherCombo(hwndCbTransQualid, nomesQualidadeTranscricao(), indiceQualidadeTranscricao())
+  encherCombo(hwndCbTransIdioma, nomesIdiomaTranscricao(), indiceIdiomaTranscricao())
   setWinText(hwndBtnTransChave, textoTranscricaoChave())
-  setWinText(hwndBtnTransIdioma, textoTranscricaoIdioma())
   let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
   mostrarBotoesTranscricao(aba == ABA_TRANSCRICAO)
 
+proc baixarQualidadePendente() =
+  ## O download do modelo só começa quando o foco sai da caixa de qualidade (ou no OK),
+  ## para as setas poderem andar pela lista sem baixar cada item.
+  if not qualidadePendente: return
+  qualidadePendente = false
+  let aviso = baixarModeloTranscricao()
+  if aviso.len > 0: falar(aviso, false)
+
 proc tratarComandoTranscricao(id, code: int) =
-  if code != BN_CLICKED: return
   case id
   of ID_CHK_TRANSCREVER:
-    definirTranscricaoLigada(checkboxMarcado(hwndChkTranscrever))
-    return
-  of ID_BTN_TRANS_MOTOR: escolherMotorTranscricao(hwndCfg)
-  of ID_BTN_TRANS_QUALID: escolherQualidadeTranscricao(hwndCfg)
-  of ID_BTN_TRANS_CHAVE: pedirChaveTranscricao(hwndCfg)
-  of ID_BTN_TRANS_IDIOMA: escolherIdiomaTranscricao(hwndCfg)
-  else: return
-  atualizarAbaTranscricao()
-  # Volta ao botão usado; se ele sumiu (trocou entre computador e online), vai para "Onde transcrever".
-  var alvo = GetDlgItem(hwndCfg, id.int32)
-  if alvo == 0 or IsWindowVisible(alvo) == 0: alvo = hwndBtnTransMotor
-  discard SetFocus(alvo)
-  if not leitorDeTelaAtivo(): falar(getWinText(alvo))
+    if code == BN_CLICKED: definirTranscricaoLigada(checkboxMarcado(hwndChkTranscrever))
+  of ID_CB_TRANS_MOTOR:
+    if code == CBN_SELCHANGE:
+      definirMotorTranscricao(SendMessageW(hwndCbTransMotor, CB_GETCURSEL, 0, 0).int)
+      setWinText(hwndBtnTransChave, textoTranscricaoChave())
+      mostrarBotoesTranscricao(true)
+  of ID_CB_TRANS_QUALID:
+    if code == CBN_SELCHANGE:
+      definirQualidadeTranscricao(SendMessageW(hwndCbTransQualid, CB_GETCURSEL, 0, 0).int)
+      qualidadePendente = true
+    elif code == CBN_KILLFOCUS:
+      baixarQualidadePendente()
+  of ID_CB_TRANS_IDIOMA:
+    if code == CBN_SELCHANGE:
+      definirIdiomaTranscricao(SendMessageW(hwndCbTransIdioma, CB_GETCURSEL, 0, 0).int)
+  of ID_BTN_TRANS_CHAVE:
+    if code == BN_CLICKED:
+      pedirChaveTranscricao(hwndCfg)
+      atualizarAbaTranscricao()          # o nome do serviço mostra "chave salva" ou "sem chave"
+      discard SetFocus(hwndBtnTransChave)
+      if not leitorDeTelaAtivo(): falar(getWinText(hwndBtnTransChave))
+  else: discard
 
 proc tratarComandoSobre(id, code: int) =
   if id == ID_BTN_VERIFICAR_AGORA:
@@ -799,12 +823,16 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   recarregarControlesGeral()
   recarregarControlesSons()
   recarregarControlesDispositivos()
+  qualidadePendente = false
   desfazerTranscricao()
+  atualizarAbaTranscricao()
 
 proc tratarComandoRodape(id, code: int) =
   case id
   of ID_BTN_OK:
-    if code == BN_CLICKED: discard PostMessageW(hwndCfg, WM_CLOSE, 0, 0)
+    if code == BN_CLICKED:
+      baixarQualidadePendente()
+      discard PostMessageW(hwndCfg, WM_CLOSE, 0, 0)
   of ID_BTN_CANCELAR:
     if code == BN_CLICKED:
       restaurarSnapshot(snapshotAbertura)
@@ -986,17 +1014,18 @@ proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
 
 proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  let larg = (LARGURA - 48).int32
-  proc botao(id, y, h: int): HWND =
-    CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT or BS_MULTILINE,
-      16, y.int32, larg, h.int32, pai, cast[HMENU](id), hInst, nil)
+  let larg = LARGURA - 48
   hwndChkTranscrever = checkbox(hInst, pai, "Transcrever mensagens de voz", ID_CHK_TRANSCREVER, 16, y0, 440)
-  hwndBtnTransMotor = botao(ID_BTN_TRANS_MOTOR, y0 + 36, 44)
-  hwndBtnTransQualid = botao(ID_BTN_TRANS_QUALID, y0 + 88, 44)
-  hwndBtnTransChave = botao(ID_BTN_TRANS_CHAVE, y0 + 88, 44)
-  hwndBtnTransIdioma = botao(ID_BTN_TRANS_IDIOMA, y0 + 140, 54)
+  hwndLblTransMotor = rotulo(hInst, pai, "Onde transcrever", 16, y0 + 36, larg, 20)
+  hwndCbTransMotor = comboboxLista(hInst, pai, ID_CB_TRANS_MOTOR, 16, y0 + 58, larg, newSeq[string]())
+  hwndLblTransQualid = rotulo(hInst, pai, "Qualidade no computador", 16, y0 + 96, larg, 20)
+  hwndCbTransQualid = comboboxLista(hInst, pai, ID_CB_TRANS_QUALID, 16, y0 + 118, larg, newSeq[string]())
+  hwndBtnTransChave = CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT,
+    16, (y0 + 110).int32, larg.int32, 30, pai, cast[HMENU](ID_BTN_TRANS_CHAVE), hInst, nil)
+  hwndLblTransIdioma = rotulo(hInst, pai, "Idioma da maioria das mensagens que você recebe", 16, y0 + 156, larg, 20)
+  hwndCbTransIdioma = comboboxLista(hInst, pai, ID_CB_TRANS_IDIOMA, 16, y0 + 178, larg, newSeq[string]())
   # Qualidade e Chave ficam fora de `paginas`: mostrarBotoesTranscricao decide qual aparece.
-  result = @[hwndChkTranscrever, hwndBtnTransMotor, hwndBtnTransIdioma]
+  result = @[hwndChkTranscrever, hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma]
 
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
@@ -1072,9 +1101,8 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnOk, hFont)
   setFont(hwndBtnCancelar, hFont)
   setFont(hwndCbArquivoSel, hFont)   ## fora de `paginas` (fica escondido até "Alterar som" abrir)
-  setFont(hwndBtnTransQualid, hFont)
-  setFont(hwndBtnTransChave, hFont)
-  marcarCheckbox(hwndChkTranscrever, transcricaoLigada())
+  for h in [hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave]: setFont(h, hFont)
+  atualizarAbaTranscricao()
   recarregarControlesGeral()
   recarregarControlesSons()
   recarregarControlesDispositivos()

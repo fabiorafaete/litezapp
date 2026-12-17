@@ -12,9 +12,6 @@ const
   ID_CHAVE_APAGAR     = 9543
   ID_CHAVE_CANCELAR   = 9544
 
-  ID_IDIOMA_LISTA     = 9531
-  ID_IDIOMA_OK        = 9532
-  ID_IDIOMA_CANCELAR  = 9533
 
 var
   janelaTopoCfg: HWND = 0
@@ -45,94 +42,6 @@ proc focarConfig*() =
   if IsIconic(dlg) != 0: discard ShowWindow(dlg, SW_RESTORE)
   discard SetForegroundWindow(dlg)
 
-proc escolherDaLista(pai: HWND, font: WPARAM, titulo: string, nomes: openArray[string],
-                     idxIni: int, altura = 420): int =
-  ## Lista modal com Confirmar/Cancelar (idioma, qualidade). Devolve o índice escolhido ou -1.
-  result = -1
-  let dlg = criarDialogoModal(pai, titulo, 400, altura)
-  if dlg == 0: return
-  instalarFechamentoX(dlg)
-  let anterior = janelaTopoCfg
-  janelaTopoCfg = dlg
-
-  var rc: RECT
-  discard GetClientRect(dlg, rc.addr)
-  let cw = rc.right.int
-  let ch = rc.bottom.int
-  let lst = criarControleDlg(dlg, "LISTBOX", "",
-    WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT,
-    12, 12, cw - 24, ch - 68, ID_IDIOMA_LISTA, font, WS_EX_CLIENTEDGE)
-  for nome in nomes:
-    listaAdicionar(lst, nome)
-
-  let btnOk = criarControleDlg(dlg, "BUTTON", t("Confirmar", "Confirm", "Confirmar"),
-    WS_TABSTOP or BS_DEFPUSHBUTTON, cw - 224, ch - 44, 100, 30, ID_IDIOMA_OK, font)
-  let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
-    WS_TABSTOP or BS_PUSHBUTTON, cw - 114, ch - 44, 100, 30, ID_IDIOMA_CANCELAR, font)
-
-  discard SendMessageW(lst, LB_SETCURSEL, idxIni.WPARAM, 0)
-
-  discard EnableWindow(pai, FALSE)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(lst)
-  if not leitorDeTelaAtivo():
-    falar(titulo & ". " & nomes[idxIni])
-
-  var confirmado = false
-  var msg: MSG
-  while IsWindow(dlg) != 0 and not fechadoPeloX(dlg) and GetMessage(msg.addr, 0, 0, 0) > 0:
-    let foco = GetFocus()
-    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      if (msg.wParam == VK_ESCAPE and (msg.lParam and (1 shl 30)) == 0) or
-         (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
-        break
-      if (msg.lParam and (1 shl 30)) == 0:
-        if msg.wParam == VK_RETURN:
-          if foco == btnCancel: break
-          confirmado = true
-          break
-        if msg.wParam == VK_SPACE and foco == btnOk:
-          confirmado = true
-          break
-        if msg.wParam == VK_SPACE and foco == btnCancel:
-          break
-    if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnOk:
-        confirmado = true
-        break
-      if msg.hwnd == btnCancel:
-        break
-    if msg.message == WM_LBUTTONDBLCLK and msg.hwnd == lst:
-      confirmado = true
-      break
-    if IsDialogMessage(dlg, msg.addr) != 0:
-      if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and not leitorDeTelaAtivo():
-        let nf = GetFocus()
-        if nf == lst:
-          let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-          if i >= 0 and i < nomes.len: falar(nomes[i])
-        elif nf in [btnOk, btnCancel]:
-          falar(getWinText(nf))
-      continue
-    discard TranslateMessage(msg.addr)
-    discard DispatchMessage(msg.addr)
-    if fechadoPeloX(dlg): break
-    if msg.message == WM_KEYDOWN and
-       msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM] and
-       foco == lst and not leitorDeTelaAtivo():
-      let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-      if i >= 0 and i < nomes.len:
-        falar(nomes[i])
-
-  if confirmado:
-    let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-    if i >= 0 and i < nomes.len: result = i
-
-  janelaTopoCfg = anterior
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
-
 proc traduzirAvisoModelo(aviso: string): string =
   ## Os avisos do download vêm em português de modelo_transcricao.nim; aqui viram o idioma da tela.
   if aviso == AVISO_BAIXANDO:
@@ -157,38 +66,6 @@ proc nomeQualidadeComEstado(i: int): string =
   if i > 0:
     if modeloValido(i - 1): result.add t(", já baixado", ", already downloaded", ", ya descargado")
     else: result.add t(", precisa baixar", ", needs download", ", hay que descargar")
-
-proc abrirIdiomaDialogo(pai: HWND, font: WPARAM) =
-  var nomes: seq[string]
-  for item in IDIOMAS_TRANSCRICAO: nomes.add item.nome
-  let i = escolherDaLista(pai, font, t("Idioma da transcrição", "Transcription language", "Idioma de la transcripción"), nomes,
-                          indiceIdiomaPorCodigo(cfgAtual.transcricaoIdioma))
-  if i >= 0:
-    cfgAtual.transcricaoIdioma = IDIOMAS_TRANSCRICAO[i].codigo
-    discard salvarConfigApp(cfgAtual)
-
-proc abrirQualidadeDialogo(pai, avisoDlg: HWND, font: WPARAM) =
-  var nomes: seq[string]
-  for i in 0 .. QUALIDADES_TRANSCRICAO.high: nomes.add nomeQualidadeComEstado(i)
-  let atual = indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)
-  let i = escolherDaLista(pai, font, t("Qualidade da transcrição no computador", "On-computer transcription quality",
-                          "Calidad de la transcripción en el equipo"), nomes, atual, 200)
-  if i < 0: return
-  if i != atual:
-    cfgAtual.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i].codigo
-    discard salvarConfigApp(cfgAtual)
-    liberarContextoTranscricao()        # a próxima transcrição já carrega o modelo escolhido
-  sincronizarQualidadeComConfig()       # "Nenhuma" = sem modelo
-  if i == 0:
-    cancelarDownloadEmAndamento()
-    return
-  # O download começa aqui, ao confirmar a qualidade (também ao confirmar de novo a mesma, se faltar o arquivo).
-  let bruto = garantirModeloTranscricao(hwndRaizCfg)
-  let aviso = traduzirAvisoModelo(bruto)
-  if not leitorDeTelaAtivo(): falar(aviso, false)
-  let icone = if bruto.len > 0 and bruto notin [AVISO_BAIXANDO, AVISO_JA_BAIXANDO, AVISO_PRONTO]: MB_ICONWARNING
-              else: MB_ICONINFORMATION
-  discard MessageBoxW(avisoDlg, aviso, t("Transcrições de mensagens de voz", "Voice message transcripts", "Transcripciones de mensajes de voz"), (MB_OK or icone).UINT)
 
 proc pedirChaveDialogo(pai: HWND, motor: string): bool =
   ## Campo de senha (o leitor de telas não lê a chave), Salvar, Apagar chave e Cancelar.
@@ -264,45 +141,10 @@ proc pedirChaveDialogo(pai: HWND, motor: string): bool =
     falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     false
 
-proc textoBtnIdioma(): string =
-  t("Idioma da transcrição: ", "Transcription language: ", "Idioma de la transcripción: ") &
-    nomeIdiomaPorCodigo(cfgAtual.transcricaoIdioma) &
-    t(" — Idioma da maioria das mensagens que você recebe",
-      " — Language of most messages you receive",
-      " — Idioma de la mayoría de los mensajes que recibes")
-
-proc textoBtnMotor(): string =
-  t("Onde transcrever: ", "Where to transcribe: ", "Dónde transcribir: ") &
-    MOTORES_TRANSCRICAO[indiceMotorPorCodigo(cfgAtual.transcricaoMotor)].nome
-
-proc textoBtnQualidade(): string =
-  t("Qualidade no computador: ", "On-computer quality: ", "Calidad en el equipo: ") &
-    nomeQualidadeComEstado(indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade))
-
 proc textoBtnChave(): string =
   let motor = cfgAtual.transcricaoMotor
   t("Chave de API do ", "API key for ", "Clave de API de ") & nomeMotorCurto(motor) & ": " &
     (if temChaveIa(motor): t("salva", "saved", "guardada") else: t("não configurada", "not set", "sin configurar"))
-
-proc abrirMotorDialogo(pai: HWND, font: WPARAM): bool =
-  ## Devolve true se o motor mudou.
-  var nomes: seq[string]
-  for item in MOTORES_TRANSCRICAO:
-    var n = item.nome
-    if motorOnline(item.codigo):
-      n.add(if temChaveIa(item.codigo): t(", chave salva", ", key saved", ", clave guardada")
-            else: t(", sem chave", ", no key", ", sin clave"))
-    nomes.add n
-  let atual = indiceMotorPorCodigo(cfgAtual.transcricaoMotor)
-  let i = escolherDaLista(pai, font, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"), nomes, atual, 260)
-  if i < 0 or i == atual: return false
-  cfgAtual.transcricaoMotor = MOTORES_TRANSCRICAO[i].codigo
-  discard salvarConfigApp(cfgAtual)
-  if motorOnline(cfgAtual.transcricaoMotor):
-    cancelarDownloadEmAndamento()       # online não usa o modelo do computador
-    liberarContextoTranscricao()
-  true
-
 
 # ---- Usado pela aba "Transcrições" das Configurações do aplicativo (ui/configuracoes.nim) ----
 
@@ -329,25 +171,58 @@ proc definirTranscricaoLigada*(sim: bool) =
 
 proc transcricaoOnline*(): bool = motorOnline(cfgAtual.transcricaoMotor)
 
-proc textoTranscricaoMotor*(): string = textoBtnMotor()
-proc textoTranscricaoQualidade*(): string = textoBtnQualidade()
 proc textoTranscricaoChave*(): string = textoBtnChave()
-proc textoTranscricaoIdioma*(): string = textoBtnIdioma()
-
-proc escolherMotorTranscricao*(pai: HWND) =
-  if abrirMotorDialogo(pai, fontePadraoDialogo()):
-    # Online sem chave: já pergunta a chave, para não ficar uma escolha que não funciona.
-    if motorOnline(cfgAtual.transcricaoMotor) and not temChaveIa(cfgAtual.transcricaoMotor):
-      discard pedirChaveDialogo(pai, cfgAtual.transcricaoMotor)
-
-proc escolherQualidadeTranscricao*(pai: HWND) =
-  abrirQualidadeDialogo(pai, pai, fontePadraoDialogo())
 
 proc pedirChaveTranscricao*(pai: HWND) =
   discard pedirChaveDialogo(pai, cfgAtual.transcricaoMotor)
 
-proc escolherIdiomaTranscricao*(pai: HWND) =
-  abrirIdiomaDialogo(pai, fontePadraoDialogo())
+proc nomesMotorTranscricao*(): seq[string] =
+  for item in MOTORES_TRANSCRICAO:
+    var n = item.nome
+    if motorOnline(item.codigo):
+      n.add(if temChaveIa(item.codigo): t(", chave salva", ", key saved", ", clave guardada")
+            else: t(", sem chave", ", no key", ", sin clave"))
+    result.add n
+
+proc indiceMotorTranscricao*(): int = indiceMotorPorCodigo(cfgAtual.transcricaoMotor)
+
+proc definirMotorTranscricao*(i: int) =
+  if i < 0 or i > MOTORES_TRANSCRICAO.high or i == indiceMotorTranscricao(): return
+  cfgAtual.transcricaoMotor = MOTORES_TRANSCRICAO[i].codigo
+  discard salvarConfigApp(cfgAtual)
+  if motorOnline(cfgAtual.transcricaoMotor):
+    cancelarDownloadEmAndamento()       # online não usa o modelo do computador
+    liberarContextoTranscricao()
+
+proc nomesQualidadeTranscricao*(): seq[string] =
+  for i in 0 .. QUALIDADES_TRANSCRICAO.high: result.add nomeQualidadeComEstado(i)
+
+proc indiceQualidadeTranscricao*(): int = indiceQualidadePorCodigo(cfgAtual.transcricaoQualidade)
+
+proc definirQualidadeTranscricao*(i: int) =
+  ## Só grava a escolha. O download fica para baixarModeloTranscricao, quando o foco sai da caixa:
+  ## andar pela lista com as setas não pode começar um download a cada item.
+  if i < 0 or i > QUALIDADES_TRANSCRICAO.high or i == indiceQualidadeTranscricao(): return
+  cfgAtual.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i].codigo
+  discard salvarConfigApp(cfgAtual)
+  liberarContextoTranscricao()          # a próxima transcrição já carrega o modelo escolhido
+  sincronizarQualidadeComConfig()       # "Nenhuma" = sem modelo
+  if i == 0: cancelarDownloadEmAndamento()
+
+proc baixarModeloTranscricao*(): string =
+  ## Começa o download do modelo escolhido, se faltar. Devolve o aviso para falar ("" = nada a dizer).
+  if transcricaoOnline() or indiceQualidadeTranscricao() == 0: return ""
+  traduzirAvisoModelo(garantirModeloTranscricao(hwndRaizCfg))
+
+proc nomesIdiomaTranscricao*(): seq[string] =
+  for item in IDIOMAS_TRANSCRICAO: result.add item.nome
+
+proc indiceIdiomaTranscricao*(): int = indiceIdiomaPorCodigo(cfgAtual.transcricaoIdioma)
+
+proc definirIdiomaTranscricao*(i: int) =
+  if i < 0 or i > IDIOMAS_TRANSCRICAO.high or i == indiceIdiomaTranscricao(): return
+  cfgAtual.transcricaoIdioma = IDIOMAS_TRANSCRICAO[i].codigo
+  discard salvarConfigApp(cfgAtual)
 
 proc desfazerTranscricao*() =
   ## Volta ligado/desligado, onde transcrever, qualidade e idioma ao que eram ao abrir. As chaves têm o próprio Salvar.
