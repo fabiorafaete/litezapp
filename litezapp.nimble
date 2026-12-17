@@ -4,6 +4,7 @@
 
 version       = "0.2.0"
 author        = "litezapp"
+license       = "Proprietary"
 description   = "Cliente desktop nativo, leve e acessível para WhatsApp (Win32 API + Neonize)"
 srcDir        = "src"
 bin           = @["main"]

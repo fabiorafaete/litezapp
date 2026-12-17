@@ -1,4 +1,5 @@
 ## LiteZapp — janela principal e telas de autenticação.
+import pastadlls  # primeiro: registra bin/ para as DLLs carregadas na inicialização (OpenSSL)
 import winim/lean
 import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, videoweb, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
@@ -891,6 +892,7 @@ proc criarControles(hInst: HINSTANCE) =
 aoMudarIdioma(aplicarTextosLogin)
 
 proc main() =
+  garantirPastaDlls()
   try:
     ## --pos-atualizacao: instalador.nim lança esta cópia nova enquanto a antiga ainda está viva
     ## (esperando a confirmação de que esta iniciou bem, para poder reverter se não iniciar). As
