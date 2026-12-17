@@ -190,10 +190,13 @@ proc nomePerfilDaConversa(info: ConversaInfo): string =
     result = perfilDoNome(nome)
     if result.len > 0: return
 
-proc abrirAdicionarContato(info: ConversaInfo, idx: int) =
+proc abrirAdicionarContato(info: ConversaInfo, idx: int, nome = "", numero = "") =
   ## "Adicionar aos contatos": mesmo diálogo de Nova conversa, direto em "Novo contato", já com número e nome.
+  ## `nome` e `numero` (contato recebido numa mensagem) valem no lugar dos da conversa.
   let numDig = digitosDaConversa(info.id, info.nome, idx)
-  let numIni = if numDig.len >= 8: "+" & numDig else: ""
+  let numIni = if numero.len > 0: numero
+               elif numDig.len >= 8: "+" & numDig
+               else: ""
   abrirNovaConversaDialogo(
     hwndPai, hFonteChat, contatosSalvosLista, nil,
     proc (idAnt, jid, nomeCompleto: string) =
@@ -209,7 +212,7 @@ proc abrirAdicionarContato(info: ConversaInfo, idx: int) =
     ddiPadrao = ddiPadraoDeIds(meusContatos),
     diretoNovoContato = true,
     numeroInicialDireto = numIni,
-    nomePerfilDireto = nomePerfilDaConversa(info)
+    nomePerfilDireto = (if nome.len > 0: nome else: nomePerfilDaConversa(info))
   )
 
 proc adicionarMembrosAoGrupo(info: ConversaInfo) =
@@ -376,6 +379,58 @@ proc conversaDoMembro(p: ParticipanteGrupoUI): tuple[id, nome: string] =
       if i < chatNomes.len and chatNomes[i].len > 0: result.nome = chatNomes[i]
       return
   result.id = if dig.len >= 8: dig & "@c.us" else: jid
+
+proc contatoVcardSalvo(c: ContatoVcard): bool =
+  c.digitos.len >= 8 and buscarEmMapaPorId(mapaNomesSalvos, c.digitos & "@c.us").len > 0
+
+proc contatosDaMsgSalvos(m: MsgUi): bool =
+  ## Todos os contatos da mensagem já estão na agenda? Aí o menu não mostra "Adicionar".
+  let lista = contatosDaMensagem(m.id)
+  for c in lista:
+    if not contatoVcardSalvo(c): return false
+  lista.len > 0
+
+proc contatoEscolhidoDaMsg(m: MsgUi, titulo: string, soNaoSalvos = false): ContatoVcard =
+  ## O contato da mensagem; se ela traz vários, pergunta qual. Nome vazio = cancelou ou não há dados.
+  var lista = contatosDaMensagem(m.id)
+  if lista.len == 0:
+    falar(t("Os dados deste contato não estão guardados neste computador.",
+            "This contact's details aren't saved on this computer.",
+            "Los datos de este contacto no están guardados en este equipo."))
+    return
+  if soNaoSalvos: lista.keepItIf(not contatoVcardSalvo(it))
+  if lista.len == 0: return
+  if lista.len == 1: return lista[0]
+  var linhas: seq[string]
+  for c in lista:
+    let fone = if c.digitos.len > 0: formatarFoneLimpo(c.digitos) else: c.telefone
+    linhas.add c.nome & (if fone.len > 0 and fone != c.nome: ", " & fone else: "")
+  let i = escolherContatoDaMsg(hwndPai, titulo, linhas)
+  if i >= 0 and i < lista.len: return lista[i]
+
+proc conversarComContatoDaMsg(m: MsgUi): bool =
+  ## "Conversar" numa mensagem de contato: abre a conversa que já existe com ele ou uma nova.
+  let c = contatoEscolhidoDaMsg(m, t("Conversar com", "Message", "Enviar mensaje a"))
+  if c.nome.len == 0: return false
+  if c.digitos.len < 8:
+    falar(t("Este contato não tem um número do WhatsApp.", "This contact doesn't have a WhatsApp number.",
+            "Este contacto no tiene un número de WhatsApp."))
+    return false
+  let jid = c.digitos & "@c.us"
+  let salvo = buscarEmMapaPorId(mapaNomesSalvos, jid)
+  let conversa = conversaDoMembro(ParticipanteGrupoUI(jid: jid, nomeSalvo: (if salvo.len > 0: salvo else: c.nome)))
+  abrirChat(conversa.id, conversa.nome)
+  falar(t("Conversa com ", "Chat with ", "Chat con ") & conversa.nome & ".")
+  true
+
+proc adicionarContatoDaMsg(m: MsgUi) =
+  ## "Adicionar" numa mensagem de contato: a janela de adicionar contato, já com o nome e o número dele.
+  let c = contatoEscolhidoDaMsg(m, t("Adicionar contato", "Add contact", "Añadir contacto"), soNaoSalvos = true)
+  if c.nome.len == 0: return
+  let numero = if c.digitos.len > 0: "+" & c.digitos
+               else: numeroInicialNovoContato(c.telefone, ddiPadraoDeIds(meusContatos))
+  abrirAdicionarContato(ConversaInfo(id: (if c.digitos.len > 0: c.digitos & "@c.us" else: ""), nome: c.nome), -1,
+                        c.nome, numero)
 
 proc infoDoMembro(p: ParticipanteGrupoUI): ConversaInfo =
   ## Membro de grupo como conversa 1:1 (para Dados e Adicionar aos contatos).

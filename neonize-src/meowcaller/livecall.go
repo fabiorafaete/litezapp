@@ -57,6 +57,7 @@ type Call struct {
 	onParticipantMute  func(from types.JID, muted bool) // see OnParticipantMute
 	onReconnecting     func(reconnecting bool)          // see OnReconnecting
 	onUnsupportedCodec func(codec string)               // see OnUnsupportedCodec
+	keyframes          keyframeRequests                 // see RequestRemoteKeyframe
 	unsupportedCodec   string
 	codecWarned        bool
 }

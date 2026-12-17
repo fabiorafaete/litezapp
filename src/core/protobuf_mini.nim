@@ -74,8 +74,12 @@ type
     mentionedJids*: seq[string]
     expiracao*: uint32       ## ContextInfo.expiration: mensagens temporárias ligadas na conversa (segundos; 0 = não informado)
 
+  PbContato* = object
+    nome*: string            ## ContactMessage.displayName
+    vcard*: string
+
   PbE2EMessage* = object
-    kind*: string          ## chat, image, video, ptt, audio, audio_sticker, document, sticker, location, contact, poll, reaction, protocol_revoke, protocol_edit, call
+    kind*: string          ## chat, image, video, ptt, audio, audio_sticker, document, sticker, location, contact, poll, reaction, agendada (trancada; targetId = id da chave), protocol_revoke, protocol_edit, call
     text*: string
     caption*: string
     filename*: string
@@ -97,6 +101,7 @@ type
     temporariasTs*: int64  ## quando a mudança foi feita (ephemeralSettingTimestamp); 0 = não informado
     pollOpcoes*: seq[string] ## kind "poll": nomes das opções (a pergunta fica em `text`)
     pollMax*: int          ## kind "poll": selectableOptionsCount (1 = uma resposta; 0 = várias)
+    contatos*: seq[PbContato] ## kind "contact": o contato (ContactMessage) ou a lista (ContactsArrayMessage)
 
   PbNeonizeMessage* = object
     info*: PbMessageInfo
@@ -862,6 +867,39 @@ proc decodificarCriacaoEnquete(buf: string, res: var PbE2EMessage) =
     else:
       pularCampo(buf, pos, wt)
 
+proc decodificarContato(buf: string): PbContato =
+  ## ContactMessage: displayName (1) e vcard (16).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.nome = lerSlice(buf, pos)
+    elif campo == 16 and wt == 2: result.vcard = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarContatos(buf: string, varios: bool, res: var PbE2EMessage) =
+  ## ContactMessage ou, com `varios`, ContactsArrayMessage (contacts = 2).
+  res.contatos = @[]
+  res.ctx = PbQuotedCtx()
+  if not varios: res.contatos.add decodificarContato(buf)
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if varios and campo == 2 and wt == 2: res.contatos.add decodificarContato(lerSlice(buf, pos))
+    elif campo == 17 and wt == 2: res.ctx = decodificarContextInfo(lerSlice(buf, pos))
+    else: pularCampo(buf, pos, wt)
+  var nomes: seq[string]
+  for c in res.contatos:
+    if c.nome.strip().len > 0: nomes.add c.nome.strip()
+  res.text = nomes.join(", ")
+
+proc decodificarIdChaveAgendada(buf: string): string =
+  ## ConditionalRevealMessage: revealKeyID = 4 (o conteúdo, cifrado, quem abre é a DLL).
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 4 and wt == 2: result = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
 proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
   var pos = 0
   var campo, wt: int
@@ -877,10 +915,15 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         result.kind = "image"
         decodificarMediaCampos(lerSlice(buf, pos), result, 2, 3, 5, 0, 0, 0, 17)
       else: pularCampo(buf, pos, wt)
+    of 120:
+      if wt == 2:
+        result.kind = "agendada"
+        result.targetId = decodificarIdChaveAgendada(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
     of 4, 13:
       if wt == 2:
         result.kind = "contact"
-        pularCampo(buf, pos, wt)
+        decodificarContatos(lerSlice(buf, pos), campo == 13, result)
       else: pularCampo(buf, pos, wt)
     of 5, 18:
       if wt == 2:
@@ -1031,7 +1074,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
 proc extrairRawMidia(msg: PbE2EMessage, slice: string): string =
   if msg.kind == "audio_sticker" and msg.audioMsgRaw.len > 0:
     msg.audioMsgRaw
-  elif msg.kind in ["ptt", "audio", "image", "video", "document", "sticker"]:
+  elif msg.kind in ["ptt", "audio", "image", "video", "document", "sticker", "contact"]:
     slice
   else:
     ""
@@ -1500,6 +1543,27 @@ type PbPresence* = object
   indisponivel*: bool
   lastSeen*: int64          ## Unix (s); 0 quando online ou escondido pela privacidade
 
+proc decodificarAvisoAgendada*(buf: string): tuple[rkid, erro: string] =
+  ## Evento 100 (litezapp_agendar.go): StringValue "rkid \x1f erro"; erro vazio = a agendada saiu.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let f = lerSlice(buf, pos).split('\x1f', 1)
+      result.rkid = f[0]
+      if f.len > 1: result.erro = f[1]
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarAgendadaRevelada*(buf: string): tuple[rkid, chave: string, quando: int64] =
+  ## Evento 101 (litezapp_agendar.go): StringValue "rkid \x1f chave em base64 \x1f hora unix".
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let f = lerSlice(buf, pos).split('\x1f')
+      if f.len == 3: result = (f[0], f[1], (try: parseBiggestInt(f[2]).int64 except ValueError: 0'i64))
+    else: pularCampo(buf, pos, wt)
+
 proc decodificarPresence*(buf: string): PbPresence =
   ## Neonize.Presence (evento 20): From=1, Unavailable=2, LastSeen=3.
   var pos = 0
@@ -1874,6 +1938,21 @@ proc codificarMensagemMidia*(up: PbUploadRet, tipoMidia: int, mime, nomeArq, leg
     else:
       addMsgField(result, 7, a)
 
+proc codificarMensagemContatos*(contatos: openArray[PbContato], nomeLista: string): string =
+  ## Contatos como o WhatsApp manda: 1 = ContactMessage (4); vários = ContactsArrayMessage (13), com o
+  ## `nomeLista` no displayName.
+  proc um(c: PbContato): string =
+    addStr(result, 1, c.nome)
+    addStr(result, 16, c.vcard)
+  if contatos.len == 0: return
+  if contatos.len == 1:
+    addMsgField(result, 4, um(contatos[0]))
+    return
+  var lista = ""
+  addStr(lista, 1, nomeLista)
+  for c in contatos: addMsgField(lista, 2, um(c))
+  addMsgField(result, 13, lista)
+
 proc contextoEncaminhada(): string =
   addU32(result, 21, 1)      # ContextInfo.forwardingScore
   addBool(result, 22, true)  # ContextInfo.isForwarded
@@ -1887,7 +1966,7 @@ proc codificarTextoEncaminhado*(texto: string): string =
 proc refazerContexto(raw, ctxNovo: string): string =
   ## Cópia da mensagem sem a citação/menções antigas (contextInfo) e sem o messageContextInfo da original;
   ## ctxNovo (se houver) entra no lugar. Texto simples só vira extendedText quando há contexto novo.
-  const comContexto = [3, 4, 5, 6, 7, 8, 9, 26]   # image, contact, location, extText, document, audio, video, sticker
+  const comContexto = [3, 4, 5, 6, 7, 8, 9, 13, 26]   # image, contact, location, extText, document, audio, video, contacts, sticker
   var pos = 0
   var campo, wt: int
   while pos < raw.len:

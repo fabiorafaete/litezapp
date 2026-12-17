@@ -474,6 +474,10 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
 		} else if wrapper.Data.NotifyAccountReachoutTimelock != nil {
 			wrapper.Data.NotifyAccountReachoutTimelock.Mex = mnd
 			cli.dispatchEvent(wrapper.Data.NotifyAccountReachoutTimelock)
+		} else if agendada := agendadaPublicadaLz(childData); agendada != nil { // LiteZapp: mensagem agendada saiu
+			cli.dispatchEvent(agendada)
+		} else if revelada := agendadaReveladaLz(childData, mnd.Timestamp); revelada != nil { // LiteZapp: chave da recebida
+			cli.dispatchEvent(revelada)
 		}
 	}
 }

@@ -25,10 +25,11 @@ ao Nim usam os clientes guardados no `goneonize`, que importa o `meowcaller`, e 
 
 | Arquivo | Funções exportadas |
 |---|---|
-| `litezapp_chamadas.go` (voz, vídeo, grupo, callbacks) | `SetCallCallback`, `CallStart`, `CallAnswer`, `CallHangup`, `CallSetMute`, `CallJoin`, `CallAddParticipant`, `SetVideoCallback`, `CallStartVideo`, `CallAcceptVideo`, `CallStopVideo`, `CallMostrarVideoDe`, `CallSetVideoEnabled`, `CallSendVideo`, `SendNodeJSON` |
+| `litezapp_chamadas.go` (voz, vídeo, grupo, callbacks) | `SetCallCallback`, `CallStart`, `CallAnswer`, `CallHangup`, `CallSetMute`, `CallJoin`, `CallAddParticipant`, `SetVideoCallback`, `CallStartVideo`, `CallAcceptVideo`, `CallStopVideo`, `CallMostrarVideoDe`, `CallSetVideoEnabled`, `CallSendVideo`, `CallPedirQuadroChave`, `SendNodeJSON` |
 | `litezapp_somdopc.go` | `LzSomPcIniciar`, `LzSomPcEnviar`, `LzSomPcParar` |
 | `litezapp_midia.go` | `UploadFile`, `DownloadToPath`, `TransferProgress`, `CancelTransfer` |
 | `litezapp_meustatus.go` | `LzEnviarStatus`, `LzReagirStatus` |
+| `litezapp_contatos.go` (a remoção fica em `whatsmeow-lz/litezapp_contatos.go` e `appstate/litezapp_remover.go`) | `RemoverContato` |
 | `litezapp_comunidade.go` | `LzGruposDaComunidade`, `LzEntrarGrupoComunidade`, `LzSairComunidade` |
 | `litezapp_status.go`, `litezapp_logchamada.go` | Nenhuma: recibos de Status e log das chamadas (só erros críticos; para investigar, troque `ErrorLevel` por `DebugLevel`) |
 
@@ -49,6 +50,7 @@ ao Nim usam os clientes guardados no `goneonize`, que importa o `meowcaller`, e 
 | Recepção de mídia e contenção de falhas | `litezapp_media.go` |
 | Ordem dos pacotes, folga e mistura das vozes | `litezapp_reorder.go`, `litezapp_playout.go`, `litezapp_mixer.go` |
 | Caminho da voz recebida e preenchimento de falhas | `litezapp_audio_in.go`, `litezapp_conceal.go` |
+| Recuperação do vídeo recebido, relatório e tempo do vídeo enviado | `litezapp_video.go`, `rtp/litezapp_h264.go`, `goneonize/litezapp_relogiovideo.go` |
 | Registro de ligações do celular | `goneonize/litezapp_registro.go` |
 | Codec MLow: vários quadros por pacote, tipos 121 e 122 | `mlow/litezapp_multiframe.go`, `rtp/litezapp_payload.go` |
 | Microfone e alto-falante (C) | `audio/malgo/lz_audio.c`, `lz_audio.h`, `lz_anel.h` |
@@ -60,7 +62,7 @@ Vídeo: o transporte é do `meowcaller` oficial. A nossa parte está em `goneoni
 - `litezapp_patches/meowcaller.patch`: ganchos. Os maiores são `engine_media.go` (função `runMedia`) e `audio/malgo/malgo.go`
   (reescrito para usar o áudio em C). São os pontos mais prováveis de conflito.
 - `litezapp_patches/goneonize.patch`: `main.go`, `utils/encoder.go`, `go.mod` e `go.sum`.
-- `litezapp_patches/whatsmeow.patch`: `appstate.go` e `send.go`.
+- `litezapp_patches/whatsmeow.patch`: `appstate.go`, `appstate/encode.go`, `notification.go` e `send.go`.
 
 O motivo de cada mudança está em `LITEZAPP_PATCH.md` (aqui) e em `../whatsmeow-lz/LITEZAPP_PATCH.md`.
 

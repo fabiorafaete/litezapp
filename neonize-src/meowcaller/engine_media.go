@@ -1030,8 +1030,8 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 					continue // LiteZapp: relay dropping; relayReconnector restores it
 				}
 				videoStats := txVideoPipe.SenderStats()
-				if videoStats.PacketsSent > 0 {
-					videoReports := videoReception.Reports(nowMs)
+				videoReports := videoReception.Reports(nowMs)
+				if videoReportDue(videoStats, videoReports) { // LiteZapp: also while only receiving video
 					_, err = sendMediaSrtcpReceptionReports(
 						videoRtcp,
 						videoStats,
@@ -1319,6 +1319,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				vh.Marker,
 				media.Payload,
 			)
+			recoveryNeeded = videoState.needsRemoteKeyframe(call, vh.Ssrc, recoveryNeeded, frames) // LiteZapp
 			if recoveryNeeded && shouldSendVideoPLI(lastVideoPLI, vh.Ssrc, time.Now()) {
 				packet, feedbackErr := videoRtcp.pictureLossIndication(vh.Ssrc)
 				if feedbackErr == nil {
@@ -1326,6 +1327,8 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				}
 				if feedbackErr != nil {
 					log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe after RTP loss")
+				} else {
+					call.clearRemoteKeyframeRequest(vh.Ssrc) // LiteZapp
 				}
 			}
 			for _, frame := range frames {
@@ -1571,6 +1574,7 @@ type videoSender struct {
 	sendGated        bool
 	keyframeRequired bool
 	requestIDR       func()
+	skipped          time.Duration // LiteZapp: see withSkippedLocked
 	log              zerolog.Logger
 	diag             *diag.Recorder
 }
@@ -1833,6 +1837,7 @@ func (vs *videoSender) sendLocked(au []byte, duration time.Duration) (askIDR boo
 	if vs.ch == nil {
 		return false
 	}
+	duration = vs.withSkippedLocked(duration) // LiteZapp
 	if vs.ch.BufferedAmount() > videoCongestionBufferedBytes {
 		// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d3437534914af0dd56cfbb3148e2671389cdaaac/wacore/src/voip/driver.rs#L586-L604
 		if !vs.active || vs.sendGated {
@@ -1846,6 +1851,7 @@ func (vs *videoSender) sendLocked(au []byte, duration time.Duration) (askIDR boo
 	if len(packets) == 0 {
 		return false
 	}
+	vs.sentLocked() // LiteZapp
 	sent := 0
 	wireBytes := 0
 	for _, pkt := range packets {

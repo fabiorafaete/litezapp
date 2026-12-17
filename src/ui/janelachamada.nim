@@ -50,6 +50,8 @@ const
   ID_TIMER = 7
   TIMER_MS = 250
   ID_TIMER_REGISTRO = 8
+  ID_TIMER_ANUNCIOS = 9
+  ESPERA_ANUNCIOS_MS = 150   ## a fala sai depois de a janela mudar (título, lista e foco): antes, o leitor a cortava
   ESPERA_REGISTRO_MS = 400   ## o histórico do celular chega às centenas: junta tudo num comando só
   ID_ATALHO_BASE = 9100
   LARG_CLIENTE = 480
@@ -81,6 +83,8 @@ var
   presenca: PresencaChamada               ## quem já estava conectado, para anunciar só quem entra
   pessoasLigacao: seq[string]             ## quem participou da ligação em curso (vai para o registro)
   anunciosAposEntrar: seq[string]         ## entradas e saídas enquanto a sua entrada ainda conecta
+  anunciosPendentes: seq[string]          ## entradas e saídas a falar no próximo ID_TIMER_ANUNCIOS
+  pessoasMudaramEm = 0.0                  ## última entrada ou saída: os microfones não são falados logo depois
   hwndVideo, hwndPip: HWND                ## palco: vídeo do outro lado e miniatura da sua câmera
   hwndPai: HWND                           ## janela principal do LiteZapp
   hwndJanAnterior: HWND = 0               ## janela ativa antes da tela da ligação (restauração de foco Win32)
@@ -463,6 +467,22 @@ proc registrarLigacao(motivo: string) =
     feita: cham.direcao == dirSaida and not cham.reentrada, video: cham.video, grupo: cham.grupo or pessoasLigacao.len > 1,
     resultado: resultadoLocal(cham.direcao, conectou, encerrando, motivo), daqui: true)))
 
+proc esquecerAnuncios() =
+  anunciosPendentes.setLen(0)
+  discard KillTimer(hwndJan, ID_TIMER_ANUNCIOS)
+
+proc falarAnuncios() =
+  let texto = anunciosPendentes.join(" ")
+  esquecerAnuncios()
+  if cham.ativa and texto.len > 0: falar(texto, false)
+
+proc anunciarDepois(frases: openArray[string]) =
+  ## Entradas e saídas da ligação. Falar na hora não serve: a janela ainda vai trocar o título, refazer a lista
+  ## e talvez o foco, e o leitor de tela lê isso no lugar do anúncio. Mudanças juntas saem numa fala só.
+  if frases.len == 0: return
+  anunciosPendentes.add frases
+  if SetTimer(hwndJan, ID_TIMER_ANUNCIOS, ESPERA_ANUNCIOS_MS, nil) == 0: falarAnuncios()
+
 proc fecharLigacaoLocal(texto: string, motivo = "") =
   ## Encerra a ligação na tela: para os loops e toca o som de fim (uma vez), solta os atalhos e a vaga da
   ## ligação, guarda o registro, esconde a janela e fala o texto.
@@ -474,6 +494,8 @@ proc fecharLigacaoLocal(texto: string, motivo = "") =
   participantes.setLen(0)
   presenca = PresencaChamada()
   anunciosAposEntrar.setLen(0)
+  pessoasMudaramEm = 0.0
+  esquecerAnuncios()
   # Ligação feita que ninguém atendeu: som de "não atendeu" do WhatsApp no lugar do de fim.
   somChamadaFim(semResposta = cham.direcao == dirSaida and cham.conectouEm <= 0 and motivo in ["missed", "unavailable"])
   liberarChamada()
@@ -615,38 +637,34 @@ proc acaoAdicionar() =
   if participantes.len > primeiro:
     focarParticipante(primeiro)   # o leitor de tela lê "Nome — Ligando..."
 
-proc falarPessoasNaChamada() =
-  if participantes.len > 0: falar(textoPessoasNaChamada(pessoasNaChamada(participantes)), false)
-
 proc falarAnunciosAposEntrar() =
   ## Entradas e saídas do instante em que você entrava: ditas antes, "Você entrou na ligação." as cortaria.
   if anunciosAposEntrar.len == 0: return
-  for t in anunciosAposEntrar: falar(t, false)
+  anunciarDepois(anunciosAposEntrar)
   anunciosAposEntrar.setLen(0)
-  falarPessoasNaChamada()
 
 proc aoParticipantes(texto: string) =
   ## Lista nova da DLL: atualiza os estados e fala quem entrou, recusou, não atendeu ou saiu.
-  var contagemMudou = false
+  var frases: seq[string]
   let entrando = cham.fase == faseConectando and (cham.reentrada or cham.direcao == dirEntrada)
   if not cham.grupo and cham.peer.len > 0: comecarPresenca(presenca, cham.peer)
-  for m in aplicarListaParticipantes(participantes, texto, souEu):
+  for m in aplicarListaParticipantes(participantes, texto, souEu, epochTime()):
+    if m.tipo in {mpEntrou, mpAtendeu, mpVoltou, mpSaiu}: pessoasMudaramEm = epochTime()
     if not deveAnunciar(presenca, m, cham.fase): continue
     let t = textoMudancaParticipante(nomeParticipante(m.p), m.tipo)
     if cham.grupo and not entrando:
       if m.tipo in {mpEntrou, mpAtendeu}: tocarSom(sEntrouChamada)
       elif m.tipo == mpSaiu: tocarSom(sSaiuChamada)
     if t.len > 0:
-      if entrando: anunciosAposEntrar.add t
-      else: falar(t, false)
-    if mudaContagem(m.tipo): contagemMudou = true
+      if anuncioEspera(cham, m.tipo): anunciosAposEntrar.add t
+      else: frases.add t
   atualizarPresenca(presenca, participantes)
   for p in participantes:              # inclusive quem foi chamado e não atendeu; convite local pode nem ter saído
     if not p.local: lembrarPessoa(if p.pn.len > 0: p.pn else: p.id)
   # Quem recusar ou não atender sai só da lista: a ligação continua com quem já está nela.
   limparListaSeSoSobrouOOutro()
   atualizarTela()
-  if contagemMudou and not entrando: falarPessoasNaChamada()
+  anunciarDepois(frases)
   if participanteVideoId.len > 0 and acharParticipante(participantes, participanteVideoId) < 0:
     participanteVideoId = ""
     atualizarTela()
@@ -703,7 +721,8 @@ proc aoMudoParticipante(id: string, mudo: bool) =
   if i < 0 or participantes[i].mudo == mudo: return
   participantes[i].mudo = mudo
   preencherLista()
-  falar(textoMudoParticipante(nomeParticipante(participantes[i]), mudo), false)
+  if deveFalarMudo(participantes[i], cham.conectouEm, pessoasMudaramEm, epochTime()):
+    falar(textoMudoParticipante(nomeParticipante(participantes[i]), mudo), false)
 
 proc aoAdicaoFalhou(id, texto: string) =
   let i = acharParticipante(participantes, id)
@@ -726,7 +745,7 @@ proc vigiarConvites() =
     if p.local and p.estado == epLigando and epochTime() - p.desde > TEMPO_MAX_CONVITE_SEG:
       participantes.delete(i)
       mudou = true
-      falar(textoMudancaParticipante(nomeParticipante(p), mpNaoAtendeu), false)
+      anunciarDepois([textoMudancaParticipante(nomeParticipante(p), mpNaoAtendeu)])
     dec i
   if mudou:
     limparListaSeSoSobrouOOutro()
@@ -1056,8 +1075,9 @@ proc tratarEvento(ev: EventoChamada) =
       cham.outroMudo = ev.mudo
       # Só com a janela da ligação em primeiro plano: em outro programa, o aviso só atrapalharia.
       # Com a lista de participantes, quem fala é aeMudoParticipante (com o nome de quem mudou).
-      if cham.fase == faseEmLigacao and GetForegroundWindow() == hwndJan and not listaVisivel():
-        falar(textoMicrofoneOutro(cham.nome, ev.mudo))
+      if cham.fase == faseEmLigacao and GetForegroundWindow() == hwndJan and not listaVisivel() and
+         epochTime() - pessoasMudaramEm >= ESPERA_MUDO_SEG:   # quem acabou de sair pode ter deixado só a 1:1
+        falar(textoMicrofoneOutro(cham.nome, ev.mudo), false)   # sem cortar um anúncio de entrada ou saída
   of aeParticipantes:
     if cham.ativa: aoParticipantes(ev.texto)
   of aeMudoParticipante:
@@ -1328,6 +1348,7 @@ proc procJanela(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
   of WM_TIMER:
     if wp == ID_TIMER.WPARAM: aoTimer()
     elif wp == ID_TIMER_REGISTRO.WPARAM: gravarRegistrosCelular()
+    elif wp == ID_TIMER_ANUNCIOS.WPARAM: falarAnuncios()
     return 0
   of WM_HOTKEY:
     let a = int(wp) - ID_ATALHO_BASE

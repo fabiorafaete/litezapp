@@ -54,7 +54,7 @@ proc ehGrupo(id: string): bool = id.endsWith("@g.us")
 
 proc ehTexto*(m: MsgUi): bool =
   ## Texto puro (pode ser reenviado com o nome na frente). Mídia vai pelo encaminhamento nativo.
-  if m.ehAudio: return false
+  if m.ehAudio or m.tipo == "contact": return false
   for p in ["Imagem", "Documento", "Figurinha", "Localização", "Contato compartilhado", "Mensagem"]:
     if m.texto.startsWith(p): return false
   true
@@ -705,3 +705,7 @@ proc msgEhEnquete*(m: MsgUi): bool =
   ## Mensagem de enquete: o núcleo grava "Enquete" ou "Enquete: pergunta. Opções: ...".
   ## Envio local ainda sem id real (chave) não abre: o núcleo ainda não guardou a enquete.
   m.chave.len == 0 and (m.texto == "Enquete" or m.texto.startsWith("Enquete: "))
+
+proc msgEhContato*(m: MsgUi): bool =
+  ## Mensagem com um ou mais contatos. Envio local ainda sem id real (chave) não abre.
+  m.chave.len == 0 and m.id.len > 0 and m.tipo == "contact" and not ehApagada(m)

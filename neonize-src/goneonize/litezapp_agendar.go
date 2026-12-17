@@ -8,6 +8,9 @@ package main
 // guarda a chave e libera a mensagem na hora marcada, mesmo com o PC desligado.
 // Cancelar = protocolMessage MESSAGE_UNSCHEDULE sobre o id original, com edit="7" (ver getEditAttribute no
 // whatsmeow-lz) e <meta type="scheduled_message"><key rkid="..."/></meta>, sem a chave.
+// Na hora, o servidor avisa esta conta (events.LzAgendadaPublicada) e o LiteZapp recebe o evento 100.
+// Recebidas: a que outra pessoa agendou chega trancada (evento de mensagem comum) e a chave vem na hora (evento 101).
+// O LiteZapp guarda o que chegar primeiro e, com os dois, LzAbrirAgendada devolve a mensagem como uma comum.
 // Regras do próprio WhatsApp: de 10 minutos a 14 dias à frente, no máximo 30 pendentes por conversa.
 
 /*
@@ -20,23 +23,124 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/krypton-byte/neonize/defproto"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 const (
 	agendarMinimoLz = 10 * time.Minute
 	agendarMaximoLz = 14 * 24 * time.Hour
+
+	eventoAgendadaLz = 100 // número do evento para o Nim, longe dos do Neonize oficial (até 76)
+	eventoReveladaLz = 101
 )
+
+// avisoAgendadaLz: "<rkid>\x1f<erro>", com erro vazio se a mensagem foi publicada.
+func avisoAgendadaLz(v *events.LzAgendadaPublicada) proto.Message {
+	return wrapperspb.String(strings.ToValidUTF8(v.RevealKeyID+"\x1f"+v.Erro, "?"))
+}
+
+// avisoReveladaLz: "<rkid>\x1f<chave em base64>\x1f<hora unix>".
+func avisoReveladaLz(v *events.LzAgendadaRevelada) proto.Message {
+	return wrapperspb.String(strings.ToValidUTF8(v.RevealKeyID, "?") + "\x1f" +
+		base64.StdEncoding.EncodeToString(v.RevealKey) + "\x1f" + strconv.FormatInt(v.Quando.Unix(), 10))
+}
+
+// abrirAgendadaLz recebe o evento da mensagem trancada e devolve o mesmo evento com a mensagem aberta, na hora marcada.
+func abrirAgendadaLz(evento, chave []byte, quando time.Time) ([]byte, error) {
+	var trancada defproto.Message
+	if err := proto.Unmarshal(evento, &trancada); err != nil {
+		return nil, fmt.Errorf("evento inválido: %w", err)
+	}
+	revelar := trancada.GetMessage().GetConditionalRevealMessage()
+	if revelar == nil {
+		return nil, errors.New("a mensagem não é agendada")
+	}
+	if len(chave) != 32 || len(revelar.GetEncIV()) != 12 {
+		return nil, errors.New("chave ou iv de tamanho errado")
+	}
+	bloco, err := aes.NewCipher(chave)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(bloco)
+	if err != nil {
+		return nil, err
+	}
+	plano, err := gcm.Open(nil, revelar.GetEncIV(), revelar.GetEncPayload(), nil)
+	if err != nil {
+		return nil, errors.New("a chave não abre a mensagem")
+	}
+	var interna waE2E.Message
+	if err := proto.Unmarshal(plano, &interna); err != nil {
+		return nil, fmt.Errorf("conteúdo inválido: %w", err)
+	}
+	aberta := &interna
+	if filha := interna.GetAssociatedChildMessage().GetMessage(); filha != nil {
+		aberta = filha
+		aberta.MessageContextInfo = interna.GetMessageContextInfo()
+	}
+	// Sem o segredo, reações e edições sobre ela não abririam: vale o da mensagem que a trouxe, como no WhatsApp Web.
+	if fora := trancada.GetMessage().GetMessageContextInfo().GetMessageSecret(); len(fora) > 0 &&
+		len(aberta.GetMessageContextInfo().GetMessageSecret()) == 0 {
+		if aberta.MessageContextInfo == nil {
+			aberta.MessageContextInfo = &waE2E.MessageContextInfo{}
+		}
+		aberta.MessageContextInfo.MessageSecret = fora
+	}
+	evt := (&events.Message{RawMessage: aberta}).UnwrapRaw()
+	trancada.Message = evt.Message
+	trancada.Raw = aberta
+	trancada.IsEphemeral = proto.Bool(evt.IsEphemeral || trancada.GetIsEphemeral())
+	trancada.IsViewOnce = proto.Bool(evt.IsViewOnce)
+	trancada.IsViewOnceV2 = proto.Bool(evt.IsViewOnceV2)
+	trancada.IsViewOnceV2Extension = proto.Bool(evt.IsViewOnceV2Extension)
+	trancada.IsDocumentWithCaption = proto.Bool(evt.IsDocumentWithCaption)
+	trancada.IsLottieSticker = proto.Bool(evt.IsLottieSticker)
+	if trancada.Info != nil {
+		trancada.Info.Timestamp = proto.Int64(quando.UnixMilli())
+	}
+	return proto.Marshal(&trancada)
+}
+
+// LzAbrirAgendada abre uma mensagem agendada recebida. evento = o evento de mensagem trancado, em base64;
+// chave e quando = os do evento 101. Devolve "OK\x1f<evento aberto em base64>" ou "ERR: motivo".
+//
+//export LzAbrirAgendada
+func LzAbrirAgendada(evento *C.char, chave *C.char, quando C.longlong) (ret *C.char) {
+	defer func() {
+		if r := recover(); r != nil {
+			ret = C.CString(fmt.Sprintf("ERR: falha interna na DLL (LzAbrirAgendada: %v)", r))
+		}
+	}()
+	bytesEvento, err := base64.StdEncoding.DecodeString(C.GoString(evento))
+	if err != nil {
+		return C.CString("ERR: evento inválido")
+	}
+	bytesChave, err := base64.StdEncoding.DecodeString(C.GoString(chave))
+	if err != nil {
+		return C.CString("ERR: chave inválida")
+	}
+	aberto, err := abrirAgendadaLz(bytesEvento, bytesChave, time.Unix(int64(quando), 0))
+	if err != nil {
+		return C.CString("ERR: " + err.Error())
+	}
+	return C.CString("OK\x1f" + base64.StdEncoding.EncodeToString(aberto))
+}
 
 func aleatorioLz(n int) ([]byte, error) {
 	b := make([]byte, n)

@@ -50,11 +50,12 @@ func newMixSom(mic meowcaller.AudioSource) *mixSom { return &mixSom{mic: mic} }
 
 // ReadFrame lê o próximo quadro do microfone (o relógio da ligação) e soma o som do PC.
 func (m *mixSom) ReadFrame() ([]float32, error) {
+	mudoAntes := m.micMudo.Load() // um quadro que começou a ser captado no mudo não sai inteiro se ele acabar no meio
 	f, err := m.mic.ReadFrame()
 	if err != nil || f == nil {
 		return f, err
 	}
-	if m.micMudo.Load() {
+	if mudoAntes || m.micMudo.Load() {
 		clear(f)
 	}
 	if m.misturar(f) {
@@ -66,6 +67,13 @@ func (m *mixSom) ReadFrame() ([]float32, error) {
 func (m *mixSom) Close() error {
 	m.once.Do(func() { m.ligarPc(false) })
 	return m.mic.Close()
+}
+
+// descartarCaptado faz a próxima leitura ignorar o que o microfone captou até agora (durante o mudo).
+func (m *mixSom) descartarCaptado() {
+	if mic, ok := m.mic.(interface{ DiscardCaptured() }); ok {
+		mic.DiscardCaptured()
+	}
 }
 
 func (m *mixSom) compartilhando() bool {

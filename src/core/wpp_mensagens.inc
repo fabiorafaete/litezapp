@@ -306,6 +306,16 @@ proc meuUsuarioWpp(e: var Estado): string =
 proc normalizarTempoSeg(t: int64): int64 {.inline.} =
   if t > 9999999999'i64: t div 1000 else: t
 
+proc textoContatos(em: PbE2EMessage): string =
+  ## "Contato: Ana" ou "Contatos: Ana, Bia e Caio". Os números saem do vCard guardado (contatosDaMensagem).
+  var nomes: seq[string]
+  for c in em.contatos:
+    let nome = lerVcard(c.vcard, c.nome).nome
+    if nome.len > 0: nomes.add nome
+  if nomes.len == 0: t("Contato", "Contact", "Contacto")
+  elif nomes.len == 1: t("Contato: ", "Contact: ", "Contacto: ") & nomes[0]
+  else: t("Contatos: ", "Contacts: ", "Contactos: ") & listaFalada(nomes)
+
 proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
   let k = em.kind.toLowerAscii()
   let leg = if em.caption.strip().len > 0: ": " & em.caption.strip() else: ""
@@ -325,7 +335,7 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
     s & leg
   of "sticker": "Figurinha"
   of "location": "Localização"
-  of "contact": "Contato compartilhado"
+  of "contact": textoContatos(em)
   of "poll":
     if em.text.strip().len == 0: "Enquete"
     else:
@@ -563,6 +573,8 @@ proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo:
   if em.ctx.stanzaId.len > 0:
     citTipo = if em.ctx.quotedKind.len > 0: em.ctx.quotedKind else: "chat"
     citTexto = em.ctx.quotedText.strip()
+    if citTipo == "contact":
+      citTexto = t("Contato", "Contact", "Contacto") & (if citTexto.len > 0: ": " & citTexto else: "")
     if citTexto.len == 0:
       citTexto = case citTipo
         of "image": "Foto"
@@ -1099,7 +1111,7 @@ proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string])
 
 proc nomeNaConversa(chatId, nome: string): string =
   ## Nome de um contato dentro da conversa, no padrão do WhatsApp (nomecontato.nim): em grupo
-  ## "~perfil" para quem não está salvo (o número só quando não há perfil); na conversa particular, o título dela.
+  ## "~perfil número" para quem não está salvo; na conversa particular, o título dela (o número).
   if ehGrupo(chatId): remetenteGrupo(nome) else: tituloPrivado(nome)
 
 proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =
@@ -1188,6 +1200,18 @@ proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): str
   except Exception:
     fecharBanco()
     result = ""
+
+proc contatosDaMensagem*(msgId: string): seq[ContatoVcard] =
+  ## Contatos de uma mensagem de contato, lidos do vCard guardado (vazio = chegou antes desta versão).
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try:
+    let mp = carregarMidiaProto(msgId)
+    if mp.achou:
+      for c in decodificarE2EMessage(mp.proto).contatos:
+        let lido = lerVcard(c.vcard, c.nome)
+        if lido.nome.len > 0: result.add lido
+  except Exception:
+    fecharBanco()
 
 proc nomeSugeridoMidia*(msgId: string): string =
   ## Nome para a janela Salvar como: o nome original do documento ou, sem ele, tipo + data e hora

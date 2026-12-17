@@ -1,9 +1,10 @@
 ## Mensagens agendadas: tela para agendar (texto, dia e hora) e lista para ver e cancelar.
 ## Quem guarda e envia é o núcleo (CMD_AGENDAR / CMD_DESAGENDAR, wpp_agendadas.inc); a lista lê o banco
-## pela conexão somente leitura da interface. Só sai com o LiteZapp aberto e conectado na hora marcada.
+## pela conexão somente leitura da interface. De 10 minutos a 14 dias à frente, o servidor do WhatsApp envia;
+## fora disso, só sai com o LiteZapp aberto e conectado na hora marcada (a tela avisa e pede confirmação).
 import winim/lean
 import std/[strutils, times]
-import acessibilidade, winutil, wppapi, i18n, banco, novostatus
+import acessibilidade, winutil, wppapi, i18n, banco, novostatus, msgstatus
 
 const
   ID_AG_LBL_TEXTO  = 9701
@@ -62,6 +63,11 @@ proc lerHora*(s: string, h, m: var int): bool =
   m = parseInt(ms)
   h in 0..23 and m in 0..59
 
+proc horaSugerida*(agora: DateTime): DateTime =
+  ## A próxima hora cheia que o servidor do WhatsApp ainda aceita, com uns minutos para escrever a mensagem.
+  let d = agora + minutes(15) + hours(1)
+  dateTime(d.year, d.month, d.monthday, d.hour, 0, 0, 0, local())
+
 proc comboAdicionar(cb: HWND, s: string) =
   var w = utf8ToWchar(s)
   discard SendMessageW(cb, CB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
@@ -84,12 +90,12 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
   let cbDia = criarControleDlg(dlg, "COMBOBOX", "", WS_TABSTOP or WS_VSCROLL or CBS_DROPDOWNLIST,
     12, 94, cw - 24, 300, ID_AG_CB_DIA, font)
   let hoje = inicioDoDia(now())
+  let sugerida = horaSugerida(now())
   for i in 0 ..< DIAS_NA_LISTA: comboAdicionar(cbDia, nomeDoDia(i, hoje + days(i)))
-  discard SendMessageW(cbDia, CB_SETCURSEL, 0, 0)
+  discard SendMessageW(cbDia, CB_SETCURSEL, (if sugerida.monthday == hoje.monthday: 0 else: 1), 0)
   discard criarControleDlg(dlg, "STATIC", t("Hora, por exemplo 14:30", "Time, for example 14:30", "Hora, por ejemplo 14:30"),
     SS_LEFT, 12, 136, cw - 24, 20, ID_AG_LBL_HORA, font)
-  let proxHora = now() + hours(1)
-  let edtHora = criarControleDlg(dlg, "EDIT", proxHora.format("HH") & ":00", WS_TABSTOP or ES_AUTOHSCROLL,
+  let edtHora = criarControleDlg(dlg, "EDIT", sugerida.format("HH:mm"), WS_TABSTOP or ES_AUTOHSCROLL,
     12, 158, 140, 28, ID_AG_EDIT_HORA, font, WS_EX_CLIENTEDGE)
   definirNomeAcessivel(edtTexto, t("Mensagem", "Message", "Mensaje"))
   definirNomeAcessivel(cbDia, t("Dia", "Day", "Día"))
@@ -103,11 +109,11 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
   discard SetForegroundWindow(dlg)
   discard SetFocus(edtTexto)
   falar(t("Agendar mensagem. Escreva a mensagem, depois Tab para o dia e a hora. Enter agenda, Esc cancela. " &
-          "O LiteZapp precisa estar aberto na hora para enviar.",
+          "De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado.",
           "Schedule message. Type the message, then Tab to the day and time. Enter schedules, Esc cancels. " &
-          "LiteZapp must be open at that time to send it.",
+          "From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off.",
           "Programar mensaje. Escribe el mensaje, luego Tab para el día y la hora. Intro programa, Esc cancela. " &
-          "LiteZapp debe estar abierto a esa hora para enviarlo."), false)
+          "De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada."), false)
 
   proc tentarAgendar(): bool =
     let texto = getWinText(edtTexto).strip().replace($SEP_CAMPO, " ")
@@ -127,6 +133,16 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
     if unixQuando <= getTime().toUnix() + 30:
       falar(t("Esse horário já passou. Escolha outro.", "That time has already passed. Choose another.",
               "Esa hora ya pasó. Elige otra."))
+      discard SetFocus(edtHora)
+      return false
+    # 5 s de folga: até o núcleo receber o comando, o prazo não pode ter vencido.
+    if not agendaCabeNoServidor(unixQuando, getTime().toUnix() + 5) and
+       not confirmarSimNaoAcessivel(dlg, HFONT(font), t("Agendar mensagem", "Schedule message", "Programar mensaje"),
+         t("O WhatsApp só envia sozinho de 10 minutos a 14 dias à frente. Nesse horário, o LiteZapp precisa estar aberto.",
+           "WhatsApp only sends by itself from 10 minutes to 14 days ahead. At that time, LiteZapp must be open.",
+           "WhatsApp solo envía por su cuenta de 10 minutos a 14 días de antelación. A esa hora, LiteZapp debe estar abierto."),
+         t("Mudar horário", "Change time", "Cambiar hora"),
+         t("Agendar assim mesmo", "Schedule anyway", "Programar igualmente")):
       discard SetFocus(edtHora)
       return false
     enviarComando(CMD_AGENDAR, chatId & SEP_CAMPO & (if grupo: "1" else: "0") & SEP_CAMPO & $unixQuando &
@@ -186,7 +202,16 @@ proc textoDaAgendada(a: Agendada): string =
   let dif = int((inicioDoDia(d).toTime - hoje.toTime).inDays)
   let dia = if dif in 0 ..< DIAS_NA_LISTA: nomeDoDia(dif, d) else: d.format("dd/MM/yyyy")
   let quem = if a.nome.len > 0: a.nome else: a.chatId
-  quem & ", " & dia & t(" às ", " at ", " a las ") & d.format("HH:mm") & ": " & a.texto.replace("\n", " ")
+  quem & ", " & dia & t(" às ", " at ", " a las ") & d.format("HH:mm") & ": " & a.texto.replace("\n", " ") &
+    (if a.ack == ACK_FALHA: t(" (o WhatsApp não enviou)", " (WhatsApp did not send it)", " (WhatsApp no lo envió)")
+     elif a.rkid.len > 0: t(" (o WhatsApp envia)", " (WhatsApp sends it)", " (lo envía WhatsApp)")
+     else: t(" (só com o LiteZapp aberto)", " (only with LiteZapp open)", " (solo con LiteZapp abierto)"))
+
+proc temAgendadas*(): bool =
+  ## Há mensagem agendada pendente? Sem nenhuma, "Mensagens agendadas" nem aparece no menu Anexar.
+  if abrirBancoLeitura():
+    try: result = carregarAgendadas().len > 0
+    except CatchableError: discard
 
 proc listarAgendadas*(pai: HWND) =
   ## Todas as mensagens agendadas, da mais próxima para a mais distante. Delete ou o botão cancela uma.
@@ -251,18 +276,21 @@ proc listarAgendadas*(pai: HWND) =
         break
       if msg.wParam == VK_DELETE and foco == lst and not repeticao:
         tirarSelecionada()
+        if itens.len == 0: break           # cancelou a última: não há mais o que mostrar
         continue
       if msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco in [btnTirar, btnFechar]):
         if repeticao: continue
         if foco == btnFechar: break
         if foco == btnTirar:
           tirarSelecionada()
+          if itens.len == 0: break
           continue
         if msg.wParam == VK_RETURN: continue
     if msg.message == WM_LBUTTONUP:
       if msg.hwnd == btnFechar: break
       if msg.hwnd == btnTirar:
         tirarSelecionada()
+        if itens.len == 0: break
         continue
     if msg.message == WM_SYSCOMMAND and msg.wParam == SC_CLOSE: break
     if IsDialogMessage(dlg, msg.addr) != 0:

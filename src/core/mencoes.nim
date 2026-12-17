@@ -673,7 +673,7 @@ proc rotuloPreviaMidia*(tipo: string): string =
   of "document": t("Documento", "Document", "Documento")
   of "sticker": t("Figurinha", "Sticker", "Sticker")
   of "location": t("Localização", "Location", "Ubicación")
-  of "vcard", "multi_vcard": t("Contato", "Contact", "Contacto")
+  of "contact", "vcard", "multi_vcard": t("Contato", "Contact", "Contacto")
   of "call_log": t("Ligação", "Call", "Llamada")
   of "status", "status_reacao": t("Status", "Status", "Estado")
   else: t("Mensagem", "Message", "Mensaje")

@@ -1,4 +1,4 @@
-import std/[json, os, strutils, locks, times, tables, algorithm, sets, atomics]
+import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
 import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
 from config import baixarMidiasAuto
@@ -183,6 +183,7 @@ proc threadWpp*() {.thread.} =
         of CMD_ENQUETE_INFO: cmdEnqueteInfo(e, s)
         of CMD_ENQUETE_VOTAR: cmdEnqueteVotar(e, s)
         of CMD_ENQUETE_CRIAR: cmdEnqueteCriar(e, s)
+        of CMD_CONTATOS_ENVIAR: cmdContatosEnviar(e, s)
         of CMD_AGENDAR: cmdAgendar(e, s)
         of CMD_DESAGENDAR: cmdDesagendar(e, s)
         of CMD_ENTRAR_SUBGRUPO: cmdEntrarSubgrupo(e, s)
