@@ -1,10 +1,10 @@
 ## Barra de menus nativa (tecla Alt) da janela principal do LiteZapp:
 ##   &Menu:           Nova conversa (Ctrl+N), Desconectar deste dispositivo, Fechar (Alt+F4)
-##   &Configurações:  Configurações do aplicativo (F4), Configurações do WhatsApp (Ctrl+,)
+##   &Configurações:  Configurações do aplicativo (Ctrl+,)
 ##   A&juda:          Atalhos (F1), Verificar atualizações
 import winim/lean
 import winutil
-import chatview, configview, configuracoes, atalhos
+import chatview, configuracoes, atalhos
 import atualizadorapp
 import i18n
 
@@ -13,7 +13,6 @@ const
   ID_MENU_FECHAR*                 = 9002
   ID_MENU_VERIFICAR_ATUALIZACOES* = 9003
   ID_MENU_CONFIGURACOES*          = 9004
-  ID_MENU_TRANSCRICAO*            = 9005
   ID_MENU_NOVA_CONVERSA*          = 9006
   ID_MENU_ATALHOS*                = 9007
 
@@ -36,10 +35,8 @@ proc aplicarTextosMenu() =
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_NOVA_CONVERSA), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), w1[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_DESCONECTAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), w2[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_FECHAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_FECHAR), w3[0].addr)
-  var w4 = textoMenu(t("Configurações do &aplicativo\tF4", "App &settings\tF4", "Ajustes de la &aplicación\tF4"))
-  var w5 = textoMenu(t("Configurações do &WhatsApp\tCtrl+,", "&WhatsApp settings\tCtrl+,", "Ajustes de &WhatsApp\tCtrl+,"))
+  var w4 = textoMenu(t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
   discard ModifyMenuW(hSubConfig, UINT(ID_MENU_CONFIGURACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), w4[0].addr)
-  discard ModifyMenuW(hSubConfig, UINT(ID_MENU_TRANSCRICAO), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_TRANSCRICAO), w5[0].addr)
   var w6 = textoMenu(t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
   var w7 = textoMenu(t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_ATALHOS), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_ATALHOS), w6[0].addr)
@@ -64,8 +61,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), "&Menu")
 
   hSubConfig = CreatePopupMenu()
-  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "Configurações do &aplicativo\tF4")
-  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_TRANSCRICAO), "Configurações do &WhatsApp\tCtrl+,")
+  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "Configurações do &aplicativo\tCtrl+,")
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), "&Configurações")
 
   hSubAjuda = CreatePopupMenu()
@@ -96,9 +92,6 @@ proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT = 0): bool =
     return true
   if id == ID_MENU_CONFIGURACOES:
     configuracoes.abrirConfiguracoes(hwnd, fonte)
-    return true
-  if id == ID_MENU_TRANSCRICAO:
-    configview.abrirConfiguracoes(hwnd, fonte)
     return true
   if id == ID_MENU_ATALHOS:
     mostrarAjudaAtalhos(hwnd)

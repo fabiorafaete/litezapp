@@ -88,6 +88,7 @@ type
   FnCriarEnquete = proc(id, nome: cstring, opcoes: pointer, tam: cint, selecionaveis: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnVotarEnquete = proc(id: cstring, info: pointer, infoTam: cint, opcoes: pointer, opTam: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnAbrirVoto = proc(id: cstring, msg: pointer, tam: cint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnChatPresence = proc(id: cstring, buf: pointer, size: cint, estado, midia: cint): pointer {.cdecl, gcsafe.}
   FnJidBytes = proc(id: cstring, buf: pointer, size: cint, params: pointer, paramsLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnUploadFile = proc(id, path: cstring, mediaType: cint, tag: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnDownloadToPath = proc(id: cstring, buf: pointer, size: cint, path, tag: cstring): pointer {.cdecl, gcsafe.}
@@ -202,6 +203,7 @@ var
   fnSendPeerMessage: FnGetBytesPayload
   fnBuildEdit: FnBuildEdit
   fnSubscribePresence: FnSendAppState
+  fnChatPresence: FnChatPresence
   fnSendPresence: FnStrStr
   fnPutContactName: FnPutContactName
   fnRemoverContato: FnRemoverContato                 ## litezapp_contatos.go
@@ -461,6 +463,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSendPeerMessage = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("SendPeerMessage")))
   fnBuildEdit = cast[FnBuildEdit](winGetProcAddress(dllHandle, cstring("BuildEdit")))
   fnSubscribePresence = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SubscribePresence")))
+  fnChatPresence = cast[FnChatPresence](winGetProcAddress(dllHandle, cstring("SendChatPresence")))
   fnSendPresence = cast[FnStrStr](winGetProcAddress(dllHandle, cstring("SendPresence")))
   fnPutContactName = cast[FnPutContactName](winGetProcAddress(dllHandle, cstring("PutContactName")))
   fnRemoverContato = cast[FnRemoverContato](winGetProcAddress(dllHandle, cstring("RemoverContato")))
@@ -887,6 +890,13 @@ proc neonizeSendPresence*(disponivel: bool): string =
   ## "available" é exigido pelo WhatsApp para receber a presença dos contatos assinados.
   if dllHandle == nil or fnSendPresence == nil: return "SendPresence indisponível na DLL."
   lerCStrEFree(fnSendPresence(cstring(GO_UUID), cstring(if disponivel: "available" else: "unavailable")))
+
+proc neonizeChatPresence*(jid: string, estado, midia: int): string =
+  ## Mostra para a conversa que eu estou digitando ou gravando. estado: 0 digitando, 1 parou; midia: 0 texto, 1 áudio.
+  if dllHandle == nil or fnChatPresence == nil: return "SendChatPresence indisponível na DLL."
+  let b = codificarJid(parsearJidString(jid))
+  if b.len == 0: return "JID inválido."
+  lerCStrEFree(fnChatPresence(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(estado), cint(midia)))
 
 proc neonizeSubscribePresence*(jid: string): string =
   ## Pede ao servidor o evento 20 (Presence) deste contato. A assinatura expira: refazer periodicamente.

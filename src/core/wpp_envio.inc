@@ -503,3 +503,14 @@ proc cmdBaixarAudio(e: var Estado, payload: string, apenasCache: bool) =
     return
   enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & (if apenasCache: "1" else: "0") & SEP_CAMPO &
                mime & SEP_CAMPO & caminhoAbsoluto(rel))
+
+proc cmdMinhaPresenca(e: var Estado, payload: string) =
+  ## O que os outros veem no topo da conversa: digitando, gravando áudio ou nada.
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0 or e.modo != mConectado: return
+  let (estado, midia) = case f[1]
+    of "1": (0, 0)
+    of "2": (0, 1)
+    else: (1, 0)
+  let erro = neonizeChatPresence(resolverDestinoEnvio(e, normalizarJid(f[0])), estado, midia)
+  if erro.len > 0: escreverLog("PRESENCA: " & erro)

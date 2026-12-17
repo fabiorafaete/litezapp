@@ -7,9 +7,8 @@ proc textoAtalhos(): string =
   t("""
 GERAL
 F1 — Abre esta lista de atalhos.
-F4 — Abre as configurações do aplicativo.
+Ctrl+, — Abre as configurações do aplicativo.
 Atalho para mostrar a janela — definido em Configurações, aba Geral. Com o LiteZapp na bandeja, essa combinação traz a janela principal.
-Ctrl+, — Abre as configurações do WhatsApp.
 Ctrl+N — Inicia uma nova conversa.
 Alt — Abre a barra de menus (Menu, Configurações e Ajuda).
 F5 — Atualiza as conversas (na tela de conversas).
@@ -107,9 +106,8 @@ Esc — Fecha o diálogo ou volta na navegação de Status (todas as opções ta
 """, """
 GENERAL
 F1 — Opens this shortcut list.
-F4 — Opens the app settings.
+Ctrl+, — Opens the app settings.
 Shortcut to show the window — set in Settings, General tab. While LiteZapp is in the tray, that combination brings the main window forward.
-Ctrl+, — Opens WhatsApp settings.
 Ctrl+N — Starts a new chat.
 Alt — Opens the menu bar (Menu, Settings, and Help).
 F5 — Refreshes chats (on the chat screen).
@@ -206,9 +204,8 @@ Esc — Closes the dialog or goes back in Status navigation (every option also h
 """, """
 GENERAL
 F1 — Abre esta lista de atajos.
-F4 — Abre los ajustes de la app.
+Ctrl+, — Abre los ajustes de la app.
 Atajo para mostrar la ventana — se define en Ajustes, pestaña General. Con LiteZapp en la bandeja, esa combinación trae la ventana principal.
-Ctrl+, — Abre los ajustes de WhatsApp.
 Ctrl+N — Empieza un chat nuevo.
 Alt — Abre la barra de menús (Menú, Ajustes y Ayuda).
 F5 — Actualiza los chats (en la pantalla de chats).

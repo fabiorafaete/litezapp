@@ -853,8 +853,36 @@ proc navegarSeletorMencoes(delta: int) =
   discard SendMessageW(hwndListMencoes, LB_SETCURSEL, indiceMencao.WPARAM, 0)
   falar(candidatosMencao[indiceMencao].nomeExibicao & ", " & $(indiceMencao + 1) & t(" de ", " of ", " de ") & $n)
 
+var
+  minhaPresencaChat = ""      ## conversa que recebeu o último aviso de digitando/gravando
+  minhaPresencaEstado = 0     ## 0 nada, 1 digitando, 2 gravando áudio
+  minhaPresencaEnvio = 0.0
+  ultimaDigitacao = 0.0
+
+proc atualizarMinhaPresenca() =
+  ## Igual ao celular: enquanto digito ou gravo, a outra pessoa vê; parou, o aviso some.
+  var novo = 0
+  if chatAbertoId.len > 0 and not chatAbertoId.endsWith("@newsletter"):
+    if estadoVoz == 1: novo = 2
+    elif epochTime() - ultimaDigitacao < 5.0 and getWinText(hwndEditMsg).strip().len > 0: novo = 1
+  if minhaPresencaChat.len > 0 and minhaPresencaChat != chatAbertoId:
+    if minhaPresencaEstado != 0: enviarComando(CMD_MINHA_PRESENCA, minhaPresencaChat & SEP_CAMPO & "0")
+    minhaPresencaChat = ""
+    minhaPresencaEstado = 0
+  if novo != minhaPresencaEstado or (novo != 0 and epochTime() - minhaPresencaEnvio >= 10.0):
+    if novo != 0 or minhaPresencaEstado != 0:
+      enviarComando(CMD_MINHA_PRESENCA, chatAbertoId & SEP_CAMPO & $novo)
+    minhaPresencaChat = if novo != 0: chatAbertoId else: ""
+    minhaPresencaEstado = novo
+    minhaPresencaEnvio = epochTime()
+  if novo != 0: discard SetTimer(hwndPai, TIMER_MINHA_PRESENCA_ID, 2000, nil)
+  else: discard KillTimer(hwndPai, TIMER_MINHA_PRESENCA_ID)
+
 proc aoDigitarMsg() =
   if ignorarMudancaEdit: return
+  if modoEnvio != meEditar:
+    ultimaDigitacao = epochTime()
+    atualizarMinhaPresenca()
   sincronizarBotaoEnviar()
   if modoEnvio == meEditar or chatAbertoId.len == 0 or not ehGrupoId(chatAbertoId):
     if modoEnvio != meEditar:

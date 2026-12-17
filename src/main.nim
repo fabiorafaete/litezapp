@@ -986,11 +986,8 @@ proc main() =
           let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
           let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
           let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-          if msg.wParam == VK_F4 and not ctrlOn and not altOn and not shiftOn:
+          if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
             configuracoes.abrirConfiguracoes(hwndMain, hFontUI)
-            continue
-          if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:
-            configview.abrirConfiguracoes(hwndMain, hFontUI)
             continue
           if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and telaAtual == tChat:
             abrirNovaConversa()

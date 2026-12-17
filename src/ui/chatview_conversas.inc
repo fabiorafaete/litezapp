@@ -1178,7 +1178,9 @@ proc aoDigitando*(payload: string) =
   if texto == digitandoAberto: return
   digitandoAberto = texto
   atualizarTextoCabecalho()
-  falar(if ehGrupoId(chatAbertoId): texto else: chatAbertoNome & " " & texto, false)
+  # Com o LiteZapp em outra janela, só o topo da conversa muda: não fala por cima do que a pessoa está fazendo.
+  if GetForegroundWindow() == hwndPai:
+    falar(if ehGrupoId(chatAbertoId): texto else: chatAbertoNome & " " & texto, false)
 
 proc tratarTimerChat*(id: int): bool =
   if id == TIMER_BUSCA_ID:
@@ -1186,6 +1188,9 @@ proc tratarTimerChat*(id: int): bool =
     return true
   if id == TIMER_DIGITANDO_ID:
     limparDigitando()
+    return true
+  if id == TIMER_MINHA_PRESENCA_ID:
+    atualizarMinhaPresenca()
     return true
   false
 
