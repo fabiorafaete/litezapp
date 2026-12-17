@@ -16,10 +16,12 @@ import acessibilidade
 import sons
 import audio
 import midia
-import std/os
 import atualizadorapp
 import versao
 import configview
+from convmenu import EscolhaLimparTodas, perguntarLimparTodas
+from convregras import limparTodasConversas
+from anexos import tamanhoTexto
 
 const
   CLASSE = "LitZapConfiguracoesClass"
@@ -92,6 +94,7 @@ const
   ID_BTN_ABRIR_PASTA_MIDIA = 500
   ID_BTN_LIMPAR_MIDIA      = 501
   ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
+  ID_BTN_LIMPAR_TODAS      = 503   ## "Limpar todas as conversas": age na hora, não espera o OK
   # Controles da aba Reprodução
   ID_CHK_VIDEO_LINK        = 550   ## desmarcado por padrão: vídeo de link tocado dentro da conversa
   # Controles da aba Transcrições (as escolhas ficam em ui/configview.nim)
@@ -283,6 +286,9 @@ proc aplicarTextosConfiguracoes() =
   if btnAbrir != 0: setWinText(btnAbrir, t("Abrir pasta", "Open folder", "Abrir carpeta"))
   let btnLimpar = GetDlgItem(hwndCfg, ID_BTN_LIMPAR_MIDIA)
   if btnLimpar != 0: setWinText(btnLimpar, t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"))
+  let btnLimparTodas = GetDlgItem(hwndCfg, ID_BTN_LIMPAR_TODAS)
+  if btnLimparTodas != 0:
+    setWinText(btnLimparTodas, t("Limpar todas as conversas", "Clear all chats", "Vaciar todos los chats"))
   if hwndChkTranscrever != 0:
     setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz", "Transcribe voice messages", "Transcribir mensajes de voz"))
     setWinText(hwndLblTransMotor, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"))
@@ -629,14 +635,12 @@ proc abrirUrl(url: string) =
   var wUrl = utf8ToWchar(url)
   discard shellExecuteW(hwndCfg, wOp[0].addr, wUrl[0].addr, nil, nil, SW_SHOWNORMAL)
 
-proc limparMidiaBaixada() =
-  for c in CategoriaMidia:
-    let pasta = midia.pastaCategoria(c)
-    try:
-      for arquivo in walkFiles(pasta / "*"):
-        try: removeFile(arquivo)
-        except OSError: discard
-    except OSError: discard
+proc perguntarELimparTodas() =
+  ## Age na hora, como "Limpar mídia baixada": o Cancelar das Configurações não desfaz.
+  let tamanho = midia.tamanhoMidiaBaixada()
+  var escolha: EscolhaLimparTodas
+  if perguntarLimparTodas(hwndCfg, (if tamanho > 0: tamanhoTexto(tamanho) else: ""), escolha):
+    limparTodasConversas(escolha.noWhatsapp, escolha.apagarConversas, escolha.apagarMidias)
 
 proc tratarComandoMidia(id, code: int) =
   case id
@@ -657,8 +661,10 @@ proc tratarComandoMidia(id, code: int) =
             "¿Continuar?"),
           t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
           MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
-        limparMidiaBaixada()
+        midia.apagarMidiaBaixada()
         falar(t("Mídia baixada removida.", "Downloaded media removed.", "Archivos descargados eliminados."))
+  of ID_BTN_LIMPAR_TODAS:
+    if code == BN_CLICKED: perguntarELimparTodas()
   of ID_CHK_BAIXAR_MIDIAS:
     if code == BN_CLICKED:
       config.definirBaixarMidiasAuto(checkboxMarcado(hwndChkBaixarMidias))
@@ -1032,7 +1038,10 @@ proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let btnLimpar = CreateWindowW("BUTTON", "Limpar mídia baixada",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 176, (y0 + 92).int32, 190, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
-  result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar]
+  let btnLimparTodas = CreateWindowW("BUTTON", "Limpar todas as conversas",
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 376, (y0 + 92).int32, 200, 28,
+    pai, cast[HMENU](ID_BTN_LIMPAR_TODAS), hInst, nil)
+  result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar, btnLimparTodas]
 
 proc criarAbaReproducao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndChkVideoLink = checkbox(hInst, pai, "Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)",

@@ -35,7 +35,7 @@ proc rotuloEmoji(eIdx: int): string =
   EMOJIS[eIdx].simbolo
 
 proc nomeFaladoEmoji(eIdx: int): string =
-  let n = if idiomaEmojis() == ieEn: EMOJIS[eIdx].nomeEn else: EMOJIS[eIdx].nome
+  let n = nomeEmoji(eIdx)
   if n.len > 0: n else: EMOJIS[eIdx].simbolo
 
 proc indiceSelecionadoLista(): int =

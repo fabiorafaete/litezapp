@@ -100,6 +100,48 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 
+proc rodarConfirmacao(pai, dlg, foco, btnOk, btnCancelar: HWND, fala = "",
+                      aoMarcar: proc (h: HWND) = nil, podeConfirmar: proc (): bool = nil): bool =
+  ## Laço dos diálogos de confirmação (limpar e apagar conversas): desativa `pai`, põe o foco em `foco` e fala
+  ## `fala`, se houver. Sem fala, o leitor de tela lê o campo focado inteiro (falar() interromperia essa
+  ## leitura). true = confirmou. Enter ou Espaço só agem nos botões; Esc e Alt+F4 cancelam. `aoMarcar` recebe a
+  ## caixa que o Espaço ou o clique acabou de mudar; `podeConfirmar` = false segura o OK (quem chama avisa o
+  ## porquê). O diálogo continua aberto, para quem chama ler as escolhas antes de fecharConfirmacao.
+  discard EnableWindow(pai, FALSE)
+  discard SetForegroundWindow(dlg)
+  discard SetFocus(foco)
+  if fala.len > 0: falar(fala)
+  proc confirma(): bool = podeConfirmar == nil or podeConfirmar()
+  var msg: MSG
+  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    let atual = GetFocus()
+    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
+      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
+        return false
+      if msg.wParam == VK_RETURN or msg.wParam == VK_SPACE:
+        if atual == btnOk:
+          if confirma(): return true
+          continue
+        if atual == btnCancelar: return false
+        if msg.wParam == VK_RETURN: continue       # Enter fora dos botões não faz nada
+    if msg.message == WM_LBUTTONUP:
+      if msg.hwnd == btnOk:
+        if confirma(): return true
+        continue
+      if msg.hwnd == btnCancelar: return false
+    if IsDialogMessage(dlg, msg.addr) == 0:
+      discard TranslateMessage(msg.addr)
+      discard DispatchMessage(msg.addr)
+    if aoMarcar != nil:
+      if msg.message == WM_KEYUP and msg.wParam == VK_SPACE: aoMarcar(atual)
+      elif msg.message == WM_LBUTTONUP: aoMarcar(msg.hwnd)
+  false
+
+proc fecharConfirmacao(pai, dlg: HWND) =
+  discard EnableWindow(pai, TRUE)
+  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
+  discard SetForegroundWindow(pai)
+
 proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false, saiDoGrupo = false): bool =
   ## Diálogo "Limpar conversa" (ou "Apagar conversa", com apagar = true), como no WhatsApp: texto, caixa
   ## "apagar também as mídias" (desmarcada), botões Limpar/Apagar e Cancelar. Tab percorre texto -> caixa ->
@@ -142,43 +184,81 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
   let btnCancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
     WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 150, (cw - 36) div 2, 36, ID_LIMP_CANCEL, font)
 
-  discard EnableWindow(pai, FALSE)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(edTexto)
-  falar(titulo & ". " & texto)
-
-  var resultado = 0          # 0 = aberto, 1 = limpar, 2 = cancelar
-  var msg: MSG
-  while resultado == 0 and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
-    let foco = GetFocus()
-    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
-        resultado = 2
-        break
-      if msg.wParam == VK_RETURN or msg.wParam == VK_SPACE:
-        if foco == btnLimpar:
-          resultado = 1
-          break
-        if foco == btnCancelar:
-          resultado = 2
-          break
-        if msg.wParam == VK_RETURN: continue       # Enter fora dos botões não faz nada
-    if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnLimpar:
-        resultado = 1
-        break
-      if msg.hwnd == btnCancelar:
-        resultado = 2
-        break
-    if IsDialogMessage(dlg, msg.addr) != 0: continue
-    discard TranslateMessage(msg.addr)
-    discard DispatchMessage(msg.addr)
-
+  result = rodarConfirmacao(pai, dlg, edTexto, btnLimpar, btnCancelar, titulo & ". " & texto)
   apagarMidias = isChecked(chk)
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
-  resultado == 1
+  fecharConfirmacao(pai, dlg)
+
+type EscolhaLimparTodas* = object
+  noWhatsapp*: bool        ## também nos outros aparelhos
+  apagarConversas*: bool   ## as conversas saem da lista (senão só as mensagens saem)
+  apagarMidias*: bool      ## apaga as mídias baixadas neste computador
+
+proc perguntarLimparTodas*(pai: HWND, tamanhoMidias: string, escolha: var EscolhaLimparTodas): bool =
+  ## Diálogo "Limpar todas as conversas" (Configurações, aba Armazenamento). Dois quadros de caixas de seleção,
+  ## cada um com uma parada de Tab e as setas dentro dele; o Espaço marca. "Onde limpar": uma das duas, como em
+  ## "Fixar mensagem" (marcar uma desmarca a outra; "Só neste computador" vem marcada). "Apagar também": as
+  ## conversas da lista e as mídias, com o espaço que ocupam. Depois, Limpar/Cancelar. Esc cancela.
+  const
+    ID_TODAS_QUADRO    = 7012
+    ID_TODAS_AQUI      = 7013
+    ID_TODAS_TUDO      = 7014
+    ID_TODAS_OK        = 7015
+    ID_TODAS_CANCEL    = 7016
+    ID_TODAS_CONVERSAS = 7017
+    ID_TODAS_MIDIAS    = 7018
+    ID_TODAS_QUADRO2   = 7019
+  escolha = EscolhaLimparTodas()
+  let titulo = t("Limpar todas as conversas", "Clear all chats", "Vaciar todos los chats")
+  let dlg = criarDialogoModal(pai, titulo, 500, 310)
+  if dlg == 0: return false
+  var rc: RECT
+  discard GetClientRect(dlg, rc.addr)
+  let cw = rc.right.int
+  let font = fontePadraoDialogo()
+  # Cada quadro: só a primeira caixa tem Tab e as setas passam para a outra (o Windows pula o quadro, que não
+  # recebe foco). WS_GROUP no quadro seguinte e no Limpar fecha o grupo de cima.
+  discard criarControleDlg(dlg, "BUTTON", t("Onde limpar", "Where to clear", "Dónde vaciar"),
+    BS_GROUPBOX, 12, 8, cw - 24, 88, ID_TODAS_QUADRO, font)
+  let chkAqui = criarControleDlg(dlg, "BUTTON",
+    t("Só neste computador", "On this computer only", "Solo en este equipo"),
+    WS_GROUP or WS_TABSTOP or BS_AUTOCHECKBOX, 24, 30, cw - 48, 26, ID_TODAS_AQUI, font)
+  let chkTudo = criarControleDlg(dlg, "BUTTON",
+    t("Neste computador e nos outros aparelhos", "On this computer and other devices",
+      "En este equipo y en los otros dispositivos"),
+    BS_AUTOCHECKBOX, 24, 60, cw - 48, 26, ID_TODAS_TUDO, font)
+  setChecked(chkAqui, true)
+  discard criarControleDlg(dlg, "BUTTON", t("Apagar também", "Also delete", "Eliminar también"),
+    WS_GROUP or BS_GROUPBOX, 12, 104, cw - 24, 88, ID_TODAS_QUADRO2, font)
+  let chkConversas = criarControleDlg(dlg, "BUTTON",
+    t("As conversas da lista de conversas", "The chats in the chat list", "Los chats de la lista de chats"),
+    WS_TABSTOP or BS_AUTOCHECKBOX, 24, 126, cw - 48, 26, ID_TODAS_CONVERSAS, font)
+  let chkMidias = criarControleDlg(dlg, "BUTTON",
+    t("Todas as mídias baixadas neste computador", "All media downloaded to this computer",
+      "Todos los archivos descargados en este equipo") &
+      (if tamanhoMidias.len > 0: " (" & tamanhoMidias & ")" else: ""),
+    BS_AUTOCHECKBOX, 24, 156, cw - 48, 26, ID_TODAS_MIDIAS, font)
+  # WS_GROUP no Limpar fecha o grupo das caixas.
+  let btnLimpar = criarControleDlg(dlg, "BUTTON", t("Limpar", "Clear", "Vaciar"),
+    WS_GROUP or WS_TABSTOP or BS_PUSHBUTTON, 12, 206, (cw - 36) div 2, 36, ID_TODAS_OK, font)
+  let btnCancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
+    WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 206, (cw - 36) div 2, 36, ID_TODAS_CANCEL, font)
+
+  proc soUmaOpcao(h: HWND) =
+    ## Como em "Fixar mensagem": marcar uma opção de "Onde limpar" desmarca a outra.
+    if h == chkAqui and isChecked(chkAqui): setChecked(chkTudo, false)
+    elif h == chkTudo and isChecked(chkTudo): setChecked(chkAqui, false)
+  proc temOndeLimpar(): bool =
+    result = isChecked(chkAqui) or isChecked(chkTudo)
+    if not result:
+      falar(t("Marque onde limpar com a barra de espaço.", "Check where to clear with the space bar.",
+        "Marca dónde vaciar con la barra espaciadora."))
+
+  result = rodarConfirmacao(pai, dlg, chkAqui, btnLimpar, btnCancelar,
+                            aoMarcar = soUmaOpcao, podeConfirmar = temOndeLimpar)
+  escolha.noWhatsapp = isChecked(chkTudo)
+  escolha.apagarConversas = isChecked(chkConversas)
+  escolha.apagarMidias = isChecked(chkMidias)
+  fecharConfirmacao(pai, dlg)
 
 proc escolherAcaoLista*(pai: HWND): AcaoLista =
   ## Devolve a opção escolhida (alNenhuma = menu fechado com Esc).

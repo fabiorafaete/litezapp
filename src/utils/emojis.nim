@@ -1,6 +1,9 @@
-## LiteZapp — Base de emojis Unicode embutida em tempo de compilação (.rdata),
-## busca em português com tolerância a acentos/erros de digitação e lista de recentes.
-## Os arquivos utils/emoji-test.txt e utils/emoji-pt.txt são lidos apenas em tempo de compilação.
+## LiteZapp — Base de emojis Unicode embutida em tempo de compilação (.rdata), com nome e busca no idioma do
+## app (tolerante a acentos e erros de digitação) e lista de recentes.
+## Os arquivos utils/emoji-test.txt (Unicode) e utils/emoji-<idioma>.txt (nomes do CLDR, uma linha por emoji:
+## "emoji<TAB>nome | termo | termo...") são lidos apenas em tempo de compilação.
+## Idioma novo: um valor em IdiomaEmoji (na ordem de config.Idioma), o emoji-<código>.txt em ANOTACOES e uma
+## coluna em NOMES_CATEGORIAS e SINONIMOS.
 import std/[strutils, os, tables]
 from std/unicode import Rune, runes, toUTF8
 import dados
@@ -10,31 +13,38 @@ const
   ARQ_RECENTES = "emojis_recentes.txt"
 
 type
-  IdiomaEmoji* = enum
+  IdiomaEmoji* = enum   ## mesma ordem de config.Idioma
     iePt = "pt"
     ieEn = "en"
+    ieEs = "es"
 
   EmojiItem* = object
     simbolo*: string
-    nome*: string
-    nomeEn*: string
-    nomeNorm*: string
+    nomes*: array[IdiomaEmoji, string]   ## nome falado em cada idioma
+    busca*: array[IdiomaEmoji, string]   ## termos normalizados de cada idioma, com o nome em inglês de reserva
     categoria*: uint8
 
   EmojiCategoria* = object
-    nome*: string
-    nomeEn*: string
+    nomes*: array[IdiomaEmoji, string]
     inicio*: int32
     quantidade*: int32
 
 const
   TOM_PELE = ["1F3FB", "1F3FC", "1F3FD", "1F3FE", "1F3FF"]
-  SINONIMOS_PT = [
-    ("🤔", "pensamento"),
-    ("👍", "joinha"),
-    ("😂", "risada"),
-    ("🤣", "risada")
-  ]
+  SINONIMOS: array[IdiomaEmoji, seq[(string, string)]] = [
+    @[("🤔", "pensamento"), ("👍", "joinha"), ("😂", "risada"), ("🤣", "risada")],
+    @[],
+    @[("😂", "jaja"), ("🤣", "jaja"), ("👍", "me gusta")]]
+  NOMES_CATEGORIAS: array[9, array[IdiomaEmoji, string]] = [   ## grupos do emoji-test.txt, como no WhatsApp
+    ["Smileys e emoções", "Smileys & Emotion", "Emoticonos y emociones"],
+    ["Pessoas e corpo", "People & Body", "Personas y cuerpo"],
+    ["Animais e natureza", "Animals & Nature", "Animales y naturaleza"],
+    ["Comidas e bebidas", "Food & Drink", "Comida y bebida"],
+    ["Viagens e lugares", "Travel & Places", "Viajes y lugares"],
+    ["Atividades", "Activities", "Actividades"],
+    ["Objetos", "Objects", "Objetos"],
+    ["Símbolos", "Symbols", "Símbolos"],
+    ["Bandeiras", "Flags", "Banderas"]]
 
 proc stripFe0f(s: string): string {.compileTime.} =
   s.replace("\xEF\xB8\x8F", "")
@@ -75,9 +85,11 @@ proc juntarTokensUnicos(bruto: string): string {.compileTime.} =
     if result.len > 0: result.add ' '
     result.add tok
 
-proc carregarMapaPt(rawPt: string): Table[string, tuple[nome, termos: string]] {.compileTime.} =
+proc carregarAnotacoes(raw: string, sinonimos: openArray[(string, string)]):
+    Table[string, tuple[nome, termos: string]] {.compileTime.} =
+  ## Lê um emoji-<idioma>.txt: chave = o emoji sem FE0F; nome = o primeiro termo.
   result = initTable[string, tuple[nome, termos: string]](2048)
-  for linha in rawPt.splitLines():
+  for linha in raw.splitLines():
     let tab = linha.find('\t')
     if tab <= 0: continue
     let ch = stripFe0f(linha[0 ..< tab].strip())
@@ -86,7 +98,7 @@ proc carregarMapaPt(rawPt: string): Table[string, tuple[nome, termos: string]] {
     let pipe = resto.find('|')
     let tts = (if pipe >= 0: resto[0 ..< pipe] else: resto).strip()
     result[ch] = (nome: tts, termos: resto)
-  for (chave, extra) in SINONIMOS_PT:
+  for (chave, extra) in sinonimos:
     let k = stripFe0f(chave)
     if k in result:
       result[k].termos.add " | " & extra
@@ -119,19 +131,11 @@ proc extrairNomeEmoji(comentario: string): string {.compileTime.} =
     inc i
   ""
 
-proc nomeCategoriaPt(nome: string): string {.compileTime.} =
-  ## Traduz os grupos oficiais do emoji-test.txt para as categorias do WhatsApp em português.
-  case nome
-  of "Smileys & Emotion": "Smileys e emoções"
-  of "People & Body": "Pessoas e corpo"
-  of "Animals & Nature": "Animais e natureza"
-  of "Food & Drink": "Comidas e bebidas"
-  of "Travel & Places": "Viagens e lugares"
-  of "Activities": "Atividades"
-  of "Objects": "Objetos"
-  of "Symbols": "Símbolos"
-  of "Flags": "Bandeiras"
-  else: nome
+proc nomesCategoria(grupo: string): array[IdiomaEmoji, string] {.compileTime.} =
+  ## Nome do grupo oficial do emoji-test.txt em cada idioma; grupo desconhecido fica com o nome em inglês.
+  for nomes in NOMES_CATEGORIAS:
+    if nomes[ieEn] == grupo: return nomes
+  for ie in IdiomaEmoji: result[ie] = grupo
 
 proc contarEmojiTest(raw: string): tuple[itens, grupos: int] {.compileTime.} =
   var grupoAtual = ""
@@ -155,9 +159,10 @@ proc contarEmojiTest(raw: string): tuple[itens, grupos: int] {.compileTime.} =
     inc qtdGrupo
   if grupoAtual.len > 0 and qtdGrupo > 0: inc result.grupos
 
-proc carregarEmojiTest[N, G: static int](raw, rawPt: string): tuple[
+proc carregarEmojiTest[N, G: static int](raw: string, anotacoes: array[IdiomaEmoji, string]): tuple[
     itens: array[N, EmojiItem], grupos: array[G, EmojiCategoria]] {.compileTime.} =
-  let mapaPt = carregarMapaPt(rawPt)
+  var mapas: array[IdiomaEmoji, Table[string, tuple[nome, termos: string]]]
+  for ie in IdiomaEmoji: mapas[ie] = carregarAnotacoes(anotacoes[ie], SINONIMOS[ie])
   var iIdx = 0
   var gIdx = 0
   var grupoNome = ""
@@ -168,8 +173,7 @@ proc carregarEmojiTest[N, G: static int](raw, rawPt: string): tuple[
     if linha.startsWith("# group:"):
       if grupoNome.len > 0 and grupoQtd > 0:
         result.grupos[gIdx] = EmojiCategoria(
-          nome: nomeCategoriaPt(grupoNome), nomeEn: grupoNome,
-          inicio: grupoIni.int32, quantidade: grupoQtd.int32)
+          nomes: nomesCategoria(grupoNome), inicio: grupoIni.int32, quantidade: grupoQtd.int32)
         inc gIdx
       grupoNome = linha[8 .. ^1].strip()
       grupoIni = iIdx
@@ -187,34 +191,31 @@ proc carregarEmojiTest[N, G: static int](raw, rawPt: string): tuple[
     if nomeIng.len == 0: continue
 
     let simb = decodificarEmoji(cps)
-    let chavePt = stripFe0f(simb)
-    var nomeFinal = nomeIng
-    var termosBusca = nomeIng
-    if chavePt in mapaPt:
-      let pt = mapaPt[chavePt]
-      if pt.nome.len > 0: nomeFinal = pt.nome
-      termosBusca = pt.termos & " " & nomeIng
-
-    result.itens[iIdx] = EmojiItem(
-      simbolo: simb,
-      nome: nomeFinal,
-      nomeEn: nomeIng,
-      nomeNorm: juntarTokensUnicos(termosBusca),
-      categoria: gIdx.uint8
-    )
+    let chave = stripFe0f(simb)
+    var item = EmojiItem(simbolo: simb, categoria: gIdx.uint8)
+    for ie in IdiomaEmoji:
+      # Sem tradução (ou em inglês, que não tem arquivo): o nome do próprio emoji-test.txt.
+      item.nomes[ie] = nomeIng
+      var termos = nomeIng
+      if chave in mapas[ie]:
+        let a = mapas[ie][chave]
+        if a.nome.len > 0: item.nomes[ie] = a.nome
+        termos = a.termos & " " & nomeIng
+      item.busca[ie] = juntarTokensUnicos(termos)
+    result.itens[iIdx] = item
     inc iIdx
     inc grupoQtd
 
   if grupoNome.len > 0 and grupoQtd > 0:
     result.grupos[gIdx] = EmojiCategoria(
-      nome: nomeCategoriaPt(grupoNome), nomeEn: grupoNome,
-      inicio: grupoIni.int32, quantidade: grupoQtd.int32)
+      nomes: nomesCategoria(grupoNome), inicio: grupoIni.int32, quantidade: grupoQtd.int32)
 
 const
   RAW_EMOJI_TEST = staticRead("emoji-test.txt")
-  RAW_EMOJI_PT = staticRead("emoji-pt.txt")
+  ANOTACOES: array[IdiomaEmoji, string] = [   ## inglês usa os nomes do próprio emoji-test.txt
+    staticRead("emoji-pt.txt"), "", staticRead("emoji-es.txt")]
   EMOJI_CONTAGEM = contarEmojiTest(RAW_EMOJI_TEST)
-  EMOJI_TABELA = carregarEmojiTest[EMOJI_CONTAGEM.itens, EMOJI_CONTAGEM.grupos](RAW_EMOJI_TEST, RAW_EMOJI_PT)
+  EMOJI_TABELA = carregarEmojiTest[EMOJI_CONTAGEM.itens, EMOJI_CONTAGEM.grupos](RAW_EMOJI_TEST, ANOTACOES)
   EMOJIS*: array[EMOJI_CONTAGEM.itens, EmojiItem] = EMOJI_TABELA.itens
   CATEGORIAS*: array[EMOJI_CONTAGEM.grupos, EmojiCategoria] = EMOJI_TABELA.grupos
 
@@ -231,15 +232,18 @@ proc definirIdiomaEmojis*(idioma: IdiomaEmoji) =
   idiomaAtual = idioma
 
 proc definirIdiomaEmojis*(codigo: string) =
+  ## Código do idioma do app ("pt", "en", "es", também "en-us" etc.); outro idioma fica em português.
   let c = codigo.strip().toLowerAscii()
-  idiomaAtual = if c.startsWith("en"): ieEn else: iePt
+  idiomaAtual = iePt
+  for ie in IdiomaEmoji:
+    if c.startsWith($ie): idiomaAtual = ie
 
 proc nomeEmoji*(idx: int): string =
   if idx < 0 or idx >= EMOJIS.len: return ""
-  if idiomaAtual == ieEn: EMOJIS[idx].nomeEn else: EMOJIS[idx].nome
+  EMOJIS[idx].nomes[idiomaAtual]
 
 proc nomeCategoria*(c: EmojiCategoria): string =
-  if idiomaAtual == ieEn: c.nomeEn else: c.nome
+  c.nomes[idiomaAtual]
 
 proc nomeCategoria*(catIdx: int): string =
   if catIdx < 0 or catIdx >= CATEGORIAS.len: return ""
@@ -384,7 +388,7 @@ proc preencherTermos(q: string, destino: var seq[string]) {.inline.} =
 var termosBuscaBuf: seq[string]
 
 proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
-  ## Filtra emojis em português (com fallback em inglês, sem acento e tolerante a erros de digitação).
+  ## Filtra emojis no idioma atual (com o nome em inglês de reserva, sem acento e tolerante a erros de digitação).
   destino.setLen(0)
   let q = normalizarBusca(consulta)
   if q.len == 0: return
@@ -398,7 +402,7 @@ proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
   for i in 0 ..< EMOJIS.len:
     var melhor = 2
     for t in termosBuscaBuf:
-      let nv = nivelTermo(t, EMOJIS[i].nomeNorm)
+      let nv = nivelTermo(t, EMOJIS[i].busca[idiomaAtual])
       if nv < 0:
         melhor = -1
         break
@@ -423,12 +427,12 @@ proc filtrarEmojis*(consulta: string, destino: var seq[int]) =
     var piorDist = 0
     var bate = true
     for t in termosBuscaBuf:
-      if t in EMOJIS[i].nomeNorm: continue
+      if t in EMOJIS[i].busca[idiomaAtual]: continue
       if t.len < 4:
         bate = false
         break
       let maxD = if t.len >= 7: 2 else: 1
-      let d = menorDistPalavra(t, EMOJIS[i].nomeNorm, maxD)
+      let d = menorDistPalavra(t, EMOJIS[i].busca[idiomaAtual], maxD)
       if d > maxD:
         bate = false
         break

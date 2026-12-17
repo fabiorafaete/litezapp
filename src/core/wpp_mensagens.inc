@@ -654,6 +654,15 @@ proc nomeConversaPropria(e: Estado, id: string): string =
   let fone = if e.meuUser.len >= 8: formatarFoneLimpo(e.meuUser) else: foneExibicao(id)
   primeiroNaoVazio(meuNomeWpp.strip(), fone) & " (você)"
 
+proc idNaLista(e: Estado, rawId, pnJid: string): string =
+  ## Id com que a conversa aparece na lista: o @lid vira o número quando ele é conhecido.
+  ## "" = não é conversa (Status, lista de transmissão ou canal).
+  result = normalizarJid(rawId)
+  if result.endsWith("@lid"):
+    if e.lidFone.hasKey(result): result = normalizarJid(e.lidFone[result])
+    elif pnJid.len > 0: result = normalizarJid(pnJid)
+  if result.endsWith("@broadcast") or result.endsWith("@newsletter"): result = ""
+
 proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[ChatInfo] =
   ## Monta a lista de conversas (individuais, grupos e comunidades) a partir de Neonize + histórico local,
   ## preservando os metadados da interface original e ordenando da mais recente para a mais antiga.
@@ -787,17 +796,9 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
   var chatsCons = initTable[string, PbConversation]()
   var aliasesPorChat = initTable[string, seq[string]]()
   for rawId, c in e.chatsHist:
-    var idCanon = normalizarJid(rawId)
+    let rawNorm = normalizarJid(rawId)
+    let idCanon = idNaLista(e, rawId, c.pnJid)
     if idCanon.len == 0: continue
-    let rawNorm = idCanon
-    if idCanon.endsWith("@lid") and e.lidFone.hasKey(idCanon):
-      idCanon = normalizarJid(e.lidFone[idCanon])
-    elif c.pnJid.len > 0 and idCanon.endsWith("@lid"):
-      idCanon = normalizarJid(c.pnJid)
-    if idCanon.len == 0 or
-       idCanon == "status@broadcast" or idCanon.endsWith("@broadcast") or
-       idCanon.endsWith("@newsletter"):
-      continue
     if rawNorm != idCanon:
       if not aliasesPorChat.hasKey(idCanon): aliasesPorChat[idCanon] = @[rawNorm]
       elif rawNorm notin aliasesPorChat[idCanon]: aliasesPorChat[idCanon].add rawNorm

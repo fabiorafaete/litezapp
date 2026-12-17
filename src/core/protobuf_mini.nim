@@ -2164,18 +2164,42 @@ proc codificarPatchArquivar*(chatJid: string, arquivar: bool, lastMsgId: string,
   if arquivar: muts.add((@["pin_v1", chatWa], 5'i32, valorPinConversa(false, agoraMs)))
   codificarPatchInfoN(3'i32, muts, agoraMs)
 
+type ConversaParaLimpar* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string,
+                                  lastMsgTsSec: int64, apagar: bool]
+  ## A conversa, a última mensagem dela (o WhatsApp pede) e o que fazer: apagar = sai da lista (deleteChat);
+  ## senão só as mensagens saem (clearChat).
+
+proc mutacaoConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
+  ## appstate.BuildDeleteChat / BuildClearChat (whatsmeow), versão 6: deleteChatAction (22) ou
+  ## clearChatAction (21), as duas com {1 messageRange}.
+  var act = ""
+  addMsgField(act, 1, codificarIntervaloMsgs(c.chatJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid,
+                                             c.lastMsgTsSec))
+  var val = ""
+  addI64(val, 1, agoraMs)
+  let chatWa = jidParaWhatsAppString(c.chatJid)
+  let delStr = if deleteMedia: "1" else: "0"
+  if c.apagar:
+    addMsgField(val, 22, act)
+    (@["deleteChat", chatWa, delStr], 6'i32, val)
+  else:
+    addMsgField(val, 21, act)
+    (@["clearChat", chatWa, delStr, "0"], 6'i32, val)
+
+proc codificarPatchConversasN*(conversas: openArray[ConversaParaLimpar], deleteMedia: bool,
+                               agoraMs: int64 = 0): string =
+  ## Limpar ou apagar conversas via AppStateSync (REGULAR_HIGH = 4): uma mutação por conversa, todas no mesmo
+  ## envio (é assim que "Limpar todas as conversas" vai de uma vez).
+  var muts: seq[MutacaoApp]
+  for c in conversas: muts.add mutacaoConversa(c, deleteMedia, agoraMs)
+  codificarPatchInfoN(4'i32, muts, agoraMs)
+
 proc codificarPatchApagarConversa*(chatJid: string, lastMsgId: string, lastFromMe: bool,
                                    lastParticipantJid: string, lastMsgTsSec: int64,
                                    deleteMedia: bool, agoraMs: int64): string =
-  ## appstate.BuildDeleteChat (whatsmeow): REGULAR_HIGH (4), ["deleteChat", jid, "0"/"1"] versão 6 com
-  ## deleteChatAction (22) {1 messageRange}.
-  var act = ""
-  addMsgField(act, 1, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
-  var val = ""
-  addI64(val, 1, agoraMs)
-  addMsgField(val, 22, act)
-  codificarPatchInfo(4'i32, @["deleteChat", jidParaWhatsAppString(chatJid), (if deleteMedia: "1" else: "0")],
-                     6'i32, val, agoraMs)
+  ## Apagar uma conversa só (deleteChat).
+  codificarPatchConversasN([(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec, true)],
+                           deleteMedia, agoraMs)
 
 proc codificarPatchContato*(jid, nomeCompleto, primeiroNome, lidJid: string, agoraMs: int64): string =
   ## Salva/edita na agenda do celular: CRITICAL_UNBLOCK_LOW (2), ["contact", jid] versão 2 com
@@ -2309,16 +2333,9 @@ proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
 proc codificarPatchClearChat*(chatJid: string, lastMsgId: string, lastFromMe: bool,
                               lastParticipantJid: string, lastMsgTsSec: int64,
                               deleteMedia: bool, agoraMs: int64 = 0): string =
-  ## Constrói `PatchInfo` (`REGULAR_HIGH=4`) para limpar conversa (`clearChat`) via AppStateSync.
-  let chatWa = jidParaWhatsAppString(chatJid)
-  let delStr = if deleteMedia: "1" else: "0"
-  var act = ""
-  addMsgField(act, 1, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
-  var val = ""
-  addI64(val, 1, agoraMs)
-  addMsgField(val, 21, act)
-  codificarPatchInfo(4'i32, @["clearChat", chatWa, delStr, "0"],
-                     6'i32, val, agoraMs)
+  ## Limpar uma conversa só (clearChat).
+  codificarPatchConversasN([(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec, false)],
+                           deleteMedia, agoraMs)
 
 # ---------------------------------------------------------------------------------------------
 # Canais (newsletters). Formatos de Neonize.proto: GetSubscribedNewslettersReturnFunction (Newsletter = 1,

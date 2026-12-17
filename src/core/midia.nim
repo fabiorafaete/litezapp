@@ -20,6 +20,24 @@ proc pastaCategoria*(c: CategoriaMidia): string =
     try: createDir(result)
     except CatchableError: discard
 
+proc tamanhoMidiaBaixada*(): int64 =
+  ## Quanto as mídias baixadas ocupam no disco, somando as quatro pastas.
+  for c in CategoriaMidia:
+    try:
+      for arquivo in walkFiles(pastaCategoria(c) / "*"):
+        try: result += getFileSize(arquivo)
+        except OSError: discard
+    except OSError: discard
+
+proc apagarMidiaBaixada*() =
+  ## Apaga os arquivos das quatro pastas; as pastas ficam (pastaCategoria as recria se faltar).
+  for c in CategoriaMidia:
+    try:
+      for arquivo in walkFiles(pastaCategoria(c) / "*"):
+        try: removeFile(arquivo)
+        except OSError: discard
+    except OSError: discard
+
 proc nomeArquivoSeguro*(msgId: string): string =
   ## Mesma regra que o audio.nim sempre usou, para os nomes continuarem batendo.
   for c in msgId:

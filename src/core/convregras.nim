@@ -149,6 +149,14 @@ proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
     "Favoritas: aún no disponible."))
   of alNenhuma: discard
 
+proc limparTodasConversas*(noWhatsapp, apagarConversas, apagarMidias: bool) =
+  ## Quem chama já perguntou (Configurações, aba Armazenamento). Roda no thread do WPP; o resultado é falado de lá.
+  falar(t("Aguarde, limpando todas as conversas em segundo plano.",
+    "Please wait, clearing all chats in the background.",
+    "Espera, vaciando todos los chats en segundo plano."))
+  proc bit(b: bool): string = (if b: "1" else: "0")
+  enviarComando(CMD_LIMPAR_TODAS, bit(noWhatsapp) & SEP_CAMPO & bit(apagarConversas) & SEP_CAMPO & bit(apagarMidias))
+
 proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, duracao: DuracaoSilencio,
                            apagarMidias: bool): EfeitoConv =
   ## Quem chama já perguntou o que precisava (ex.: o diálogo de limpar). Arquivar, silenciar e limpar rodam no

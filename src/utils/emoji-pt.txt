@@ -1101,8 +1101,8 @@
 🥇	medalha de ouro | 1o. lugar | 1º. lugar | medalha | ouro | vitória
 🥈	medalha de prata | 2o. lugar | 2º. lugar | medalha | prata | segundo
 🥉	medalha de bronze | 3o. lugar | 3º. lugar | bronze | medalha | terceiro
-⚽	Lari georgiano | bitcoin | BTC
-⚾	Lari georgiano | bitcoin | BTC
+⚽	bola de futebol | bola | futebol | jogar
+⚾	bola de beisebol | beisebol | bola | esportes
 🥎	softbol | bola | esporte | luva | softball
 🏀	bola de basquete | basquete | bola | cesta | esporte | jogo
 🏐	bola de vôlei | bola | jogar | jogo | vôlei
@@ -1514,9 +1514,9 @@
 ⏫	botão de avanço para cima | dupla | flechas para cima | para cima | seta | seta dupla para cima
 🔽	botão apontando para baixo | botão | botão de triângulo apontando para baixo | para baixo | seta | triângulo | triângulo apontando para baixo | vermelho
 ⏬	botão de avanço para baixo | flechas | flechas para baixo | para baixo | retroceder rápido | seta | seta dupla para baixo
-⏸	Lari georgiano | bitcoin | BTC
-⏹	Lari georgiano | bitcoin | BTC
-⏺	Lari georgiano | bitcoin | BTC
+⏸	botão pausar | barra | dupla | pausado | pausar | pause | vertical
+⏹	botão parar | parar | quadrado | stop
+⏺	botão gravar | botão | círculo | gravar
 ⏏	botão ejetar | ejetar
 🎦	cinema | entretenimento | filme | símbolo do cinema
 🔅	botão de diminuir brilho | brilho | diminuir | escurecer | símbolo para reduzir brilho
@@ -1529,9 +1529,9 @@
 ♂	símbolo de masculino | homem | masculino
 ⚧	símbolo transgênero | transgênero
 ✖	sinal de multiplicação | × | cancelar | multiplicação | multiplicar | X | x de multiplicação | X preto
-➕	Lari georgiano | bitcoin | BTC
-➖	Lari georgiano | bitcoin | BTC
-➗	Lari georgiano | bitcoin | BTC
+➕	símbolo de adição | + | cruz | mais | matemática | sinal | sinal de maior | sinal de mais | somar
+➖	símbolo de subtração | - | − | diminuir | matemática | menos | sinal | sinal de menos | travessão
+➗	símbolo de divisão | ÷ | dividir | divisão | matemática | sinal | sinal de divisão | sinal de divisão grande
 🟰	sinal de igual | conta | iguais | igual | igualdade | matemática | resposta | resultado
 ♾	infinito | eternidade | ilimitado | universal
 ‼	dupla exclamação | ! | !! | exclamação | exclamação dupla | explosão | ponto de exclamação duplo | pontuação
@@ -1555,8 +1555,8 @@
 ✔	marca de seleção | ✓ | check | feito | marca | marca de verificação simples | marcar | selecionar | verificação
 ❌	xis | × | cancelar | multiplicação | multiplicar | vermelho | X
 ❎	botão de xis | × | botão com x | botão de caixa com X | marcado | multiplicar | quadrado | x | x em um quadrado verde | x verde
-➰	Lari georgiano | bitcoin | BTC
-➿	Lari georgiano | bitcoin | BTC
+➰	laço encaracolado | loop | onda | ondulado | volta
+➿	loop encaracolado duas vezes | duas vezes | duplo | encaradolado | loop | onda | ondulado
 〽	sinal japonês indicando início de música | canto | japonês | símbolo japonês de canto
 ✳	asterisco de oito pontas | * | asterisco | estrela
 ✴	estrela de oito pontas | * | estrela | oito pontas

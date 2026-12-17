@@ -80,29 +80,18 @@ proc cmdSilenciar(e: var Estado, payload: string) =
     if not noWhatsapp: escreverLog("SILENCIAR (" & jids.patch & "): " & err)
   enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & (if noWhatsapp: "." else: " neste computador."))
 
-proc cmdLimparConversa(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), apagar mídias (1/0). Roda no thread do WPP: a tela já avisou "aguarde" e segue livre.
-  let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
-  let id = normalizarJid(f[0])
-  if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível limpar a conversa.")
-    return
-  let delMidias = f[2] == "1"
+proc paraLimpar(e: var Estado, id: string, apagar = false): ConversaParaLimpar =
+  ## A conversa e a última mensagem dela, no formato que o clearChat (ou o deleteChat, com apagar) pede.
   let u = ultimaChaveConversa(e, id)
-  let patch = codificarPatchClearChat(id, u.msgId, u.euMesmo, u.participante, u.ts, delMidias,
-                                      int64(epochTime() * 1000.0))
-  let err = neonizeSendAppState(patch)
-  if err.len > 0:
-    try: escreverLog("ClearChat (" & id & "): " & err)
-    except Exception: discard
-    enviarEvento(EV_ERRO, "Não foi possível limpar a conversa: " & err)
-    return
-  var midias = false
+  (id, u.msgId, u.euMesmo, u.participante, u.ts, apagar)
+
+proc esvaziarConversa(e: var Estado, id: string, delMidias: bool): bool =
+  ## Limpa a conversa neste computador: mensagens, não lidas e, se pedido, as mídias (antes do banco, que é
+  ## onde está a lista dos arquivos). true = as mídias foram apagadas. Quem chama atualiza a lista depois.
   if delMidias:
     try:
       discard apagarMidiasDoChat(id)
-      midias = true
+      result = true
     except Exception:
       registrarExcecao("Erro ao apagar as mídias da conversa")
   esvaziarConversaLocal(id)
@@ -114,6 +103,24 @@ proc cmdLimparConversa(e: var Estado, payload: string) =
     c.markedAsUnread = false
     e.chatsHist[id] = c
   if id == e.chatId: emitirListaMsgsParaGui(id, @[])
+
+proc cmdLimparConversa(e: var Estado, payload: string) =
+  ## chatId, grupo (1/0), apagar mídias (1/0). Roda no thread do WPP: a tela já avisou "aguarde" e segue livre.
+  let f = campos(payload, 3)
+  if f.len < 3 or f[0].len == 0: return
+  let id = normalizarJid(f[0])
+  if e.modo != mConectado:
+    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível limpar a conversa.")
+    return
+  let delMidias = f[2] == "1"
+  let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id)], delMidias,
+                                                         int64(epochTime() * 1000.0)))
+  if err.len > 0:
+    try: escreverLog("ClearChat (" & id & "): " & err)
+    except Exception: discard
+    enviarEvento(EV_ERRO, "Não foi possível limpar a conversa: " & err)
+    return
+  let midias = esvaziarConversa(e, id, delMidias)
   atualizarChats(e)
   e.ultimoChats = 0
   enviarEvento(EV_ACAO_OK, if midias: "Conversa limpa e mídias apagadas." else: "Conversa limpa.")
@@ -211,8 +218,10 @@ proc cmdBloquear(e: var Estado, payload: string) =
   emitirBloqueados(e)
   enviarEvento(EV_ACAO_OK, if bloquear: "Contato bloqueado." else: "Contato desbloqueado.")
 
-proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false) {.gcsafe.} =
-  ## Conversa apagada (aqui ou no celular): sai da lista, da memória e do banco.
+proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false,
+                          atualizarLista = true) {.gcsafe.} =
+  ## Conversa apagada (aqui ou no celular): sai da lista, da memória e do banco. atualizarLista = false: quem
+  ## chama apaga várias e atualiza a lista uma vez só no fim.
   e.chatsHist.del(chatCanon)
   e.ultimasHist.del(chatCanon)
   e.naoLidas.del(chatCanon)
@@ -222,7 +231,7 @@ proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false
   apagarConversaLocal(chatCanon)
   if chatCanon == e.chatId:
     emitirListaMsgsParaGui(chatCanon, @[])
-  if e.modo == mConectado: marcarChatsDirty(e, imediato = true)
+  if atualizarLista and e.modo == mConectado: marcarChatsDirty(e, imediato = true)
 
 proc cmdApagarConversa(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), apagar mídias (1/0). Apaga no WhatsApp (app state "deleteChat") e depois aqui.
@@ -233,9 +242,8 @@ proc cmdApagarConversa(e: var Estado, payload: string) =
     enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível apagar a conversa.")
     return
   let delMidias = f[2] == "1"
-  let u = ultimaChaveConversa(e, id)
-  let err = neonizeSendAppState(codificarPatchApagarConversa(id, u.msgId, u.euMesmo, u.participante, u.ts,
-                                                             delMidias, int64(epochTime() * 1000.0)))
+  let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id, apagar = true)], delMidias,
+                                                         int64(epochTime() * 1000.0)))
   if err.len > 0:
     escreverLog("APAGAR_CONVERSA (" & id & "): " & err)
     enviarEvento(EV_ERRO, "Não foi possível apagar a conversa.")
@@ -246,6 +254,102 @@ proc cmdApagarConversa(e: var Estado, payload: string) =
   salvarEstadoConv(e)
   removerConversaLocal(e, id, delMidias)
   enviarEvento(EV_ACAO_OK, "Conversa apagada.")
+
+# ---------------------------------------------------------------------------------------------
+# Limpar todas as conversas (Configurações, aba Armazenamento)
+# ---------------------------------------------------------------------------------------------
+const LOTE_LIMPAR_TODAS = 50   ## conversas por envio ao WhatsApp
+
+proc idsParaLimparTodas(e: Estado): seq[string] =
+  ## Conversas da lista e as que têm mensagens guardadas aqui, sem repetir. Status e canais ficam de fora.
+  var vistos = initHashSet[string]()
+  for rawId, c in e.chatsHist:
+    let id = idNaLista(e, rawId, c.pnJid)
+    if id.len > 0 and not vistos.containsOrIncl(id): result.add id
+  for rawId in idsChatsLocais():
+    let id = idNaLista(e, rawId, "")
+    if id.len > 0 and not vistos.containsOrIncl(id): result.add id
+
+proc participaDoGrupo(e: Estado, id: string): bool =
+  ## Grupo de que você ainda é membro: só se apaga saindo dele, então em "apagar todas" ele é só limpo.
+  ehGrupo(id) and e.srvGrupo.getOrDefault(id, "2") != "0"
+
+proc enviarLimpezaAoWhatsapp(e: var Estado, conversas: seq[ConversaParaLimpar], delMidias: bool): HashSet[string] =
+  ## Manda as conversas em lotes e devolve as que o WhatsApp aceitou. Lote recusado: tenta uma a uma, para uma
+  ## conversa com problema não segurar as outras.
+  let agoraMs = int64(epochTime() * 1000.0)
+  var i = 0
+  while i < conversas.len:
+    let lote = conversas[i ..< min(i + LOTE_LIMPAR_TODAS, conversas.len)]
+    i += lote.len
+    let err = neonizeSendAppState(codificarPatchConversasN(lote, delMidias, agoraMs))
+    if err.len == 0:
+      for c in lote: result.incl c.chatJid
+      continue
+    escreverLog("LIMPAR_TODAS (lote de " & $lote.len & "): " & err)
+    for c in lote:
+      let errUma = neonizeSendAppState(codificarPatchConversasN([c], delMidias, agoraMs))
+      if errUma.len == 0: result.incl c.chatJid
+      else: escreverLog("LIMPAR_TODAS (" & c.chatJid & "): " & errUma)
+
+proc textoLimparTodas(apagar, midias: bool, gruposMantidos: int): string =
+  result = if apagar: t("Todas as conversas foram apagadas", "All chats were deleted", "Se eliminaron todos los chats")
+           else: t("Todas as conversas foram limpas", "All chats were cleared", "Se vaciaron todos los chats")
+  if midias: result.add t(", junto com as mídias", ", along with media", ", junto con los archivos")
+  result.add "."
+  if gruposMantidos > 0:
+    result.add t(" Os grupos de que você participa continuam na lista, vazios.",
+                 " Groups you're in stay in the list, empty.",
+                 " Los grupos de los que formas parte siguen en la lista, vacíos.")
+
+proc cmdLimparTodas(e: var Estado, payload: string) =
+  ## no WhatsApp também (1/0), apagar as conversas da lista (1/0), apagar as mídias (1/0).
+  ## Só aqui: mexe só no banco deste computador. No WhatsApp: manda clearChat/deleteChat (o celular e os outros
+  ## aparelhos fazem o mesmo) e só mexe aqui no que o WhatsApp aceitou.
+  let f = campos(payload, 3)
+  if f.len < 3: return
+  let noWhatsapp = f[0] == "1"
+  let apagar = f[1] == "1"
+  let delMidias = f[2] == "1"
+  if noWhatsapp and e.modo != mConectado:
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Nenhuma conversa foi mexida.",
+      "No connection to WhatsApp. No chat was changed.",
+      "Sin conexión con WhatsApp. No se cambió ningún chat."))
+    return
+  var conversas: seq[ConversaParaLimpar]
+  var gruposMantidos = 0
+  for id in idsParaLimparTodas(e):
+    let apagarEsta = apagar and not participaDoGrupo(e, id)
+    if apagar and not apagarEsta: inc gruposMantidos
+    conversas.add paraLimpar(e, id, apagarEsta)
+  let aceitas = if noWhatsapp: enviarLimpezaAoWhatsapp(e, conversas, delMidias) else: initHashSet[string]()
+  var falhas = 0
+  var mudouEstadoConv = false
+  garantirEstadoConv(e)
+  for c in conversas:
+    if noWhatsapp and c.chatJid notin aceitas:
+      inc falhas
+    elif c.apagar:
+      e.convArq.del(c.chatJid)
+      e.convFix.del(c.chatJid)
+      e.convSil.del(c.chatJid)
+      mudouEstadoConv = true
+      removerConversaLocal(e, c.chatJid, delMidias, atualizarLista = false)
+    else:
+      discard esvaziarConversa(e, c.chatJid, delMidias)
+  if mudouEstadoConv: salvarEstadoConv(e)
+  # Com tudo feito, o que sobra na pasta é mídia sem conversa (de conversa limpa pelo celular, por exemplo).
+  if delMidias and falhas == 0: apagarMidiaBaixada()
+  atualizarChats(e)
+  e.ultimoChats = 0
+  if falhas > 0:
+    enviarEvento(EV_ERRO, t("O WhatsApp não aceitou ", "WhatsApp didn't accept ", "WhatsApp no aceptó ") &
+      $falhas & t(" de ", " of ", " de ") & $conversas.len &
+      t(" conversas; elas continuam como estavam. As outras foram feitas.",
+        " chats; they stay as they were. The others were done.",
+        " chats; siguen como estaban. Los demás se hicieron."))
+  else:
+    enviarEvento(EV_ACAO_OK, textoLimparTodas(apagar, delMidias, gruposMantidos))
 
 # ---------------------------------------------------------------------------------------------
 # Mais opções: Pesquisar na conversa e Exportar conversa (só o banco local: nada vai ao servidor)

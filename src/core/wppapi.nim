@@ -174,6 +174,7 @@ proc threadWpp*() {.thread.} =
         of CMD_ARQUIVAR: cmdArquivar(e, s)
         of CMD_SILENCIAR: cmdSilenciar(e, s)
         of CMD_LIMPAR_CONVERSA: cmdLimparConversa(e, s)
+        of CMD_LIMPAR_TODAS: cmdLimparTodas(e, s)
         of CMD_FIXAR_CONVERSA: cmdFixarConversa(e, s)
         of CMD_SAIR_GRUPO: cmdSairGrupo(e, s)
         of CMD_ADD_MEMBROS: cmdAdicionarMembros(e, s)

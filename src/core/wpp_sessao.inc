@@ -10,7 +10,8 @@ proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, cha
 proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.}   # em wpp_enquetes.inc
 proc registrarVotosDoHistorico(e: Estado, chatCanon, msgId: string, opcoes: seq[string], votos: seq[PbVotoHistorico]) {.gcsafe.}   # em wpp_enquetes.inc
 
-proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false) {.gcsafe.}   # em wpp_conversas_cmd.inc
+proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false,
+                          atualizarLista = true) {.gcsafe.}   # em wpp_conversas_cmd.inc
 # LiteZapp — Sessão Neonize FFI: iniciar, reconectar, QR Code e pareamento por número.
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 

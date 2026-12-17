@@ -90,6 +90,7 @@ const
   CMD_LIGACOES_GRAVAR* = 84   ## ligações terminadas para o registro (registroligacoes.codificar), separadas por SEP_REG
   CMD_CONTATOS_ENVIAR* = 85   ## chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG)
   CMD_TITULO_VIDEO*   = 87    ## endereço do vídeo SEP_CAMPO título: guarda no banco (botão "Reproduzir vídeo")
+  CMD_LIMPAR_TODAS*   = 88    ## no WhatsApp também, apagar da lista, apagar as mídias (1/0 cada, com SEP_CAMPO): todas as conversas
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -374,6 +375,7 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 85: "CMD_CONTATOS_ENVIAR"
   of 86: "CMD_MINHA_PRESENCA"
   of 87: "CMD_TITULO_VIDEO"
+  of 88: "CMD_LIMPAR_TODAS"
   of 99: "CMD_ENCERRAR"
   else: "#" & $k
 
