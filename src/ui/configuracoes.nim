@@ -308,13 +308,18 @@ proc centralizar(hwnd, hOwner: HWND, w, h: int) =
     discard SetWindowPos(hwnd, 0, 200, 200, w.int32, h.int32, SWP_NOZORDER)
 
 proc mostrarBotoesTranscricao(abaVisivel: bool) =
+  ## Com a caixa "Transcrever" desmarcada, só ela aparece. Marcada, aparecem as escolhas;
   ## Qualidade (no computador) e Chave (online) ficam no mesmo lugar: só um aparece, conforme onde transcrever.
   if hwndCbTransQualid == 0: return
+  let ligada = abaVisivel and transcricaoLigada()
+  let vis: int32 = if ligada: SW_SHOW else: SW_HIDE
+  for h in [hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma]:
+    discard ShowWindow(h, vis)
   let online = transcricaoOnline()
-  let noPc: int32 = if abaVisivel and not online: SW_SHOW else: SW_HIDE
+  let noPc: int32 = if ligada and not online: SW_SHOW else: SW_HIDE
   discard ShowWindow(hwndLblTransQualid, noPc)
   discard ShowWindow(hwndCbTransQualid, noPc)
-  discard ShowWindow(hwndBtnTransChave, if abaVisivel and online: SW_SHOW else: SW_HIDE)
+  discard ShowWindow(hwndBtnTransChave, if ligada and online: SW_SHOW else: SW_HIDE)
 
 proc mostrarAba(indice: int) =
   for i, pagina in paginas:
@@ -673,7 +678,9 @@ proc baixarQualidadePendente() =
 proc tratarComandoTranscricao(id, code: int) =
   case id
   of ID_CHK_TRANSCREVER:
-    if code == BN_CLICKED: definirTranscricaoLigada(checkboxMarcado(hwndChkTranscrever))
+    if code == BN_CLICKED:
+      definirTranscricaoLigada(checkboxMarcado(hwndChkTranscrever))
+      mostrarBotoesTranscricao(true)
   of ID_CB_TRANS_MOTOR:
     if code == CBN_SELCHANGE:
       definirMotorTranscricao(SendMessageW(hwndCbTransMotor, CB_GETCURSEL, 0, 0).int)
@@ -1024,8 +1031,8 @@ proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
     16, (y0 + 110).int32, larg.int32, 30, pai, cast[HMENU](ID_BTN_TRANS_CHAVE), hInst, nil)
   hwndLblTransIdioma = rotulo(hInst, pai, "Idioma da maioria das mensagens que você recebe", 16, y0 + 156, larg, 20)
   hwndCbTransIdioma = comboboxLista(hInst, pai, ID_CB_TRANS_IDIOMA, 16, y0 + 178, larg, newSeq[string]())
-  # Qualidade e Chave ficam fora de `paginas`: mostrarBotoesTranscricao decide qual aparece.
-  result = @[hwndChkTranscrever, hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma]
+  # Só a caixa "Transcrever" fica em `paginas`: as escolhas dependem dela (mostrarBotoesTranscricao).
+  result = @[hwndChkTranscrever]
 
 proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
@@ -1101,7 +1108,8 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnOk, hFont)
   setFont(hwndBtnCancelar, hFont)
   setFont(hwndCbArquivoSel, hFont)   ## fora de `paginas` (fica escondido até "Alterar som" abrir)
-  for h in [hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave]: setFont(h, hFont)
+  for h in [hwndLblTransMotor, hwndCbTransMotor, hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave,
+            hwndLblTransIdioma, hwndCbTransIdioma]: setFont(h, hFont)
   atualizarAbaTranscricao()
   recarregarControlesGeral()
   recarregarControlesSons()
