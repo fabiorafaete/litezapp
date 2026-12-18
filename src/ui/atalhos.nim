@@ -38,7 +38,6 @@ Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
 V — Alterna a velocidade de reprodução da mensagem de áudio.
 T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
-Alt+E — Marca a mensagem em foco e responde.
 @ no campo — Abre as menções. Setas escolhem, Enter ou Tab confirma, Esc fecha.
 Mensagens fixadas — Enter vai até a mensagem; Delete desafixa.
 Ctrl+V — Cola texto ou arquivo no campo de mensagem.
@@ -137,7 +136,6 @@ Ctrl+Home / Ctrl+End — Goes to the oldest / newest message.
 V — Changes the playback speed of the audio message.
 T — Reads the current audio position.
 R — Replies to the selected message.
-Alt+E — Checks the focused message and replies.
 @ in the field — Opens mentions. Arrows choose, Enter or Tab confirms, Esc closes.
 Pinned messages — Enter jumps to the message; Delete unpins it.
 Ctrl+V — Pastes text or a file into the message field.
@@ -235,7 +233,6 @@ Ctrl+Inicio / Ctrl+Fin — Va al mensaje más antiguo / más reciente.
 V — Cambia la velocidad de reproducción del mensaje de audio.
 T — Lee la posición actual del audio.
 R — Responde al mensaje seleccionado.
-Alt+E — Marca el mensaje enfocado y responde.
 @ en el campo — Abre las menciones. Las flechas eligen, Enter o Tab confirma, Esc cierra.
 Mensajes fijados — Enter va hasta el mensaje; Supr lo desfija.
 Ctrl+V — Pega texto o un archivo en el campo de mensaje.

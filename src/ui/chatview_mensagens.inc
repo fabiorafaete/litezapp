@@ -75,11 +75,15 @@ proc formatarRodapeMsg(m: MsgUi): string =
     result = m.hora
 
 proc formatarLinhaCompleta(m: MsgUi): string =
-  ## Mensagem + reação + estado, numa linha só (como no WhatsApp): "Você: Oi — 👍 2 — entregue às 15:03".
+  ## Mensagem + reação + estado, numa linha só: "Você: Oi — reação: 👍 2 — entregue às 15:03".
+  ## O rótulo "reação" é falado para o leitor de tela não ler o emoji solto como se fosse parte do texto.
   result = formatarLinhaMsg(m)
   if ehApagada(m): return   # como no WhatsApp: apagada não mostra reações, horário nem confirmação de entrega
   let reacTxt = formatarReacoesMsg(m.reacoes)
-  if reacTxt.len > 0: result &= " — " & reacTxt
+  if reacTxt.len > 0:
+    let rotulo = if ',' in reacTxt: t("reações: ", "reactions: ", "reacciones: ")
+                 else: t("reação: ", "reaction: ", "reacción: ")
+    result &= " — " & rotulo & reacTxt
   let rodape = formatarRodapeMsg(m)
   if rodape.len > 0: result &= " — " & rodape
 
