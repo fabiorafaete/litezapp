@@ -35,12 +35,12 @@ proc tipoMidiaStatus(msg: PbE2EMessage): string =
   if msg.kind == "video" and msg.gif: "gif" else: msg.kind
 
 proc limparCaptionStatus(s: string): string =
-  let t = s.strip()
-  if t.len <= 240: return t
-  var corte = 240
-  while corte > 0 and (ord(t[corte]) and 0xC0) == 0x80:
-    dec corte
-  t[0 ..< corte] & "…"
+  ## Texto inteiro: o player e o leitor de tela precisam do Status completo, mesmo longo.
+  s.strip()
+
+proc textoCortadoAntigo(s: string): bool =
+  ## Versões antigas gravavam só 240 bytes + "…"; o texto inteiro continua na mensagem original.
+  s.len >= 240 and s.endsWith("…")
 
 proc jsonStatus(it: StatusMetaInfo): JsonNode =
   ## O mesmo formato que a tela de Status já lê.
@@ -62,6 +62,12 @@ proc payloadStatusLocal(e: Estado): string =
     for it0 in listarStatusLocal():
       var it = it0
       if not it.fromMe: it.contato = resolverNomeContatoMsg(e, it.authorJid, it.contato)
+      if textoCortadoAntigo(it.caption):
+        let raw = lerProtoStatus(it.statusId)
+        if raw.len > 0:
+          let m = decodificarE2EMessage(raw)
+          let inteiro = limparCaptionStatus(if it.media: m.caption else: m.text)
+          if inteiro.len > it.caption.len: it.caption = inteiro
       if it.mediaType == "video":
         # Gravados antes de existir o tipo "gif": refaz o tipo pela mensagem original.
         let raw = lerProtoStatus(it.statusId)

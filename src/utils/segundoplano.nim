@@ -291,22 +291,27 @@ proc deveNotificar*(chatDaMsg, chatAberto: string, janelaEmUso: bool): bool =
   ## bandeja, avisa.
   not (janelaEmUso and chatAberto.len > 0 and chatDaMsg == chatAberto)
 
+proc comecaComAcao(nome, texto: string): bool =
+  ## "Fulano respondeu/mencionou/reagiu ..." no idioma da interface (as frases vêm de mencoes.nim).
+  for acao in [t(" respondeu ", " replied ", " respondió "), t(" mencionou ", " mentioned ", " mencionó "),
+               t(" reagiu ", " reacted ", " reaccionó ")]:
+    if texto.startsWith(nome & acao): return true
+  false
+
 proc corpoDoAviso*(nome, texto: string, grupo: bool): string =
   ## Corpo como no WhatsApp: em grupo "Fulano: texto" / "Fulano mencionou ..."; em conversa individual sem repetir `nome`.
   result = texto
   if not grupo and nome.len > 0:
     if texto.startsWith(nome & ": "):
       return texto[nome.len + 2 .. ^1]
-    if texto.startsWith(nome & " respondeu ") or texto.startsWith(nome & " mencionou "):
+    if comecaComAcao(nome, texto):
       return texto[nome.len + 1 .. ^1]
 
 proc textoFalaAviso*(nome, texto: string, grupo: bool): string =
   ## Texto falado para nova mensagem em outra conversa, sem duplicar o nome em chats individuais.
   if grupo:
     return (if nome.len > 0: nome & ": " & texto else: texto)
-  if nome.len > 0 and (texto.startsWith(nome & ": ") or
-                       texto.startsWith(nome & " respondeu ") or
-                       texto.startsWith(nome & " mencionou ")):
+  if nome.len > 0 and (texto.startsWith(nome & ": ") or comecaComAcao(nome, texto)):
     return texto
   if nome.len > 0: nome & ": " & texto else: texto
 

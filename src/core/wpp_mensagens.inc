@@ -1194,6 +1194,36 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
     return
   enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
 
+proc duracaoFaladaAviso(seg: int): string =
+  ## Duração por extenso no idioma da interface, para o aviso de nova mensagem.
+  let mi = seg div 60
+  let s = seg mod 60
+  let txtMin = $mi & (if mi == 1: t(" minuto", " minute", " minuto") else: t(" minutos", " minutes", " minutos"))
+  let txtSeg = $s & (if s == 1: t(" segundo", " second", " segundo") else: t(" segundos", " seconds", " segundos"))
+  if mi == 0: txtSeg
+  elif s == 0: txtMin
+  else: txtMin & t(" e ", " and ", " y ") & txtSeg
+
+proc rotuloMidiaAviso(tipo, texto: string): string =
+  ## O texto guardado começa com o rótulo em português ("Mensagem de voz", "Imagem: legenda"), que o app usa
+  ## para reconhecer a mídia; no aviso, só esse rótulo é trocado pelo do idioma da interface.
+  let (pt, traduzido) = case tipo.toLowerAscii()
+    of "image": ("Imagem", t("Imagem", "Image", "Imagen"))
+    of "video": ("Vídeo", t("Vídeo", "Video", "Video"))
+    of "ptt": ("Mensagem de voz", t("Mensagem de voz", "Voice message", "Mensaje de voz"))
+    of "audio": ("Áudio", t("Áudio", "Audio", "Audio"))
+    of "audio_sticker": ("Figurinha de áudio", t("Figurinha de áudio", "Audio sticker", "Sticker de audio"))
+    of "document": ("Documento", t("Documento", "Document", "Documento"))
+    of "sticker": ("Figurinha", t("Figurinha", "Sticker", "Sticker"))
+    of "location": ("Localização", t("Localização", "Location", "Ubicación"))
+    of "call": ("Ligação", t("Ligação", "Call", "Llamada"))
+    of "poll": ("Enquete", t("Enquete", "Poll", "Encuesta"))
+    else: ("", "")
+  if pt.len == 0 or not texto.startsWith(pt): return texto
+  result = traduzido & texto[pt.len .. ^1]
+  if tipo.toLowerAscii() == "poll":
+    result = result.replace(". Opções: ", t(". Opções: ", ". Options: ", ". Opciones: "))
+
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
   ## Quem enviou, como na prévia da lista (nomecontato.nim): em grupo "~perfil" de quem não está salvo; na
@@ -1201,8 +1231,11 @@ proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string
   var mapa = nomesJidsGlobal
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
   let quem = if ehGrupo(chatId): autorPreviaGrupo(m.remetente) else: tituloPrivado(m.remetente)
+  # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
+  let rotulo = rotuloMidiaAviso(m.tipo, m.texto)
+  let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoFaladaAviso(m.duracao) & ")" else: rotulo
   formatarTextoMsgComContexto(
-    "", quem, m.texto, m.euMesmo, m.mencionados,
+    "", quem, texto, m.euMesmo, m.mencionados,
     (if m.citEu: m.citAutor else: nomeNaConversa(chatId, m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
     mapa, meusIds
   )

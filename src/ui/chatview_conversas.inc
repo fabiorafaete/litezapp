@@ -1042,7 +1042,9 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       let status = textoStatus(false, ultimoAck, "", grupo)
       let hora = if ultimoT > 0: horaLocalCurta(ultimoT) else: ""
       let rodape = rodapeUltimaMsg(status, hora, ultimaDuracao)
-      let pref = if ultimaMsg.startsWith("Você mencionou ") or ultimaMsg.startsWith("Você respondeu "): ": "
+      let pref = if ultimaMsg.startsWith(t("Você mencionou ", "You mentioned ", "Tú mencionaste ")) or
+                    ultimaMsg.startsWith(t("Você respondeu ", "You replied ", "Tú respondiste ")) or
+                    ultimaMsg.startsWith(t("Você reagiu ", "You reacted ", "Tú reaccionaste ")): ": "
                  else: t(": Você: ", ": You: ", ": Tú: ")
       result &= pref & ultimaMsg & (if rodape.len > 0: " — " & rodape else: "")
     else:
