@@ -147,7 +147,7 @@ const
   EV_ENQUETE* = 58         ## JSON da enquete: msgId, pergunta, maximo, opcoes [{id, nome}], votos [{de, nome, opcoes, eu}]
   EV_ENQUETE_VOTO* = 59    ## msgId da enquete que recebeu um voto (a tela pede os dados de novo, se estiver aberta)
   EV_LIGACOES*         = 60 ## o registro das ligações mudou: a aba Ligações relê o banco
-  EV_DIGITANDO*        = 61 ## chatId SEP_CAMPO remetente SEP_CAMPO estado (1 escrevendo, 2 parou) SEP_CAMPO mídia (1 texto, 2 áudio)
+  EV_DIGITANDO*        = 61 ## chatId SEP_CAMPO remetente SEP_CAMPO estado (1 escrevendo, 2 parou) SEP_CAMPO mídia (1 texto, 2 áudio) SEP_CAMPO nome (grupo: salvo, senão o número)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'

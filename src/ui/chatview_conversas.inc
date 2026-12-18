@@ -1169,7 +1169,9 @@ proc aoDigitando*(payload: string) =
   let audio = f[3] == "2"
   var texto: string
   if ehGrupoId(chatAbertoId):
-    var nome = buscarEmMapaPorId(mapaNomesChatAberto, f[1])
+    # Nome que o backend já resolveu (salvo; senão o número), como no WhatsApp. O mapa da conversa é a reserva.
+    var nome = if f.len > 4: f[4].strip() else: ""
+    if nome.len == 0: nome = tituloPrivado(buscarEmMapaPorId(mapaNomesChatAberto, f[1]))
     if nome.len == 0: nome = t("Alguém", "Someone", "Alguien")
     texto = nome & (if audio: t(" está gravando áudio", " is recording audio", " está grabando audio")
                     else: t(" está digitando", " is typing", " está escribiendo"))
