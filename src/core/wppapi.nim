@@ -6,7 +6,7 @@ from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
 import std/math, ../utils/opusdec
-import chamadas except duracaoPorExtenso   # regras das ligações de voz e vídeo
+import chamadas                            # regras das ligações de voz e vídeo (e duração por extenso)
 import registroligacoes                     # registro das ligações (aba Ligações)
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)

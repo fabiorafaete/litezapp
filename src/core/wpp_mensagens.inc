@@ -1194,16 +1194,6 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
     return
   enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
 
-proc duracaoFaladaAviso(seg: int): string =
-  ## Duração por extenso no idioma da interface, para o aviso de nova mensagem.
-  let mi = seg div 60
-  let s = seg mod 60
-  let txtMin = $mi & (if mi == 1: t(" minuto", " minute", " minuto") else: t(" minutos", " minutes", " minutos"))
-  let txtSeg = $s & (if s == 1: t(" segundo", " second", " segundo") else: t(" segundos", " seconds", " segundos"))
-  if mi == 0: txtSeg
-  elif s == 0: txtMin
-  else: txtMin & t(" e ", " and ", " y ") & txtSeg
-
 proc rotuloMidiaAviso(tipo, texto: string): string =
   ## O texto guardado começa com o rótulo em português ("Mensagem de voz", "Imagem: legenda"), que o app usa
   ## para reconhecer a mídia; no aviso, só esse rótulo é trocado pelo do idioma da interface.
@@ -1233,7 +1223,7 @@ proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string
   let quem = if ehGrupo(chatId): autorPreviaGrupo(m.remetente) else: tituloPrivado(m.remetente)
   # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
   let rotulo = rotuloMidiaAviso(m.tipo, m.texto)
-  let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoFaladaAviso(m.duracao) & ")" else: rotulo
+  let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoPorExtenso(m.duracao) & ")" else: rotulo
   formatarTextoMsgComContexto(
     "", quem, texto, m.euMesmo, m.mencionados,
     (if m.citEu: m.citAutor else: nomeNaConversa(chatId, m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
