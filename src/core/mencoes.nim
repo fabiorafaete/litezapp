@@ -720,10 +720,10 @@ proc formatarLinhaMsgAcessivel*(selPrefixo, quemBase: string,
 
   result = newStringOfCap(selPrefixo.len + quemBase.len + nomesMencResumo.len + corpoLimpo.len + cit.previa.len + 64)
   result.add selPrefixo
-  result.add(if euMesmo: "Você" else: quemBase)
+  result.add(if euMesmo: t("Você", "You", "Tú") else: quemBase)
 
   if temMent:
-    result.add " mencionou "
+    result.add t(" mencionou ", " mentioned ", (if euMesmo: " mencionaste " else: " mencionó "))
     result.add nomesMencResumo
 
   if not temCit:
@@ -735,21 +735,21 @@ proc formatarLinhaMsgAcessivel*(selPrefixo, quemBase: string,
   let ehStatus = cit.tipo in ["status", "status_reacao"]
   let alvo =
     if ehStatus:
-      if cit.autorEu: "seu status"
-      elif cit.autorNome.len > 0: "status de " & cit.autorNome
-      else: "status"
-    elif cit.autorEu: "você"
+      if cit.autorEu: t("seu status", "your status", "tu estado")
+      elif cit.autorNome.len > 0: t("status de " & cit.autorNome, cit.autorNome & "'s status", "el estado de " & cit.autorNome)
+      else: t("status", "a status", "un estado")
+    elif cit.autorEu: t("você", "you", "ti")
     elif cit.autorNome.len > 0: cit.autorNome
-    else: "contato"
+    else: t("contato", "contact", "contacto")
   let acao =
-    if cit.tipo == "status_reacao": "reagiu ao "
-    elif ehStatus: "respondeu ao "
-    else: "respondeu a "
+    if cit.tipo == "status_reacao": t("reagiu ao ", "reacted to ", (if euMesmo: "reaccionaste a " else: "reaccionó a "))
+    elif ehStatus: t("respondeu ao ", "replied to ", (if euMesmo: "respondiste a " else: "respondió a "))
+    else: t("respondeu a ", "replied to ", (if euMesmo: "respondiste a " else: "respondió a "))
   # Depois da lista de mencionados ("Ana e Bia"), a vírgula separa as duas ações: "mencionou Ana e Bia, e
   # respondeu a Caio" (sem ela, o "e" da lista e o da resposta se confundem).
-  result.add(if temMent: ", e " & acao else: " " & acao)
+  result.add(if temMent: t(", e ", ", and ", ", y ") & acao else: " " & acao)
   result.add alvo
-  let citado = (if ehStatus: "Status: " else: "Mensagem respondida: ") & formatarPreviaCitacao(cit)
+  let citado = (if ehStatus: t("Status: ", "Status: ", "Estado: ") else: t("Mensagem respondida: ", "Replied message: ", "Mensaje respondido: ")) & formatarPreviaCitacao(cit)
   if corpoLimpo.len > 0:
     result.add ": "
     result.add juntarFrase(corpoLimpo, citado)
