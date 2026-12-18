@@ -161,7 +161,10 @@ proc reconstruirLista(inicio: int, selId: string, irParaFim: bool) =
           if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
     if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
-    if sel >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+    # Só mexe na seleção se ela realmente mudou: reafirmar o mesmo índice sem necessidade faz o leitor
+    # de tela reler a linha em foco toda vez que a lista se refaz (ex.: recibo chegando em segundo plano).
+    if sel >= 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != sel:
+      discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
   finally:
     discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
     if esconder: discard ShowWindow(hwndListMsg, SW_SHOWNA)

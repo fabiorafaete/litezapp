@@ -687,9 +687,11 @@ proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
   result = result[0 ..< n] & "..."
 
 proc formatarPreviaCitacao*(cit: InfoCitacao): string =
-  ## Trecho da mensagem citada, cortado no fim de uma palavra e sem reticências (vai no fim da linha).
+  ## Trecho da mensagem citada: texto ("chat") vem inteiro, sem cortar; mídia sem legenda vira o nome do
+  ## tipo (rotuloPreviaMidia); com legenda, ela é cortada no fim de uma palavra, sem reticências.
   let limpa = cit.previa.replace("\r", " ").replace("\n", " ").strip()
   if limpa.len == 0: return rotuloPreviaMidia(cit.tipo)
+  if cit.tipo.strip().toLowerAscii() in ["chat", ""]: return limpa
   if limpa.len <= 64: return limpa
   var n = 64
   while n > 0 and (ord(limpa[n]) and 0xC0) == 0x80: dec n

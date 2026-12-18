@@ -908,6 +908,13 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
       pos = max(0, min(linhaAntes, chatVisiveis.len - 1))
 
+  # Nada mudou (mesmas linhas, mesma seleção): sair sem tocar em LB_SETCURSEL/SETCARETINDEX. Refazê-los
+  # sem necessidade (ex.: evento de outra conversa chegando em segundo plano) faz o leitor de tela reler
+  # a linha em foco repetidamente, mesmo parado nela.
+  if novosIds == listaConvIds and novasLinhas == listaConvLinhas and
+     SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int == pos:
+    return
+
   # A ListBox NUNCA fica vazia no meio da atualização: com a lista vazia e em foco, o leitor de tela
   # fala "desconhecido". Mesma ordem de conversas: troca só as linhas que mudaram. Ordem diferente:
   # insere as novas no fim e só então remove as antigas.
@@ -1025,7 +1032,11 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
                       ultimaMsg: string = "", ultimaDeMim: bool = false, ultimoAck: int = ACK_DESCONHECIDO,
                       ultimoAutor: string = "", grupo: bool = false, ultimoT: int64 = 0,
                       ultimaDuracao: int = 0): string =
-  result = nome & com
+  result = nome
+  if fixada: result &= t(" — fixada", " — pinned", " — fijada")
+  if n == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
+  elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
+  result &= com
   if ultimaMsg.len > 0:
     if ultimaDeMim:
       let status = textoStatus(false, ultimoAck, "", grupo)
@@ -1043,9 +1054,6 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       else:
         result &= ": " & ultimaMsg
       if rodape.len > 0: result &= " — " & rodape
-  if fixada: result &= t(" — fixada", " — pinned", " — fijada")
-  if n == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
-  elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
   if silAte == -1 or silAte > int64(epochTime()): result &= t(" — silenciada", " — muted", " — silenciada")
   result = semNumeroOculto(result)   # nome ou autor que é número mascarado ("+55∙∙∙92") vira texto legível
 

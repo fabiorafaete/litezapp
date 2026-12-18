@@ -89,10 +89,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       let idxE = indiceMsgSelecionada()
       if idxE >= 0 and idxE < msgsAtuais.len and not ehApagada(msgsAtuais[idxE]) and
          msgsAtuais[idxE].id.len > 0 and not msgsAtuais[idxE].id.startsWith("lzstreact_"):
-        if not marcada(msgsAtuais[idxE].id):
-          modoSel = true
-          discard alternarMarca(msgsAtuais[idxE].id)
-          redesenharMarcas(idxE)
         iniciarResposta(msgsAtuais[idxE])
       else:
         falar(t("Não é possível responder a esta mensagem.", "You can't reply to this message.", "No puedes responder a este mensaje."))
@@ -111,6 +107,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       elif ehApagada(msgsAtuais[ix]) or msgsAtuais[ix].id.len == 0 or bloqueadoSomenteLeitura():
         falar(t("Não dá para responder esta mensagem.", "This message can't be replied to.", "No se puede responder este mensaje."))
       else: iniciarResposta(msgsAtuais[ix])
+    return true
+
+  # Ctrl+C: copia o texto da mensagem em foco (ou das marcadas, se houver seleção).
+  if foco == hwndListMsg and ctrlOn and not altOn and not shiftOn and msg.wParam == ord('C').WPARAM:
+    if not repetidaTecla:
+      let ms = alvosMsgs()
+      if ms.len > 0: discard copiarMsgs(hwndPai, ms)
+      else: falar(t("Selecione uma mensagem para copiar.", "Select a message to copy.", "Selecciona un mensaje para copiar."))
     return true
 
   # Ctrl+Shift+R: menu de reações da mensagem selecionada.
