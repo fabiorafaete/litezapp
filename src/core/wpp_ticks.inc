@@ -93,9 +93,10 @@ proc tickConectado(e: var Estado) =
 
   if e.chatsDirty and agora >= e.chatsFlushEm:
     e.chatsDirty = false
-    if not e.syncPrimeira:
-      atualizarChats(e)
-      if haComandoPendente(): return
+    # Também durante a sincronização inicial: a lista aparece com o que já chegou, em vez de só depois
+    # que concluirBootstrapNeonize roda (isso só zera chatsDirty sem nunca atualizar a tela antes dela).
+    atualizarChats(e)
+    if haComandoPendente(): return
 
   if e.chatId.len > 0 and agora - e.ultimoMsgs > 5.0 and e.emitirMsgsPendente:
     e.ultimoMsgs = agora

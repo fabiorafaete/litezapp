@@ -268,7 +268,9 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
       concluirBootstrapNeonize(e, true)
       return
 
-  if mudou and e.modo == mConectado and not e.syncPrimeira:
+  if mudou and e.modo == mConectado:
+    # Mesmo durante a sincronização inicial (syncPrimeira) a lista já é mostrada com o que chegou até
+    # agora, em vez de esperar o histórico inteiro: a 1ª leva sai na hora (a tela ainda está em "Carregando").
     marcarChatsDirty(e, imediato = (e.chatsSync.len == 0))
 
 proc registrarAltJid(e: var Estado, principal, alternativo: PbJid) =
@@ -743,31 +745,42 @@ proc processarEventosNeonize(e: var Estado) =
         var chatCanon = normalizarJid(jidParaString(st.jid))
         if chatCanon.endsWith("@lid") and e.lidFone.hasKey(chatCanon):
           chatCanon = normalizarJid(e.lidFone[chatCanon])
-        if chatCanon.len > 0 and e.chatsHist.hasKey(chatCanon):
-          var c = e.chatsHist[chatCanon]
-          case ev.eventId
-          of 46:
-            c.archived = st.flag
-            # Arquivada/desarquivada no celular: vale o WhatsApp, não a última escolha feita aqui.
-            if e.convArq.hasKey(chatCanon):
-              e.convArq.del(chatCanon)
-              salvarEstadoConv(e)
-          of 47:
-            c.pinned = (if st.flag: 1'u32 else: 0'u32)
-            # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
-            # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
-            garantirEstadoConv(e)
-            if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
-              e.convFix[chatCanon] = st.flag
-              salvarEstadoConv(e)
-          of 48:
-            c.muteEndTime = silencioParaPb(silencioDeMuteAction(st.flag, st.muteEndTimestamp))
-          of 49:
-            if st.flag: c.unreadCount = 0'u32
-            elif c.unreadCount == 0'u32: c.unreadCount = 1'u32
-          else: discard
-          e.chatsHist[chatCanon] = c
-          if e.modo == mConectado: marcarChatsDirty(e)
+        if chatCanon.len > 0:
+          # A mesma conversa pode estar em mais de uma linha em e.chatsHist (número e @lid). Se o evento só
+          # atualizasse a linha que bate com e.lidFone, a outra linha ficaria com o valor antigo e, ao montar
+          # a lista (listarChats), o merge de aliases pegaria o maior unreadCount das duas — ressuscitando
+          # uma conversa já lida no celular. Por isso aplica em todas as linhas que resolvem para o mesmo id.
+          var chaves: seq[string]
+          for rawId in e.chatsHist.keys:
+            if normalizarJid(rawId) == chatCanon or idNaLista(e, rawId, e.chatsHist[rawId].pnJid) == chatCanon:
+              chaves.add rawId
+          for chave in chaves:
+            var c = e.chatsHist[chave]
+            case ev.eventId
+            of 46:
+              c.archived = st.flag
+              # Arquivada/desarquivada no celular: vale o WhatsApp, não a última escolha feita aqui.
+              if e.convArq.hasKey(chatCanon):
+                e.convArq.del(chatCanon)
+                salvarEstadoConv(e)
+            of 47:
+              c.pinned = (if st.flag: 1'u32 else: 0'u32)
+              # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
+              # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
+              garantirEstadoConv(e)
+              if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
+                e.convFix[chatCanon] = st.flag
+                salvarEstadoConv(e)
+            of 48:
+              c.muteEndTime = silencioParaPb(silencioDeMuteAction(st.flag, st.muteEndTimestamp))
+            of 49:
+              if st.flag:
+                c.unreadCount = 0'u32
+                c.markedAsUnread = false
+              elif c.unreadCount == 0'u32: c.unreadCount = 1'u32
+            else: discard
+            e.chatsHist[chave] = c
+          if chaves.len > 0 and e.modo == mConectado: marcarChatsDirty(e)
       of 51: # ChatDeleteEv
         let j = decodificarJidCampo1(ev.payload)
         var chatCanon = normalizarJid(jidParaString(j))
