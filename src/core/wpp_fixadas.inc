@@ -103,7 +103,7 @@ proc cortarPrevia(texto: string): string =
     var n = 80
     while n > 0 and (ord(t[n]) and 0xC0) == 0x80: dec n   # não corta no meio de um caractere UTF-8
     t = t[0 ..< n] & "..."
-  if t.len == 0: t = "Mensagem"
+  if t.len == 0: t = i18n.t("Mensagem", "Message", "Mensaje")
   t
 
 proc previaFixada(cache: seq[MsgInfo], f: FixadaW): (string, string) =
@@ -111,8 +111,9 @@ proc previaFixada(cache: seq[MsgInfo], f: FixadaW): (string, string) =
   let base = idBaseMsg(f.id)
   for m in cache:
     if idBaseMsg(m.id) != base: continue
-    return ((if m.euMesmo: "Você" elif m.remetente.len > 0: m.remetente else: "Contato"), cortarPrevia(m.texto))
-  ((if f.quem.len > 0: f.quem else: "Contato"), (if f.previa.len > 0: cortarPrevia(f.previa) else: "Mensagem fixada"))
+    return ((if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: t("Contato", "Contact", "Contacto")), cortarPrevia(m.texto))
+  ((if f.quem.len > 0: f.quem else: t("Contato", "Contact", "Contacto")),
+   (if f.previa.len > 0: cortarPrevia(f.previa) else: t("Mensagem fixada", "Pinned message", "Mensaje fijado")))
 
 proc emitirFixadas(chat: string, forcar: bool) =
   ## Manda para a tela a lista atual. forcar = sempre, mesmo vazia (é assim que a tela se corrige após uma falha);
@@ -156,6 +157,8 @@ proc ocultarFixadas(chat: string, ids: seq[string]) {.gcsafe.} =
 proc segundosDaDuracao(dur: string): int64 =
   if dur == "24h": SEG_24H elif dur == "sempre": SEG_30D else: SEG_7D
 
+const ERR_MSG_NOT_FOUND = "mensagem não encontrada"   # i18n-ok: internal error id, log only (compared by the callers)
+
 proc enviarPinNeonize(e: var Estado, chat, id: string, fixar: bool, dur: string): string =
   ## Fixa ou desafixa a mensagem para todos. "" = enviado; senão o motivo (vai para o log).
   let chatNorm = normalizarJid(chat)
@@ -169,25 +172,29 @@ proc enviarPinNeonize(e: var Estado, chat, id: string, fixar: bool, dur: string)
       euMesmo = m.euMesmo
       achou = true
       break
-  if not achou: return "mensagem não encontrada"
+  if not achou: return ERR_MSG_NOT_FOUND
   var participante = ""
   if ehGrupo(chatNorm) and not euMesmo:
     participante = e.msgRemetentes.getOrDefault(idReal, "")
-    if participante.len == 0: return "autor da mensagem desconhecido"
+    if participante.len == 0: return "autor da mensagem desconhecido"   # i18n-ok: internal error, only goes to the log
   let bytes = codificarPinMensagem(chatNorm, euMesmo, idReal, participante, fixar,
                                    segundosDaDuracao(dur), int64(epochTime() * 1000.0))
   let ret = neonizeSendRawMessage(chatNorm, bytes)
   ret.erro
 
 proc erroFixar(pin, grupo: bool): string =
-  result = if pin: "Falha ao fixar a mensagem." else: "Falha ao desafixar a mensagem."
-  if grupo: result.add " Em alguns grupos só os administradores podem fixar mensagens."
+  result = if pin: t("Falha ao fixar a mensagem.", "Failed to pin the message.", "Error al fijar el mensaje.")
+           else: t("Falha ao desafixar a mensagem.", "Failed to unpin the message.", "Error al desfijar el mensaje.")
+  if grupo:
+    result.add t(" Em alguns grupos só os administradores podem fixar mensagens.",
+                 " In some groups only admins can pin messages.",
+                 " En algunos grupos solo los administradores pueden fijar mensajes.")
 
 proc desafixarNoServidor(e: var Estado, chat: string, grupo: bool, id, dur: string): bool =
   ## Desafixa para todos; se a mensagem já não existe aqui (apagada), só a esconde. false = erro já avisado.
   let err = enviarPinNeonize(e, chat, id, false, dur)
   if err.len == 0: return true
-  if err == "mensagem não encontrada":
+  if err == ERR_MSG_NOT_FOUND:
     ocultarFixadas(chat, @[id])
     return true
   escreverLog("DESAFIXAR (" & id & "): " & err)
@@ -253,14 +260,16 @@ proc cmdFixar(e: var Estado, payload: string) =
       var aviso = ""
       if not temId(lista, id) and lista.len >= LIMITE_FIXADAS:
         if substituir.len == 0:
-          enviarEvento(EV_ERRO, "Limite de " & $LIMITE_FIXADAS & " mensagens fixadas. Desafixe uma para fixar outra.")
+          enviarEvento(EV_ERRO, t("Limite de ", "Limit of ", "Límite de ") & $LIMITE_FIXADAS &
+                       t(" mensagens fixadas. Desafixe uma para fixar outra.", " pinned messages. Unpin one to pin another.",
+                         " mensajes fijados. Desfija uno para fijar otro."))
           return
         # Como no WhatsApp: no limite, a mais antiga é desafixada para dar lugar à nova.
         let velha = if temId(lista, substituir): substituir else: lista[^1].id
         if not desafixarNoServidor(e, chat, grupo, velha, dur): return
         lista = semId(lista, velha)
         fixadasPorChat[chat] = lista
-        aviso = " A mais antiga foi desafixada."
+        aviso = t(" A mais antiga foi desafixada.", " The oldest one was unpinned.", " El más antiguo se desfijó.")
       let err = enviarPinNeonize(e, chat, id, true, dur)
       if err.len > 0:
         escreverLog("FIXAR (" & id & "): " & err)
@@ -269,15 +278,15 @@ proc cmdFixar(e: var Estado, payload: string) =
       let agora = agoraSeg()
       let expira = agora + segundosDaDuracao(dur)
       fixadasPorChat[chat] = semId(lista, id) & FixadaW(id: id, fixadoEm: agora, expiraEm: expira)
-      enviarEvento(EV_ACAO_OK, "Mensagem fixada." & aviso)
+      enviarEvento(EV_ACAO_OK, t("Mensagem fixada.", "Message pinned.", "Mensaje fijado.") & aviso)
     else:
       if not desafixarNoServidor(e, chat, grupo, id, dur): return
       fixadasPorChat[chat] = semId(lista, id)
-      enviarEvento(EV_ACAO_OK, "Mensagem desafixada.")
+      enviarEvento(EV_ACAO_OK, t("Mensagem desafixada.", "Message unpinned.", "Mensaje desfijado."))
     e.ultimoMsgs = 0
   except Exception:
     registrarExcecao("Falha ao fixar mensagem")
-    enviarEvento(EV_ERRO, "Falha inesperada ao fixar a mensagem.")
+    enviarEvento(EV_ERRO, t("Falha inesperada ao fixar a mensagem.", "Unexpected failure while pinning the message.", "Error inesperado al fijar el mensaje."))
   finally:
     emitirFixadas(chat, true)   # sucesso ou falha: a tela sempre recebe o estado real
 
@@ -288,4 +297,5 @@ proc cmdFavoritar(e: var Estado, payload: string) =
   if f.len < 3 or f[2].len == 0: return
   enviarEvento(EV_FAVORITAS, f[1] & SEP_CAMPO & f[2])   # nada foi enviado: a tela desfaz o estado local
   if not offlineAgora(e):
-    acaoIndisponivel(if f[1] == "1": "Favoritar" else: "Desfavoritar")
+    acaoIndisponivel(if f[1] == "1": t("Favoritar", "Favorite", "Marcar como favorito")
+                     else: t("Desfavoritar", "Unfavorite", "Quitar de favoritos"))

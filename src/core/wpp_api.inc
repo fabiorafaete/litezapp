@@ -6,7 +6,8 @@ proc garantirServidor(e: var Estado, kind: int, payload: string): bool
 
 proc acaoIndisponivel(acao: string) =
   ## Ação que ainda não tem export Neonize ligado no cliente: avisa sem fingir sucesso.
-  enviarEvento(EV_ERRO, acao & ": ainda não disponível nesta versão.")
+  enviarEvento(EV_ERRO, acao & t(": ainda não disponível nesta versão.", ": not available in this version yet.",
+                          ": aún no disponible en esta versión."))
 
 proc primeiroNaoVazio(xs: varargs[string]): string =
   for x in xs:

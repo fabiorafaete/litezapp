@@ -49,15 +49,16 @@ proc cmdArquivar(e: var Estado, payload: string) =
         if arq: e.chatsHist[id].pinned = 0'u32
     else:
       escreverLog("ARQUIVAR (" & id & "): " & err)
-  let acao = if arq: "arquivada" else: "desarquivada"
-  enviarEvento(EV_ACAO_OK, "Conversa " & acao & (if noWhatsapp: "." else: " neste computador."))
+  let acao = if arq: t("Conversa arquivada", "Chat archived", "Chat archivado")
+             else: t("Conversa desarquivada", "Chat unarchived", "Chat desarchivado")
+  enviarEvento(EV_ACAO_OK, acao & (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
 
 proc textoSilencio(silencio: int64): string =
   ## Mesmos tempos da tela (convregras.silencioAte): 8 horas, 1 semana ou sempre.
-  if silencio == 0: "Notificações ativadas"
-  elif silencio < 0: "Notificações silenciadas para sempre"
-  elif silencio - agoraConv() <= 9 * 3600: "Notificações silenciadas por 8 horas"
-  else: "Notificações silenciadas por 1 semana"
+  if silencio == 0: t("Notificações ativadas", "Notifications on", "Notificaciones activadas")
+  elif silencio < 0: t("Notificações silenciadas para sempre", "Notifications muted forever", "Notificaciones silenciadas para siempre")
+  elif silencio - agoraConv() <= 9 * 3600: t("Notificações silenciadas por 8 horas", "Notifications muted for 8 hours", "Notificaciones silenciadas durante 8 horas")
+  else: t("Notificações silenciadas por 1 semana", "Notifications muted for 1 week", "Notificaciones silenciadas durante 1 semana")
 
 proc cmdSilenciar(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), até quando (0 = ativar notificações; -1 = para sempre; senão segundos Unix).
@@ -78,7 +79,7 @@ proc cmdSilenciar(e: var Estado, payload: string) =
     let err = neonizeSendAppState(codificarPatchSilenciar(jids.patch, silencio, int64(epochTime() * 1000.0)))
     noWhatsapp = err.len == 0
     if not noWhatsapp: escreverLog("SILENCIAR (" & jids.patch & "): " & err)
-  enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & (if noWhatsapp: "." else: " neste computador."))
+  enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
 
 proc paraLimpar(e: var Estado, id: string, apagar = false): ConversaParaLimpar =
   ## A conversa e a última mensagem dela, no formato que o clearChat (ou o deleteChat, com apagar) pede.
@@ -110,7 +111,9 @@ proc cmdLimparConversa(e: var Estado, payload: string) =
   if f.len < 3 or f[0].len == 0: return
   let id = normalizarJid(f[0])
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível limpar a conversa.")
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível limpar a conversa.",
+                            "No connection to WhatsApp. Couldn't clear the chat.",
+                            "Sin conexión con WhatsApp. No se pudo vaciar el chat."))
     return
   let delMidias = f[2] == "1"
   let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id)], delMidias,
@@ -118,12 +121,14 @@ proc cmdLimparConversa(e: var Estado, payload: string) =
   if err.len > 0:
     try: escreverLog("ClearChat (" & id & "): " & err)
     except Exception: discard
-    enviarEvento(EV_ERRO, "Não foi possível limpar a conversa: " & err)
+    enviarEvento(EV_ERRO, t("Não foi possível limpar a conversa: ", "Couldn't clear the chat: ", "No se pudo vaciar el chat: ") & err)
     return
   let midias = esvaziarConversa(e, id, delMidias)
   atualizarChats(e)
   e.ultimoChats = 0
-  enviarEvento(EV_ACAO_OK, if midias: "Conversa limpa e mídias apagadas." else: "Conversa limpa.")
+  enviarEvento(EV_ACAO_OK, if midias: t("Conversa limpa e mídias apagadas.", "Chat cleared and media deleted.",
+                                         "Chat vaciado y archivos multimedia eliminados.")
+                         else: t("Conversa limpa.", "Chat cleared.", "Chat vaciado."))
 
 proc cmdFixarConversa(e: var Estado, payload: string) =
   ## chatId, grupo (1/0), fixar (1/0). Até 3 conversas fixadas; as fixadas ficam no topo da lista.
@@ -137,7 +142,9 @@ proc cmdFixarConversa(e: var Estado, payload: string) =
     for c in e.chatsSync:
       if c.id != id and fixadaEf(e, c.id): inc total
     if total >= LIMITE_CONV_FIXADAS:
-      enviarEvento(EV_ERRO, "Você só pode fixar até 3 conversas. Desafixe uma antes.")
+      enviarEvento(EV_ERRO, t("Você só pode fixar até 3 conversas. Desafixe uma antes.",
+                              "You can only pin up to 3 chats. Unpin one first.",
+                              "Solo puedes fijar hasta 3 chats. Desfija uno antes."))
       return
   e.convFix[id] = fixar
   salvarEstadoConv(e)
@@ -156,8 +163,9 @@ proc cmdFixarConversa(e: var Estado, payload: string) =
       if e.chatsHist.hasKey(id): e.chatsHist[id].pinned = (if fixar: 1'u32 else: 0'u32)
     else:
       escreverLog("FIXAR_CONVERSA (" & id & "): " & err)
-  enviarEvento(EV_ACAO_OK, "Conversa " & (if fixar: "fixada" else: "desafixada") &
-               (if noWhatsapp: "." else: " neste computador."))
+  enviarEvento(EV_ACAO_OK, (if fixar: t("Conversa fixada", "Chat pinned", "Chat fijado")
+                           else: t("Conversa desafixada", "Chat unpinned", "Chat desfijado")) &
+               (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
 
 # ---------------------------------------------------------------------------------------------
 # Bloquear / desbloquear contato (UpdateBlocklist). A tela recebe a lista inteira em EV_BLOQUEADOS.
@@ -198,14 +206,18 @@ proc cmdBloquear(e: var Estado, payload: string) =
   let jid = normalizarJid(f[0])
   let bloquear = f[1] == "1"
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível " &
-                 (if bloquear: "bloquear" else: "desbloquear") & " o contato.")
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível ", "No connection to WhatsApp. Couldn't ",
+                            "Sin conexión con WhatsApp. No se pudo ") &
+                 (if bloquear: t("bloquear o contato", "block the contact", "bloquear al contacto")
+                  else: t("desbloquear o contato", "unblock the contact", "desbloquear al contacto")) & ".")
     emitirBloqueados(e)        # a tela desfaz o estado otimista
     return
   let r = neonizeUpdateBlocklist(jid, bloquear)
   if r.erro.len > 0:
     escreverLog("BLOQUEAR (" & jid & "): " & r.erro)
-    enviarEvento(EV_ERRO, "Não foi possível " & (if bloquear: "bloquear" else: "desbloquear") & " o contato.")
+    enviarEvento(EV_ERRO, t("Não foi possível ", "Couldn't ", "No se pudo ") &
+                 (if bloquear: t("bloquear o contato", "block the contact", "bloquear al contacto")
+                  else: t("desbloquear o contato", "unblock the contact", "desbloquear al contacto")) & ".")
     emitirBloqueados(e)
     return
   if r.jids.len > 0 or not bloquear:
@@ -216,7 +228,8 @@ proc cmdBloquear(e: var Estado, payload: string) =
     for lid, pn in e.lidFone:
       if normalizarJid(pn) == jid: bloqueados.excl lid
   emitirBloqueados(e)
-  enviarEvento(EV_ACAO_OK, if bloquear: "Contato bloqueado." else: "Contato desbloqueado.")
+  enviarEvento(EV_ACAO_OK, if bloquear: t("Contato bloqueado.", "Contact blocked.", "Contacto bloqueado.")
+                         else: t("Contato desbloqueado.", "Contact unblocked.", "Contacto desbloqueado."))
 
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false,
                           atualizarLista = true) {.gcsafe.} =
@@ -239,21 +252,23 @@ proc cmdApagarConversa(e: var Estado, payload: string) =
   if f.len < 3 or f[0].len == 0: return
   let id = normalizarJid(f[0])
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível apagar a conversa.")
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível apagar a conversa.",
+                            "No connection to WhatsApp. Couldn't delete the chat.",
+                            "Sin conexión con WhatsApp. No se pudo eliminar el chat."))
     return
   let delMidias = f[2] == "1"
   let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id, apagar = true)], delMidias,
                                                          int64(epochTime() * 1000.0)))
   if err.len > 0:
     escreverLog("APAGAR_CONVERSA (" & id & "): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível apagar a conversa.")
+    enviarEvento(EV_ERRO, t("Não foi possível apagar a conversa.", "Couldn't delete the chat.", "No se pudo eliminar el chat."))
     return
   e.convArq.del(f[0])
   e.convFix.del(f[0])
   e.convSil.del(f[0])
   salvarEstadoConv(e)
   removerConversaLocal(e, id, delMidias)
-  enviarEvento(EV_ACAO_OK, "Conversa apagada.")
+  enviarEvento(EV_ACAO_OK, t("Conversa apagada.", "Chat deleted.", "Chat eliminado."))
 
 # ---------------------------------------------------------------------------------------------
 # Limpar todas as conversas (Configurações, aba Armazenamento)
@@ -392,16 +407,17 @@ proc nomeArquivoSeguro(nome: string): string =
   for c in nome:
     result.add (if c in {'\\', '/', ':', '*', '?', '"', '<', '>', '|'} or c < ' ': '_' else: c)
   result = result.strip()
-  if result.len == 0: result = "conversa"
+  if result.len == 0: result = t("conversa", "chat", "chat")
   if result.len > 80: result = result[0 ..< 80]
 
 proc textoExportado(m: MsgInfo): string =
   ## Como o "Exportar conversa" do WhatsApp sem mídia: a legenda ou "<Mídia oculta>".
-  let t = m.texto.strip()
-  if m.tipo in ["chat", "", "text"] or t.len > 0 and m.tipo notin ["ptt", "audio"]:
-    return (if t.len > 0: t else: "<Mídia oculta>")
-  if m.ehAudio and m.transcricao.len > 0: "<Áudio> " & m.transcricao
-  else: "<Mídia oculta>"
+  let texto = m.texto.strip()
+  let midiaOculta = t("<Mídia oculta>", "<Media omitted>", "<Multimedia omitido>")
+  if m.tipo in ["chat", "", "text"] or texto.len > 0 and m.tipo notin ["ptt", "audio"]:
+    return (if texto.len > 0: texto else: midiaOculta)
+  if m.ehAudio and m.transcricao.len > 0: t("<Áudio> ", "<Audio> ", "<Audio> ") & m.transcricao
+  else: midiaOculta
 
 proc cmdExportarConversa(e: var Estado, payload: string) =
   ## chatId, nome. Todas as mensagens guardadas neste computador, da mais antiga para a mais nova.
@@ -413,14 +429,16 @@ proc cmdExportarConversa(e: var Estado, payload: string) =
   except Exception:
     registrarExcecao("Erro ao ler a conversa para exportar")
   if msgs.len == 0:
-    enviarEvento(EV_ERRO, "Não há mensagens desta conversa guardadas neste computador para exportar.")
+    enviarEvento(EV_ERRO, t("Não há mensagens desta conversa guardadas neste computador para exportar.",
+                            "There are no messages from this chat stored on this computer to export.",
+                            "No hay mensajes de este chat guardados en este equipo para exportar."))
     return
   var linhas: seq[string]
   for m in msgs:
     let quando = if m.t > 0: fromUnix(m.t).local.format("dd/MM/yyyy HH:mm") else: m.hora
-    let autor = if m.euMesmo: "Você" elif m.remetente.len > 0: m.remetente else: f[1]
+    let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: f[1]
     linhas.add "[" & quando & "] " & autor & ": " & textoExportado(m)
-  let base = pastaDownloads() / ("Conversa do WhatsApp com " & nomeArquivoSeguro(f[1]))
+  let base = pastaDownloads() / (t("Conversa do WhatsApp com ", "WhatsApp chat with ", "Chat de WhatsApp con ") & nomeArquivoSeguro(f[1]))
   var caminho = base & ".txt"
   var n = 2
   while fileExists(caminho):
@@ -431,7 +449,11 @@ proc cmdExportarConversa(e: var Estado, payload: string) =
     writeFile(caminho, "\xEF\xBB\xBF" & linhas.join("\r\n") & "\r\n")   # com BOM: o Bloco de Notas abre certo
   except Exception:
     registrarExcecao("Erro ao gravar a conversa exportada")
-    enviarEvento(EV_ERRO, "Não foi possível gravar o arquivo na pasta Downloads.")
+    enviarEvento(EV_ERRO, t("Não foi possível gravar o arquivo na pasta Downloads.",
+                            "Couldn't save the file in the Downloads folder.",
+                            "No se pudo guardar el archivo en la carpeta Descargas."))
     return
-  enviarEvento(EV_ACAO_OK, "Conversa exportada: " & $msgs.len & (if msgs.len == 1: " mensagem" else: " mensagens") &
-               " em " & extractFilename(caminho) & ", na pasta Downloads.")
+  enviarEvento(EV_ACAO_OK, t("Conversa exportada: ", "Chat exported: ", "Chat exportado: ") & $msgs.len &
+               (if msgs.len == 1: t(" mensagem", " message", " mensaje") else: t(" mensagens", " messages", " mensajes")) &
+               t(" em ", " in ", " en ") & extractFilename(caminho) &
+               t(", na pasta Downloads.", ", in the Downloads folder.", ", en la carpeta Descargas."))

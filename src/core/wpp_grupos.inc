@@ -7,7 +7,8 @@
 
 proc semConexao(acao: string): bool =
   ## Avisa e devolve true quando não há conexão (nada disso funciona sem o servidor).
-  enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível " & acao & ".")
+  enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível ", "No connection to WhatsApp. Couldn't ",
+                          "Sin conexión con WhatsApp. No se pudo ") & acao & ".")
   true
 
 proc grupoConectado(e: var Estado, gid, acao: string): bool =
@@ -19,27 +20,31 @@ proc grupoConectado(e: var Estado, gid, acao: string): bool =
 proc nomeDoGrupoEstado(e: var Estado, gid: string): string =
   if e.gruposMeta.hasKey(gid) and e.gruposMeta[gid].name.len > 0: return e.gruposMeta[gid].name
   let c = e.chatsHist.getOrDefault(gid, PbConversation())
-  primeiroNaoVazio(c.displayName, c.name, "grupo")
+  primeiroNaoVazio(c.displayName, c.name, t("grupo", "group", "grupo"))
 
 proc textoFalhaMembro(codigo: int): string =
   ## Códigos que o servidor devolve por participante em UpdateGroupParticipants.
   case codigo
-  of 403: "a privacidade da pessoa não permite que você a adicione; envie o link de convite"
-  of 408: "a pessoa saiu do grupo há pouco tempo e não pode ser adicionada agora"
-  of 409: "já está no grupo"
-  of 401: "a pessoa bloqueou você"
-  of 404: "o número não tem WhatsApp"
-  of 500: "o grupo está cheio"
-  else: "o servidor recusou (código " & $codigo & ")"
+  of 403: t("a privacidade da pessoa não permite que você a adicione; envie o link de convite",
+            "their privacy settings don't allow you to add them; send the invite link",
+            "su privacidad no te permite añadirla; envía el enlace de invitación")
+  of 408: t("a pessoa saiu do grupo há pouco tempo e não pode ser adicionada agora",
+            "they left the group recently and can't be added right now",
+            "salió del grupo hace poco y no se puede añadir ahora")
+  of 409: t("já está no grupo", "already in the group", "ya está en el grupo")
+  of 401: t("a pessoa bloqueou você", "they blocked you", "te bloqueó")
+  of 404: t("o número não tem WhatsApp", "this number isn't on WhatsApp", "este número no tiene WhatsApp")
+  of 500: t("o grupo está cheio", "the group is full", "el grupo está lleno")
+  else: t("o servidor recusou (código ", "the server refused (code ", "el servidor lo rechazó (código ") & $codigo & ")"
 
 proc cmdSairGrupo(e: var Estado, payload: string) =
   ## chatId do grupo. LeaveGroup; a conversa fica na lista (como no WhatsApp), só sem poder enviar.
   let id = normalizarJid(payload)
-  if not grupoConectado(e, id, "sair do grupo"): return
+  if not grupoConectado(e, id, t("sair do grupo", "leave the group", "salir del grupo")): return
   let err = neonizeSairDoGrupo(id)
   if err.len > 0:
     escreverLog("SAIR_GRUPO (" & id & "): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível sair do grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível sair do grupo.", "Couldn't leave the group.", "No se pudo salir del grupo."))
     return
   e.srvGrupo[id] = "0"
   e.grupoSouAdmin[id] = false
@@ -59,21 +64,23 @@ proc cmdSairGrupo(e: var Estado, payload: string) =
       if not jidEhMeu(p.jid, e.meusIds): restantes.add p
     e.grupoParticipantes[id] = restantes
   reenviarListaChats(e)
-  enviarEvento(EV_ACAO_OK, "Você saiu do grupo.")
+  enviarEvento(EV_ACAO_OK, t("Você saiu do grupo.", "You left the group.", "Saliste del grupo."))
 
 proc aplicarMudancaMembros(e: var Estado, gid, acao: string, jids: seq[string], okTexto, verbo: string) =
   ## UpdateGroupParticipants e o resumo falado (quem não mudou e por quê). Depois relê o grupo.
   let r = neonizeMembrosDoGrupo(gid, jids, acao)
   if r.erro.len > 0 and r.falhas.len == 0:
     escreverLog("GRUPO_MEMBROS " & acao & " (" & gid & "): " & r.erro)
-    enviarEvento(EV_ERRO, "Não foi possível " & verbo & ". Confira se você ainda é admin do grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível ", "Couldn't ", "No se pudo ") & verbo &
+                 t(". Confira se você ainda é admin do grupo.", ". Check that you're still a group admin.",
+                   ". Comprueba que sigues siendo administrador del grupo."))
     return
   let ok = jids.len - r.falhas.len
   var partes: seq[string]
-  if ok > 0: partes.add okTexto & (if jids.len > 1: " (" & $ok & " de " & $jids.len & ")" else: "") & "."
+  if ok > 0: partes.add okTexto & (if jids.len > 1: " (" & $ok & t(" de ", " of ", " de ") & $jids.len & ")" else: "") & "."
   for f in r.falhas:
     let quem = formatarFone(parteUsuario(f.jid))
-    partes.add (if quem.len > 0: quem else: "Um contato") & ": " & textoFalhaMembro(f.codigo) & "."
+    partes.add (if quem.len > 0: quem else: t("Um contato", "A contact", "Un contacto")) & ": " & textoFalhaMembro(f.codigo) & "."
   enviarEvento(if ok > 0: EV_ACAO_OK else: EV_ERRO, partes.join(" "))
   recarregarGrupo(e, gid)
 
@@ -86,9 +93,11 @@ proc cmdAdicionarMembros(e: var Estado, payload: string) =
   for n in f[1].split(','):
     let d = n.strip()
     if d.len > 0: jids.add (if '@' in d: d else: d & "@s.whatsapp.net")
-  if jids.len == 0 or not grupoConectado(e, gid, "adicionar os membros"): return
+  if jids.len == 0 or not grupoConectado(e, gid, t("adicionar os membros", "add the members", "añadir a los miembros")): return
   aplicarMudancaMembros(e, gid, "add", jids,
-                        (if jids.len == 1: "Membro adicionado" else: "Membros adicionados"), "adicionar os membros")
+                        (if jids.len == 1: t("Membro adicionado", "Member added", "Miembro añadido")
+                         else: t("Membros adicionados", "Members added", "Miembros añadidos")),
+                        t("adicionar os membros", "add the members", "añadir a los miembros"))
 
 proc cmdGrupoMembro(e: var Estado, payload: string) =
   ## grupo, acao (remove/promote/demote), jid do membro.
@@ -96,9 +105,14 @@ proc cmdGrupoMembro(e: var Estado, payload: string) =
   if f.len < 3 or f[2].len == 0: return
   let gid = normalizarJid(f[0])
   let (okTexto, verbo) = case f[1]
-    of "remove": ("Membro removido do grupo", "remover o membro")
-    of "promote": ("Agora é admin do grupo", "tornar admin")
-    of "demote": ("Removido da lista de admins", "remover da lista de admins")
+    of "remove": (t("Membro removido do grupo", "Member removed from the group", "Miembro eliminado del grupo"),
+                  t("remover o membro", "remove the member", "eliminar al miembro"))
+    of "promote": (t("Agora é admin do grupo", "Now a group admin", "Ahora es administrador del grupo"),
+                   t("tornar admin", "make them an admin", "nombrar administrador"))
+    of "demote": (t("Removido da lista de admins", "Removed from the admin list",
+                    "Eliminado de la lista de administradores"),
+                  t("remover da lista de admins", "remove them from the admin list",
+                    "quitarlo de la lista de administradores"))
     else: ("", "")
   if verbo.len == 0 or not grupoConectado(e, gid, verbo): return
   aplicarMudancaMembros(e, gid, f[1], @[f[2]], okTexto, verbo)
@@ -109,11 +123,13 @@ proc cmdGrupoNome(e: var Estado, payload: string) =
   if f.len < 2: return
   let gid = normalizarJid(f[0])
   let nome = f[1].strip()
-  if nome.len == 0 or not grupoConectado(e, gid, "mudar o nome do grupo"): return
+  if nome.len == 0 or not grupoConectado(e, gid, t("mudar o nome do grupo", "change the group name", "cambiar el nombre del grupo")): return
   let err = neonizeNomeDoGrupo(gid, nome)
   if err.len > 0:
     escreverLog("GRUPO_NOME (" & gid & "): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível mudar o nome do grupo. Só admins podem editar quando o grupo está restrito.")
+    enviarEvento(EV_ERRO, t("Não foi possível mudar o nome do grupo. Só admins podem editar quando o grupo está restrito.",
+                            "Couldn't change the group name. Only admins can edit it when the group is restricted.",
+                            "No se pudo cambiar el nombre del grupo. Solo los administradores pueden editarlo cuando el grupo está restringido."))
     return
   if e.gruposMeta.hasKey(gid): e.gruposMeta[gid].name = nome
   var c = e.chatsHist.getOrDefault(gid, PbConversation(id: gid))
@@ -121,7 +137,7 @@ proc cmdGrupoNome(e: var Estado, payload: string) =
   c.displayName = nome
   e.chatsHist[gid] = c
   reenviarListaChats(e)
-  enviarEvento(EV_ACAO_OK, "Nome do grupo alterado para " & nome & ".")
+  enviarEvento(EV_ACAO_OK, t("Nome do grupo alterado para ", "Group name changed to ", "Nombre del grupo cambiado a ") & nome & ".")
   recarregarGrupo(e, gid)
 
 proc cmdGrupoDescricao(e: var Estado, payload: string) =
@@ -129,15 +145,16 @@ proc cmdGrupoDescricao(e: var Estado, payload: string) =
   let f = campos(payload, 2)
   if f.len < 2: return
   let gid = normalizarJid(f[0])
-  if not grupoConectado(e, gid, "mudar a descrição do grupo"): return
+  if not grupoConectado(e, gid, t("mudar a descrição do grupo", "change the group description", "cambiar la descripción del grupo")): return
   let texto = f[1].strip()
   let anterior = if e.gruposMeta.hasKey(gid): e.gruposMeta[gid].topicId else: ""
   let err = neonizeDescricaoDoGrupo(gid, anterior, texto)
   if err.len > 0:
     escreverLog("GRUPO_DESCRICAO (" & gid & "): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível mudar a descrição do grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível mudar a descrição do grupo.", "Couldn't change the group description.", "No se pudo cambiar la descripción del grupo."))
     return
-  enviarEvento(EV_ACAO_OK, if texto.len == 0: "Descrição do grupo apagada." else: "Descrição do grupo alterada.")
+  enviarEvento(EV_ACAO_OK, if texto.len == 0: t("Descrição do grupo apagada.", "Group description deleted.", "Descripción del grupo eliminada.")
+                         else: t("Descrição do grupo alterada.", "Group description changed.", "Descripción del grupo cambiada."))
   recarregarGrupo(e, gid)
 
 proc cmdGrupoConfig(e: var Estado, payload: string) =
@@ -145,7 +162,7 @@ proc cmdGrupoConfig(e: var Estado, payload: string) =
   let p = payload.split(SEP_CAMPO, 1)
   if p.len < 2: return
   let gid = normalizarJid(p[0])
-  if not grupoConectado(e, gid, "mudar as permissões do grupo"): return
+  if not grupoConectado(e, gid, t("mudar as permissões do grupo", "change the group permissions", "cambiar los permisos del grupo")): return
   var feitas, falhas = 0
   for par in p[1].split(SEP_REG):
     let kv = par.split(SEP_CAMPO)
@@ -168,18 +185,23 @@ proc cmdGrupoConfig(e: var Estado, payload: string) =
       of cgSoAdminsEditam: e.gruposMeta[gid].isLocked = ligar
       else: discard
   if feitas == 0 and falhas == 0: return
-  if falhas == 0: enviarEvento(EV_ACAO_OK, "Permissões do grupo salvas.")
-  elif feitas == 0: enviarEvento(EV_ERRO, "Não foi possível salvar as permissões do grupo. Só admins podem mudá-las.")
-  else: enviarEvento(EV_ERRO, "Algumas permissões do grupo não foram salvas.")
+  if falhas == 0: enviarEvento(EV_ACAO_OK, t("Permissões do grupo salvas.", "Group permissions saved.", "Permisos del grupo guardados."))
+  elif feitas == 0:
+    enviarEvento(EV_ERRO, t("Não foi possível salvar as permissões do grupo. Só admins podem mudá-las.",
+                            "Couldn't save the group permissions. Only admins can change them.",
+                            "No se pudieron guardar los permisos del grupo. Solo los administradores pueden cambiarlos."))
+  else:
+    enviarEvento(EV_ERRO, t("Algumas permissões do grupo não foram salvas.", "Some group permissions weren't saved.",
+                            "Algunos permisos del grupo no se guardaron."))
   recarregarGrupo(e, gid)
 
 proc textoTemporarias(segundos: int64): string =
   case segundos
-  of 0: "desativadas"
-  of 86400: "24 horas"
-  of 604800: "7 dias"
-  of 7776000: "90 dias"
-  else: $(segundos div 86400) & " dias"
+  of 0: t("desativadas", "off", "desactivados")
+  of 86400: t("24 horas", "24 hours", "24 horas")
+  of 604800: t("7 dias", "7 days", "7 días")
+  of 7776000: t("90 dias", "90 days", "90 días")
+  else: $(segundos div 86400) & t(" dias", " days", " días")
 
 proc cmdTemporarias(e: var Estado, payload: string) =
   ## chatId, segundos (0, 86400, 604800 ou 7776000). Vale para contato e grupo.
@@ -191,22 +213,24 @@ proc cmdTemporarias(e: var Estado, payload: string) =
   if seg notin [0'i64, 86400, 604800, 7776000]: return
   let id = normalizarJid(f[0])
   if e.modo != mConectado:
-    discard semConexao("mudar as mensagens temporárias")
+    discard semConexao(t("mudar as mensagens temporárias", "change disappearing messages", "cambiar los mensajes temporales"))
     return
   # Conversa individual: o celular guarda pelo @lid (como no AppState); grupo vai como está.
   let alvo = if ehGrupo(id): id else: jidsAppStateConversa(e, id).patch
   let err = neonizeTemporarias(alvo, seg)
   if err.len > 0:
     escreverLog("TEMPORARIAS (" & alvo & "): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível mudar as mensagens temporárias." &
-                 (if ehGrupo(id): " Talvez só admins possam mudar neste grupo." else: ""))
+    enviarEvento(EV_ERRO, t("Não foi possível mudar as mensagens temporárias.", "Couldn't change disappearing messages.",
+                            "No se pudieron cambiar los mensajes temporales.") &
+                 (if ehGrupo(id): t(" Talvez só admins possam mudar neste grupo.", " Maybe only admins can change it in this group.",
+                                    " Quizás solo los administradores pueden cambiarlos en este grupo.") else: ""))
     return
   if ehGrupo(id) and e.gruposMeta.hasKey(id):
     e.gruposMeta[id].ephemeralTimer = uint32(seg)
     emitirParticipantesGrupo(e, id)   # a tela Dados do grupo aberta se atualiza
   elif not ehGrupo(id):
     registrarTemporarias(e, id, seg, getTime().toUnix())
-  enviarEvento(EV_ACAO_OK, "Mensagens temporárias " & textoTemporarias(seg) & ".")
+  enviarEvento(EV_ACAO_OK, t("Mensagens temporárias ", "Disappearing messages: ", "Mensajes temporales: ") & textoTemporarias(seg) & ".")
 
 proc registrarGrupoCriado(e: var Estado, g: PbGroupInfo, nome: string): string =
   ## Guarda o grupo novo e o põe no topo da lista de conversas (como no WhatsApp). Devolve o id.
@@ -234,12 +258,12 @@ proc cmdCriarGrupo(e: var Estado, payload: string) =
     if d.len > 0: jids.add (if '@' in d: d else: d & "@s.whatsapp.net")
   if nome.len == 0: return
   if e.modo != mConectado:
-    discard semConexao("criar o grupo")
+    discard semConexao(t("criar o grupo", "create the group", "crear el grupo"))
     return
   var r = neonizeCriarGrupo(nome, jids)
   if r.erro.len > 0 or r.info.jid.user.len == 0:
     escreverLog("CRIAR_GRUPO: " & r.erro)
-    enviarEvento(EV_ERRO, "Não foi possível criar o grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível criar o grupo.", "Couldn't create the group.", "No se pudo crear el grupo."))
     return
   # Quem não entrou (privacidade, sem WhatsApp...) vem com Error != 0: fica fora da lista de membros.
   var dentro: seq[PbGroupParticipant]
@@ -251,9 +275,14 @@ proc cmdCriarGrupo(e: var Estado, payload: string) =
   if gid.len == 0: return
   enviarEvento(EV_GRUPO_CRIADO, gid & SEP_CAMPO & limpar(nome) & SEP_CAMPO & "0")
   if faltaram > 0:
-    enviarEvento(EV_ERRO, (if faltaram == 1: "1 contato não pôde ser adicionado"
-                           else: $faltaram & " contatos não puderam ser adicionados") &
-                 " pela privacidade; envie o link de convite.")
+    enviarEvento(EV_ERRO, if faltaram == 1:
+                   t("1 contato não pôde ser adicionado pela privacidade; envie o link de convite.",
+                     "1 contact couldn't be added because of their privacy settings; send the invite link.",
+                     "No se pudo añadir 1 contacto por su privacidad; envía el enlace de invitación.")
+                 else:
+                   t($faltaram & " contatos não puderam ser adicionados pela privacidade; envie o link de convite.",
+                     $faltaram & " contacts couldn't be added because of their privacy settings; send the invite link.",
+                     "No se pudo añadir a " & $faltaram & " contactos por su privacidad; envía el enlace de invitación."))
 
 proc vincularGrupos(cid, lista: string): int =
   ## Põe na comunidade os grupos da lista (ids separados por vírgula). Devolve quantos não entraram.
@@ -266,7 +295,9 @@ proc vincularGrupos(cid, lista: string): int =
       inc result
 
 proc textoGruposNaoIncluidos(n: int): string =
-  if n == 1: "1 grupo não pôde ser incluído" else: $n & " grupos não puderam ser incluídos"
+  if n == 1: t("1 grupo não pôde ser incluído", "1 group couldn't be added", "no se pudo incluir 1 grupo")
+  else: t($n & " grupos não puderam ser incluídos", $n & " groups couldn't be added",
+          "no se pudieron incluir " & $n & " grupos")
 
 proc cmdCriarComunidade(e: var Estado, payload: string) =
   ## nome, descrição (opcional), ids dos grupos a incluir (opcional, separados por vírgula).
@@ -276,12 +307,12 @@ proc cmdCriarComunidade(e: var Estado, payload: string) =
   let descricao = if f.len > 1: f[1].strip() else: ""
   if nome.len == 0: return
   if e.modo != mConectado:
-    discard semConexao("criar a comunidade")
+    discard semConexao(t("criar a comunidade", "create the community", "crear la comunidad"))
     return
   let r = neonizeCriarGrupo(nome, @[], comunidade = true)
   if r.erro.len > 0 or r.info.jid.user.len == 0:
     escreverLog("CRIAR_COMUNIDADE: " & r.erro)
-    enviarEvento(EV_ERRO, "Não foi possível criar a comunidade.")
+    enviarEvento(EV_ERRO, t("Não foi possível criar a comunidade.", "Couldn't create the community.", "No se pudo crear la comunidad."))
     return
   let cid = registrarGrupoCriado(e, r.info, nome)
   if cid.len == 0: return
@@ -290,13 +321,14 @@ proc cmdCriarComunidade(e: var Estado, payload: string) =
     let err = neonizeDescricaoDoGrupo(cid, "", descricao)
     if err.len > 0:
       escreverLog("CRIAR_COMUNIDADE descrição (" & cid & "): " & err)
-      falhas.add "a descrição não foi salva"
+      falhas.add t("a descrição não foi salva", "the description wasn't saved", "la descripción no se guardó")
   let naoIncluidos = vincularGrupos(cid, if f.len > 2: f[2] else: "")
   if naoIncluidos > 0: falhas.add textoGruposNaoIncluidos(naoIncluidos)
   atualizarGruposNeonize(e, forcar = true)   # traz o grupo de avisos e os vínculos novos
   marcarChatsDirty(e, imediato = true)
   enviarEvento(EV_GRUPO_CRIADO, cid & SEP_CAMPO & limpar(nome) & SEP_CAMPO & "1")
-  if falhas.len > 0: enviarEvento(EV_ERRO, "Comunidade criada, mas " & falhas.join(" e ") & ".")
+  if falhas.len > 0: enviarEvento(EV_ERRO, t("Comunidade criada, mas ", "Community created, but ", "Comunidad creada, pero ") &
+                                 falhas.join(t(" e ", " and ", " y ")) & ".")
 
 proc cmdGrupoLink(e: var Estado, payload: string) =
   ## grupo, revogar (1/0). O link volta à tela (que copia e anuncia).
@@ -304,11 +336,13 @@ proc cmdGrupoLink(e: var Estado, payload: string) =
   if f.len < 1: return
   let gid = normalizarJid(f[0])
   let revogar = f.len > 1 and f[1] == "1"
-  if not grupoConectado(e, gid, "obter o link do grupo"): return
+  if not grupoConectado(e, gid, t("obter o link do grupo", "get the group link", "obtener el enlace del grupo")): return
   let r = neonizeLinkDoGrupo(gid, revogar)
   if r.erro.len > 0 or r.texto.len == 0:
     if r.erro.len > 0: escreverLog("GRUPO_LINK (" & gid & "): " & r.erro)
-    enviarEvento(EV_ERRO, "Não foi possível obter o link de convite. Só admins podem compartilhar o link deste grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível obter o link de convite. Só admins podem compartilhar o link deste grupo.",
+                            "Couldn't get the invite link. Only admins can share this group's link.",
+                            "No se pudo obtener el enlace de invitación. Solo los administradores pueden compartir el enlace de este grupo."))
     return
   let link = if r.texto.startsWith("http"): r.texto else: "https://chat.whatsapp.com/" & r.texto
   enviarEvento(EV_GRUPO_LINK, gid & SEP_CAMPO & limpar(link) & SEP_CAMPO & (if revogar: "1" else: "0"))
@@ -382,7 +416,7 @@ proc cmdFotoPerfil(e: var Estado, payload: string) =
   let jid = normalizarJid(payload)
   if jid.len == 0: return
   if e.modo != mConectado:
-    discard semConexao("abrir a foto do perfil")
+    discard semConexao(t("abrir a foto do perfil", "open the profile photo", "abrir la foto de perfil"))
     return
   let alvo = if ehGrupo(jid) or not jid.endsWith("@lid"): jid
              else: primeiroNaoVazio(foneDoLid(e, jid), jid)
@@ -442,7 +476,7 @@ proc cmdEntrarSubgrupo(e: var Estado, payload: string) =
   let f = campos(payload, 3)
   if f.len < 3 or f[0].len == 0 or not ehGrupo(f[0]): return
   if e.modo != mConectado:
-    discard semConexao("pedir para entrar no grupo")
+    discard semConexao(t("pedir para entrar no grupo", "request to join the group", "solicitar unirte al grupo"))
     return
   let gid = normalizarJid(f[0])
   let r = neonizeEntrarGrupoComunidade(normalizarJid(f[1]), gid)
@@ -452,29 +486,29 @@ proc cmdEntrarSubgrupo(e: var Estado, payload: string) =
     e.comPedidos.excl gid
     atualizarGruposNeonize(e, forcar = true)   # o grupo entra na lista de conversas
     marcarChatsDirty(e, imediato = true)
-    enviarEvento(EV_ACAO_OK, "Você entrou no grupo " & nomeDoGrupoEstado(e, gid) & ".")
+    enviarEvento(EV_ACAO_OK, t("Você entrou no grupo ", "You joined the group ", "Te uniste al grupo ") & nomeDoGrupoEstado(e, gid) & ".")
   of "pedido":
     e.comPedidos.incl gid
-    enviarEvento(EV_ACAO_OK, "Pedido enviado. Um admin precisa aprovar.")
+    enviarEvento(EV_ACAO_OK, t("Pedido enviado. Um admin precisa aprovar.", "Request sent. An admin needs to approve it.", "Solicitud enviada. Un administrador debe aprobarla."))
   else:
-    enviarEvento(EV_ERRO, "Não foi possível pedir para entrar no grupo.")
+    enviarEvento(EV_ERRO, t("Não foi possível pedir para entrar no grupo.", "Couldn't request to join the group.", "No se pudo solicitar unirte al grupo."))
   cmdComunidade(e, f[2] & SEP_CAMPO & f[1])         # a tela troca "disponível" por participa / pedido enviado
 
 proc cmdVincularGrupos(e: var Estado, payload: string) =
   ## idComunidade, idAvisos, grupos: "Adicionar grupos existentes" (admin da comunidade).
   let f = campos(payload, 3)
-  if f.len < 3 or not grupoConectado(e, normalizarJid(f[0]), "adicionar os grupos"): return
+  if f.len < 3 or not grupoConectado(e, normalizarJid(f[0]), t("adicionar os grupos", "add the groups", "añadir los grupos")): return
   let falhas = vincularGrupos(normalizarJid(f[0]), f[2])
   atualizarGruposNeonize(e, forcar = true)
   marcarChatsDirty(e, imediato = true)
   if falhas > 0: enviarEvento(EV_ERRO, textoGruposNaoIncluidos(falhas).capitalizeAscii & ".")
-  else: enviarEvento(EV_ACAO_OK, "Grupos adicionados à comunidade.")
+  else: enviarEvento(EV_ACAO_OK, t("Grupos adicionados à comunidade.", "Groups added to the community.", "Grupos añadidos a la comunidad."))
   cmdComunidade(e, f[1] & SEP_CAMPO & f[0])
 
 proc cmdSairComunidade(e: var Estado, payload: string) =
   ## idComunidade. Sai da comunidade e dos grupos dela (as conversas ficam, como ao sair de um grupo).
   let com = normalizarJid(payload)
-  if not grupoConectado(e, com, "sair da comunidade"): return
+  if not grupoConectado(e, com, t("sair da comunidade", "leave the community", "salir de la comunidad")): return
   var err = neonizeSairComunidade(com)
   if err.len > 0:
     # Sem o pedido de comunidade: sai de cada grupo dela e do grupo-pai, um por um.
@@ -488,8 +522,8 @@ proc cmdSairComunidade(e: var Estado, payload: string) =
     if errPai.len > 0: err = errPai
   if err.len > 0:
     escreverLog("SAIR_COMUNIDADE (individual): " & err)
-    enviarEvento(EV_ERRO, "Não foi possível sair da comunidade.")
+    enviarEvento(EV_ERRO, t("Não foi possível sair da comunidade.", "Couldn't leave the community.", "No se pudo salir de la comunidad."))
     return
   atualizarGruposNeonize(e, forcar = true)
   marcarChatsDirty(e, imediato = true)
-  enviarEvento(EV_ACAO_OK, "Você saiu da comunidade.")
+  enviarEvento(EV_ACAO_OK, t("Você saiu da comunidade.", "You left the community.", "Saliste de la comunidad."))
