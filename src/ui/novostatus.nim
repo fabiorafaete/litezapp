@@ -69,8 +69,12 @@ proc atualizarContatosNovoStatus*(novos: seq[ItemContatoUi]) =
 
 proc notificarPublicacaoStatus*(ok: bool, kind, erroMsg: string) =
   ## Chamado pelo laço de eventos da janela principal ao chegar EV_STATUS_PUBLICADO.
-  if dlgNovoStatus == 0 or not pubPendente: return
+  if not pubPendente: return
   pubPendente = false
+  if dlgNovoStatus == 0:   # closed while posting: the result is only spoken
+    falar(if ok: t("Status publicado.", "Status posted.", "Estado publicado.")
+          else: t("Não foi possível publicar o status. ", "Could not post the status. ", "No se pudo publicar el estado. ") & erroMsg)
+    return
   pubFinalizada = true
   pubOk = ok
   pubKind = kind
@@ -133,7 +137,7 @@ proc limparAudioVozTemp(d: NewStatusDialog) =
   if d.vozPreviaTocando:
     pararReproducao()
     d.vozPreviaTocando = false
-  if gravando: discard pararGravacao(false)
+  if gravando and d.vozEstado == evsGravando: discard pararGravacao(false)   # never a recording of the conversation
   if d.vozArq.len > 0 and fileExists(d.vozArq):
     try: removeFile(d.vozArq)
     except CatchableError: discard
@@ -166,16 +170,15 @@ proc sincronizarEstadoTexto(d: NewStatusDialog) =
   d.textoAnterior = t
   let n = contarCaracteresStatus(t)
   discard EnableWindow(d.ui.btnTxtPub, if t.strip().len > 0: TRUE else: FALSE)
+  if n < MAX_TEXTO_STATUS: d.avisou700 = false   # reaching the limit again is announced again
   if n < AVISO_CONTADOR_TEXTO_STATUS:
     d.avisou650 = false
-    d.avisou700 = false
   elif n >= MAX_TEXTO_STATUS:
     if not d.avisou700:
       d.avisou700 = true
       d.avisou650 = true
       falar(i18n.t("700 de 700 caracteres. Limite atingido.", "700 of 700 characters. Limit reached.", "700 de 700 caracteres. Límite alcanzado."), false)
   elif not d.avisou650:
-    d.avisou700 = false
     d.avisou650 = true
     falar(i18n.t("650 de 700 caracteres.", "650 of 700 characters.", "650 de 700 caracteres."), false)
 
@@ -254,6 +257,7 @@ proc validarEAplicarMidia(d: NewStatusDialog, caminho: string, deClipboard: bool
     if not d.confirmTextToMedia(): return
   elif d.midiaCaminho.len > 0 and d.telaAtual == stMidiaPronta:
     if not d.confirmReplaceMedia(focoErro): return
+  elif d.telaAtual == stVoz and not d.confirmarDescarte(): return
 
   if d.telaAtual == stVoz: d.limparAudioVozTemp()
   elif d.telaAtual == stPrivacidade: discard KillTimer(d.dlg, TIMER_BUSCA_PRIV)
@@ -416,7 +420,10 @@ proc publicarAgora(d: NewStatusDialog) =
       return
 
     d.enableControlsAgain()
-    if modalClosedByX() or IsWindow(d.dlg) == 0: return
+    if modalClosedByX() or IsWindow(d.dlg) == 0:
+      d.encerrarDlg = true
+      falar(t("A publicação continua em segundo plano.", "Posting continues in the background.", "La publicación sigue en segundo plano."))
+      return
     if not d.askTryAgain():
       discard SetFocus(if d.telaAtual == stTexto: d.ui.btnTxtPub elif d.telaAtual == stMidiaPronta: d.ui.btnMidiaPub else: d.ui.btnVozPub)
       return
@@ -472,12 +479,15 @@ proc atalhoGravacaoVoz(d: NewStatusDialog) =
   of evsOcioso:
     if d.telaAtual notin [stMenu, stVoz] and d.temConteudoNaoPublicado():
       if not d.confirmarDescarte(): return
+    let previousScreen = d.telaAtual
+    d.telaAtual = stVoz
+    if not d.iniciarGravacaoVozStatus():   # nothing is lost: stays where it was
+      d.telaAtual = previousScreen
+      return
     d.midiaCaminho = ""
     d.midiaVal = ValidacaoMidiaStatus()
-    if d.telaAtual == stTexto: setWinText(d.ui.edTexto, "")
-    elif d.telaAtual == stMidiaPronta: setWinText(d.ui.edLegenda, "")
-    d.telaAtual = stVoz
-    discard d.iniciarGravacaoVozStatus()
+    if previousScreen == stTexto: setWinText(d.ui.edTexto, "")
+    elif previousScreen == stMidiaPronta: setWinText(d.ui.edLegenda, "")
   of evsGravando:
     if d.finalizarGravacaoParaPronto():
       d.atualizarControlesTela(d.ui.btnVozPub)
@@ -887,7 +897,6 @@ proc reloadContactsIfRequested(d: NewStatusDialog) =
 proc handleDroppedFile(d: NewStatusDialog) =
   let arqDrop = takeDroppedFile()
   if arqDrop.len > 0:
-    if d.telaAtual in [stVoz, stPrivacidade, stMenu]: d.telaAtual = stMidiaEscolher
     d.validarEAplicarMidia(arqDrop, deClipboard = false,
                            focoErro = (if d.midiaCaminho.len > 0: d.ui.btnMidiaTrocar else: d.ui.btnMidiaEscolher))
 
@@ -908,7 +917,7 @@ proc handleTimer(d: NewStatusDialog, timer: WPARAM) =
 proc runLoop(d: NewStatusDialog) =
   var msg: MSG
   darTeclas(d.dlg)
-  while not d.encerrarDlg and not modalClosedByX() and IsWindow(d.dlg) != 0 and nextModalMessage(msg):
+  while not d.encerrarDlg and IsWindow(d.dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(d.dlg, msg)
     d.reloadContactsIfRequested()
     d.handleDroppedFile()
@@ -927,6 +936,8 @@ proc runLoop(d: NewStatusDialog) =
       discard TranslateMessage(msg.addr)
       discard DispatchMessage(msg.addr)
     d.sincronizarEstadoTexto()
+    # The X asks before discarding, like Esc. The question clears the X request when it closes.
+    if modalClosedByX() and not d.encerrarDlg and d.confirmarDescarte(): d.encerrarDlg = true
 
 proc resetSharedState(contatosSalvos: seq[ItemContatoUi]) =
   pubPendente = false
@@ -972,7 +983,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   d.runLoop()
 
   discard KillTimer(d.dlg, TIMER_BUSCA_PRIV)
-  d.limparAudioVozTemp()
+  if not pubPendente: d.limparAudioVozTemp()   # still posting: the file is being read
   dlgNovoStatus = 0
   finalizarModalNs(d.dlg, pai, (if pubOk: 0.HWND else: m.focoAntes), m.prevProc, m.prevCb, comDrag = true)
   if pubOk:

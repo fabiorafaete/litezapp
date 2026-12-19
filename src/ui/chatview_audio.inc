@@ -385,7 +385,7 @@ proc procDlgAudio(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESUL
       dlgAudioPediuOk = true
       discard PostMessageW(hwnd, WM_NULL, 0, 0)
       return 0
-    if id == ID_DLG_AUDIO_CANCELAR:
+    if id in [ID_DLG_AUDIO_CANCELAR, IDCANCEL.int]:   # IDCANCEL: the X
       dlgAudioPediuCancela = true
       discard PostMessageW(hwnd, WM_NULL, 0, 0)
       return 0

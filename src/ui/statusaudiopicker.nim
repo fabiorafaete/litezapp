@@ -51,7 +51,7 @@ proc procDlgAudioStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): 
       nsDlgAudioPediuOk = true
       discard PostMessageW(hwnd, WM_NULL, 0, 0)
       return 0
-    if id == ID_NS_DLG_AUDIO_CANCELAR:
+    if id in [ID_NS_DLG_AUDIO_CANCELAR, IDCANCEL]:   # IDCANCEL: the X
       nsDlgAudioPediuCancela = true
       discard PostMessageW(hwnd, WM_NULL, 0, 0)
       return 0

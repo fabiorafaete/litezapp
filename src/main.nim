@@ -62,7 +62,6 @@ var
   ultimoFoco: HWND = 0
   offlineCache = false         ## conversas exibidas a partir da lista salva (ainda reconectando)
   aguardandoConversas = false  ## conectou, mas a lista de conversas ainda não chegou
-  fechamentoConfirmado = false ## usuário já confirmou encerrar
   menuPrincipalAberto = false  ## menu nativo (Alt / menu do sistema) aberto no momento
   focoPendenteAposMenu = false ## troca de tela ocorreu com menu aberto: restaura foco ao fechar o menu
 
@@ -786,7 +785,6 @@ proc handleDestroy(hwnd: HWND) =
 
 proc mayClose(hwnd: HWND): bool =
   ## False when the window went to the tray or the user decided to stay.
-  if fechamentoConfirmado: return true
   # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens
   # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
   if config.minimizarBandejaAoFechar() and not fecharPausando and

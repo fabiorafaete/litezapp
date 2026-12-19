@@ -41,6 +41,7 @@ var
   lblVistosAberto: HWND = 0
   statusIdVistosAberto = ""
   viewersAbertos: seq[VisualizadorStatus]
+  openTotal = 0   ## how many people viewed it; the server may send fewer names
 
 proc atualizarReacaoViewerAberto*(statusId, jid, nome, emoji, horario: string, t: int64) =
   ## Atualiza a lista de quem viu ao vivo quando chega reação em tempo real no Meu Status.
@@ -57,13 +58,16 @@ proc atualizarReacaoViewerAberto*(statusId, jid, nome, emoji, horario: string, t
     viewersAbertos[idx].reacao = emoji
     listaSubstituir(lstVistosAberto, idx, formatarLinhaVisualizador(viewersAbertos[idx]))
     if sel >= 0: discard SendMessageW(lstVistosAberto, LB_SETCURSEL, sel.WPARAM, 0)
+    if lblVistosAberto != 0:   # the header counts the likes
+      setWinText(lblVistosAberto, tituloCabecalhoVistos(viewersAbertos, openTotal))
   elif emoji.len > 0:
     if viewersAbertos.len == 0:
       discard SendMessageW(lstVistosAberto, LB_RESETCONTENT, 0, 0)
     viewersAbertos.add VisualizadorStatus(jid: jid, nome: nome, horario: horario, reacao: emoji, t: t)
     listaAdicionar(lstVistosAberto, formatarLinhaVisualizador(viewersAbertos[^1]))
+    openTotal = max(openTotal, viewersAbertos.len)
     if lblVistosAberto != 0:
-      setWinText(lblVistosAberto, tituloCabecalhoVistos(viewersAbertos, viewersAbertos.len))
+      setWinText(lblVistosAberto, tituloCabecalhoVistos(viewersAbertos, openTotal))
 
 proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
                                        viewers: seq[VisualizadorStatus],
@@ -108,6 +112,7 @@ proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
   lblVistosAberto = lbl
   statusIdVistosAberto = statusId
   viewersAbertos = viewers
+  openTotal = total
 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(m.dlg)
