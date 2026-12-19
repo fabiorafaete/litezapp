@@ -670,6 +670,11 @@ proc focarMensagensDesdeNaoLidas() =
     let sel = if naoLidasAoEntrar > 0 and linhaMsg.len > 0: linhaDaMsg(max(0, msgsAtuais.len - naoLidasAoEntrar))
               else: total - 1
     discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+  # Como no WhatsApp: depois de chegar às não lidas, elas ficam lidas. A próxima volta (ex.: do campo de
+  # escrever) cai na mais recente, e não de novo na não lida antiga.
+  if naoLidasAoEntrar > 0:
+    naoLidasAoEntrar = 0
+    atualizarTextoNaoLidas()
   discard SetFocus(hwndListMsg)
 
 proc focarUltimaMensagem() =

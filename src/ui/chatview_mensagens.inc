@@ -75,11 +75,15 @@ proc formatarRodapeMsg(m: MsgUi): string =
     result = m.hora
 
 proc formatarLinhaCompleta(m: MsgUi): string =
-  ## Mensagem + reação + estado, numa linha só (como no WhatsApp): "Você: Oi — 👍 2 — entregue às 15:03".
+  ## Mensagem + reação + estado, numa linha só: "Você: Oi — reação: 👍 2 — entregue às 15:03".
+  ## O rótulo "reação" é falado para o leitor de tela não ler o emoji solto como se fosse parte do texto.
   result = formatarLinhaMsg(m)
   if ehApagada(m): return   # como no WhatsApp: apagada não mostra reações, horário nem confirmação de entrega
   let reacTxt = formatarReacoesMsg(m.reacoes)
-  if reacTxt.len > 0: result &= " — " & reacTxt
+  if reacTxt.len > 0:
+    let rotulo = if ',' in reacTxt: t("reações: ", "reactions: ", "reacciones: ")
+                 else: t("reação: ", "reaction: ", "reacción: ")
+    result &= " — " & rotulo & reacTxt
   let rodape = formatarRodapeMsg(m)
   if rodape.len > 0: result &= " — " & rodape
 
@@ -530,6 +534,16 @@ proc aoFimHistorico*(idChat: string) =
     modoCarga = 0
     falar(t("Início da conversa.", "Start of the chat.", "Inicio del chat."), false)
 
+proc anunciarMsgSelecionada() =
+  ## Depois de refazer a lista para mostrar mensagens anteriores: anuncia a mensagem selecionada.
+  ## Sem leitor de tela, fala o texto. Com leitor, avisa o foco na linha: a lista foi refeita sem a tecla mover
+  ## a seleção, e o leitor ficava calado (era preciso descer e subir de novo para ouvir a mensagem de cima).
+  let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  if r < 0: return
+  if not leitorDeTelaAtivo(): falar(listaTexto(hwndListMsg, r))
+  elif GetFocus() == hwndListMsg:
+    notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+
 proc paginarLocal(): bool =
   ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
   ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
@@ -551,9 +565,7 @@ proc paginarLocal(): bool =
   let ancora = velhas[^1].id
   todasMsgs = velhas & todasMsgs
   reconstruirLista(0, ancora, false)
-  if not leitorDeTelaAtivo():
-    let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-    if r >= 0: falar(listaTexto(hwndListMsg, r))
+  anunciarMsgSelecionada()
   true
 
 proc subirMensagens(): bool =
@@ -562,9 +574,7 @@ proc subirMensagens(): bool =
   let ini = indiceTodas(idPrimeiraVisivel)
   if ini > 0:
     reconstruirLista(max(0, ini - JANELA_MSGS), todasMsgs[ini - 1].id, false)
-    if not leitorDeTelaAtivo():
-      let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-      if r >= 0: falar(listaTexto(hwndListMsg, r))
+    anunciarMsgSelecionada()
     return true
   if paginarLocal(): return true      # 1º: SQLite local (instantâneo)
   pedirMaisAntigas(1)                 # 2º: só se o banco local acabou, busca no servidor
@@ -573,8 +583,7 @@ proc subirMensagens(): bool =
 proc irParaMaisAntiga() =
   if todasMsgs.len == 0: return
   reconstruirLista(0, todasMsgs[0].id, false)
-  if not leitorDeTelaAtivo():
-    falar(listaTexto(hwndListMsg, max(0, linhaDaMsg(0))))
+  anunciarMsgSelecionada()
   if not fimHistorico: pedirMaisAntigas(2)
 
 proc irParaMaisRecente() =

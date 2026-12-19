@@ -240,8 +240,16 @@ proc tratarDigitandoNeonize(e: var Estado, payload: string) {.gcsafe.} =
     let fone = resolverFoneDeLid(e, chat)
     mesma = fone.len > 0 and digitosDe(fone) == digitosDe(e.chatId)
   if not mesma: return
-  enviarEvento(EV_DIGITANDO, e.chatId & SEP_CAMPO & jidParaString(p.remetente) & SEP_CAMPO &
-    $p.estado & SEP_CAMPO & $p.midia)
+  let remetente = jidParaString(p.remetente)
+  # Grupo: quem está escrevendo, como no WhatsApp: o nome salvo; quem não está salvo, o número (sem número
+  # conhecido, o "~perfil"). Resolvido aqui porque quem escreve chega quase sempre como @lid, que a tela não traduz.
+  var nome = ""
+  if ehGrupo(e.chatId) and remetente.len > 0:
+    {.cast(gcsafe).}:
+      nome = tituloPrivado(resolverNomeContatoMsg(e, remetente, ""))
+    if nome == NOME_LID_DESCONHECIDO: nome = ""
+  enviarEvento(EV_DIGITANDO, e.chatId & SEP_CAMPO & remetente & SEP_CAMPO &
+    $p.estado & SEP_CAMPO & $p.midia & SEP_CAMPO & nome.replace(SEP_CAMPO, ' '))
 
 proc tickPresenca(e: var Estado) =
   ## Conversa aberta: refaz a assinatura antes de expirar e tira o "online" que ficou velho.

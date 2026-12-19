@@ -84,18 +84,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if not repetidaTecla: abrirDadosContato(foco)
       return true
 
-  if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('E').WPARAM:
-    if not repetidaTecla and not bloqueadoSomenteLeitura() and not chatAbertoId.endsWith("@newsletter"):
-      let idxE = indiceMsgSelecionada()
-      if idxE >= 0 and idxE < msgsAtuais.len and not ehApagada(msgsAtuais[idxE]) and
-         msgsAtuais[idxE].id.len > 0 and not msgsAtuais[idxE].id.startsWith("lzstreact_"):
-        iniciarResposta(msgsAtuais[idxE])
-      else:
-        falar(t("Não é possível responder a esta mensagem.", "You can't reply to this message.", "No puedes responder a este mensaje."))
-    elif not repetidaTecla and chatAbertoId.endsWith("@newsletter"):
-      falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
-    return true
-
   # Alt+R: responder a mensagem selecionada.
   if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('R').WPARAM:
     if not repetidaTecla:
@@ -131,7 +119,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListMsg and altOn and not ctrlOn and not shiftOn and msg.wParam == ord('E').WPARAM:
     if not repetidaTecla:
       let ix = indiceMsgSelecionada()
-      if ix < 0 or ix >= msgsAtuais.len:
+      if chatAbertoId.endsWith("@newsletter"):
+        falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
+      elif ix < 0 or ix >= msgsAtuais.len:
         falar(t("Selecione uma mensagem para editar.", "Select a message to edit.", "Selecciona un mensaje para editar."))
       elif podeEditar(msgsAtuais[ix]): iniciarEdicao(msgsAtuais[ix])
       else: falar(t("Não dá para editar esta mensagem.", "This message can't be edited.", "No se puede editar este mensaje."))
