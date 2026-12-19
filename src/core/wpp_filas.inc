@@ -159,6 +159,7 @@ const
   EV_DIGITANDO*        = 61 ## chatId SEP_CAMPO remetente SEP_CAMPO estado (1 escrevendo, 2 parou) SEP_CAMPO mídia (1 texto, 2 áudio) SEP_CAMPO nome (grupo: salvo, senão o número)
   EV_LINK_CHAMADA*     = 62 ## link oficial (vazio = falhou) SEP_CAMPO erro já em texto falado
   EV_LINK_WHATSAPP*    = 63 ## link SEP_GRUPO erro SEP_GRUPO campos da prévia (SEP_CAMPO; ver cmdLinkWhatsApp)
+  EV_VOZ_RECEBIDA*     = 65 ## msgId SEP_CAMPO chatId SEP_CAMPO grupo(1/0): mensagem de voz de outra pessoa, chegou agora
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
   SEP_REG*   = '\x1e'
@@ -302,6 +303,7 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 62: "EV_LINK_CHAMADA"
   of 63: "EV_LINK_WHATSAPP"
   of 64: "EV_GRUPO_ENTRAR_LINK"
+  of 65: "EV_VOZ_RECEBIDA"
   else: "#" & $k
 
 proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista acima)

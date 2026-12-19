@@ -423,24 +423,55 @@ proc transcreverMensagemSelecionada*() =
     aguardandoAudioTranscricao[m.id] = chatAbertoId
     enviarComando(CMD_PREFETCH_AUDIO, m.id)
 
+proc aoVozRecebida*(payload: string) =
+  ## EV_VOZ_RECEBIDA: mensagem de voz que acabou de chegar. Com "Transcrever automaticamente" marcado para esse
+  ## tipo de conversa (Configurações, aba Transcrições), transcreve sem pedir; o texto fica salvo com a mensagem.
+  let f = payload.split(SEP_CAMPO, 2)
+  if f.len < 3 or f[0].len == 0: return
+  let msgId = f[0]
+  let chatId = f[1]
+  if not transcreverSozinhoNasConfigs(chatId, grupo = f[2] == "1") or not transcricaoDisponivel(): return
+  if transcricaoEmAndamento(msgId) or aguardandoAudioTranscricao.hasKey(msgId): return
+  transcricoesAutomaticas.incl msgId
+  atualizarEstadoTranscricaoUi(msgId, "", true)   # na conversa aberta, a linha mostra "transcrevendo"
+  let arq = caminhoCacheParaId(msgId)
+  if arq.len > 0:
+    if not solicitarTranscricao(msgId, chatId, arq, hwndPai):
+      transcricoesAutomaticas.excl msgId
+      atualizarEstadoTranscricaoUi(msgId, "", false)
+  else:
+    aguardandoAudioTranscricao[msgId] = chatId
+    enviarComando(CMD_PREFETCH_AUDIO, msgId)
+
 proc aoAudioParaTranscricao*(msgId, caminho: string) =
   if not aguardandoAudioTranscricao.hasKey(msgId): return
   let chatOrig = aguardandoAudioTranscricao[msgId]
   aguardandoAudioTranscricao.del(msgId)
+  let auto = msgId in transcricoesAutomaticas    # automática: o erro não é falado, só registrado
   if caminho.len > 0 and fileExists(caminho):
     if not solicitarTranscricao(msgId, chatOrig, caminho, hwndPai):
-      atualizarEstadoTranscricaoUi(msgId, "", false, true, t("Não foi possível iniciar a transcrição.", "Could not start transcription.", "No se pudo iniciar la transcripción."))
+      transcricoesAutomaticas.excl msgId
+      atualizarEstadoTranscricaoUi(msgId, "", false, not auto, t("Não foi possível iniciar a transcrição.", "Could not start transcription.", "No se pudo iniciar la transcripción."))
   else:
-    atualizarEstadoTranscricaoUi(msgId, "", false, true, t("Não foi possível baixar este áudio para transcrever.", "Could not download this audio to transcribe.", "No se pudo descargar este audio para transcribir."))
+    transcricoesAutomaticas.excl msgId
+    if auto: escreverLog("TRANSCRICAO AUTO: áudio não baixou " & msgId)
+    atualizarEstadoTranscricaoUi(msgId, "", false, not auto, t("Não foi possível baixar este áudio para transcrever.", "Could not download this audio to transcribe.", "No se pudo descargar este audio para transcribir."))
 
 proc tratarResultadosTranscricao*() =
   var res: ResultadoTranscricao
   while proximoResultadoTranscricao(res):
+    # Automática: o texto só é falado se a mensagem está na conversa aberta; fora dela fica salvo, em silêncio.
+    let auto = res.msgId in transcricoesAutomaticas
+    transcricoesAutomaticas.excl res.msgId
+    var naTela = false
+    for m in msgsAtuais:
+      if m.id == res.msgId: naTela = true
     if res.ok and res.texto.len > 0:
-      atualizarEstadoTranscricaoUi(res.msgId, res.texto, false, true)
+      atualizarEstadoTranscricaoUi(res.msgId, res.texto, false, not auto or naTela)
     else:
       let msgErro = if res.erro.len > 0: res.erro else: t("Não foi possível transcrever o áudio.", "Could not transcribe the audio.", "No se pudo transcribir el audio.")
-      atualizarEstadoTranscricaoUi(res.msgId, "", false, true, msgErro)
+      if auto: escreverLog("TRANSCRICAO AUTO: " & res.msgId & " " & msgErro)
+      atualizarEstadoTranscricaoUi(res.msgId, "", false, not auto, msgErro)
 
 proc aoSaida*(payload: string) =
   ## EV_SAIDA: estado de um envio. Só atualiza a linha na tela; nada é falado.
@@ -650,6 +681,7 @@ proc limparEstadoChat*() =
   alvoCitMeta = ("", "", "", false)
   progMidia.clear()
   aguardandoAudioTranscricao.clear()
+  transcricoesAutomaticas.clear()
   fecharJanelaStatus()
   statusVistos.clear()
   statusVistosCarregado = false

@@ -38,6 +38,7 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
                    else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
   of acAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of acSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
+  of acTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
   of acNenhuma: ""
 
 proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
@@ -52,6 +53,7 @@ proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
   of amoAdicionarComunidade: t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad")
   of amoDenunciar: t("Denunciar", "Report", "Denunciar")
   of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
+  of amoTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
   of amoAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
   of amoPesquisar: t("Pesquisar", "Search", "Buscar")
   of amoSilenciar: (if estaSilenciada(info): t("Reativar notificações", "Turn notifications back on", "Volver a activar notificaciones")
@@ -98,6 +100,7 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   result.add acArquivar
   if not info.arquivada: result.add acFixar
   result.add acSilenciar
+  if mostraTranscreverSozinha(info): result.add acTranscreverSozinha
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 
@@ -286,6 +289,10 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
       for d in [ds8Horas, ds1Semana, dsSempre]:
         discard AppendMenuW(hSub, MF_STRING, (BASE_SILENCIO + ord(d)).UINT_PTR, rotuloDuracao(d))
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloConversa(a, info))
+    elif a == acTranscreverSozinha:
+      # Marcado quando a conversa já transcreve sozinha: o leitor de tela diz "marcado".
+      let marca = if transcreveSozinhaMarcada(info): MF_CHECKED else: MF_UNCHECKED
+      discard AppendMenuW(hMenu, (MF_STRING or marca).UINT, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
   falar(t("Opções. ", "Options. ", "Opciones. ") & titulo & ".")
@@ -321,6 +328,9 @@ proc escolherAcaoMaisOpcoes*(pai, ancora: HWND, info: ConversaInfo, propria: boo
         let marca = if d == grupo.temporaria: MF_CHECKED else: MF_UNCHECKED
         discard AppendMenuW(hSub, (MF_STRING or marca).UINT, (BASE_TEMPORARIAS + ord(d)).UINT_PTR, rotuloTemporaria(d))
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), rotuloMaisOpcoes(a, info))
+    elif a == amoTranscreverSozinha:
+      let marca = if transcreveSozinhaMarcada(info): MF_CHECKED else: MF_UNCHECKED
+      discard AppendMenuW(hMenu, (MF_STRING or marca).UINT, (BASE_MAIS_OPCOES + ord(a)).UINT_PTR, rotuloMaisOpcoes(a, info))
     else:
       discard AppendMenuW(hMenu, MF_STRING, (BASE_MAIS_OPCOES + ord(a)).UINT_PTR, rotuloMaisOpcoes(a, info))
   falar(t("Mais opções. ", "More options. ", "Más opciones. ") & tituloMenuConversa(info) & ".")

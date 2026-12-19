@@ -516,6 +516,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_BUSCA_CONVERSA: aoBuscaConversa(s)
   of EV_GRUPO_CRIADO: aoGrupoCriado(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
+  of EV_VOZ_RECEBIDA: aoVozRecebida(s)
   of EV_AUDIO_PRONTO:
     let f = s.split(SEP_CAMPO, 3)
     if f.len == 4:

@@ -590,6 +590,7 @@ proc abrirMaisOpcoesConversa(foco: HWND = 0) =
     if perguntarLimpar(hwndPai, nomeDaConversa(info), apagarMidias):
       discard executarAcaoConversa(hwndPai, acLimparConversa, info, dsNenhuma, apagarMidias)
   of amoBloquear: discard executarAcaoConversa(hwndPai, acBloquear, info, dsNenhuma, false)
+  of amoTranscreverSozinha: discard executarAcaoConversa(hwndPai, acTranscreverSozinha, info, dsNenhuma, false)
   of amoDenunciar: denunciarGrupo(info.id)
   of amoPesquisar: pesquisarNaConversa()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem
   of amoExportar:

@@ -174,6 +174,10 @@ proc transcricaoAtivaNasConfigs*(): bool =
   sincronizarQualidadeComConfig()
   carregarConfigApp().transcricaoModo != mtNunca
 
+proc transcreverSozinhoNasConfigs*(chatId: string, grupo: bool): bool =
+  ## Configurações, aba Transcrições (e conversas marcadas): a mensagem de voz que chega é transcrita sem pedir?
+  transcreveSozinha(carregarConfigApp(), chatId, grupo)
+
 proc modeloTranscricaoExiste*(): bool =
   caminhoModeloAtivo().len > 0
 

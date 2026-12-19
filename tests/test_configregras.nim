@@ -8,6 +8,8 @@ suite "configregras":
     check cfg.transcricaoIdioma == "pt"
     check resumoTranscricao(cfg) == "Nunca · Português · Qualidade nenhuma"
     check cfg.transcricaoMotor == "local"
+    check cfg.transcricaoAuto == "nao"
+    check cfg.transcreverConversas.len == 0
     check cfg.notifMensagens.sons
     check cfg.notifMensagens.alertas
     check cfg.notifMensagens.previas
@@ -38,6 +40,8 @@ suite "configregras":
       cfg.transcricaoMotor = "grok"
       cfg.notifMensagens.sons = false
       cfg.notifGrupos.previas = false
+      cfg.transcricaoAuto = "nao"
+      cfg.transcreverConversas = @["5511999999999@s.whatsapp.net"]
       check salvarConfigApp(cfg)
 
       let lida = carregarConfigApp(forcarDisco = true)
@@ -45,6 +49,11 @@ suite "configregras":
       check lida.transcricaoIdioma == "es"
       check lida.transcricaoMotor == "grok"
       check resumoTranscricao(lida) == "Manualmente · Español · Grok"
+      check lida.transcricaoAuto == "nao"
+      check lida.transcreverConversas == @["5511999999999@s.whatsapp.net"]
+      check not transcreveSozinha(lida, "1234@g.us", grupo = true)
+      check transcreveSozinha(lida, "5511999999999@s.whatsapp.net", grupo = false)
+      check not transcreveSozinha(lida, "5511888888888@s.whatsapp.net", grupo = false)
       check not lida.notifMensagens.sons
       check lida.notifMensagens.alertas
       check lida.notifMensagens.previas
