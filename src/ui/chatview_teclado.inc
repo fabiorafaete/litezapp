@@ -155,7 +155,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       else: -1
     if dig >= 0 and dig < REACOES_CHAT.len:
       if not repetidaTecla:
-        reagirMsgSelecionadaCom(REACOES_CHAT[dig][1])
+        reagirMsgSelecionadaCom(REACOES_CHAT[dig])
       return true
 
   # --- seletor incremental de menções (`@`) mantendo foco no campo de edição ---

@@ -830,7 +830,7 @@ proc processarMensagemStatus*(msg: ptr MSG): bool =
         elif k >= VK_NUMPAD1 and k <= VK_NUMPAD8: k - VK_NUMPAD1
         else: -1
       if dig >= 0 and dig < REACOES_STATUS.len:
-        if not rep: reagirStatusAtualCom(REACOES_STATUS[dig][1])
+        if not rep: reagirStatusAtualCom(REACOES_STATUS[dig])
         return true
     if not altOn:
       if msg.wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM] and

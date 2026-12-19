@@ -2,10 +2,10 @@
 ## Mensagens de voz e áudio: reprodução, fila de áudios e gravação.
 
 proc msgEhVoz(m: MsgUi): bool =
-  m.texto.startsWith("Mensagem de voz")
+  kindOf(m) == "ptt"
 
 proc msgEhImagemVideo(m: MsgUi): bool =
-  m.chave.len == 0 and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo"))
+  m.chave.len == 0 and isVisualKind(kindOf(m))
 
 proc classeMidia(m: MsgUi): MidiaChat =
   ## Pelo protocolo (tipo + MIME do documento), nunca pela extensão. Envio local ainda sem id: nada.
@@ -19,8 +19,8 @@ proc msgEhMidiaMpv(m: MsgUi): bool =
 
 proc msgEhReproduzivel(m: MsgUi): bool =
   ## Player da voz (miniaudio): mensagem de voz e o que não é mensagem de áudio/vídeo da libmpv.
-  m.chave.len == 0 and not m.texto.startsWith("Vídeo") and not msgEhMidiaMpv(m) and
-    (m.ehAudio or msgEhVoz(m) or m.texto.startsWith("Áudio"))
+  m.chave.len == 0 and kindOf(m) != "video" and not msgEhMidiaMpv(m) and
+    (m.ehAudio or kindOf(m) in ["ptt", "audio"])
 
 proc pararMidiaChat*() =
   ## Para a mensagem de áudio/vídeo, oculta o painel de vídeo e destrói a instância da libmpv.

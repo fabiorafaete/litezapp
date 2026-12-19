@@ -1,7 +1,7 @@
 ## LiteZapp — Menções (`@`), `@todos` (i18n/admin), estado de edição e formatação acessível
 ## de mensagens e respostas (citações) sem dependência de interface gráfica.
 import std/[strutils, tables, sets, unicode]
-import telefones, nomecontato, i18n
+import telefones, nomecontato, i18n, message_kinds
 export telefones   # formatarFoneLimpo / codigoDoPais (padrão de número do WhatsApp)
 export nomecontato # como o nome de um contato aparece em cada lugar (nomeParaMostrar)
 
@@ -689,7 +689,7 @@ proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
 proc formatarPreviaCitacao*(cit: InfoCitacao): string =
   ## Trecho da mensagem citada: texto ("chat") vem inteiro, sem cortar; mídia sem legenda vira o nome do
   ## tipo (rotuloPreviaMidia); com legenda, ela é cortada no fim de uma palavra, sem reticências.
-  let limpa = cit.previa.replace("\r", " ").replace("\n", " ").strip()
+  let limpa = displayText(cit.tipo, cit.previa.replace("\r", " ").replace("\n", " ").strip())
   if limpa.len == 0: return rotuloPreviaMidia(cit.tipo)
   if cit.tipo.strip().toLowerAscii() in ["chat", ""]: return limpa
   if limpa.len <= 64: return limpa

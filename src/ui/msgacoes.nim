@@ -4,7 +4,7 @@
 ## comandos ao thread do Neonize (a escolha do menu fica em msgmenu.nim).
 import winim/lean
 import std/[strutils, times, os, tables, sets]
-import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes, i18n
+import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes, i18n, message_kinds
 
 type
   MsgUi* = object
@@ -53,20 +53,18 @@ proc ehGrupo(id: string): bool = id.endsWith("@g.us")
 # Classificação das mensagens (regras puras)
 # ---------------------------------------------------------------------------------------------
 
+proc kindOf*(m: MsgUi): string = messageKind(m.tipo, m.texto)
+proc ehApagada*(m: MsgUi): bool = isDeletedText(m.texto)
+
 proc ehTexto*(m: MsgUi): bool =
   ## Texto puro (pode ser reenviado com o nome na frente). Mídia vai pelo encaminhamento nativo.
-  if m.ehAudio or m.tipo == "contact": return false
-  for p in ["Imagem", "Documento", "Figurinha", "Localização", "Contato compartilhado", "Mensagem"]:
-    if m.texto.startsWith(p): return false
-  true
-
-proc ehApagada*(m: MsgUi): bool = m.texto == "Mensagem apagada"
+  not m.ehAudio and not ehApagada(m) and isPlainText(kindOf(m))
 
 proc textoCopiavel*(m: MsgUi): string =
   ## Texto copiável da mensagem: texto comum ou transcrição salva de mensagem de voz.
   if ehApagada(m): return ""
   if ehTexto(m): return m.texto
-  if m.texto.startsWith("Mensagem de voz"):
+  if kindOf(m) == "ptt":
     return m.transcricao.strip()
   ""
 
@@ -75,10 +73,7 @@ proc podeCopiar*(m: MsgUi): bool =
 
 proc ehMidia*(m: MsgUi): bool =
   ## Mídia que o servidor consegue baixar (para "Salvar").
-  if m.ehAudio: return true
-  for p in ["Imagem", "Documento", "Figurinha", "Vídeo", "Áudio", "Mensagem de voz"]:
-    if m.texto.startsWith(p): return true
-  false
+  m.ehAudio or isFileKind(kindOf(m))
 
 proc autorDoId*(id: string): string =
   ## Em grupo, o id de mensagem recebida é "false_<grupo>_<ID>_<autor>": devolve o autor
@@ -195,7 +190,7 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
   for m in ms:
     if m.id.len == 0: continue
     inc total
-    let autor = if m.euMesmo: MEU_NOME elif m.remetente.len > 0: m.remetente else: "Contato"
+    let autor = if m.euMesmo: MEU_NOME elif m.remetente.len > 0: m.remetente else: t("Contato", "Contact", "Contacto")
     if ident and ehTexto(m):
       itens.add "t" & autor & ": " & m.texto
     else:
@@ -365,7 +360,7 @@ proc textoQtdFixadas*(n: int): string =
   else: $n & t(" mensagens fixadas", " pinned messages", " mensajes fijados")
 
 proc linhaFixada*(f: MsgFixada): string =
-  (if f.remetente.len > 0: f.remetente else: t("Contato", "Contact", "Contacto")) & ": " & f.previa
+  (if f.remetente.len > 0: f.remetente else: t("Contato", "Contact", "Contacto")) & ": " & displayPreview(f.previa)
 
 proc previaCurta(t: string): string =
   result = t.replace("\n", " ").strip()
@@ -707,7 +702,7 @@ proc denunciarMsg*(pai: HWND, chatId: string, m: MsgUi): bool =
 proc msgEhEnquete*(m: MsgUi): bool =
   ## Mensagem de enquete: o núcleo grava "Enquete" ou "Enquete: pergunta. Opções: ...".
   ## Envio local ainda sem id real (chave) não abre: o núcleo ainda não guardou a enquete.
-  m.chave.len == 0 and (m.texto == "Enquete" or m.texto.startsWith("Enquete: "))
+  m.chave.len == 0 and kindOf(m) == "poll"
 
 proc msgEhContato*(m: MsgUi): bool =
   ## Mensagem com um ou mais contatos. Envio local ainda sem id real (chave) não abre.

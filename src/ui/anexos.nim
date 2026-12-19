@@ -109,9 +109,9 @@ proc filtroDe(tipo: string): string =
     "\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp;*.mov;*.m4v\x00" & todos
   of "StatusMidia": t("Fotos e vídeos para Status", "Photos and videos for Status", "Fotos y videos para estados") &
     "\x00*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.3gp\x00" & todos
-  of "Áudio": t("Áudios", "Audio", "Audios") &
+  of CATEGORY_AUDIO: t("Áudios", "Audio", "Audios") &
     "\x00*.mp3;*.ogg;*.opus;*.m4a;*.aac;*.amr\x00" & todos
-  of "Documento": t("Documentos", "Documents", "Documentos") &
+  of CATEGORY_DOCUMENT: t("Documentos", "Documents", "Documentos") &
     "\x00*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;*.txt;*.csv;*.zip;*.rar;*.7z\x00" & todos
   else: todos
 

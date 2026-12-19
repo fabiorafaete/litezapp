@@ -115,7 +115,7 @@ proc reconciliarAck(velha, nova: MsgInfo, preservarReacoes: bool = false): MsgIn
   else:
     result.tAck = if velha.tAck > 0: velha.tAck else: tempoInicialAck(nova)
 
-const TXT_APAGADA = "Mensagem apagada"
+const TXT_APAGADA = DELETED_TEXT
 var
   apagadasParaMim {.threadvar.}: seq[string]
   ausentesMsg {.threadvar.}: Table[string, int]      ## mensagens locais que o servidor deixou de listar (consultas seguidas)
@@ -324,26 +324,26 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
   ehAudio = k in ["ptt", "audio", "audio_sticker", "video"] or (em.seconds > 0 and k != "call")
   case k
   of "chat": em.text
-  of "image": "Imagem" & leg
-  of "video": "Vídeo" & leg
-  of "ptt": "Mensagem de voz"
-  of "audio": "Áudio" & leg
-  of "audio_sticker": "Figurinha de áudio" & leg
+  of "image": "Imagem" & leg   # i18n-ok: stored label
+  of "video": "Vídeo" & leg   # i18n-ok: stored label
+  of "ptt": "Mensagem de voz"   # i18n-ok: stored label
+  of "audio": "Áudio" & leg   # i18n-ok: stored label
+  of "audio_sticker": "Figurinha de áudio" & leg   # i18n-ok: stored label
   of "document":
-    var s = "Documento"
+    var s = "Documento"   # i18n-ok: stored label
     if em.filename.strip().len > 0: s.add " " & em.filename.strip()
     if em.fileLength > 0'u64: s.add " (" & formatFileSize(int64(em.fileLength)) & ")"
     s & leg
-  of "sticker": "Figurinha"
-  of "location": "Localização"
+  of "sticker": "Figurinha"   # i18n-ok: stored label
+  of "location": "Localização"   # i18n-ok: stored label
   of "contact": textoContatos(em)
   of "poll":
-    if em.text.strip().len == 0: "Enquete"
+    if em.text.strip().len == 0: "Enquete"   # i18n-ok: stored label
     else:
-      var s = "Enquete: " & em.text.strip()
-      if em.pollOpcoes.len > 0: s.add ". Opções: " & em.pollOpcoes.join(", ")
+      var s = "Enquete: " & em.text.strip()   # i18n-ok: stored label
+      if em.pollOpcoes.len > 0: s.add ". Opções: " & em.pollOpcoes.join(", ")   # i18n-ok: stored label
       s
-  of "call": "Ligação"
+  of "call": "Ligação"   # i18n-ok: stored label
   of "protocol_revoke": TXT_APAGADA
   of "protocol_edit": em.text
   else:
@@ -351,7 +351,7 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
     elif em.caption.len > 0: em.caption
     else: ""
 
-const NOME_LID_DESCONHECIDO = "Contato"   ## @lid cujo telefone o WhatsApp ainda não informou (raro)
+const NOME_LID_DESCONHECIDO = "Contato"   ## @lid cujo telefone o WhatsApp ainda não informou (raro) i18n-ok: stored and compared
 
 proc foneDoLidSalvo(lid: string): string =
   ## Telefone de um @lid pelo mapa global ou pela base local do whatsmeow (GetPNFromLID, sem rede). Sem resposta,
@@ -592,17 +592,17 @@ proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo:
       citTexto = t("Contato", "Contact", "Contacto") & (if citTexto.len > 0: ": " & citTexto else: "")
     if citTexto.len == 0:
       citTexto = case citTipo
-        of "image": "Foto"
-        of "video": "Vídeo"
-        of "ptt": "Mensagem de voz"
-        of "audio": "Áudio"
-        of "audio_sticker": "Figurinha de áudio"
-        of "document": "Documento"
-        of "sticker": "Figurinha"
-        else: "Mensagem"
+        of "image": "Foto"   # i18n-ok: stored label
+        of "video": "Vídeo"   # i18n-ok: stored label
+        of "ptt": "Mensagem de voz"   # i18n-ok: stored label
+        of "audio": "Áudio"   # i18n-ok: stored label
+        of "audio_sticker": "Figurinha de áudio"   # i18n-ok: stored label
+        of "document": "Documento"   # i18n-ok: stored label
+        of "sticker": "Figurinha"   # i18n-ok: stored label
+        else: "Mensagem"   # i18n-ok: stored label
     let pNorm = normalizarJid(em.ctx.participant)
     citEu = pNorm.len > 0 and ehMeuContato(e, pNorm)
-    citAutor = if citEu: "Você"
+    citAutor = if citEu: "Você"   # i18n-ok: stored; screens use citEu
                elif pNorm.len > 0: resolverNomeContatoMsg(e, pNorm, "")
                else: resolverNomeContatoMsg(e, chatIdCanon, pushName)
 
@@ -654,7 +654,7 @@ proc mapearStatusWebMsg(st: int32, hasStatus: bool): int =
 proc nomeConversaPropria(e: Estado, id: string): string =
   ## Conversa comigo mesmo, como no WhatsApp: "Meu nome (você)" ou "+55 93 99999-0000 (você)".
   let fone = if e.meuUser.len >= 8: formatarFoneLimpo(e.meuUser) else: foneExibicao(id)
-  primeiroNaoVazio(meuNomeWpp.strip(), fone) & " (você)"
+  primeiroNaoVazio(meuNomeWpp.strip(), fone) & t(" (você)", " (you)", " (tú)")
 
 proc idNaLista(e: Estado, rawId, pnJid: string): string =
   ## Id com que a conversa aparece na lista: o @lid vira o número quando ele é conhecido.
@@ -1190,26 +1190,6 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
     return
   enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
 
-proc rotuloMidiaAviso(tipo, texto: string): string =
-  ## O texto guardado começa com o rótulo em português ("Mensagem de voz", "Imagem: legenda"), que o app usa
-  ## para reconhecer a mídia; no aviso, só esse rótulo é trocado pelo do idioma da interface.
-  let (pt, traduzido) = case tipo.toLowerAscii()
-    of "image": ("Imagem", t("Imagem", "Image", "Imagen"))
-    of "video": ("Vídeo", t("Vídeo", "Video", "Video"))
-    of "ptt": ("Mensagem de voz", t("Mensagem de voz", "Voice message", "Mensaje de voz"))
-    of "audio": ("Áudio", t("Áudio", "Audio", "Audio"))
-    of "audio_sticker": ("Figurinha de áudio", t("Figurinha de áudio", "Audio sticker", "Sticker de audio"))
-    of "document": ("Documento", t("Documento", "Document", "Documento"))
-    of "sticker": ("Figurinha", t("Figurinha", "Sticker", "Sticker"))
-    of "location": ("Localização", t("Localização", "Location", "Ubicación"))
-    of "call": ("Ligação", t("Ligação", "Call", "Llamada"))
-    of "poll": ("Enquete", t("Enquete", "Poll", "Encuesta"))
-    else: ("", "")
-  if pt.len == 0 or not texto.startsWith(pt): return texto
-  result = traduzido & texto[pt.len .. ^1]
-  if tipo.toLowerAscii() == "poll":
-    result = result.replace(". Opções: ", t(". Opções: ", ". Options: ", ". Opciones: "))
-
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
   ## Quem enviou, como na prévia da lista (nomecontato.nim): "~perfil" de quem não está salvo; sem
@@ -1218,7 +1198,7 @@ proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
   let quem = nomeParaMostrar(m.remetente)
   # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
-  let rotulo = rotuloMidiaAviso(m.tipo, m.texto)
+  let rotulo = displayText(m.tipo, m.texto)
   let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoPorExtenso(m.duracao) & ")" else: rotulo
   formatarTextoMsgComContexto(
     "", quem, texto, m.euMesmo, m.mencionados,
@@ -1251,7 +1231,7 @@ proc nomeSugeridoMidia*(msgId: string): string =
   ## Nome para a janela Salvar como: o nome original do documento ou, sem ele, tipo + data e hora
   ## ("Imagem_2026-12-08_1530.jpg"). Sem caracteres que o Windows não aceita em nome de arquivo.
   var nome, ext = ""
-  var tipo = "Arquivo"
+  var tipo = t("Arquivo", "File", "Archivo")
   if not leituraLocalBloqueada and abrirBancoLeitura():
     try:
       let local = arquivoLocalDaMidia(msgId)
@@ -1261,10 +1241,10 @@ proc nomeSugeridoMidia*(msgId: string): string =
         let em = decodificarE2EMessage(mp.proto)
         nome = em.filename.strip()
         tipo = case em.kind
-               of "image", "sticker": "Imagem"
-               of "video": "Vídeo"
-               of "ptt", "audio", "audio_sticker": "Áudio"
-               of "document": "Documento"
+               of "image", "sticker": t("Imagem", "Image", "Imagen")
+               of "video": t("Vídeo", "Video", "Video")
+               of "ptt", "audio", "audio_sticker": t("Áudio", "Audio", "Audio")
+               of "document": t("Documento", "Document", "Documento")
                else: tipo
         if ext.len == 0:
           let mime = if mp.mime.len > 0: mp.mime else: em.mimetype
@@ -1276,7 +1256,7 @@ proc nomeSugeridoMidia*(msgId: string): string =
   for c in nome:
     result.add(if c in {'<', '>', ':', '"', '/', '\\', '|', '?', '*'} or ord(c) < 32: '_' else: c)
   result = result.strip(chars = {' ', '.'})
-  if result.len == 0: result = "Arquivo" & ext
+  if result.len == 0: result = t("Arquivo", "File", "Archivo") & ext
 
 proc listaChatsLocal*(): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""

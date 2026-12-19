@@ -45,7 +45,7 @@ proc formatarLinhaBase(m: MsgUi): string =
     let nLinks = qtdLinksMsg(m)
     if nLinks > 0: sufixo = " " & rotuloLinksDoTexto(m.texto, nLinks)
   formatarTextoMsgComContexto(
-    sel, quemBase, m.texto, m.euMesmo, m.mencionados,
+    sel, quemBase, displayText(m.tipo, m.texto), m.euMesmo, m.mencionados,
     m.citAutor, m.citTexto, m.citTipo, m.citEu, false, sufixo, mapaNomesChatAberto, meusContatos
   )
 
@@ -194,8 +194,9 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
     let f = reg.split(SEP_CAMPO)
     if f.len < 6: continue
     let txt = f[3]
-    let ehAud = not txt.startsWith("Vídeo") and
-      ((f[5] == "1") or txt.startsWith("Mensagem de voz") or txt.startsWith("Áudio"))
+    let tipo = if f.len >= 18: f[17] else: ""
+    let kind = messageKind(tipo, txt)
+    let ehAud = kind != "video" and (f[5] == "1" or kind in ["ptt", "audio"])
     var ack = ACK_DESCONHECIDO
     var dur = 0
     if f.len >= 8:
@@ -229,7 +230,7 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
       citEu: (f.len >= 15 and f[14] == "1"),
       transcricao: (if f.len >= 16: f[15] else: ""),
       reacoes: (if f.len >= 17: f[16] else: ""),
-      tipo: (if f.len >= 18: f[17] else: ""),
+      tipo: tipo,
       mime: (if f.len >= 19: f[18] else: ""),
       remJid: (if f.len >= 20: f[19] else: ""),
       citId: (if f.len >= 21: f[20] else: "")
@@ -243,7 +244,7 @@ proc msgsLocais(): seq[MsgUi] =
   for s in saidas:
     if s.chat == chatAbertoId:
       result.add MsgUi(chave: s.chave, remetente: t("Você", "You", "Tú"), texto: s.rotulo, euMesmo: true,
-                       ehAudio: s.rotulo.startsWith("Mensagem de voz"), ack: s.ack,
+                       ehAudio: kindFromLabel(s.rotulo) == "ptt", ack: s.ack,
                        mencionados: s.meta.mencionados, citAutor: s.meta.citAutor,
                        citTexto: s.meta.citTexto, citTipo: s.meta.citTipo, citEu: s.meta.citEu)
 
@@ -854,7 +855,7 @@ proc encaminharAlvos() =
   discard SetFocus(hwndListMsg)
 
 proc trechoMsg(m: MsgUi): string =
-  let t = m.texto.replace("\n", " ").strip()
+  let t = displayText(m.tipo, m.texto).replace("\n", " ").strip()
   if t.len <= 40: return t
   var n = 40
   while n > 0 and (ord(t[n]) and 0xC0) == 0x80: dec n   # não corta no meio de um caractere UTF-8

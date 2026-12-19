@@ -3,7 +3,7 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
 import std/[strutils, tables, sets]
-import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, msgstatus, dadoscontato
+import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, message_kinds, msgstatus, dadoscontato
 
 type
   AcaoMsg* = enum
@@ -31,39 +31,22 @@ proc reacoes(): array[6, tuple[nome, emoji: string]] =
    (t("Obrigado", "Thanks", "Gracias"), "🙏")]
 
 const
-  REACOES_CHAT* = [
-    ("Polegar para cima", "👍"),
-    ("Coração vermelho", "❤️"),
-    ("Rosto chorando de rir", "😂"),
-    ("Rosto surpreso / boca aberta", "😮"),
-    ("Rosto chorando", "😢"),
-    ("Mãos juntas / obrigado", "🙏")
-  ]
-  REACOES_STATUS* = [
-    ("Rosto sorridente com olhos de coração", "😍"),
-    ("Rosto chorando de rir", "😂"),
-    ("Rosto surpreso / boca aberta", "😮"),
-    ("Rosto chorando", "😢"),
-    ("Mãos juntas / obrigado", "🙏"),
-    ("Mãos aplaudindo", "👏"),
-    ("Cone de festa / comemoração", "🎉"),
-    ("Cem pontos", "💯")
-  ]
+  REACOES_CHAT* = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+  REACOES_STATUS* = ["😍", "😂", "😮", "😢", "🙏", "👏", "🎉", "💯"]
 
-proc nomeReacao(pt: string): string =
-  ## O emoji fica na constante (outros módulos indexam por ela); só o nome muda de idioma.
-  case pt
-  of "Polegar para cima": t("Polegar para cima", "Thumbs up", "Pulgar hacia arriba")
-  of "Coração vermelho": t("Coração vermelho", "Red heart", "Corazón rojo")
-  of "Rosto chorando de rir": t("Rosto chorando de rir", "Face with tears of joy", "Cara llorando de risa")
-  of "Rosto surpreso / boca aberta": t("Rosto surpreso / boca aberta", "Surprised face", "Cara sorprendida")
-  of "Rosto chorando": t("Rosto chorando", "Crying face", "Cara llorando")
-  of "Mãos juntas / obrigado": t("Mãos juntas / obrigado", "Folded hands", "Manos juntas")
-  of "Rosto sorridente com olhos de coração": t("Rosto sorridente com olhos de coração", "Smiling face with heart-eyes", "Cara sonriente con ojos de corazón")
-  of "Mãos aplaudindo": t("Mãos aplaudindo", "Clapping hands", "Manos aplaudiendo")
-  of "Cone de festa / comemoração": t("Cone de festa / comemoração", "Party popper", "Cono de fiesta")
-  of "Cem pontos": t("Cem pontos", "Hundred points", "Cien puntos")
-  else: pt
+proc nomeReacao(emoji: string): string =
+  case emoji
+  of "👍": t("Polegar para cima", "Thumbs up", "Pulgar hacia arriba")
+  of "❤️": t("Coração vermelho", "Red heart", "Corazón rojo")
+  of "😂": t("Rosto chorando de rir", "Face with tears of joy", "Cara llorando de risa")
+  of "😮": t("Rosto surpreso / boca aberta", "Surprised face", "Cara sorprendida")
+  of "😢": t("Rosto chorando", "Crying face", "Cara llorando")
+  of "🙏": t("Mãos juntas / obrigado", "Folded hands", "Manos juntas")
+  of "😍": t("Rosto sorridente com olhos de coração", "Smiling face with heart-eyes", "Cara sonriente con ojos de corazón")
+  of "👏": t("Mãos aplaudindo", "Clapping hands", "Manos aplaudiendo")
+  of "🎉": t("Cone de festa / comemoração", "Party popper", "Cono de fiesta")
+  of "💯": t("Cem pontos", "Hundred points", "Cien puntos")
+  else: emoji
 
 # ---------------------------------------------------------------------------------------------
 # Regras (iguais ao WhatsApp)
@@ -110,10 +93,10 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   if unica and not ehApagada(m): result.add amFixar                                        # 10
   if not algumaApagada: result.add amFavoritar                                             # 11
   if unica and podeEditar(m): result.add amEditar                                          # 12
-  if unica and not ehApagada(m) and (m.texto.startsWith("Imagem") or m.texto.startsWith("Vídeo")):
+  if unica and not ehApagada(m) and isVisualKind(kindOf(m)):
     result.add amVisualizar                                                               # 13
   if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
-     m.texto.startsWith("Mensagem de voz") and m.transcricao.strip().len == 0 and
+     kindOf(m) == "ptt" and m.transcricao.strip().len == 0 and
      not m.transcrevendo and not transcricaoEmAndamento(m.id) and transcricaoDisponivel():
     result.add amTranscrever
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
@@ -246,7 +229,7 @@ proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var stri
     if a == amReagir:
       let hReacao = CreatePopupMenu()
       for i, r in reacoes():
-        discard AppendMenuW(hReacao, MF_STRING, (BASE_REACAO + i).UINT_PTR, nomeReacao(r[0]) & " " & r[1])
+        discard AppendMenuW(hReacao, MF_STRING, (BASE_REACAO + i).UINT_PTR, r.nome & " " & r.emoji)
       discard AppendMenuW(hReacao, MF_STRING, ID_SEM_REACAO.UINT_PTR, t("Remover reação", "Remove reaction", "Quitar reacción"))
       discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hReacao), t("Reagir", "React", "Reaccionar"))
     else:
@@ -326,15 +309,15 @@ proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): 
   var linhas: seq[string]
   if paraStatus:
     for i, it in REACOES_STATUS:
-      linhas.add $(i + 1) & ". " & nomeReacao(it[0]) & " " & it[1]
+      linhas.add $(i + 1) & ". " & nomeReacao(it) & " " & it
   else:
     for i, it in REACOES_CHAT:
-      linhas.add $(i + 1) & ". " & nomeReacao(it[0]) & " " & it[1]
+      linhas.add $(i + 1) & ". " & nomeReacao(it) & " " & it
   let idx = dialogoLista(pai, t("Reagir", "React", "Reaccionar"),
                          t("Escolha a reação ou digite o número dela", "Choose a reaction or type its number", "Elige la reacción o escribe su número"),
                          linhas, t("Reagir", "React", "Reaccionar"), aceitarDigitos = true)
   if idx < 0: return false
-  escolhido = if paraStatus: REACOES_STATUS[idx][1] else: REACOES_CHAT[idx][1]
+  escolhido = if paraStatus: REACOES_STATUS[idx] else: REACOES_CHAT[idx]
   true
 
 proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)

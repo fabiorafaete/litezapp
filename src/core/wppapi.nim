@@ -13,7 +13,7 @@ import statusregras                         # regras dos Status (privacidade, fo
 from linkregras import extrairLinks
 import linkswhatsapp, convites
 from regras_player import InfoVideo, analisarVideo, limparTitulo
-import attachment_rules
+import attachment_rules, message_kinds
 export registro
 
 

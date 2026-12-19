@@ -6,7 +6,7 @@
 ## - `VideoMessage` (inclusive GIF e vídeo redondo) -> tipo "video"/"ptv" -> vídeo (libmpv).
 ## - `DocumentMessage` -> tipo "document": vale o MIME que veio no protobuf (áudio ou vídeo aceitos pelo WhatsApp).
 import std/strutils
-import i18n
+import i18n, message_kinds
 
 type
   MidiaChat* = enum
@@ -43,8 +43,10 @@ proc classificarMidiaComRotulo*(tipo, mime, texto: string): MidiaChat =
   ## ("Vídeo" = VideoMessage, "Áudio" = AudioMessage sem PTT). A voz nunca muda de player.
   result = classificarMidiaChat(tipo, mime)
   if result == mcNenhuma and tipo.strip().toLowerAscii() in ["", "chat"]:
-    if texto.startsWith("Vídeo"): result = mcVideo
-    elif texto.startsWith("Áudio"): result = mcAudio
+    case messageKind(tipo, texto)
+    of "video": result = mcVideo
+    of "audio": result = mcAudio
+    else: discard
 
 proc usaLibMpv*(c: MidiaChat): bool {.inline.} = c in {mcAudio, mcVideo}
 
@@ -60,9 +62,11 @@ proc textoExibicaoMidia*(c: MidiaChat, texto: string): string =
   ## documento de vídeo aparece como "Vídeo". A legenda / nome do arquivo que vem depois é mantido.
   case c
   of mcAudio:
-    for p in ["Mensagem de áudio", "Áudio", "Documento"]:
-      if texto.startsWith(p): return "Mensagem de áudio" & texto[p.len .. ^1]
+    for p in ["Mensagem de áudio", "Áudio", "Documento"]:   # i18n-ok: stored labels
+      if texto.startsWith(p): return t("Mensagem de áudio", "Audio message", "Mensaje de audio") & texto[p.len .. ^1]
     texto
   of mcVideo:
-    if texto.startsWith("Documento"): "Vídeo" & texto["Documento".len .. ^1] else: texto
+    for p in ["Vídeo", "Documento"]:   # i18n-ok: stored labels
+      if texto.startsWith(p): return t("Vídeo", "Video", "Video") & texto[p.len .. ^1]
+    texto
   else: texto

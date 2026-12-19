@@ -531,7 +531,7 @@ proc enviarTexto*() =
 
   var temAnexoLegenda = false
   for a in fila:
-    if a.categoria != "Áudio":
+    if a.categoria != CATEGORY_AUDIO:
       temAnexoLegenda = true
       break
 
@@ -553,7 +553,7 @@ proc enviarTexto*() =
   if fila.len > 0:
     for a in fila:
       var leg = ""
-      if not legendaUsada and textoEnvio.len > 0 and a.categoria != "Áudio":
+      if not legendaUsada and textoEnvio.len > 0 and a.categoria != CATEGORY_AUDIO:
         leg = textoEnvio
         legendaUsada = true
       enviarComando(CMD_ANEXO, chatAbertoId & SEP_CAMPO & grp & SEP_CAMPO & a.caminho &
@@ -683,8 +683,8 @@ proc escolherAnexoComMenu*() =
   var tipo = ""
   case cmd
   of 2001: tipo = "Midia"
-  of 2002: tipo = "Documento"
-  of 2003: tipo = "Áudio"
+  of 2002: tipo = CATEGORY_DOCUMENT
+  of 2003: tipo = CATEGORY_AUDIO
   of 2004: tipo = "Todos"
   of 2005:
     criarEnquete(hwndPai, chatAbertoId, chatAbertoId.endsWith("@g.us"), chatAbertoNome)
@@ -713,7 +713,7 @@ proc escolherAnexoComMenu*() =
   if escolhidos.len == 0:
     discard SetFocus(hwndBtnAnexar)
     return
-  let forcada = if tipo == "Documento": "Documento" else: ""
+  let forcada = if tipo == CATEGORY_DOCUMENT: CATEGORY_DOCUMENT else: ""
   var adicionados = 0
   var motivos: seq[string]
   for arq in escolhidos:
@@ -1129,7 +1129,7 @@ proc atualizarConversasComMeusContatos() =
     if i >= chatNomes.len or i >= chatNaoLidas.len or i >= chatSilAte.len or i >= chatFix.len or
        i >= chatUltimaMsg.len or i >= chatUltimaDeMim.len or i >= chatUltimoAck.len or i >= chatUltimoAutor.len:
       break
-    let previaLimpa = limparMencoesNoTexto(chatUltimaMsg[i], mapaNomesContatosGlobal, meusContatos)
+    let previaLimpa = limparMencoesNoTexto(displayPreview(chatUltimaMsg[i]), mapaNomesContatosGlobal, meusContatos)
     if i < chatLinhas.len:
       let t = if i < chatUltimoT.len: chatUltimoT[i] else: 0'i64
       let dur = if i < chatUltimaDuracao.len: chatUltimaDuracao[i] else: 0
@@ -1454,7 +1454,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
                  else: ""
     if not ehGrupoId(f[0]) and f[1].len > 0 and not pareceTelefone(f[1]):
       adicionarMapaNomes(mapaNomesContatosGlobal, f[0], f[1])
-    let previaLimpa = limparMencoesNoTexto(ultimaMsg, mapaNomesContatosGlobal, meusContatos)
+    let previaLimpa = limparMencoesNoTexto(displayPreview(ultimaMsg), mapaNomesContatosGlobal, meusContatos)
     novasLinhas.add linhaDaConversa(f[1], n, sil, fix, sufCom, previaLimpa, ultimaDeMim, ultimoAck,
                                      ultimoAutor, ehGrupoId(f[0]), ultimoT, ultimaDuracao)
 
