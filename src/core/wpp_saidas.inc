@@ -2,7 +2,9 @@
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 
 proc avisarSaida(s: Saida, estado: string) =
-  enviarEvento(EV_SAIDA, s.chave & SEP_CAMPO & s.chat & SEP_CAMPO & estado & SEP_CAMPO & s.rotulo)
+  ## payload por último: pode conter SEP_CAMPO (a UI lê o restante bruto para poder reenviar).
+  enviarEvento(EV_SAIDA, s.chave & SEP_CAMPO & s.chat & SEP_CAMPO & estado & SEP_CAMPO &
+               $s.cmd & SEP_CAMPO & s.rotulo & SEP_CAMPO & s.payload)
 
 proc tamanhoDoArquivo(caminho: string): string =
   ## " (2,4 MB)" para o rótulo do envio; vazio se não deu para ler o tamanho.
@@ -74,6 +76,19 @@ proc saidaConcluida(e: var Estado, s: Saida, enviada: bool) =
     e.ultimoMsgs = 0
   avisarSaida(s, if enviada: "x" else: "f")
 
+const MAX_TENTATIVAS_SAIDA = 2   ## tentativas extras depois de uma falha dura, antes de desistir de vez
+
+proc tentarDeNovoOuDesistir(e: var Estado, s: Saida, msgErroSeDesistir: string): bool =
+  ## true: ainda vai tentar de novo (fica na fila). false: desistiu (chamador deve concluir como falha).
+  if e.saidas[0].tentativas >= MAX_TENTATIVAS_SAIDA:
+    if msgErroSeDesistir.len > 0: enviarEvento(EV_ERRO, msgErroSeDesistir)
+    return false
+  inc e.saidas[0].tentativas
+  e.saidas[0].incerta = false
+  avisarSaida(s, "p")
+  e.saidaProx = epochTime() + (if e.saidas[0].tentativas == 1: 3.0 else: 8.0)
+  return true
+
 proc tickSaidas(e: var Estado) {.gcsafe.} =
   if e.saidas.len == 0 or epochTime() < e.saidaProx: return
   let s = e.saidas[0]
@@ -101,8 +116,10 @@ proc tickSaidas(e: var Estado) {.gcsafe.} =
     e.saidaProx = epochTime() + 3.0
   of reSemResposta:
     if jaFoiEnviada(e, e.saidas[0]) == 1: saidaConcluida(e, s, true)
-    else:
-      enviarEvento(EV_ERRO, "Falha ao enviar mensagem. O servidor demorou demais para responder.")
+    elif not tentarDeNovoOuDesistir(e, s, "Falha ao enviar mensagem. O servidor demorou demais para responder."):
+      saidaConcluida(e, s, false)
+  of reFalhou:
+    if not tentarDeNovoOuDesistir(e, s, ""):
       saidaConcluida(e, s, false)
   else:
     saidaConcluida(e, s, r == reEnviada)

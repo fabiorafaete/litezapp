@@ -97,6 +97,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       else: iniciarResposta(msgsAtuais[ix])
     return true
 
+  # Ctrl+C: copia o texto da mensagem em foco (ou das marcadas, se houver seleção).
+  if foco == hwndListMsg and ctrlOn and not altOn and not shiftOn and msg.wParam == ord('C').WPARAM:
+    if not repetidaTecla:
+      let ms = alvosMsgs()
+      if ms.len > 0: discard copiarMsgs(hwndPai, ms)
+      else: falar(t("Selecione uma mensagem para copiar.", "Select a message to copy.", "Selecciona un mensaje para copiar."))
+    return true
+
   # Ctrl+Shift+R: menu de reações da mensagem selecionada.
   if foco == hwndListMsg and ctrlOn and shiftOn and not altOn and msg.wParam == ord('R').WPARAM:
     if not repetidaTecla:

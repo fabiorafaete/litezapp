@@ -3,13 +3,13 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
 import std/[strutils, tables, sets]
-import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n
+import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, msgstatus
 
 type
   AcaoMsg* = enum
     amNenhuma
     amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -89,6 +89,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   let deTerceiro = unica and not m.euMesmo
   let autor = if unica: autorDaMsg(m) else: ""
 
+  if unica and m.chave.len > 0 and m.ack == ACK_FALHA: result.add amTentarNovamente           # -1 (falha no envio)
   if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
   if unica and msgEhContato(m):                                                            # só contato
     result.add amConversarContato
@@ -145,6 +146,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amSalvar: t("Salvar", "Save", "Guardar")
   of amDenunciar: t("Denunciar", "Report", "Denunciar")
   of amApagar: t("Apagar\tDelete", "Delete\tDelete", "Eliminar\tSupr")
+  of amTentarNovamente: t("Tentar novamente", "Retry", "Reintentar")
   of amNenhuma: ""
 
 # ---------------------------------------------------------------------------------------------

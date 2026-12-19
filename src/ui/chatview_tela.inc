@@ -214,6 +214,8 @@ type
     ack: int
     pronta: bool   ## enviada: some quando a mensagem real chegar no servidor
     meta: SaidaMeta
+    cmd: int       ## comando original (CMD_ENVIAR/CMD_ANEXO/...): para reenviar depois de uma falha
+    payload: string  ## payload original do comando, para reenviar
 
 var
   todasMsgs: seq[MsgUi]

@@ -158,14 +158,19 @@ proc reconstruirLista(inicio: int, selId: string, irParaFim: bool) =
       if msgsAtuais.len == 0: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
     idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
     var sel = -1
-    if (not irParaFim or acimaDaMsg > 0) and selId.len > 0:
+    if selId.len > 0:
+      # Uma seleção explícita (ex.: respondendo a uma mensagem) vale mais que "ir para o fim":
+      # só cai para a última linha se a mensagem com esse id realmente não existir mais na janela.
       for i, m in msgsAtuais:
         if m.id == selId:
           sel = linhaDaMsg(i)
           if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
     if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
-    if sel >= 0: discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+    # Só mexe na seleção se ela realmente mudou: reafirmar o mesmo índice sem necessidade faz o leitor
+    # de tela reler a linha em foco toda vez que a lista se refaz (ex.: recibo chegando em segundo plano).
+    if sel >= 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != sel:
+      discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
   finally:
     discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
     if esconder: discard ShowWindow(hwndListMsg, SW_SHOWNA)
@@ -439,16 +444,29 @@ proc tratarResultadosTranscricao*() =
 
 proc aoSaida*(payload: string) =
   ## EV_SAIDA: estado de um envio. Só atualiza a linha na tela; nada é falado.
-  let f = payload.split(SEP_CAMPO, 3)
-  if f.len < 4: return
+  ## Formato: chave SEP chat SEP estado SEP cmd SEP rotulo SEP payload (payload por último: pode
+  ## conter SEP_CAMPO internamente, por isso é o restante bruto e não um campo contado).
+  let f = payload.split(SEP_CAMPO, 5)
+  if f.len < 6: return
   let chave = f[0]
+  let cmdOrig = try: parseInt(f[3]) except ValueError: 0
+  let rotulo = f[4]
+  let payloadOrig = f[5]
   var k = -1
   for i in 0 ..< saidas.len:
     if saidas[i].chave == chave:
       k = i
       break
   if f[2] == "f":
-    if k >= 0: saidas.delete(k)
+    # Falha definitiva (depois dos retries automáticos): a linha fica na tela como "falha no envio",
+    # com o comando/payload originais guardados para a ação de reenviar.
+    if k < 0:
+      saidas.add Saida(chave: chave, chat: f[1], rotulo: rotulo, ack: ACK_FALHA, cmd: cmdOrig, payload: payloadOrig)
+    else:
+      saidas[k].ack = ACK_FALHA
+      saidas[k].pronta = false
+      saidas[k].cmd = cmdOrig
+      saidas[k].payload = payloadOrig
     if f[1] == chatAbertoId: refrescarLocais()
     return
   let ack = case f[2]
@@ -458,15 +476,18 @@ proc aoSaida*(payload: string) =
   if k < 0:
     var mMeta = SaidaMeta()
     for idxMeta in 0 ..< proxSaidasMeta.len:
-      if proxSaidasMeta[idxMeta].rotuloMatch.strip() == f[3].strip():
+      if proxSaidasMeta[idxMeta].rotuloMatch.strip() == rotulo.strip():
         mMeta = proxSaidasMeta[idxMeta]
         proxSaidasMeta.delete(idxMeta)
         break
-    saidas.add Saida(chave: chave, chat: f[1], rotulo: f[3], ack: ack, pronta: f[2] == "x", meta: mMeta)
+    saidas.add Saida(chave: chave, chat: f[1], rotulo: rotulo, ack: ack, pronta: f[2] == "x", meta: mMeta,
+                      cmd: cmdOrig, payload: payloadOrig)
     if f[1] == chatAbertoId: refrescarLocais()
     return
   saidas[k].ack = ack
   saidas[k].pronta = f[2] == "x"
+  saidas[k].cmd = cmdOrig
+  saidas[k].payload = payloadOrig
   if f[1] != chatAbertoId: return
   if saidas[k].pronta:
     # A mensagem real já chegou antes deste aviso (mesma fila de eventos): tira a cópia local agora.
@@ -916,6 +937,20 @@ proc conversarComContatoDaMsg(m: MsgUi): bool   # em chatview_acoes.inc
 proc adicionarContatoDaMsg(m: MsgUi)            # em chatview_acoes.inc
 proc contatosDaMsgSalvos(m: MsgUi): bool        # em chatview_acoes.inc
 
+proc tentarReenviarFalha(m: MsgUi) =
+  ## "Tentar novamente": refaz o envio que falhou de vez (chave local, ack ACK_FALHA).
+  var k = -1
+  for i in 0 ..< saidas.len:
+    if saidas[i].chave == m.chave:
+      k = i
+      break
+  if k < 0 or saidas[k].ack != ACK_FALHA: return
+  let cmd = saidas[k].cmd
+  let payload = saidas[k].payload
+  saidas.delete(k)
+  refrescarLocais()
+  enviarComando(cmd, payload)
+
 proc abrirMenuMensagem() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
   let alvos = alvosMsgs()
@@ -968,6 +1003,7 @@ proc abrirMenuMensagem() =
   of amSalvar: salvarMidia(alvos[0])
   of amDenunciar: discard denunciarMsg(hwndPai, chatAbertoId, alvos[0])
   of amApagar: apagarAlvos()
+  of amTentarNovamente: tentarReenviarFalha(alvos[0])
   of amNenhuma: discard
   if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
     discard SetFocus(hwndListMsg)
