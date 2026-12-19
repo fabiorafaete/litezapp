@@ -4,7 +4,7 @@ import winim/lean
 import winim/inc/commdlg
 import winim/inc/shellapi
 import std/[os, strutils]
-import registro, i18n
+import registro, i18n, teclasacesso
 
 const
   CATEGORIAS* = ["Documento", "Imagem", "Vídeo", "Áudio"]
@@ -174,7 +174,7 @@ proc reconstruirControles*(pai: HWND, hFont: HFONT, visivel: bool) =
       else: t("Documento", "Document", "Documento")
     let item = CreateWindowExW(0, "EDIT", t("Arquivo ", "File ", "Archivo ") & $(i + 1) & ": " & a.nome & " (" & catVis & ", " & tamanhoTexto(a.tamanho) & ")",
       WS_CHILD or vis or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
-    let rem = CreateWindowExW(0, "BUTTON", t("Remover ", "Remove ", "Quitar ") & a.nome,
+    let rem = CreateWindowExW(0, "BUTTON", t("Remover ", "Remove ", "Quitar ") & escaparTecla(a.nome),
       WS_CHILD or vis or WS_TABSTOP or BS_PUSHBUTTON, 0, 0, 0, 0, pai,
       cast[HMENU](ID_REMOVER_BASE + i), hInst, nil)
     for h in [item, rem]:

@@ -1,7 +1,7 @@
 ## Ajuda somente leitura com os atalhos de teclado do LiteZapp.
 import winim/lean
 import std/strutils
-import i18n
+import i18n, winutil
 
 proc textoAtalhos(): string =
   t("""
@@ -22,10 +22,11 @@ Contatos na conversa — Anexar, Contato envia um ou mais contatos: Espaço marc
 Mensagens agendadas — Aparece no menu Anexar só enquanto houver alguma pendente. De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado; fora disso, o LiteZapp precisa estar aberto.
 Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
+Alt+letra — Aciona o botão ou vai para o campo com aquela letra sublinhada. O leitor de tela diz a letra ao passar pelo controle. Nos menus, basta a letra.
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
-Shift+Tab no campo de mensagem — Volta ao histórico, na mais antiga não lida. Sem não lidas, na mais recente.
+Shift+Tab no campo de mensagem — Volta para as mensagens, na que estava selecionada. Na primeira vez, para na mais antiga não lida; sem não lidas, na mais recente.
 Ctrl+R — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
 Gravar áudio do sistema — Enter, Espaço ou Ctrl+Shift+R abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
 Espaço — Pausa/retoma a gravação de voz.
@@ -35,14 +36,15 @@ Ctrl+E — Encaminha as mensagens selecionadas.
 Ctrl+T — Transcreve a mensagem de voz selecionada.
 Delete — Apaga as mensagens selecionadas.
 Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
-V — Alterna a velocidade de reprodução da mensagem de áudio.
+V / Shift+V — Aumenta / diminui a velocidade dos áudios e vídeos (1x, 1,25x, 1,5x, 1,75x, 2x). Fica salva para os próximos; a voz tem a sua, e os arquivos de áudio e vídeos, outra.
 T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
 @ no campo — Abre as menções. Setas escolhem, Enter ou Tab confirma, Esc fecha.
 Mensagens fixadas — Enter vai até a mensagem; Delete desafixa.
 Ctrl+V — Cola texto ou arquivo no campo de mensagem.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
-Alt+R — Responde a mensagem selecionada.
+Alt+R — Responde a mensagem selecionada. A mensagem continua selecionada na lista.
+Alt+Shift+Q — Numa resposta, vai para a mensagem respondida (também na tecla Aplicação).
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
@@ -54,7 +56,7 @@ Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
 Ctrl+Shift+E — Abre o seletor de emojis na conversa.
-Shift+Tab nas mensagens — Vai para "N mensagens não lidas"; outro Shift+Tab segue para a comunidade, as fixadas ou o nome.
+Shift+Tab nas mensagens — Vai para a comunidade, as fixadas ou o nome do contato ou do grupo.
 Setas no nome do contato — Direita/baixo e esquerda/cima percorrem: nome, Chamada de voz e Chamada de vídeo.
 Enter no nome do contato ou do grupo — Abre Dados do contato ou Dados do grupo (Esc fecha); Enter numa chamada — Liga.
 Em Dados do contato — Setas percorrem as linhas; Enter ou Espaço aciona; Esc fecha.
@@ -130,10 +132,11 @@ Contacts in a chat — Attach, Contact sends one or more contacts: Space selects
 Scheduled messages — Appears in the Attach menu only while at least one is pending. From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off; otherwise LiteZapp must be open.
 Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
+Alt+letter — Activates the button or goes to the field with that underlined letter. The screen reader says the letter on each control. In menus, the letter alone is enough.
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
 Enter — Opens the selected chat; on a message, sends the text.
 Shift+Enter — Inserts a new line in the message field.
-Shift+Tab in the message field — Returns to the history, at the oldest unread message. With none unread, at the newest.
+Shift+Tab in the message field — Returns to the messages, at the one that was selected. The first time, it stops at the oldest unread message; with none unread, at the newest.
 Ctrl+R — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
 Record system audio — Enter, Space, or Ctrl+Shift+R opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
 Space — Pauses or resumes voice recording.
@@ -143,14 +146,15 @@ Ctrl+E — Forwards the selected messages.
 Ctrl+T — Transcribes the selected voice message.
 Delete — Deletes the selected messages.
 Ctrl+Home / Ctrl+End — Goes to the oldest / newest message.
-V — Changes the playback speed of the audio message.
+V / Shift+V — Raises / lowers the speed of audio and videos (1x, 1.25x, 1.5x, 1.75x, 2x). It is saved for the next ones; voice messages have their own speed, and audio files and videos another.
 T — Reads the current audio position.
 R — Replies to the selected message.
 @ in the field — Opens mentions. Arrows choose, Enter or Tab confirms, Esc closes.
 Pinned messages — Enter jumps to the message; Delete unpins it.
 Ctrl+V — Pastes text or a file into the message field.
 1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
-Alt+R — Replies to the selected message.
+Alt+R — Replies to the selected message. The message stays selected in the list.
+Alt+Shift+Q — On a reply, goes to the quoted message (also in the Application key menu).
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
 Enter or Space on Play video (the line above a message with a YouTube, TikTok, Instagram, or similar link) — Plays the video in the chat itself; the button becomes Pause. Has to be turned on in Settings, Playback category.
@@ -161,7 +165,7 @@ Application key (or Shift+F10) — Opens options for the chat or the selected me
 Application key on a chat in the list — The first option is Contact info or Group info.
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
 Ctrl+Shift+E — Opens the emoji picker in the chat.
-Shift+Tab in messages — Goes to "N unread messages"; another Shift+Tab continues to the community, pinned messages, or the name.
+Shift+Tab in messages — Goes to the community, the pinned messages, or the contact or group name.
 Arrows on the contact name — Right/down and left/up move through: name, Voice call, and Video call.
 Enter on the contact or group name — Opens Contact info or Group info (Esc closes); Enter on a call — Calls.
 In Contact info — Arrows move through the lines; Enter or Space activates; Esc closes.
@@ -237,10 +241,11 @@ Contactos en el chat — Adjuntar, Contacto envía uno o más contactos: Espacio
 Mensajes programados — Aparece en el menú Adjuntar solo mientras haya alguno pendiente. De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada; si no, LiteZapp debe estar abierto.
 Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
+Alt+letra — Activa el botón o va al campo con esa letra subrayada. El lector de pantalla dice la letra en cada control. En los menús, basta la letra.
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
-Shift+Tab en el campo de mensaje — Vuelve al historial, en el no leído más antiguo. Sin no leídos, en el más reciente.
+Shift+Tab en el campo de mensaje — Vuelve a los mensajes, en el que estaba seleccionado. La primera vez, se detiene en el no leído más antiguo; sin no leídos, en el más reciente.
 Ctrl+R — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
 Grabar audio del sistema — Enter, Espacio o Ctrl+Shift+R abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.
 Espacio — Pausa o reanuda la grabación de voz.
@@ -250,14 +255,15 @@ Ctrl+E — Reenvía los mensajes seleccionados.
 Ctrl+T — Transcribe el mensaje de voz seleccionado.
 Supr — Elimina los mensajes seleccionados.
 Ctrl+Inicio / Ctrl+Fin — Va al mensaje más antiguo / más reciente.
-V — Cambia la velocidad de reproducción del mensaje de audio.
+V / Shift+V — Aumenta / reduce la velocidad de los audios y videos (1x, 1,25x, 1,5x, 1,75x, 2x). Queda guardada para los siguientes; la voz tiene la suya, y los archivos de audio y videos, otra.
 T — Lee la posición actual del audio.
 R — Responde al mensaje seleccionado.
 @ en el campo — Abre las menciones. Las flechas eligen, Enter o Tab confirma, Esc cierra.
 Mensajes fijados — Enter va hasta el mensaje; Supr lo desfija.
 Ctrl+V — Pega texto o un archivo en el campo de mensaje.
 1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
-Alt+R — Responde el mensaje seleccionado.
+Alt+R — Responde el mensaje seleccionado. El mensaje sigue seleccionado en la lista.
+Alt+Shift+Q — En una respuesta, va al mensaje respondido (también en la tecla Aplicación).
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
 Enter o Espacio en Reproducir video (la línea encima del mensaje con un enlace de YouTube, TikTok, Instagram y otros) — Reproduce el video en el propio chat; el botón pasa a Pausar. Hay que activarlo en Ajustes, categoría Reproducción.
@@ -268,7 +274,7 @@ Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje sel
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
 Ctrl+Shift+E — Abre el selector de emojis en el chat.
-Shift+Tab en los mensajes — Va a "N mensajes no leídos"; otro Shift+Tab sigue a la comunidad, los fijados o el nombre.
+Shift+Tab en los mensajes — Va a la comunidad, los fijados o el nombre del contacto o del grupo.
 Flechas en el nombre del contacto — Derecha/abajo e izquierda/arriba recorren: nombre, Llamada de voz y Llamada de video.
 Enter en el nombre del contacto o del grupo — Abre Datos del contacto o Datos del grupo (Esc cierra); Enter en una llamada — Llama.
 En Datos del contacto — Las flechas recorren las líneas; Enter o Espacio activa; Esc cierra.
@@ -340,6 +346,10 @@ proc ajudaAtalhosAberta*(): bool =
   ## mensagens (sem os atalhos da tela de chat), senão Esc ali rouba o foco e atalhos somem.
   hwndAjuda != 0 and IsWindowVisible(hwndAjuda) != 0
 
+proc tratarTeclaAjuda*(msg: ptr MSG): bool =
+  ## Tab, Enter e Alt+letra dentro da janela de atalhos.
+  hwndAjuda != 0 and IsDialogMessage(hwndAjuda, msg) != 0
+
 proc fecharAjudaAtalhos*() =
   if hwndAjuda != 0: discard DestroyWindow(hwndAjuda)
 
@@ -396,6 +406,8 @@ proc mostrarAjudaAtalhos*(janelaPai: HWND) =
   hwndBotaoAjuda = CreateWindowExW(0, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
     616, 528, 116, 30, hwndAjuda, cast[HMENU](ID_AJUDA_FECHAR), inst, nil)
+  definirNomeAcessivel(hwndCampoAjuda, t("Lista de atalhos", "List of shortcuts", "Lista de atajos"))
+  darTeclas(hwndAjuda)
   discard SetFocus(hwndCampoAjuda)
   discard ShowWindow(hwndAjuda, SW_SHOW)
   discard UpdateWindow(hwndAjuda)

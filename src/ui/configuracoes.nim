@@ -27,6 +27,7 @@ const
   CLASSE = "LitZapConfiguracoesClass"
   ID_TAB = 1
   LARGURA = 640
+  LARGURA_QUADRO = LARGURA - 32   ## quadros dos grupos, de margem a margem
   ALTURA_RODAPE = 44   ## faixa fixa no fim da janela com os botões OK/Cancelar, fora das abas
   ALTURA = 620 + ALTURA_RODAPE
   N_ABAS = 7
@@ -154,14 +155,14 @@ var
                                          ## enquanto o som selecionado continuar sendo o mesmo
   # Controles da aba Dispositivos de Som
   hwndCbSaida, hwndCbEntrada, hwndBtnAtualizarDisp, hwndBtnTestarMic, hwndProgressMic: HWND
-  hwndLblSaida, hwndLblEntrada, hwndLblTesteMic: HWND
+  hwndLblSaida, hwndLblEntrada: HWND
   dispositivosSaidaCombo, dispositivosEntradaCombo: seq[string]   ## índice 0 = "" (padrão)
   testandoMic = false
   silenciarListaSons = false
   # Rodapé
   hwndBtnOk, hwndBtnCancelar: HWND
   hwndChkVideoLink: HWND
-  hwndChkBaixarMidias, hwndLblMidia, hwndLblVersao, hwndLblSobre, hwndLblCreditos: HWND
+  hwndChkBaixarMidias, hwndLblMidia, hwndEditMidia, hwndLblVersao, hwndLblSobre: HWND
   hwndBtnDev: array[4, HWND]
   # Controles da aba Transcrições
   hwndChkTranscrever, hwndCbTransMotor, hwndCbTransQualid, hwndBtnTransChave, hwndCbTransIdioma: HWND
@@ -169,6 +170,13 @@ var
   hwndLblTransAuto, hwndCbTransAuto: HWND
   qualidadePendente = false   ## qualidade trocada e o download ainda não pedido (pede ao sair da caixa)
   autoAoEntrar = -1           ## "Transcrever automaticamente" quando o foco entrou na caixa (o aviso compara com ela)
+
+type
+  GrupoCfg = enum   ## quadros das abas: o leitor de tela diz o nome do quadro ao entrar nos controles dele
+    gcAparencia, gcInicio, gcAvisos, gcAtalho, gcVolumes, gcSons, gcDispositivos, gcTesteMic,
+    gcPastaMidia, gcLimpeza, gcTranscricao, gcCreditos
+
+var hwndGrupo: array[GrupoCfg, HWND]
 
 type
   SnapshotConfig = object
@@ -193,6 +201,21 @@ proc nomesAbas(): array[N_ABAS, string] =
    t("Reprodução", "Playback", "Reproducción"),
    t("Transcrições", "Transcripts", "Transcripciones"),
    t("Sobre", "About", "Acerca de")]
+
+proc nomeGrupo(g: GrupoCfg): string =
+  case g
+  of gcAparencia: t("Idioma e aparência", "Language and appearance", "Idioma y apariencia")
+  of gcInicio: t("Abrir e fechar o programa", "Opening and closing the program", "Abrir y cerrar el programa")
+  of gcAvisos: t("Avisos e atualizações", "Notices and updates", "Avisos y actualizaciones")
+  of gcAtalho: t("Atalho para mostrar a janela", "Shortcut to show the window", "Atajo para mostrar la ventana")
+  of gcVolumes: t("Volumes", "Volumes", "Volúmenes")
+  of gcSons: t("Sons do programa", "Program sounds", "Sonidos del programa")
+  of gcDispositivos: t("Dispositivos", "Devices", "Dispositivos")
+  of gcTesteMic: t("Teste do microfone", "Microphone test", "Prueba del micrófono")
+  of gcPastaMidia: t("Pasta das mídias", "Media folder", "Carpeta de archivos")
+  of gcLimpeza: t("Limpeza", "Cleanup", "Limpieza")
+  of gcTranscricao: t("Como transcrever", "How to transcribe", "Cómo transcribir")
+  of gcCreditos: t("Desenvolvido por", "Developed by", "Desarrollado por")
 
 proc nomesTemas(): array[3, string] =
   [t("Claro", "Light", "Claro"),
@@ -239,6 +262,7 @@ proc encherCombo(cb: HWND, itens: openArray[string], sel: int) =
   discard SendMessageW(cb, CB_SETCURSEL, max(0, sel).WPARAM, 0)
 
 proc textoSobre(): string
+proc textoCampoAtalho(): string
 
 proc aplicarTextosConfiguracoes() =
   if hwndCfg == 0: return
@@ -250,6 +274,8 @@ proc aplicarTextosConfiguracoes() =
     item.mask = 0x0001
     item.pszText = cast[pointer](w[0].addr)
     discard SendMessageW(hwndTabs, 0x133F, i.WPARAM, cast[LPARAM](item.addr))
+  for g in GrupoCfg:
+    if hwndGrupo[g] != 0: setWinText(hwndGrupo[g], nomeGrupo(g))
   if hwndLblIdioma != 0: setWinText(hwndLblIdioma, t("Idioma", "Language", "Idioma"))
   if hwndChkAutostart != 0: setWinText(hwndChkAutostart, t("Abrir o LiteZapp ao iniciar o Windows", "Open LiteZapp when Windows starts", "Abrir LiteZapp al iniciar Windows"))
   if hwndChkMinimizar != 0: setWinText(hwndChkMinimizar, t("Minimizar para a bandeja ao fechar", "Minimize to the tray when closing", "Minimizar a la bandeja al cerrar"))
@@ -259,7 +285,8 @@ proc aplicarTextosConfiguracoes() =
   if hwndChkAutoUpdate != 0: setWinText(hwndChkAutoUpdate, t("Verificar atualizações automaticamente", "Check for updates automatically", "Buscar actualizaciones automáticamente"))
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
-  if hwndLblAtalho != 0: setWinText(hwndLblAtalho, t("Atalho para mostrar a janela", "Shortcut to show the window", "Atajo para mostrar la ventana"))
+  if hwndLblAtalho != 0: setWinText(hwndLblAtalho, t("Atalho atual", "Current shortcut", "Atajo actual"))
+  if hwndEditAtalho != 0: setWinText(hwndEditAtalho, textoCampoAtalho())
   if hwndBtnDefinirAtalho != 0: setWinText(hwndBtnDefinirAtalho, t("Definir atalho", "Set shortcut", "Definir atajo"))
   if hwndBtnLimparAtalho != 0: setWinText(hwndBtnLimparAtalho, t("Limpar atalho", "Clear shortcut", "Quitar atajo"))
   atualizarCampoAtalho()
@@ -280,14 +307,13 @@ proc aplicarTextosConfiguracoes() =
   if hwndLblSaida != 0: setWinText(hwndLblSaida, t("Dispositivo de saída", "Output device", "Dispositivo de salida"))
   if hwndLblEntrada != 0: setWinText(hwndLblEntrada, t("Dispositivo de entrada (microfone)", "Input device (microphone)", "Dispositivo de entrada (micrófono)"))
   if hwndBtnAtualizarDisp != 0: setWinText(hwndBtnAtualizarDisp, t("Atualizar dispositivos", "Refresh devices", "Actualizar dispositivos"))
-  if hwndLblTesteMic != 0: setWinText(hwndLblTesteMic, t("Teste do microfone", "Microphone test", "Prueba del micrófono"))
   if hwndBtnTestarMic != 0: setWinText(hwndBtnTestarMic, t("Testar microfone", "Test microphone", "Probar micrófono"))
   if hwndChkBaixarMidias != 0: setWinText(hwndChkBaixarMidias, t("Baixar mídias automaticamente", "Download media automatically", "Descargar archivos automáticamente"))
   if hwndChkVideoLink != 0: setWinText(hwndChkVideoLink, t("Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)", "Try to play videos from links (YouTube, TikTok, and others)", "Intentar reproducir videos desde el enlace (YouTube, TikTok y otros)"))
   if hwndLblMidia != 0: setWinText(hwndLblMidia, t(
-    "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
-    "Folder where LiteZapp keeps media downloaded from WhatsApp:",
-    "Carpeta donde LiteZapp guarda los archivos descargados de WhatsApp:"))
+    "Onde ficam as mídias baixadas do WhatsApp",
+    "Where media downloaded from WhatsApp is kept",
+    "Dónde se guardan los archivos descargados de WhatsApp"))
   let btnAbrir = GetDlgItem(hwndCfg, ID_BTN_ABRIR_PASTA_MIDIA)
   if btnAbrir != 0: setWinText(btnAbrir, t("Abrir pasta", "Open folder", "Abrir carpeta"))
   let btnLimpar = GetDlgItem(hwndCfg, ID_BTN_LIMPAR_MIDIA)
@@ -313,12 +339,13 @@ proc aplicarTextosConfiguracoes() =
   if hwndLblSobre != 0: setWinText(hwndLblSobre, textoSobre())
   let btnVer = GetDlgItem(hwndCfg, ID_BTN_VERIFICAR_AGORA)
   if btnVer != 0: setWinText(btnVer, t("Verificar atualizações agora", "Check for updates now", "Buscar actualizaciones ahora"))
-  if hwndLblCreditos != 0: setWinText(hwndLblCreditos, t("Desenvolvido por:", "Developed by:", "Desarrollado por:"))
   for i, dev in DESENVOLVEDORES:
     if hwndBtnDev[i] != 0:
       setWinText(hwndBtnDev[i], dev[0] & t(" — abrir GitHub", " — open GitHub", " — abrir GitHub"))
   if hwndBtnOk != 0: setWinText(hwndBtnOk, "OK")
   if hwndBtnCancelar != 0: setWinText(hwndBtnCancelar, t("Cancelar", "Cancel", "Cancelar"))
+  if hwndCbArquivoSel != 0: definirNomeAcessivel(hwndCbArquivoSel, t("Arquivo do som", "Sound file", "Archivo del sonido"))
+  darTeclas(hwndCfg)
 
 proc centralizar(hwnd, hOwner: HWND, w, h: int) =
   var rc: RECT
@@ -336,7 +363,7 @@ proc mostrarBotoesTranscricao(abaVisivel: bool) =
   if hwndCbTransQualid == 0: return
   let ligada = abaVisivel and transcricaoLigada()
   let vis: int32 = if ligada: SW_SHOW else: SW_HIDE
-  for h in [hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma,
+  for h in [hwndGrupo[gcTranscricao], hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma,
             hwndLblTransAuto, hwndCbTransAuto]:
     discard ShowWindow(h, vis)
   let online = transcricaoOnline()
@@ -344,6 +371,7 @@ proc mostrarBotoesTranscricao(abaVisivel: bool) =
   discard ShowWindow(hwndLblTransQualid, noPc)
   discard ShowWindow(hwndCbTransQualid, noPc)
   discard ShowWindow(hwndBtnTransChave, if ligada and online: SW_SHOW else: SW_HIDE)
+  if abaVisivel: darTeclas(hwndCfg)
 
 proc mostrarAba(indice: int) =
   for i, pagina in paginas:
@@ -353,6 +381,7 @@ proc mostrarAba(indice: int) =
   mostrarBotoesTranscricao(indice == ABA_TRANSCRICAO)
   if indice != ABA_SONS and hwndCbArquivoSel != 0:
     discard ShowWindow(hwndCbArquivoSel, SW_HIDE)   # fora de `paginas`: "Alterar som" é quem o mostra
+  darTeclas(hwndCfg)   # Alt+letra de cada controle da aba
 
 proc avancarAba(passo: int) =
   ## Ctrl+Tab (passo 1) e Ctrl+Shift+Tab (passo -1) trocam a categoria sem depender das setas.
@@ -419,8 +448,7 @@ proc textoCampoAtalho(): string =
              "Press the shortcut keys. Esc cancels.",
              "Pulse las teclas del atajo. Esc cancela.")
   let at = config.atalhoMostrar()
-  t("Atalho para mostrar a janela: ", "Shortcut to show the window: ", "Atajo para mostrar la ventana: ") &
-    textoAtalhoMostrar(at.mods, at.tecla)
+  textoAtalhoMostrar(at.mods, at.tecla)   # o que é vem do quadro e do rótulo
 
 proc atualizarCampoAtalho() =
   if hwndEditAtalho != 0: setWinText(hwndEditAtalho, textoCampoAtalho())
@@ -913,7 +941,7 @@ proc tratarComandoRodape(id, code: int) =
       baixarQualidadePendente()
       confirmarAutoPesado()
       discard PostMessageW(hwndCfg, WM_CLOSE, 0, 0)
-  of ID_BTN_CANCELAR:
+  of ID_BTN_CANCELAR, IDCANCEL:   # IDCANCEL: o Esc, que o IsDialogMessage transforma nisto
     if code == BN_CLICKED:
       restaurarSnapshot(snapshotAbertura)
       discard PostMessageW(hwndCfg, WM_CLOSE, 0, 0)
@@ -1004,6 +1032,17 @@ proc rotulo(hwnd: HINSTANCE, pai: HWND, texto: string, x, y, w, h: int): HWND =
   CreateWindowW("STATIC", texto, WS_CHILD or SS_LEFT, x.int32, y.int32, w.int32, h.int32,
     pai, 0, hwnd, nil)
 
+proc grupo(hInst: HINSTANCE, pai: HWND, g: GrupoCfg, x, y, w, h: int): HWND =
+  ## Quadro com nome. Criado antes dos controles dele (e cobrindo a área deles): é assim que o leitor de tela
+  ## sabe de qual quadro cada controle é.
+  result = CreateWindowW("BUTTON", nomeGrupo(g), WS_CHILD or WS_GROUP or BS_GROUPBOX,
+    x.int32, y.int32, w.int32, h.int32, pai, 0, hInst, nil)
+  hwndGrupo[g] = result
+
+proc iniciarGrupo(h: HWND) =
+  ## Primeiro controle de cada bloco: as setas não passam de um quadro para o outro.
+  discard SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) or WS_GROUP.LONG_PTR)
+
 proc checkbox(hwnd: HINSTANCE, pai: HWND, texto: string, id, x, y, w: int): HWND =
   CreateWindowW("BUTTON", texto, WS_CHILD or WS_TABSTOP or BS_AUTOCHECKBOX,
     x.int32, y.int32, w.int32, 22, pai, cast[HMENU](id), hwnd, nil)
@@ -1023,16 +1062,18 @@ proc trackbarVolume(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
 
 proc criarAbaSons(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  result = @[]
-  hwndLblVolGeral = rotulo(hInst, pai, "Volume geral", 16, y0 + 4, 150, 20)
-  hwndTrackVolGeral = trackbarVolume(hInst, pai, ID_TRACK_VOL_GERAL, 170, y0, 280)
-  hwndLblVolLigacao = rotulo(hInst, pai, "Volume do toque de ligação", 16, y0 + 40, 150, 34)
-  hwndTrackVolLigacao = trackbarVolume(hInst, pai, ID_TRACK_VOL_LIGACAO, 170, y0 + 36, 280)
+  result = @[grupo(hInst, pai, gcVolumes, 8, y0, LARGURA_QUADRO, 96)]
+  hwndLblVolGeral = rotulo(hInst, pai, "Volume geral", 16, y0 + 24, 150, 20)
+  hwndTrackVolGeral = trackbarVolume(hInst, pai, ID_TRACK_VOL_GERAL, 170, y0 + 20, 280)
+  hwndLblVolLigacao = rotulo(hInst, pai, "Volume do toque de ligação", 16, y0 + 56, 150, 34)
+  hwndTrackVolLigacao = trackbarVolume(hInst, pai, ID_TRACK_VOL_LIGACAO, 170, y0 + 56, 280)
+  iniciarGrupo(hwndLblVolGeral)
   result.add [hwndLblVolGeral, hwndTrackVolGeral, hwndLblVolLigacao, hwndTrackVolLigacao]
 
   # Lista única dos sons: setas (ou clique) andam item a item e tocam cada um na hora (LBN_SELCHANGE
   # em tratarComandoSons). Tab sai da lista normalmente — vai para a checkbox e depois "Alterar som".
-  let yLista = y0 + 84
+  let yLista = y0 + 124
+  result.add grupo(hInst, pai, gcSons, 8, y0 + 104, LARGURA_QUADRO, 230)
   hwndLblListaSons = rotulo(hInst, pai, "Sons (setas para ouvir cada um)", 16, yLista, 250, 20)
   hwndListaSons = CreateWindowW("LISTBOX", "",
     WS_CHILD or WS_TABSTOP or WS_VSCROLL or WS_BORDER or LBS_NOTIFY or LBS_HASSTRINGS,
@@ -1056,6 +1097,7 @@ proc criarAbaSons(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   # hwndCbArquivoSel não entra em `result`: mostrarAba troca de aba com ShowWindow incondicional, e
   # ele só deve aparecer quando "Alterar som" o abre (CBN_CLOSEUP, em tratarComandoSons, escondendo-o
   # de novo) — nunca por troca de aba.
+  iniciarGrupo(hwndLblListaSons)
   result.add [hwndLblListaSons, hwndListaSons, hwndChkSomSel, hwndBtnAlterarSom]
 
 proc progressBar(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
@@ -1065,36 +1107,44 @@ proc progressBar(hwnd: HINSTANCE, pai: HWND, id, x, y, w: int): HWND =
 
 proc criarAbaDispositivos(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  hwndLblSaida = rotulo(hInst, pai, "Dispositivo de saída", 16, y0 + 2, 200, 20)
-  hwndCbSaida = comboboxLista(hInst, pai, ID_CB_SAIDA, 16, y0 + 24, 300, @[textoDispPadrao()])
-  hwndLblEntrada = rotulo(hInst, pai, "Dispositivo de entrada (microfone)", 16, y0 + 60, 260, 20)
-  hwndCbEntrada = comboboxLista(hInst, pai, ID_CB_ENTRADA, 16, y0 + 82, 300, @[textoDispPadrao()])
+  let quadro = grupo(hInst, pai, gcDispositivos, 8, y0, LARGURA_QUADRO, 172)
+  hwndLblSaida = rotulo(hInst, pai, "Dispositivo de saída", 16, y0 + 20, 260, 20)
+  hwndCbSaida = comboboxLista(hInst, pai, ID_CB_SAIDA, 16, y0 + 42, 300, @[textoDispPadrao()])
+  hwndLblEntrada = rotulo(hInst, pai, "Dispositivo de entrada (microfone)", 16, y0 + 76, 260, 20)
+  hwndCbEntrada = comboboxLista(hInst, pai, ID_CB_ENTRADA, 16, y0 + 98, 300, @[textoDispPadrao()])
   hwndBtnAtualizarDisp = CreateWindowW("BUTTON", "Atualizar dispositivos",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 118).int32, 190, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 134).int32, 190, 28,
     pai, cast[HMENU](ID_BTN_ATUALIZAR_DISP), hInst, nil)
-  hwndLblTesteMic = rotulo(hInst, pai, "Teste do microfone", 16, y0 + 160, 200, 20)
+  let quadroMic = grupo(hInst, pai, gcTesteMic, 8, y0 + 182, LARGURA_QUADRO, 62)
   hwndBtnTestarMic = CreateWindowW("BUTTON", "Testar microfone",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 182).int32, 160, 28,
+    WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON, 16, (y0 + 204).int32, 160, 28,
     pai, cast[HMENU](ID_BTN_TESTAR_MIC), hInst, nil)
-  result = @[hwndLblSaida, hwndCbSaida, hwndLblEntrada, hwndCbEntrada, hwndBtnAtualizarDisp,
-             hwndLblTesteMic, hwndBtnTestarMic]
+  iniciarGrupo(hwndLblSaida)
+  result = @[quadro, hwndLblSaida, hwndCbSaida, hwndLblEntrada, hwndCbEntrada, hwndBtnAtualizarDisp,
+             quadroMic, hwndBtnTestarMic]
 
 proc criarAbaMidia(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   hwndChkBaixarMidias = checkbox(hInst, pai, "Baixar mídias automaticamente", ID_CHK_BAIXAR_MIDIAS, 16, y0, 440)
   marcarCheckbox(hwndChkBaixarMidias, config.baixarMidiasAuto())
-  hwndLblMidia = rotulo(hInst, pai, "Pasta onde o LiteZapp guarda as mídias baixadas do WhatsApp:",
-    16, y0 + 36, 500, 20)
-  let lblCaminho = rotulo(hInst, pai, midia.pastaMidia(), 16, y0 + 60, 500, 20)
+  let quadroPasta = grupo(hInst, pai, gcPastaMidia, 8, y0 + 34, LARGURA_QUADRO, 110)
+  hwndLblMidia = rotulo(hInst, pai, "Onde ficam as mídias baixadas do WhatsApp", 16, y0 + 54, 500, 20)
+  # Campo só de leitura: entra no Tab, então o caminho pode ser lido e copiado pelo teclado.
+  hwndEditMidia = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", midia.pastaMidia(),
+    WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL,
+    16, (y0 + 76).int32, (LARGURA_QUADRO - 20).int32, 26, pai, 0, hInst, nil)
   let btnAbrir = CreateWindowW("BUTTON", "Abrir pasta", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
-    16, (y0 + 92).int32, 150, 28, pai, cast[HMENU](ID_BTN_ABRIR_PASTA_MIDIA), hInst, nil)
+    16, (y0 + 108).int32, 150, 28, pai, cast[HMENU](ID_BTN_ABRIR_PASTA_MIDIA), hInst, nil)
+  let quadroLimpeza = grupo(hInst, pai, gcLimpeza, 8, y0 + 154, LARGURA_QUADRO, 62)
   let btnLimpar = CreateWindowW("BUTTON", "Limpar mídia baixada",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 176, (y0 + 92).int32, 190, 28,
+    WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON, 16, (y0 + 176).int32, 220, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_MIDIA), hInst, nil)
   let btnLimparTodas = CreateWindowW("BUTTON", "Limpar todas as conversas",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 376, (y0 + 92).int32, 200, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 246, (y0 + 176).int32, 220, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_TODAS), hInst, nil)
-  result = @[hwndChkBaixarMidias, hwndLblMidia, lblCaminho, btnAbrir, btnLimpar, btnLimparTodas]
+  iniciarGrupo(hwndLblMidia)
+  result = @[hwndChkBaixarMidias, quadroPasta, hwndLblMidia, hwndEditMidia, btnAbrir,
+             quadroLimpeza, btnLimpar, btnLimparTodas]
 
 proc criarAbaReproducao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndChkVideoLink = checkbox(hInst, pai, "Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)",
@@ -1106,16 +1156,18 @@ proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   let larg = LARGURA - 48
   hwndChkTranscrever = checkbox(hInst, pai, "Transcrever mensagens de voz", ID_CHK_TRANSCREVER, 16, y0, 440)
-  hwndLblTransMotor = rotulo(hInst, pai, "Onde transcrever", 16, y0 + 36, larg, 20)
-  hwndCbTransMotor = comboboxLista(hInst, pai, ID_CB_TRANS_MOTOR, 16, y0 + 58, larg, newSeq[string]())
-  hwndLblTransQualid = rotulo(hInst, pai, "Qualidade no computador", 16, y0 + 96, larg, 20)
-  hwndCbTransQualid = comboboxLista(hInst, pai, ID_CB_TRANS_QUALID, 16, y0 + 118, larg, newSeq[string]())
+  discard grupo(hInst, pai, gcTranscricao, 8, y0 + 30, LARGURA_QUADRO, 252)   # até a caixa "Transcrever automaticamente"
+  hwndLblTransMotor = rotulo(hInst, pai, "Onde transcrever", 16, y0 + 50, larg, 20)
+  iniciarGrupo(hwndLblTransMotor)
+  hwndCbTransMotor = comboboxLista(hInst, pai, ID_CB_TRANS_MOTOR, 16, y0 + 72, larg, newSeq[string]())
+  hwndLblTransQualid = rotulo(hInst, pai, "Qualidade no computador", 16, y0 + 106, larg, 20)
+  hwndCbTransQualid = comboboxLista(hInst, pai, ID_CB_TRANS_QUALID, 16, y0 + 128, larg, newSeq[string]())
   hwndBtnTransChave = CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT,
-    16, (y0 + 110).int32, larg.int32, 30, pai, cast[HMENU](ID_BTN_TRANS_CHAVE), hInst, nil)
-  hwndLblTransIdioma = rotulo(hInst, pai, "Idioma da maioria das mensagens que você recebe", 16, y0 + 156, larg, 20)
-  hwndCbTransIdioma = comboboxLista(hInst, pai, ID_CB_TRANS_IDIOMA, 16, y0 + 178, larg, newSeq[string]())
-  hwndLblTransAuto = rotulo(hInst, pai, "Transcrever automaticamente todas as mensagens de voz", 16, y0 + 216, larg, 20)
-  hwndCbTransAuto = comboboxLista(hInst, pai, ID_CB_TRANS_AUTO, 16, y0 + 238, larg, newSeq[string]())
+    16, (y0 + 122).int32, larg.int32, 30, pai, cast[HMENU](ID_BTN_TRANS_CHAVE), hInst, nil)
+  hwndLblTransIdioma = rotulo(hInst, pai, "Idioma da maioria das mensagens que você recebe", 16, y0 + 164, larg, 20)
+  hwndCbTransIdioma = comboboxLista(hInst, pai, ID_CB_TRANS_IDIOMA, 16, y0 + 186, larg, newSeq[string]())
+  hwndLblTransAuto = rotulo(hInst, pai, "Transcrever automaticamente todas as mensagens de voz", 16, y0 + 222, larg, 20)
+  hwndCbTransAuto = comboboxLista(hInst, pai, ID_CB_TRANS_AUTO, 16, y0 + 244, larg, newSeq[string]())
   # Só a caixa "Transcrever" fica em `paginas`: as escolhas dependem dela (mostrarBotoesTranscricao).
   result = @[hwndChkTranscrever]
 
@@ -1170,42 +1222,49 @@ proc criarAbaSobre(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let btnVerificar = CreateWindowW("BUTTON", "Verificar atualizações agora",
     WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 320).int32, 240, 28,
     pai, cast[HMENU](ID_BTN_VERIFICAR_AGORA), hInst, nil)
-  hwndLblCreditos = rotulo(hInst, pai, "Desenvolvido por:", 16, y0 + 360, 300, 20)
-  result = @[hwndLblVersao, hwndLblSobre, btnVerificar, hwndLblCreditos]
+  let quadro = grupo(hInst, pai, gcCreditos, 8, y0 + 358, LARGURA_QUADRO, 30 + DESENVOLVEDORES.len * 34)
+  result = @[hwndLblVersao, hwndLblSobre, btnVerificar, quadro]
   for i, dev in DESENVOLVEDORES:
     let btn = CreateWindowW("BUTTON", dev[0] & " — abrir GitHub",
-      WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 388 + i * 34).int32, 320, 28,
+      WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 380 + i * 34).int32, 320, 28,
       pai, cast[HMENU](ID_BTN_DEV_BASE + i), hInst, nil)
+    if i == 0: iniciarGrupo(btn)
     hwndBtnDev[i] = btn
     result.add btn
 
 proc criarAbaGeral(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
-  hwndLblIdioma = rotulo(hInst, pai, "Idioma", 16, y0 + 2, 200, 20)
-  hwndCbIdioma = comboboxLista(hInst, pai, ID_CB_IDIOMA, 160, y0, 220, IDIOMAS_TEXTO)
-  hwndChkAutostart = checkbox(hInst, pai, "Abrir o LiteZapp ao iniciar o Windows", ID_CHK_AUTOSTART, 16, y0 + 34, 440)
-  hwndChkMinimizar = checkbox(hInst, pai, "Minimizar para a bandeja ao fechar", ID_CHK_MINIMIZAR, 16, y0 + 62, 440)
-  hwndChkConfirmar = checkbox(hInst, pai, "Confirmar antes de sair do LiteZapp", ID_CHK_CONFIRMAR, 16, y0 + 90, 440)
-  hwndLblTema = rotulo(hInst, pai, "Tema", 16, y0 + 126, 200, 20)
-  hwndCbTema = comboboxLista(hInst, pai, ID_CB_TEMA, 160, y0 + 124, 220, nomesTemas())
-  hwndChkAutoUpdate = checkbox(hInst, pai, "Verificar atualizações automaticamente", ID_CHK_AUTO_UPDATE, 16, y0 + 158, 440)
-  hwndChkNotificacao = checkbox(hInst, pai, "Mostrar notificação ao receber mensagem", ID_CHK_NOTIFICACAO, 16, y0 + 186, 440)
-  hwndLblAtalho = rotulo(hInst, pai, "Atalho para mostrar a janela", 16, y0 + 220, 500, 20)
+  let quadroAparencia = grupo(hInst, pai, gcAparencia, 8, y0, LARGURA_QUADRO, 84)
+  hwndLblIdioma = rotulo(hInst, pai, "Idioma", 16, y0 + 22, 140, 20)
+  hwndCbIdioma = comboboxLista(hInst, pai, ID_CB_IDIOMA, 160, y0 + 20, 220, IDIOMAS_TEXTO)
+  hwndLblTema = rotulo(hInst, pai, "Tema", 16, y0 + 54, 140, 20)
+  hwndCbTema = comboboxLista(hInst, pai, ID_CB_TEMA, 160, y0 + 52, 220, nomesTemas())
+  let quadroInicio = grupo(hInst, pai, gcInicio, 8, y0 + 92, LARGURA_QUADRO, 106)
+  hwndChkAutostart = checkbox(hInst, pai, "Abrir o LiteZapp ao iniciar o Windows", ID_CHK_AUTOSTART, 16, y0 + 112, 440)
+  hwndChkMinimizar = checkbox(hInst, pai, "Minimizar para a bandeja ao fechar", ID_CHK_MINIMIZAR, 16, y0 + 140, 440)
+  hwndChkConfirmar = checkbox(hInst, pai, "Confirmar antes de sair do LiteZapp", ID_CHK_CONFIRMAR, 16, y0 + 168, 440)
+  let quadroAvisos = grupo(hInst, pai, gcAvisos, 8, y0 + 206, LARGURA_QUADRO, 78)
+  hwndChkAutoUpdate = checkbox(hInst, pai, "Verificar atualizações automaticamente", ID_CHK_AUTO_UPDATE, 16, y0 + 226, 440)
+  hwndChkNotificacao = checkbox(hInst, pai, "Mostrar notificação ao receber mensagem", ID_CHK_NOTIFICACAO, 16, y0 + 254, 440)
+  let quadroAtalho = grupo(hInst, pai, gcAtalho, 8, y0 + 292, LARGURA_QUADRO, 92)
+  hwndLblAtalho = rotulo(hInst, pai, "Atalho atual", 16, y0 + 316, 140, 20)
   hwndEditAtalho = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL,
-    16, (y0 + 242).int32, 220, 26, pai, cast[HMENU](ID_EDIT_ATALHO), hInst, nil)
+    160, (y0 + 312).int32, 400, 26, pai, cast[HMENU](ID_EDIT_ATALHO), hInst, nil)
   hwndBtnDefinirAtalho = CreateWindowW("BUTTON", "Definir atalho",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 246, (y0 + 240).int32, 140, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 160, (y0 + 346).int32, 140, 28,
     pai, cast[HMENU](ID_BTN_DEFINIR_ATALHO), hInst, nil)
   hwndBtnLimparAtalho = CreateWindowW("BUTTON", "Limpar atalho",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 394, (y0 + 240).int32, 140, 28,
+    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 308, (y0 + 346).int32, 140, 28,
     pai, cast[HMENU](ID_BTN_LIMPAR_ATALHO), hInst, nil)
   hwndBtnRestaurar = CreateWindowW("BUTTON", "Restaurar padrões",
-    WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON, 16, (y0 + 280).int32, 170, 28,
+    WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON, 16, (y0 + 396).int32, 170, 28,
     pai, cast[HMENU](ID_BTN_RESTAURAR), hInst, nil)
-  result = @[hwndLblIdioma, hwndCbIdioma, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
-             hwndLblTema, hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao,
-             hwndLblAtalho, hwndEditAtalho, hwndBtnDefinirAtalho, hwndBtnLimparAtalho, hwndBtnRestaurar]
+  for h in [hwndLblIdioma, hwndChkAutostart, hwndChkAutoUpdate, hwndLblAtalho]: iniciarGrupo(h)
+  result = @[quadroAparencia, hwndLblIdioma, hwndCbIdioma, hwndLblTema, hwndCbTema,
+             quadroInicio, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
+             quadroAvisos, hwndChkAutoUpdate, hwndChkNotificacao,
+             quadroAtalho, hwndLblAtalho, hwndEditAtalho, hwndBtnDefinirAtalho, hwndBtnLimparAtalho, hwndBtnRestaurar]
 
 proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   initCommonControls()
@@ -1227,7 +1286,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   paginas[ABA_SOBRE] = criarAbaSobre(hInst, hwnd)
 
   # Rodapé: fora de `paginas`, então fica visível em qualquer aba (mostrarAba não os esconde).
-  hwndBtnOk = CreateWindowW("BUTTON", "OK", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
+  hwndBtnOk = CreateWindowW("BUTTON", "OK", WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_GROUP or BS_DEFPUSHBUTTON,
     0, 0, LARGURA_BOTAO_RODAPE.int32, 28, hwnd, cast[HMENU](ID_BTN_OK), hInst, nil)
   hwndBtnCancelar = CreateWindowW("BUTTON", "Cancelar", WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
     0, 0, LARGURA_BOTAO_RODAPE.int32, 28, hwnd, cast[HMENU](ID_BTN_CANCELAR), hInst, nil)
@@ -1239,7 +1298,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnOk, hFont)
   setFont(hwndBtnCancelar, hFont)
   setFont(hwndCbArquivoSel, hFont)   ## fora de `paginas` (fica escondido até "Alterar som" abrir)
-  for h in [hwndLblTransMotor, hwndCbTransMotor, hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave,
+  for h in [hwndGrupo[gcTranscricao], hwndLblTransMotor, hwndCbTransMotor, hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave,
             hwndLblTransIdioma, hwndCbTransIdioma, hwndLblTransAuto, hwndCbTransAuto]: setFont(h, hFont)
   atualizarAbaTranscricao()
   recarregarControlesGeral()

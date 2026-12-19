@@ -315,6 +315,7 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
               "Emojis. Search, type to filter or press Down Arrow for recent.",
               "Emojis. Buscar, escribe para filtrar o flecha abajo para recientes."))
 
+  darTeclas(hDlg)
   var m: MSG
   try:
     while not fim:
@@ -322,6 +323,7 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
       if got <= 0:
         if got == 0: PostQuitMessage(m.wParam.int32)
         break
+      traduzirTeclaAcesso(hDlg, m)
       let foco = GetFocus()
       if m.message == WM_CHAR:
         if (foco == hBusca or foco == hCats or foco == hLista) and

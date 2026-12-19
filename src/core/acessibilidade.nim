@@ -3,7 +3,7 @@
 ## Deve ser usada SOMENTE pela thread principal.
 ## Coloque nvdaControllerClient64.dll (ou ...32.dll, conforme o .exe) ao lado do programa.
 import winim/com
-import winutil
+import winutil, i18n
 import std/[strutils, os, dynlib, times]
 
 type
@@ -138,7 +138,7 @@ proc soletrar*(s: string): string =
   ## "AB12-CD34" -> "A, B, 1, 2, traço, C, D, 3, 4" (para ler códigos de pareamento)
   var partes: seq[string]
   for c in s:
-    if c == '-': partes.add "traço"
+    if c == '-': partes.add t("traço", "dash", "guion")
     elif c == ' ': discard
     else: partes.add $c
   partes.join(", ")

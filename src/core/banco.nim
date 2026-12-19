@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS mensagens (
   cit_autor TEXT NOT NULL DEFAULT '', cit_texto TEXT NOT NULL DEFAULT '',
   cit_tipo TEXT NOT NULL DEFAULT '', cit_eu INTEGER NOT NULL DEFAULT 0,
   transcricao TEXT NOT NULL DEFAULT '', reacoes TEXT NOT NULL DEFAULT '',
-  rem_jid TEXT NOT NULL DEFAULT '', cit_jid TEXT NOT NULL DEFAULT '');
+  rem_jid TEXT NOT NULL DEFAULT '', cit_jid TEXT NOT NULL DEFAULT '',
+  cit_id TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_msg_chat_t ON mensagens (chat_id, t);
 DROP INDEX IF EXISTS ix_msg_ligacoes;
 CREATE TABLE IF NOT EXISTS ligacoes (
@@ -352,7 +353,8 @@ proc abrirUmaVez(recuperavel: var bool): string =
       ("transcricao", "TEXT NOT NULL DEFAULT ''"),
       ("reacoes", "TEXT NOT NULL DEFAULT ''"),
       ("rem_jid", "TEXT NOT NULL DEFAULT ''"),
-      ("cit_jid", "TEXT NOT NULL DEFAULT ''")
+      ("cit_jid", "TEXT NOT NULL DEFAULT ''"),
+      ("cit_id", "TEXT NOT NULL DEFAULT ''")
     ]:
       if colSpec[0] notin existentes:
         execSql("ALTER TABLE mensagens ADD COLUMN " & colSpec[0] & " " & colSpec[1] & ";")
@@ -430,7 +432,7 @@ proc abrirBancoLeitura*(): bool =
     let stCol = preparar("PRAGMA table_info(mensagens);")
     try:
       while passo(stCol) == SQLITE_ROW:
-        if col(stCol, 1) == "cit_jid":   # coluna mais nova: sem ela o gravador ainda não migrou
+        if col(stCol, 1) == "cit_id":   # coluna mais nova: sem ela o gravador ainda não migrou
           temSchemaAtual = true
           break
     finally:
@@ -603,13 +605,14 @@ proc ligarMsg(st: PStmt, chatId: string, m: MsgInfo) =
   liga(st, 20, m.reacoes)
   liga(st, 21, m.remJid)
   liga(st, 22, m.citJid)
+  liga(st, 23, m.citId)
 
 proc inserirMsgs(chatId: string, msgs: seq[MsgInfo]) =
   ## Sem transação própria: quem chama é que abre o BEGIN/COMMIT.
   let st = preparar("INSERT OR REPLACE INTO mensagens " &
     "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, cit_id) " &
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
   try:
     for m in msgs:
       ligarMsg(st, chatId, m)
@@ -626,7 +629,7 @@ proc apagarMsgsDoChat(chatId: string) =
     fim(st)
 
 const COLUNAS_MSG = "id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, " &
+                    "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, cit_id, " &
                     # MIME do documento (áudio/vídeo tocam na conversa): já gravado em midia_protos, sem coluna nova.
                     "CASE WHEN tipo = 'document' THEN " &
                     "COALESCE((SELECT p.mime FROM midia_protos p WHERE p.msg_id = mensagens.id), '') ELSE '' END"
@@ -638,7 +641,8 @@ proc msgDaLinha(st: PStmt): MsgInfo =
                    tipo: col(st, 10), mencionados: deserializarMencionados(col(st, 11)),
                    mencoesNomes: col(st, 12), citAutor: col(st, 13), citTexto: col(st, 14),
                    citTipo: col(st, 15), citEu: colI(st, 16) != 0, transcricao: col(st, 17),
-                   reacoes: col(st, 18), remJid: col(st, 19), citJid: col(st, 20), mime: col(st, 21))
+                   reacoes: col(st, 18), remJid: col(st, 19), citJid: col(st, 20), citId: col(st, 21),
+                   mime: col(st, 22))
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
@@ -673,7 +677,7 @@ proc hashMsgs(msgs: seq[MsgInfo]): Hash =
   for m in msgs:
     h = h !& hash(m.id) !& hash(m.texto) !& m.ack !& int(m.t) !& int(m.tAck) !&
         m.duracao !& ord(m.ehAudio) !& hash(m.mencoesNomes) !& hash(m.citTexto) !&
-        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& hash(m.transcricao) !& hash(m.reacoes) !& hash(m.remJid) !& hash(m.citJid) !& m.mencionados.len
+        hash(m.citAutor) !& hash(m.citTipo) !& ord(m.citEu) !& hash(m.transcricao) !& hash(m.reacoes) !& hash(m.remJid) !& hash(m.citJid) !& hash(m.citId) !& m.mencionados.len
     for j in m.mencionados:
       h = h !& hash(j)
   !$h
@@ -822,8 +826,8 @@ proc gravarLote*(lote: seq[LoteChat]) =
 
 const SQL_UPSERT_MSG = "INSERT INTO mensagens " &
   "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-  "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
-  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
+  "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, cit_id) " &
+  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) " &
   "ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id, remetente=excluded.remetente, " &
   "texto=excluded.texto, hora=excluded.hora, eu=excluded.eu, eh_audio=excluded.eh_audio, " &
   "t=excluded.t, ack=excluded.ack, t_ack=excluded.t_ack, duracao=excluded.duracao, tipo=excluded.tipo, " &
@@ -833,7 +837,8 @@ const SQL_UPSERT_MSG = "INSERT INTO mensagens " &
   "transcricao=CASE WHEN excluded.transcricao <> '' THEN excluded.transcricao ELSE mensagens.transcricao END, " &
   "reacoes=CASE WHEN excluded.reacoes <> '' THEN excluded.reacoes ELSE mensagens.reacoes END, " &
   "rem_jid=CASE WHEN excluded.rem_jid <> '' THEN excluded.rem_jid ELSE mensagens.rem_jid END, " &
-  "cit_jid=CASE WHEN excluded.cit_jid <> '' THEN excluded.cit_jid ELSE mensagens.cit_jid END"
+  "cit_jid=CASE WHEN excluded.cit_jid <> '' THEN excluded.cit_jid ELSE mensagens.cit_jid END, " &
+  "cit_id=CASE WHEN excluded.cit_id <> '' THEN excluded.cit_id ELSE mensagens.cit_id END"
 
 proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
   ## Grava SOMENTE estas mensagens (novas ou alteradas) do chat, numa transação (UPSERT).
@@ -1826,8 +1831,8 @@ proc salvarOuRemoverReacaoStatusDmBanco*(idReg, chatId, remetente, texto, hora: 
       )
       let st = preparar("INSERT OR REPLACE INTO mensagens " &
         "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-        "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid) " &
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, cit_id) " &
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       try:
         ligarMsg(st, chatId, m)
         executar(st)

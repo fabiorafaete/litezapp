@@ -1,6 +1,8 @@
 ## Utilitários Win32 compartilhados (texto UTF-8 <-> UTF-16, listbox, leitor de tela)
 import winim/lean
-
+import std/strutils
+import teclasacesso
+export teclasacesso
 
 proc traduzirShiftF10*(msg: var MSG) =
   ## Shift+F10 é a tecla Aplicação do Windows. O F10 chega como tecla de sistema (WM_SYSKEYDOWN, a que ativa a
@@ -27,16 +29,139 @@ proc wcharToUtf8*(w: ptr WCHAR, n: int): string =
   result = newString(u)
   discard WideCharToMultiByte(CP_UTF8, 0, w, n.cint, result[0].addr, u, nil, nil)
 
-proc getWinText*(hwnd: HWND): string =
+const PROP_TECLA = "LiteZappTecla"   ## letras de acesso do controle (até 4, em ordem de preferência)
+
+proc classeDe*(hwnd: HWND): string =
+  var b: array[64, WCHAR]
+  let n = GetClassNameW(hwnd, b[0].addr, 64)
+  wcharToUtf8(b[0].addr, n).toLowerAscii()
+
+proc temRotulo(hwnd: HWND): bool =
+  ## Botão (também caixa de seleção e opção) e texto estático: só neles o "&" é tecla de acesso.
+  classeDe(hwnd) in ["button", "static"]
+
+proc textoCruJanela(hwnd: HWND): string =
   let n = GetWindowTextLengthW(hwnd) + 1
   if n <= 1: return ""
   var w = newSeq[WCHAR](n)
   discard GetWindowTextW(hwnd, w[0].addr, n)
   wcharToUtf8(w[0].addr, n - 1)
 
+proc getWinText*(hwnd: HWND): string =
+  ## Texto do controle. Em botões e rótulos vem sem o "&" da tecla de acesso: é para falar e comparar.
+  result = textoCruJanela(hwnd)
+  if '&' in result and temRotulo(hwnd): result = semTecla(result)
+
+proc teclasDoControle(hwnd: HWND): string =
+  var v = cast[uint32](GetPropW(hwnd, PROP_TECLA))
+  while v != 0:
+    result.add char(v and 0xFF)
+    v = v shr 8
+
 proc setWinText*(hwnd: HWND, s: string) =
-  var w = utf8ToWchar(s)
+  ## Em botões e rótulos, a tecla de acesso do controle é mantida no texto novo.
+  let texto = if hwnd != 0 and temRotulo(hwnd): comTecla(s, teclasDoControle(hwnd)) else: s
+  var w = utf8ToWchar(texto)
   discard SetWindowTextW(hwnd, w[0].addr)
+
+proc definirTecla*(hwnd: HWND, letras: string) =
+  ## Letra de acesso do controle (Alt+letra). Com mais de uma, vale a primeira que existir no texto da hora.
+  if hwnd == 0: return
+  let texto = getWinText(hwnd)
+  var v = 0'u32
+  for i in 0 ..< min(letras.len, 4): v = v or (uint32(ord(letras[i].toUpperAscii)) shl (8 * i))
+  discard SetPropW(hwnd, PROP_TECLA, cast[HANDLE](v.int))
+  setWinText(hwnd, texto)
+
+proc visivelNaTela(h: HWND): bool = (GetWindowLongPtrW(h, GWL_STYLE) and WS_VISIBLE.LONG_PTR) != 0
+  ## Pelo estilo: IsWindowVisible diz "não" enquanto a janela que contém o controle ainda não foi mostrada.
+
+proc campoDoRotulo(h: HWND): HWND =
+  ## Controle que o texto estático nomeia: o seguinte, se recebe Tab e não tem rótulo próprio. 0 = é só texto.
+  let campo = GetWindow(h, GW_HWNDNEXT)
+  if campo != 0 and visivelNaTela(campo) and not temRotulo(campo) and
+     (GetWindowLongPtrW(campo, GWL_STYLE) and WS_TABSTOP.LONG_PTR) != 0: campo
+  else: 0
+
+proc aceitaTecla(h: HWND): bool =
+  if not visivelNaTela(h): return false
+  case classeDe(h)
+  of "button": (GetWindowLongPtrW(h, GWL_STYLE) and 0xF) != BS_GROUPBOX
+  of "static":
+    let t = textoCruJanela(h)
+    t.len in 1 .. 60 and campoDoRotulo(h) != 0
+  else: false
+
+proc darTeclas*(pai: HWND, reservadas: set[char] = {}) =
+  ## Dá uma tecla de acesso a cada botão e rótulo visível de `pai` que ainda não tem. Pode ser chamada de novo
+  ## quando a tela muda: quem já tem a sua continua com ela, salvo se repetir a de outro visível.
+  if pai == 0: return
+  var usadas = reservadas
+  var faltam: seq[HWND]
+  var h = GetWindow(pai, GW_CHILD)
+  while h != 0:
+    if aceitaTecla(h):
+      let c = teclaDoRotulo(textoCruJanela(h))
+      if c == '\0' or c in usadas: faltam.add h
+      else: usadas.incl c
+    h = GetWindow(h, GW_HWNDNEXT)
+  for h in faltam:
+    let c = escolherLetra(getWinText(h), usadas)
+    if c != '\0':
+      usadas.incl c
+      definirTecla(h, $c)
+    elif teclaDoRotulo(textoCruJanela(h)) != '\0': definirTecla(h, "")
+
+proc traduzirTeclaAcesso*(dlg: HWND, msg: var MSG) =
+  ## Alt+letra nos diálogos com laço próprio. Rótulo: o foco vai para o campo dele. Botão: recebe o foco e a
+  ## mensagem vira a barra de espaço nele, que todos os laços já tratam. Chamar logo depois do GetMessage.
+  if msg.message != WM_SYSCHAR.UINT or GetKeyState(VK_CONTROL) < 0: return
+  if msg.hwnd != dlg and IsChild(dlg, msg.hwnd) == 0: return
+  if msg.wParam > 127: return
+  let letra = chr(msg.wParam.int).toUpperAscii
+  if letra notin {'A'..'Z', '0'..'9'}: return
+  var h = GetWindow(dlg, GW_CHILD)
+  while h != 0:
+    if aceitaTecla(h) and teclaDoRotulo(textoCruJanela(h)) == letra:
+      let alvo = if classeDe(h) == "static": campoDoRotulo(h) else: h
+      if IsWindowEnabled(alvo) != 0:
+        discard SetFocus(alvo)
+        if alvo != h:
+          msg.message = WM_NULL
+          return
+        msg.hwnd = alvo
+        msg.message = WM_KEYDOWN
+        msg.wParam = VK_SPACE
+        msg.lParam = 1
+        discard PostMessageW(alvo, WM_KEYUP, VK_SPACE, cast[LPARAM](0xC0000001'i64))
+        return
+    h = GetWindow(h, GW_HWNDNEXT)
+
+proc darTeclasMenu*(menu: HMENU) =
+  ## Dá uma letra a cada item do menu (e dos submenus). Item com "&" explícito fica como está.
+  if menu == 0: return
+  var textos: seq[string]
+  var itens: seq[int]
+  for i in 0 ..< GetMenuItemCount(menu).int:
+    let sub = GetSubMenu(menu, i.int32)
+    if sub != 0: darTeclasMenu(sub)
+    let estado = GetMenuState(menu, i.UINT, MF_BYPOSITION)
+    if (estado and (MF_GRAYED or MF_DISABLED)) != 0: continue   # linha só informativa
+    let n = GetMenuStringW(menu, i.UINT, nil, 0, MF_BYPOSITION)
+    if n <= 0: continue
+    var b = newSeq[WCHAR](n + 1)
+    discard GetMenuStringW(menu, i.UINT, b[0].addr, n + 1, MF_BYPOSITION)
+    itens.add i
+    textos.add wcharToUtf8(b[0].addr, n)
+  let novos = distribuirTeclas(textos)
+  for k, i in itens:
+    if novos[k] == textos[k]: continue
+    var w = utf8ToWchar(novos[k])
+    var info: MENUITEMINFOW
+    info.cbSize = sizeof(info).UINT
+    info.fMask = MIIM_STRING
+    info.dwTypeData = w[0].addr
+    discard SetMenuItemInfoW(menu, i.UINT, TRUE, info.addr)
 
 proc listaAdicionar*(hwnd: HWND, s: string) =
   var w = utf8ToWchar(s)

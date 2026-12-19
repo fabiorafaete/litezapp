@@ -10,6 +10,8 @@ when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
     {.stdcall, dynlib: "kernel32", importc: "GetUserDefaultLocaleName".}
 
+const VELOCIDADES_AUDIO* = [1.0, 1.25, 1.5, 1.75, 2.0]   ## passos de V / Shift+V nas mensagens de áudio e vídeo
+
 type
   Idioma* = enum
     idPt, idEn, idEs
@@ -58,6 +60,8 @@ type
     videoNaConversa: bool        ## chave geral do vídeo de link tocado dentro da conversa
     dispositivoSaidaId: string
     dispositivoEntradaId: string
+    velocidadeAudio: float       ## mensagens de voz
+    velocidadeMidia: float       ## arquivos de áudio e vídeos da conversa
     atalhoMostrarMods: int       ## RegisterHotKey: 1 Alt, 2 Ctrl, 4 Shift, 8 Win. 0 = nenhum.
     atalhoMostrarTecla: int      ## código virtual. 0 = atalho para mostrar a janela desligado.
 
@@ -81,7 +85,9 @@ proc padroes(): Config =
     baixarMidiasAuto: false,
     videoNaConversa: false,
     dispositivoSaidaId: "",
-    dispositivoEntradaId: "")
+    dispositivoEntradaId: "",
+    velocidadeAudio: 1.0,
+    velocidadeMidia: 1.0)
 
 proc salvarConfig*() =
   ## Grava config.cfg. Nunca levanta erro: falha só vai para o log.
@@ -99,6 +105,8 @@ proc salvarConfig*() =
     t.add "video_na_conversa=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
+    t.add "velocidade_audio=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
+    t.add "velocidade_midia=" & formatFloat(cfg.velocidadeMidia, ffDecimal, 2) & "\n"
     if cfg.atalhoMostrarTecla > 0:
       t.add "atalho_mostrar=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
     writeFile(arquivoConfig(), t)
@@ -141,6 +149,12 @@ proc carregarConfig*() =
       of "video_na_conversa": cfg.videoNaConversa = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
+      of "velocidade_audio", "velocidade_midia":
+        try:
+          let v = parseFloat(valor)
+          if chave == "velocidade_audio": cfg.velocidadeAudio = v
+          else: cfg.velocidadeMidia = v
+        except ValueError: discard
       of "atalho_mostrar":
         let partes = valor.split(',')
         if partes.len == 2:
@@ -225,6 +239,33 @@ proc dispositivoEntradaId*(): string =
   garantirConfig()
   cfg.dispositivoEntradaId
 
+proc indiceVelocidade*(v: float): int =
+  ## Passo de VELOCIDADES_AUDIO mais próximo de v (valor estranho no arquivo vira o passo mais perto).
+  result = 0
+  for i, p in VELOCIDADES_AUDIO:
+    if abs(p - v) < abs(VELOCIDADES_AUDIO[result] - v): result = i
+
+proc proximaVelocidade*(atual: float, passo: int): float =
+  ## Sobe (passo > 0) ou desce (passo < 0) um passo; para nas pontas (1x e 2x), sem dar a volta.
+  VELOCIDADES_AUDIO[clamp(indiceVelocidade(atual) + passo, 0, VELOCIDADES_AUDIO.high)]
+
+proc textoVelocidade*(v: float): string =
+  ## "1x", "1,25x", "2x" (em inglês, com ponto: "1.25x").
+  result = formatFloat(v, ffDecimal, 2)
+  result.trimZeros()
+  if idiomaUi != idEn.ord: result = result.replace('.', ',')
+  result.add "x"
+
+proc velocidadeAudio*(): float =
+  ## Última velocidade escolhida nas mensagens de voz; vale para as próximas e depois de reabrir o programa.
+  garantirConfig()
+  VELOCIDADES_AUDIO[indiceVelocidade(cfg.velocidadeAudio)]
+
+proc velocidadeMidia*(): float =
+  ## O mesmo para arquivos de áudio e vídeos: separada, para a voz acelerada não acelerar a música.
+  garantirConfig()
+  VELOCIDADES_AUDIO[indiceVelocidade(cfg.velocidadeMidia)]
+
 # ---- Escrita (cada setter persiste na hora) --------------------------------------------------------
 
 proc definirIdioma*(v: Idioma) =
@@ -277,6 +318,16 @@ proc definirDispositivoSaidaId*(v: string) =
 proc definirDispositivoEntradaId*(v: string) =
   garantirConfig()
   cfg.dispositivoEntradaId = v
+  salvarConfig()
+
+proc definirVelocidadeAudio*(v: float) =
+  garantirConfig()
+  cfg.velocidadeAudio = v
+  salvarConfig()
+
+proc definirVelocidadeMidia*(v: float) =
+  garantirConfig()
+  cfg.velocidadeMidia = v
   salvarConfig()
 
 proc atalhoMostrar*(): tuple[mods, tecla: int] =

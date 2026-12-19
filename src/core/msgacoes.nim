@@ -24,6 +24,7 @@ type
     reacoes*: string                   ## pares `emoji:contagem:porMim(0|1)` separados por `|`
     tipo*, mime*: string               ## tipo do protocolo (ptt, audio, video, document...) e MIME do documento
     remJid*: string                    ## jid de quem enviou (em grupo, a pessoa; vazio nas suas)
+    citId*: string                     ## id da mensagem citada (vazio nas gravadas antes de existir esta coluna)
 
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz
@@ -400,7 +401,7 @@ proc todasFavoritadas*(ms: seq[MsgUi]): bool =
   true
 
 proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
-  ## Diálogo acessível: texto, três caixas exclusivas (mkCheck com ID único), "Fixar" e "Cancelar".
+  ## Diálogo acessível: quadro com a pergunta, três caixas exclusivas (mkCheck com ID único), "Fixar" e "Cancelar".
   ## Abre com "7 dias" marcado, como no WhatsApp. Tab e setas percorrem; Espaço marca/desmarca.
   const
     ID_FIXAR_LBL    = 8101
@@ -425,7 +426,7 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   let ch = rc.bottom.int
   let font = fontePadraoDialogo()
 
-  let lbl = criarControleDlg(dlg, "STATIC", pergunta, SS_LEFT, 16, 14, cw - 32, 44, ID_FIXAR_LBL, font)
+  let lbl = criarControleDlg(dlg, "BUTTON", pergunta, BS_GROUPBOX, 16, 14, cw - 32, 148, ID_FIXAR_LBL, font)
   let c24 = mkCheck(dlg, rotulos[0], 28, 66, cw - 56, 26, ID_FIXAR_24H, false, font)
   let c7  = mkCheck(dlg, rotulos[1], 28, 96, cw - 56, 26, ID_FIXAR_7D, true, font)
   let cSe = mkCheck(dlg, rotulos[2], 28, 126, cw - 56, 26, ID_FIXAR_SEMPRE, false, font)
@@ -468,7 +469,9 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
 
   var res = dfNenhuma
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       if (msg.wParam == VK_ESCAPE and (msg.lParam and (1 shl 30)) == 0) or

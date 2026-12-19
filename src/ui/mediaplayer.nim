@@ -8,7 +8,7 @@
 ##   a thread da janela lê os eventos com `mpv_wait_event(0)`, sem bloquear.
 import winim/lean
 import std/[dynlib, atomics, strutils]
-import statusplayer, audio, i18n
+import statusplayer, audio, i18n, config
 
 const
   WM_MIDIA_CHAT* = (WM_APP + 43).UINT   ## a libmpv tem eventos: a janela chama processarEventosMidia()
@@ -165,15 +165,20 @@ proc adjustVolume*(delta: int): int =
     discard api.setProp(ctx, "volume", MPV_FORMAT_DOUBLE, v.addr)
   volume
 
-proc alternarVelocidadeMidia*(): string =
-  ## 1x -> 1.5x -> 2x -> 1x, como na mensagem de voz.
-  velocidade = if velocidade < 1.2: 1.5 elif velocidade < 1.8: 2.0 else: 1.0
-  if ctx != nil:
-    var v = cdouble(velocidade)
-    discard api.setProp(ctx, "speed", MPV_FORMAT_DOUBLE, v.addr)
-  t("Velocidade ", "Speed ", "Velocidad ") & (if velocidade == 1.0: "1x" elif velocidade == 1.5: "1.5x" else: "2x")
+proc mudarVelocidadeMidia*(passo: int): string =
+  ## Um passo acima ou abaixo, como na mensagem de voz. Fica salva para as próximas mídias.
+  let nova = proximaVelocidade(velocidade, passo)
+  let mudou = abs(nova - velocidade) >= 0.01
+  if mudou:
+    velocidade = nova
+    if ctx != nil:
+      var v = cdouble(velocidade)
+      discard api.setProp(ctx, "speed", MPV_FORMAT_DOUBLE, v.addr)
+    definirVelocidadeMidia(velocidade)
+  anuncioVelocidade(nova, passo, mudou)
 
-proc reiniciarVelocidadeMidia*() = velocidade = 1.0
+proc usarVelocidadeSalva*() = velocidade = velocidadeMidia()
+  ## Antes de cada mídia: a última escolhida com V / Shift+V.
 
 proc tempoTexto*(seg: float): string =
   let t = max(0, int(seg + 0.5))

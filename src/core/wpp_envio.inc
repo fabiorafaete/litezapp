@@ -86,7 +86,8 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     citTexto: quotedTexto,
     citTipo: citTipo,
     citEu: citEu,
-    citJid: (if citEu: "" else: normalizarJid(quotedParticipant))
+    citJid: (if citEu: "" else: normalizarJid(quotedParticipant)),
+    citId: quotedId
   )
   return registrarEnviada(e, chatNorm, novaMsg, msgOk)
 

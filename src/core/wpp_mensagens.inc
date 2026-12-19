@@ -97,6 +97,7 @@ proc reconciliarAck(velha, nova: MsgInfo, preservarReacoes: bool = false): MsgIn
   if preservarReacoes and result.reacoes.len == 0: result.reacoes = velha.reacoes
   if result.remJid.len == 0: result.remJid = velha.remJid
   if result.citJid.len == 0: result.citJid = velha.citJid
+  if result.citId.len == 0: result.citId = velha.citId
   if velha.citTipo == "status_reacao" and result.citTipo == "status":
     result.citTipo = "status_reacao"
     result.tipo = "status_reacao"
@@ -636,7 +637,8 @@ proc pbMsgParaMsgInfo(e: Estado, chatIdCanon, msgId, senderJid: string, euMesmo:
     citTipo: citTipo,
     citEu: citEu,
     remJid: (if euMesmo: "" else: normalizarJid(if senderJid.len > 0: senderJid else: chatIdCanon)),
-    citJid: (if citTipo.len > 0 and not citEu: normalizarJid(em.ctx.participant) else: "")
+    citJid: (if citTipo.len > 0 and not citEu: normalizarJid(em.ctx.participant) else: ""),
+    citId: em.ctx.stanzaId
   )
 
 proc mapearStatusWebMsg(st: int32, hasStatus: bool): int =
@@ -1176,7 +1178,8 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       limpar(m.reacoes) & SEP_CAMPO &
       limpar(m.tipo) & SEP_CAMPO &
       limpar(m.mime) & SEP_CAMPO &
-      limpar(if m.euMesmo: "" else: m.remJid)
+      limpar(if m.euMesmo: "" else: m.remJid) & SEP_CAMPO &
+      limpar(m.citId)
     )
   chatId & SEP_GRUPO & regs.join($SEP_REG)
 
@@ -1309,7 +1312,7 @@ proc msgIgual(a, b: MsgInfo): bool =
   a.mencionados == b.mencionados and a.mencoesNomes == b.mencoesNomes and
   a.citAutor == b.citAutor and a.citTexto == b.citTexto and
   a.citTipo == b.citTipo and a.citEu == b.citEu and
-  a.transcricao == b.transcricao and a.reacoes == b.reacoes and a.remJid == b.remJid and a.citJid == b.citJid
+  a.transcricao == b.transcricao and a.reacoes == b.reacoes and a.remJid == b.remJid and a.citJid == b.citJid and a.citId == b.citId
 
 proc gravarMesclado(chatId: string, antigas, novas: seq[MsgInfo]): bool =
   ## Persiste `novas` (= mesclarMensagens sobre `antigas`) e mantém a memória da conversa aberta.

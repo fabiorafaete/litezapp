@@ -54,8 +54,7 @@ proc WndProcDialogo(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRES
       return 0
     return DefWindowProc(hwnd, msg, wParam, lParam)
   of WM_DESTROY:
-    hwndDlg = 0
-    PostQuitMessage(0)
+    hwndDlg = 0   # o laço sai sozinho. PostQuitMessage aqui fecharia o LiteZapp inteiro (ver configuracoes.nim)
     return 0
   else:
     return DefWindowProc(hwnd, msg, wParam, lParam)
@@ -78,6 +77,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE) =
   hwndEdit = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     16, 56, 420, 160, hwnd, cast[HMENU](ID_EDIT_NOTAS), hInst, nil)
+  definirNomeAcessivel(hwndEdit, t("Notas da versão", "Release notes", "Notas de la versión"))
   hwndBtnAtualizar = CreateWindowW("BUTTON", t("&Atualizar agora", "&Update now", "&Actualizar ahora"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON or BS_DEFPUSHBUTTON,
     16, 226, 130, 28, hwnd, cast[HMENU](ID_BTN_ATUALIZAR), hInst, nil)

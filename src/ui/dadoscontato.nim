@@ -36,12 +36,14 @@ proc rodarModal*(pai, dlg: HWND, ordem: seq[HWND], tratar: proc (m: MSG, foco: H
   ## lista). Tab / Shift+Tab andam por `ordem` sem dar a volta; Esc e Alt+F4 fecham.
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
+  darTeclas(dlg)
   var msg: MSG
   while IsWindow(dlg) != 0:
     let r = GetMessageW(msg.addr, 0, 0, 0)
     if r <= 0:
       if r == 0: PostQuitMessage(msg.wParam.int32)   # devolve o pedido de saída ao laço principal
       break
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     case tratar(msg, foco)
     of rtFechar: break
@@ -127,6 +129,7 @@ proc mostrarSecoesAcionaveis*(pai: HWND, titulo: string, secoesIniciais: seq[Sec
       LBS_NOTIFY, 0, y, rc.right, alturas[k], 0, font, WS_EX_CLIENTEDGE)
     for t in secoes[i].textos: listaAdicionar(lst, t)
     discard SendMessageW(lst, LB_SETCURSEL, 0, 0)
+    if altRotulo == 0: definirNomeAcessivel(lst, secoes[i].nome)   # sem rótulo ao lado, a lista ficava sem nome
     listas.add lst
     y += alturas[k]
   discard SetFocus(listas[0])
@@ -147,6 +150,7 @@ proc mostrarSecoesAcionaveis*(pai: HWND, titulo: string, secoesIniciais: seq[Sec
       if textos.len == 0: textos = @[t("Nenhum item.", "No items.", "Ningún elemento.")]
       if novas[i].nome != secoes[i].nome:
         if rotulos[k] != 0: setWinText(rotulos[k], novas[i].nome)
+        else: definirNomeAcessivel(listas[k], novas[i].nome)
         setWinText(listas[k], novas[i].nome)
       if textos == secoes[i].textos:
         secoes[i].nome = novas[i].nome

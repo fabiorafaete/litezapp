@@ -130,7 +130,8 @@ var
   hFonteChat: HFONT
   hwndLblConv*, hwndListConv*: HWND
   hwndLblMsg*, hwndListMsg*, hwndLblEdit*, hwndEditMsg*: HWND
-  hwndLblNaoLidas*: HWND     ## Shift+Tab a partir do histórico ou do campo: "1 mensagem não lida" / "N mensagens não lidas"
+  hwndLblHist*: HWND         ## rótulo da lista de mensagens: é dele que o leitor de tela tira o nome da lista
+  historicoVisitado = false  ## já entrou na lista desta conversa: ao voltar, o foco fica na mensagem em que estava
   naoLidasAoEntrar* = 0      ## quantas não lidas a conversa tinha ao ser aberta (a lista zera isso ao marcar como lida)
   hwndLblFix*, hwndListFix*: HWND   ## rótulo (com a contagem) + lista das mensagens fixadas
   fixLinhaIds: seq[string]          ## id de cada linha da lista de fixadas, na ordem da tela
@@ -299,6 +300,18 @@ proc aplicarTextosChat*() =
     item.pszText = cast[pointer](w[0].addr)
     discard SendMessageW(hwndTabs, 0x133F, i.WPARAM, cast[LPARAM](item.addr))
   let filtros = nomesFiltros()
+  # Teclas de acesso (Alt+letra): letras que não repetem entre os controles visíveis juntos, nem com a barra
+  # de menus (M, C, J; em inglês M, S, H; em espanhol M, A, Y). Uma letra por controle em cada idioma.
+  for (h, letras) in [
+      (hwndBtnOpcoesLista, t("O", "O", "O")), (hwndLblBusca, t("P", "C", "B")),
+      (hwndRadTodas, t("T", "A", "T")), (hwndRadNaoLidas, t("N", "U", "N")), (hwndRadGrupos, t("U", "G", "G")),
+      (hwndBtnNovoStatus, t("N", "W", "N")), (hwndBtnCriarLink, t("K", "K", "C")),
+      (hwndLblConv, t("S", "TA", "S")), (hwndBtnMaisOpcoes, t("A", "P", "P")), (hwndBtnLigar, t("L", "L", "L")),
+      (hwndLblFix, t("F", "D", "F")), (hwndLblHist, t("H", "Y", "H")), (hwndLblEdit, t("D", "I", "I")),
+      (hwndBtnEmojis, t("I", "J", "J")), (hwndBtnAnexar, t("X", "F", "D")), (hwndBtnEnviar, t("V", "N", "V")),
+      (hwndBtnGravar, t("ZG", "VE", "ZD")), (hwndBtnAudioPc, t("G", "R", "U")),
+      (hwndBtnReprod, t("Z", "B", "U")), (hwndBtnDescartar, t("E", "R", "E"))]:
+    definirTecla(h, letras)
   if hwndQuadroFiltros != 0: setWinText(hwndQuadroFiltros, t("Filtros", "Filters", "Filtros"))
   if hwndRadTodas != 0: setWinText(hwndRadTodas, filtros[0])
   if hwndRadNaoLidas != 0: setWinText(hwndRadNaoLidas, filtros[1])
@@ -308,7 +321,11 @@ proc aplicarTextosChat*() =
   if hwndLblConv != 0: setWinText(hwndLblConv, nomeAbaAtual())
   definirRotuloBusca(rotuloBuscaAtual())
   if hwndBtnOpcoesLista != 0: setWinText(hwndBtnOpcoesLista, t("Mais opções", "More options", "Más opciones"))
-  if hwndLblMsg != 0: setWinText(hwndLblMsg, t("Histórico de mensagens", "Message history", "Historial de mensajes"))
+  if chatAbertoId.len > 0: atualizarTextoCabecalho()
+  nomearCabecalho()
+  if hwndLblHist != 0: setWinText(hwndLblHist, rotuloHistorico())
+  if hwndAvisoSoAdmin != 0: definirNomeAcessivel(hwndAvisoSoAdmin, t("Aviso", "Notice", "Aviso"))
+  if hwndListMencoes != 0: definirNomeAcessivel(hwndListMencoes, t("Sugestões de menção", "Mention suggestions", "Sugerencias de mención"))
   if hwndLblFix != 0: setWinText(hwndLblFix, t("Mensagens fixadas", "Pinned messages", "Mensajes fijados"))
   if hwndLblCom != 0: setWinText(hwndLblCom, t("Grupos da comunidade", "Community groups", "Grupos de la comunidad"))
   if hwndBtnMaisOpcoes != 0: setWinText(hwndBtnMaisOpcoes, t("Mais opções", "More options", "Más opciones"))
@@ -322,11 +339,11 @@ proc aplicarTextosChat*() =
       var n = min(40, trecho.len)
       while n > 0 and n < trecho.len and (ord(trecho[n]) and 0xC0) == 0x80: dec n
       let curto = if n >= trecho.len: trecho else: trecho[0 ..< n] & "..."
-      setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & ": " & curto)
+      setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & escaparTecla(quem & ": " & curto))
     else:
-      setWinText(hwndLblEdit, t("Escrever mensagem", "Write a message", "Escribir mensaje"))
+      setWinText(hwndLblEdit, rotuloCampoMsg())
   if hwndBtnEmojis != 0: setWinText(hwndBtnEmojis, t("Emojis", "Emojis", "Emojis"))
-  if hwndBtnAnexar != 0: setWinText(hwndBtnAnexar, t("Anexar", "Attach", "Adjuntar"))
+  if hwndBtnAnexar != 0: setWinText(hwndBtnAnexar, t("Anexar", "Attach file", "Adjuntar"))
   if hwndBtnEnviar != 0: setWinText(hwndBtnEnviar, t("Enviar", "Send", "Enviar"))
   if hwndBtnAudioPc != 0:
     setWinText(hwndBtnAudioPc, t("Gravar áudio do sistema", "Record system audio", "Grabar audio del sistema"))
@@ -334,7 +351,6 @@ proc aplicarTextosChat*() =
   if hwndBtnDescartar != 0: setWinText(hwndBtnDescartar, t("Descartar", "Discard", "Descartar"))
   atualizarBarraVoz()
   atualizarBotaoReproduzir()
-  atualizarTextoNaoLidas()
   atualizarBotoesVideo()
 
 aoMudarIdioma(aplicarTextosChat)

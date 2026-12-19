@@ -8,7 +8,7 @@
 ##   dispositivo para; quem usa (janelachamada.nim) consulta verificarSomPc() no timer da ligação.
 import winim/lean
 import std/strutils
-import neonize_ffi, chamadas, acessibilidade, winutil, registro
+import neonize_ffi, chamadas, acessibilidade, winutil, registro, i18n
 
 {.compile: "../utils/somdopc.c".}
 {.passL: "-lole32".}
@@ -176,8 +176,8 @@ proc escolherFonte(pai: HWND): tuple[ok: bool, fonte: FonteSomPc] =
   discard criarControleDlg(hDlg, "STATIC", ROTULO_LISTA_SOM_PC, SS_LEFT, 12, 10, 520, 22, 0, fonte)
   hLista = criarControleDlg(hDlg, "LISTBOX", "", WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
                             12, 34, 520, 270, ID_LISTA, fonte, WS_EX_CLIENTEDGE)
-  let bOk = criarControleDlg(hDlg, "BUTTON", "Compartilhar", WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 316, 254, 40, IDOK, fonte)
-  let bCancel = criarControleDlg(hDlg, "BUTTON", "Cancelar", WS_TABSTOP or BS_PUSHBUTTON, 278, 316, 254, 40,
+  let bOk = criarControleDlg(hDlg, "BUTTON", t("Compartilhar", "Share", "Compartir"), WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 316, 254, 40, IDOK, fonte)
+  let bCancel = criarControleDlg(hDlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON, 278, 316, 254, 40,
                                  IDCANCEL, fonte)
   discard bOk
   separadoAtual = somPcSeparado()
@@ -189,6 +189,7 @@ proc escolherFonte(pai: HWND): tuple[ok: bool, fonte: FonteSomPc] =
   discard SetForegroundWindow(hDlg)
   discard SetFocus(hLista)
   if not comLeitor: falar(TITULO_SELETOR_SOM_PC & ". " & rotuloFonteSomPc(fontes[0], separadoAtual, false))
+  darTeclas(hDlg)
   var m: MSG
   try:
     while not fim and IsWindow(hDlg) != 0:
@@ -196,6 +197,7 @@ proc escolherFonte(pai: HWND): tuple[ok: bool, fonte: FonteSomPc] =
       if got <= 0:
         if got == 0: PostQuitMessage(int32(m.wParam))
         break
+      traduzirTeclaAcesso(hDlg, m)
       # Enter compartilha (no Cancelar, cancela) e Esc cancela, de qualquer controle. Tecla segurada não repete.
       if m.message == WM_KEYDOWN and m.wParam in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM]:
         if (m.lParam and (1 shl 30)) == 0:

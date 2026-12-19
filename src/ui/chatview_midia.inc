@@ -75,7 +75,7 @@ proc reproduzirMidiaMsg(m: MsgUi) =
   indiceFilaAtual = -1
   pararReproducao()
   atualizarBotaoReproduzir()
-  reiniciarVelocidadeMidia()
+  usarVelocidadeSalva()
   let arqCache = caminhoCacheParaId(m.id)
   if arqCache.len > 0:
     iniciarMidiaDoArquivo(m.id, arqCache)
@@ -119,10 +119,10 @@ proc tratarTeclaMidia(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool):
   if ctrlOn and not shiftOn and wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM]:
     falar(t("Volume ", "Volume ", "Volumen ") & $adjustVolume(if wParam == VK_UP: 5 else: -5) & "%")
     return true
+  if foco == hwndListMsg and not ctrlOn and wParam == ord('V').WPARAM:
+    falar(mudarVelocidadeMidia(if shiftOn: -1 else: 1))
+    return true
   if foco == hwndListMsg and not ctrlOn and not shiftOn:
-    if wParam == ord('V').WPARAM:
-      falar(alternarVelocidadeMidia())
-      return true
     if wParam == ord('T').WPARAM:
       let t = textoPosicaoMidia()
       if t.len > 0: falar(t)

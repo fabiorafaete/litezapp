@@ -127,6 +127,7 @@ proc mostrarCriarLinkChamada*(pai: HWND): EscolhaLink =
     setWinText(campo, link)
     discard ShowWindow(gerar, SW_HIDE)
     for h in [rotuloLink, campo, copiar, entrar]: discard ShowWindow(h, SW_SHOW)
+    darTeclas(dlg)
     discard SetFocus(campo)
     falar(t("Link criado e guardado na guia Ligações. ", "Link created and saved in the Calls tab. ", "Enlace creado y guardado en la pestaña Llamadas. ") &
           (if leitorDeTelaAtivo(): "" else: link), false)

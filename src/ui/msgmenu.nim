@@ -8,7 +8,7 @@ import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, msgstat
 type
   AcaoMsg* = enum
     amNenhuma
-    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
+    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
@@ -96,6 +96,8 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
     if not contatoSalvo: result.add amAdicionarContato
   if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
   if unica and not ehApagada(m): result.add amResponder                                    # 2
+  if unica and not ehApagada(m) and m.citTipo.len > 0 and not m.citTipo.startsWith("status"):
+    result.add amIrRespondida                                                              # 2b (só em respostas)
   if grupo and deTerceiro and autor.len > 0: result.add amResponderPrivado                 # 3
   if grupo and deTerceiro and autor.len > 0: result.add amAbrirConversa                    # 4
   if unica and m.chave.len == 0 and not ehApagada(m) and temLink(m.texto):                 # 5 (só com link)
@@ -124,11 +126,12 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amConversarContato: t("Conversar", "Message", "Enviar mensaje")
   of amAdicionarContato: t("Adicionar", "Add", "Añadir")
   of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
-  of amResponder: t("Responder", "Reply", "Responder")
+  of amResponder: t("Responder\tAlt+R", "Reply\tAlt+R", "Responder\tAlt+R")
+  of amIrRespondida: t("Ir para a mensagem respondida\tAlt+Shift+Q", "Go to the replied message\tAlt+Shift+Q", "Ir al mensaje respondido\tAlt+Shift+Q")
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
   of amAbrirConversa:
     let n = alvos[0].remetente
-    t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & (if n.len > 0: n else: autorDaMsg(alvos[0]).split('@')[0])
+    t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & escaparTecla(if n.len > 0: n else: autorDaMsg(alvos[0]).split('@')[0])
   of amAbrirLink:
     let n = contarLinks(alvos[0].texto)
     if n > 1: t("Abrir link (", "Open link (", "Abrir enlace (") & $n & t(" links)", " links)", " enlaces)")
@@ -140,9 +143,9 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amEncaminhar: t("Encaminhar\tCtrl+E", "Forward\tCtrl+E", "Reenviar\tCtrl+E")
   of amFixar: (if fixada: t("Desafixar", "Unpin", "Dejar de fijar") else: t("Fixar", "Pin", "Fijar"))
   of amFavoritar: (if favorita: t("Desfavoritar", "Unfavorite", "Quitar de favoritos") else: t("Favoritar", "Favorite", "Marcar como favorito"))
-  of amEditar: t("Editar", "Edit", "Editar")
+  of amEditar: t("Editar\tAlt+E", "Edit\tAlt+E", "Editar\tAlt+E")
   of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
-  of amTranscrever: t("Transcrever mídia (Ctrl+T)", "Transcribe media (Ctrl+T)", "Transcribir archivo (Ctrl+T)")
+  of amTranscrever: t("Transcrever mídia\tCtrl+T", "Transcribe media\tCtrl+T", "Transcribir archivo\tCtrl+T")
   of amSalvar: t("Salvar", "Save", "Guardar")
   of amDenunciar: t("Denunciar", "Report", "Denunciar")
   of amApagar: t("Apagar\tDelete", "Delete\tDelete", "Eliminar\tSupr")
@@ -211,6 +214,7 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
     pt = POINT(x: rc.left, y: rc.bottom)
   else:
     discard GetCursorPos(pt.addr)
+  darTeclasMenu(hMenu)          # letra de acesso em cada item que ainda não tem
   menuSemVolta = if semVolta: hMenu else: 0
   hookTabMenu = SetWindowsHookExW(WH_MSGFILTER, cast[HOOKPROC](filtroTabMenu), HINSTANCE(0), GetCurrentThreadId())
   keybd_event(VK_DOWN.BYTE, 0, 0, 0)
@@ -283,6 +287,7 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
     var w = utf8ToWchar(l)
     discard SendMessageW(lst, LB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
   discard SendMessageW(lst, LB_SETCURSEL, 0, 0)
+  definirNomeAcessivel(lst, titulo)
 
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
@@ -291,7 +296,9 @@ proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: strin
   elif not leitorDeTelaAtivo(): falar(linhas[0])
 
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     if msg.message == WM_CHAR and aceitarDigitos and
        msg.wParam in ord('1').WPARAM .. ord('9').WPARAM:
       continue
@@ -472,12 +479,14 @@ proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): Resposta
   falar(t("Abrir link", "Open link", "Abrir enlace") & nav & ".")
 
   let ordem = [edEnd, caixa, btnAbrir, btnCancelar]   # ordem do Tab
+  darTeclas(dlg)
   var msg: MSG
   while not dlgLinkFim and IsWindow(dlg) != 0:
     let r = GetMessageW(msg.addr, 0, 0, 0)
     if r <= 0:
       if r == 0: PostQuitMessage(msg.wParam.int32)   # devolve o pedido de saída ao laço principal
       break
+    traduzirTeclaAcesso(dlg, msg)
     if msg.message == WM_KEYDOWN:
       if msg.wParam == VK_ESCAPE:
         dlgLinkResposta = rlCancelar
@@ -581,6 +590,7 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
   let edt = criarControleDlg(dlg, "EDIT", corpo,
     WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_NOHIDESEL).DWORD,
     12, 12, cw - 24, ch - 70, 9971, font, WS_EX_CLIENTEDGE)
+  definirNomeAcessivel(edt, titulo)
   let btnCopiar = criarControleDlg(dlg, "BUTTON", t("Copiar tudo", "Copy all", "Copiar todo"), WS_TABSTOP or BS_PUSHBUTTON,
     12, ch - 46, 160, 34, 9972, font)
   let btnFechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"), WS_TABSTOP or BS_PUSHBUTTON,
@@ -598,7 +608,9 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
     if paraAreaDeTransferencia(dlg, texto): falar(t("Texto copiado.", "Text copied.", "Texto copiado.")) else: falar(t("Não foi possível copiar.", "Could not copy.", "No se pudo copiar."))
 
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       let repeticao = (msg.lParam and (1 shl 30)) != 0
