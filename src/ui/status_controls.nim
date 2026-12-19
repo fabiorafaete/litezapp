@@ -160,3 +160,29 @@ proc statusItemEmFoco*(itemOut: var ItemStatusUi): bool =
 proc meuStatusAtivo*(): bool =
   var it: ItemStatusUi
   statusItemEmFoco(it) and it.fromMe
+
+proc forgetStatusControls*() =
+  ## The window was destroyed: its handles are no longer valid.
+  hwndJanelaStatus = 0
+  hwndListaStatus = 0
+  hwndCanvasStatus = 0
+  hwndLblTextoStatus = 0
+  hwndEditTextoStatus = 0
+  hwndFecharStatus = 0
+  hwndBarraStatus = 0
+  hwndBtnStatusAnterior = 0
+  hwndBtnStatusPausar = 0
+  hwndBtnStatusProximo = 0
+  hwndBtnStatusVistos = 0
+  hwndBtnStatusExcluir = 0
+  hwndBtnStatusResponder = 0
+  hwndBtnStatusCurtir = 0
+  hwndLblRespStatus = 0
+  hwndEditRespStatus = 0
+  hwndBtnRespEmojisStatus = 0
+  hwndBtnRespVozStatus = 0
+  hwndBtnRespReprodStatus = 0
+  hwndBtnRespEnviarStatus = 0
+  hwndBtnRespCancelarStatus = 0
+  hwndLblVolumeStatus = 0
+  hwndTrackVolumeStatus = 0

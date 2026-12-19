@@ -47,6 +47,71 @@ proc iniciarSincronizacaoStatusAoConectar*() =
     chatScreen.refreshTab("")
   requestStatusList()
 
+proc prefetchNextStatuses() =
+  ## Downloads ahead the media of the first unread Status of each contact (at most 8).
+  var agendados = 0
+  let pastaCache = pastaCacheStatus()
+  for g in gruposStatus:
+    if g.fromMe or g.indices.len == 0: continue
+    var idxAlvo = g.indices[0]
+    for idx in g.indices:
+      if not itensStatus[idx].visto:
+        idxAlvo = idx
+        break
+    let it = itensStatus[idxAlvo]
+    if it.media and it.chatId.len > 0 and it.messageId.len > 0 and
+       buscarCacheStatusWpp(it.messageId, pastaCache).len == 0:
+      agendarPrefetchStatus(it.chatId, it.messageId, baixarMidiaStatusWpp)
+      inc agendados
+      if agendados >= 8: break
+
+proc updateStatusTab(erro: string, estavaCarregando: bool) =
+  ## The complete list arrived and the Status tab is on screen: shows it and says the result.
+  let estavaVazioCarregando = statusGruposVisiveis.len == 0
+  chatScreen.refreshTab(ultimoErroStatusLista)
+  if focarMeuStatusAoAtualizar:
+    focarMeuStatusAoAtualizar = false
+    if gruposStatus.len > 0 and gruposStatus[0].fromMe:
+      let nMeu = gruposStatus[0].indices.len
+      for visIx, gIx in statusGruposVisiveis:
+        if gIx == 0:
+          chatScreen.focusTabRow(visIx)
+          break
+      falar(t("Meu status, ", "My status, ", "Mi estado, ") & (if nMeu == 1: t("1 atualização", "1 update", "1 actualización") else: $nMeu & t(" atualizações", " updates", " actualizaciones")) & t(", agora.", ", now.", ", ahora."), false)
+  elif itensStatus.len == 0:
+    if estavaVazioCarregando or estavaCarregando:
+      falar(if erro.len > 0: erro else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
+  elif estavaVazioCarregando:
+    falar(chatScreen.countText(), false)
+
+proc updateStatusWindow(rep: tuple[ativa: bool, msgId, contato: string], erro, chatIdSelJanela: string,
+                        estavaCarregando, mudou, onStatusTab: bool) =
+  ## The complete list arrived and the Status window is open: keeps the Status that was playing and the selection.
+  if rep.ativa:
+    localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+  else:
+    statusGrupoAtual = -1
+    statusIdxAtual = -1
+  if estavaCarregando:
+    mostrarCarregandoStatus(false)
+  if hwndListaStatus != 0:
+    let msgVazia = if erro.len > 0: erro else: t("Nenhum status disponível", "No status available", "Ningún estado disponible")
+    let chatManter = chatIdGrupoAtivo(chatIdSelJanela)
+    renderizarListaStatus(chatManter.len == 0, manterChatId = chatManter, avisoVazio = msgVazia)
+    if itensStatus.len == 0:
+      exibirResumoStatus(msgVazia)
+      if not onStatusTab and estavaCarregando: falar(msgVazia)
+    elif erro.len > 0 and estavaCarregando:
+      falar(erro, false)
+  if erro.len == 0 and statusGrupoAtual >= 0 and playerAguardandoConexao():
+    tocarStatusAtual()
+  if estavaCarregando or mudou:
+    discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
+    discard SetWindowPos(hwndJanelaStatus, 0, 0, 0, 0, 0,
+      SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED)
+    if hwndListaStatus != 0 and not rep.ativa:
+      NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListaStatus, OBJID_CLIENT, 1)
+
 proc mostrarListaStatus*(pai: HWND, payload: string) =
   let rep = capturarReproducaoAtiva()
   let selJanelaAntes =
@@ -76,21 +141,7 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
     mudou = mesclarStatus(novos, reconciliarAusentes = true)
     ultimoErroStatusLista = ""
     statusSincronizadoUmaVez = true
-    var agendados = 0
-    let pastaCache = pastaCacheStatus()
-    for g in gruposStatus:
-      if g.fromMe or g.indices.len == 0: continue
-      var idxAlvo = g.indices[0]
-      for idx in g.indices:
-        if not itensStatus[idx].visto:
-          idxAlvo = idx
-          break
-      let it = itensStatus[idxAlvo]
-      if it.media and it.chatId.len > 0 and it.messageId.len > 0 and
-         buscarCacheStatusWpp(it.messageId, pastaCache).len == 0:
-        agendarPrefetchStatus(it.chatId, it.messageId, baixarMidiaStatusWpp)
-        inc agendados
-        if agendados >= 8: break
+    prefetchNextStatuses()
   else:
     ultimoErroStatusLista = erro
     if itensStatus.len == 0:
@@ -101,48 +152,10 @@ proc mostrarListaStatus*(pai: HWND, payload: string) =
 
   let onStatusTab = chatScreen.tabActive()
   if onStatusTab:
-    let estavaVazioCarregando = statusGruposVisiveis.len == 0
-    chatScreen.refreshTab(ultimoErroStatusLista)
-    if focarMeuStatusAoAtualizar:
-      focarMeuStatusAoAtualizar = false
-      if gruposStatus.len > 0 and gruposStatus[0].fromMe:
-        let nMeu = gruposStatus[0].indices.len
-        for visIx, gIx in statusGruposVisiveis:
-          if gIx == 0:
-            chatScreen.focusTabRow(visIx)
-            break
-        falar(t("Meu status, ", "My status, ", "Mi estado, ") & (if nMeu == 1: t("1 atualização", "1 update", "1 actualización") else: $nMeu & t(" atualizações", " updates", " actualizaciones")) & t(", agora.", ", now.", ", ahora."), false)
-    elif itensStatus.len == 0:
-      if estavaVazioCarregando or estavaCarregando:
-        falar(if erro.len > 0: erro else: t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
-    elif estavaVazioCarregando:
-      falar(chatScreen.countText(), false)
+    updateStatusTab(erro, estavaCarregando)
 
   if hwndJanelaStatus != 0:
-    if rep.ativa:
-      localizarStatusPosReagrupamento(rep.msgId, rep.contato)
-    else:
-      statusGrupoAtual = -1
-      statusIdxAtual = -1
-    if estavaCarregando:
-      mostrarCarregandoStatus(false)
-    if hwndListaStatus != 0:
-      let msgVazia = if erro.len > 0: erro else: t("Nenhum status disponível", "No status available", "Ningún estado disponible")
-      let chatManter = chatIdGrupoAtivo(chatIdSelJanela)
-      renderizarListaStatus(chatManter.len == 0, manterChatId = chatManter, avisoVazio = msgVazia)
-      if itensStatus.len == 0:
-        exibirResumoStatus(msgVazia)
-        if not onStatusTab and estavaCarregando: falar(msgVazia)
-      elif erro.len > 0 and estavaCarregando:
-        falar(erro, false)
-    if erro.len == 0 and statusGrupoAtual >= 0 and playerAguardandoConexao():
-      tocarStatusAtual()
-    if estavaCarregando or mudou:
-      discard RedrawWindow(hwndJanelaStatus, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN)
-      discard SetWindowPos(hwndJanelaStatus, 0, 0, 0, 0, 0,
-        SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED)
-      if hwndListaStatus != 0 and not rep.ativa:
-        NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListaStatus, OBJID_CLIENT, 1)
+    updateStatusWindow(rep, erro, chatIdSelJanela, estavaCarregando, mudou, onStatusTab)
 
 proc registrarStatusAoVivo*(payload: string) =
   ## Um Status novo chegou pelo webhook (tempo real), independente da janela estar aberta.
