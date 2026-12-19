@@ -66,7 +66,8 @@ proc handleArrowToPlayingAudio(key: KeyPress): KeyOutcome =
 proc handleReadOnlyChannelKeys(key: KeyPress): KeyOutcome =
   ## Channel open as a conversation: only read, copy, open links and react.
   if key.focus == hwndListMsg and chatAbertoId.endsWith("@newsletter") and not key.alt and
-     (key.wParam == VK_DELETE or (key.ctrl and key.wParam in [ord('E').WPARAM, ord('T').WPARAM]) or
+     (key.wParam == VK_DELETE or (key.ctrl and key.wParam == ord('E').WPARAM and not chamadaAtiva()) or
+      (key.ctrl and key.wParam == ord('T').WPARAM) or
       (not key.ctrl and key.wParam in [ord('R').WPARAM, ord('M').WPARAM, ord('E').WPARAM])):
     if not key.repeated:
       falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
@@ -165,7 +166,7 @@ proc handleAudioPlaybackKeys(key: KeyPress): KeyOutcome =
     if not previa: config.definirVelocidadeAudio(velocidadeAtual.float)
     return keyHandled
 
-  if tocando and key.focus != hwndEditMsg and (key.wParam == VK_RIGHT or key.wParam == VK_LEFT) and
+  if tocando and key.focus != hwndEditMsg and key.focus != hwndEditBusca and (key.wParam == VK_RIGHT or key.wParam == VK_LEFT) and
      (GetKeyState(VK_SHIFT) and 0x8000) != 0:
     let passo = if (GetKeyState(VK_CONTROL) and 0x8000) != 0: 30.0 else: 5.0
     buscarNoAudioAtual(if key.wParam == VK_RIGHT: passo else: -passo)

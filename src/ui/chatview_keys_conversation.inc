@@ -181,7 +181,7 @@ proc handleEmojiPickerShortcut(key: KeyPress): KeyOutcome =
 
 proc handleFocusComposer(key: KeyPress): KeyOutcome =
   ## E, outside the text fields: goes to the message field.
-  if chatAbertoId.len > 0 and (key.wParam == ord('E').WPARAM or key.wParam == ord('e').WPARAM) and
+  if chatAbertoId.len > 0 and key.wParam == ord('E').WPARAM and
      (key.focus == hwndListMsg or key.focus == hwndBtnDados or key.focus == hwndBtnMaisOpcoes or key.focus == hwndBtnLigar or key.focus == hwndBtnReprod or
       key.focus == hwndBtnEmojis or key.focus == hwndBtnAnexar or key.focus == hwndBtnEnviar or key.focus == hwndBtnGravar):
     if not key.ctrl and not key.alt:
