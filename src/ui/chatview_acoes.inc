@@ -774,13 +774,13 @@ proc abrirLinkExterno*(url: string) =
 
 proc abrirLinkWhatsAppDigitado() =
   ## "Mais opções" > "Abrir link do WhatsApp": o link que veio de fora (no computador, o site do link de chamada
-  ## não passa para nenhum aplicativo). Com um link do WhatsApp copiado, abre direto; senão, pede o link.
-  var link = textoDaAreaDeTransferencia().strip()
-  if lerLinkWhatsApp(link).tipo == lwNenhum:
-    let copiado = link
-    link = ""
-    if not pedirTextoCurto(hwndPai, t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp"),
-                           t("Link do grupo, da chamada ou do canal", "Group, call or channel link", "Enlace del grupo, de la llamada o del canal"),
-                           (if copiado.len <= 300: copiado else: ""), 300, link) or link.strip().len == 0:
-      return
+  ## não passa para nenhum aplicativo). Sempre pede o link: um link do WhatsApp copiado já vem no campo,
+  ## selecionado, e colar outro (Ctrl+V) ou digitar o substitui. O botão é Abrir.
+  let copiado = textoDaAreaDeTransferencia().strip()
+  let inicial = if copiado.len <= 300 and lerLinkWhatsApp(copiado).tipo != lwNenhum: copiado else: ""
+  var link = ""
+  if not pedirTextoCurto(hwndPai, t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp"),
+                         t("Link do grupo, da chamada ou do canal", "Group, call or channel link", "Enlace del grupo, de la llamada o del canal"),
+                         inicial, 300, link, rotuloOk = t("Abrir", "Open", "Abrir")) or link.strip().len == 0:
+    return
   abrirLinkExterno(link.strip())

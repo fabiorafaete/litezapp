@@ -33,9 +33,10 @@ const
 # ---------------------------------------------------------------------------------------------
 
 proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, texto: var string,
-                      multilinha = false): bool =
+                      multilinha = false, rotuloOk = ""): bool =
   ## Rótulo, campo (com limite de caracteres), Salvar e Cancelar. Enter no campo salva; Esc cancela.
   ## `multilinha` (descrição do grupo): Enter quebra a linha e Tab vai para Salvar.
+  ## `rotuloOk`: outro nome para o botão Salvar (ex.: "Abrir"); vazio = Salvar.
   let altCampo = if multilinha: 110 else: 28
   let dlg = criarDialogoModal(pai, titulo, 460, 142 + altCampo)
   if dlg == 0: return false
@@ -52,7 +53,8 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
   discard SendMessageW(ed, EM_SETSEL, 0, -1)
   let larg = (cw - 36) div 2
   let yBtn = 52 + altCampo
-  let btnOk = criarControleDlg(dlg, "BUTTON", t("Salvar", "Save", "Guardar"), WS_TABSTOP or BS_PUSHBUTTON, 12, yBtn, larg, 34, ID_TXT_OK, font)
+  let btnOk = criarControleDlg(dlg, "BUTTON", (if rotuloOk.len > 0: rotuloOk else: t("Salvar", "Save", "Guardar")),
+                               WS_TABSTOP or BS_PUSHBUTTON, 12, yBtn, larg, 34, ID_TXT_OK, font)
   let btnCancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
                                    24 + larg, yBtn, larg, 34, ID_TXT_CANCEL, font)
   discard SetFocus(ed)
