@@ -285,6 +285,10 @@ include "chatview_midia.inc"
 include "chatview_videoweb.inc"
 include "chatview_status_videoweb.inc"
 include "chatview_acoes.inc"
+include "chatview_keys_common.inc"
+include "chatview_keys_messages.inc"
+include "chatview_keys_conversation.inc"
+include "chatview_keys_navigation.inc"
 include "chatview_teclado.inc"
 
 proc aplicarTextosChat*() =
