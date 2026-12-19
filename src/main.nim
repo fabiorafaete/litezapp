@@ -11,12 +11,12 @@ import tema
 from somdopc import pararSomPc
 import config
 import registro
-import protocolowhatsapp
 import linkswhatsapp
 from criarlinkchamada import aoLinkChamada
 from linkwhatsapp import aoLinkWhatsApp
 import i18n
 import emojis
+import message_events, startup
 
 const
   ID_BTN_NUMERO  = 101
@@ -371,6 +371,132 @@ template TEXTO_SYNC_PARCIAL: string =
     "Couldn't sync everything now. The rest continues in the background.",
     "No se pudo sincronizar todo ahora. El resto sigue en segundo plano.")
 
+proc handleError(s: string) =
+  aoErroMidiaChat()
+  if msgIdAguardandoDownload.len > 0:
+    msgIdAguardandoDownload = ""
+    pararReproducao()
+    atualizarBotaoReproduzir()
+  setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
+  if telaAtual == tSync:
+    mostrarTela(tCarregando, hwndLblStatus)
+  falar(t("Erro. ", "Error. ", "Error. ") & s)
+
+proc handleReady() =
+  ## The service is up and there is no session: asks for sign-in.
+  atualizadorapp.confirmarInicializacaoOk()
+  if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
+    if telaAtual == tChat: limparEstadoChat()
+    voltarParaLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
+      "Sign-in required. Choose how to connect to WhatsApp.",
+      "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
+    if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
+
+proc showQrCode(s: string) =
+  if telaAtual == tNumero and not aguardandoFone: return
+  if definirQrPng(s):
+    let primeira = not qrJaMostrado
+    if telaAtual != tQr: mostrarTela(tQr, hwndBtnVoltar)
+    setWinText(hwndLblStatus, t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))
+    qrJaMostrado = true
+    if primeira:
+      trazerParaFrente()
+      falar(t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))   # renovação automática é silenciosa
+
+proc showPairingCode(s: string) =
+  if telaAtual == tNumero:
+    codigoAtual = s
+    setWinText(hwndEditCod, s)
+    setWinText(hwndLblStatus, t("Código: ", "Code: ", "Código: ") & s)
+    discard SetFocus(hwndEditCod)
+    discard SendMessageW(hwndEditCod, EM_SETSEL, 0, 0)   # setas começam no 1º caractere
+    falar(t("Código: ", "Code: ", "Código: ") & soletrar(s))
+
+proc handleConnected(s: string) =
+  aguardandoFone = false
+  qrJaMostrado = false
+  limparQr()
+  offlineCache = false
+  iniciarSincronizacaoStatusAoConectar()
+  if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
+  if telaAtual != tChat:
+    chatsPrimeiraCarga = true
+    aguardandoConversas = true
+    bootUltimaFala = 0
+    bootUltimoPct = 0
+
+    # Evita o "desconhecido" do leitor de tela numa lista vazia: texto provisório até a lista chegar.
+    listaConvProvisoria(t("Carregando...", "Loading...", "Cargando..."))
+
+    setWinText(hwndLblStatus, t("Aguarde...", "Please wait...", "Espera..."))
+    mostrarTela(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
+    aplicarEtapaJanela(ejSync)
+  elif s == "1":
+    falar(t("Conectado.", "Connected.", "Conectado."), false)   # lista salva já aberta
+  if s == "1":
+    retomarStatusSeAguardandoConexao()
+
+proc handleChats(s: string) =
+  preencherChats(s)
+  if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
+  # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
+  if aguardandoConversas or telaAtual in {tCarregando, tSync}:
+    aguardandoConversas = false
+    mostrarTela(tChat, focoInicialConversas())
+
+proc handleCachedChats(s: string) =
+  ## Saved chats, shown while the connection is not ready.
+  if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
+    preencherChats(s, true)
+    if chatIds.len > 0:
+      offlineCache = true
+      mostrarTela(tChat, focoInicialConversas())
+
+proc handleInitialSyncProgress(s: string) =
+  let f = s.split(SEP_CAMPO, 1)
+  if f.len == 2:
+    let pct = try: parseInt(f[0]) except ValueError: 0
+    # Só a tela de espera troca para a de progresso. Se a lista de conversas já está aberta, ela
+    # continua utilizável e o progresso apenas é falado; em outras telas (login, QR) nem isso.
+    if telaAtual notin {tCarregando, tSync, tChat}: return
+    if telaAtual in {tCarregando, tSync}:
+      # O foco fica na barra de progresso (controle de verdade, com nome e porcentagem), não no rótulo de
+      # texto: num rótulo focado o leitor de tela dizia "desconhecido" logo depois de "Sincronizando".
+      setWinText(hwndLblStatus, f[1])
+      setWinText(hwndProg, f[1])
+      discard SendMessageW(hwndProg, 0x0402, pct, 0)   # PBM_SETPOS antes de mostrar: nunca aparece vazia
+    if telaAtual == tCarregando:
+      mostrarTela(tSync, hwndProg, "")
+    aplicarEtapaJanela(ejSync)
+    if janelaAtiva() and passouMarco(pct, bootUltimaFala, bootUltimoPct):
+      falar(f[1], false)
+
+proc updateTrayStatus(s: string) =
+  definirDicaBandeja(case s
+                     of "2": t("liteZapp Conectado", "liteZapp Connected", "liteZapp Conectado")
+                     of "1": t("liteZapp sincronizando as conversas", "liteZapp syncing chats", "liteZapp sincronizando los chats")
+                     else: "liteZapp")
+  # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
+  # em segundo plano não segura o título.
+  if s == "2" and etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
+  elif s notin ["1", "2"]: interromperEtapaJanela()   # sem conexão nada está sendo baixado
+
+proc finishInitialSync(s: string) =
+  bootUltimaFala = 0
+  bootUltimoPct = 0
+  if etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
+  let ativa = janelaAtiva()
+  if telaAtual == tSync:
+    setWinText(hwndLblStatus, t("Conectado. Abrindo as conversas...",
+      "Connected. Opening chats...", "Conectado. Abriendo los chats..."))
+    mostrarTela(tCarregando, hwndLblStatus,
+      (if not ativa: ""
+       elif s == "1": t("Sincronização concluída. Abrindo as conversas.",
+         "Sync finished. Opening chats.", "Sincronización terminada. Abriendo los chats.")
+       else: TEXTO_SYNC_PARCIAL))
+  elif telaAtual == tChat and s != "1" and ativa:
+    falar(TEXTO_SYNC_PARCIAL, false)   # lista já aberta: só avisa que o resto continua em segundo plano
+
 proc tratarEvento(k: int, s: string) =
   case k
   of EV_STATUS:
@@ -396,82 +522,17 @@ proc tratarEvento(k: int, s: string) =
     aoResultadoReacaoStatus(s)
   of EV_MIDIA_ABERTA:
     aoMidiaPronta(s)
-  of EV_ERRO:
-    aoErroMidiaChat()
-    if msgIdAguardandoDownload.len > 0:
-      msgIdAguardandoDownload = ""
-      pararReproducao()
-      atualizarBotaoReproduzir()
-    setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
-    if telaAtual == tSync:
-      mostrarTela(tCarregando, hwndLblStatus)
-    falar(t("Erro. ", "Error. ", "Error. ") & s)
-  of EV_PRONTO:
-    atualizadorapp.confirmarInicializacaoOk()
-    if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
-      if telaAtual == tChat: limparEstadoChat()
-      voltarParaLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
-        "Sign-in required. Choose how to connect to WhatsApp.",
-        "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
-      if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
-  of EV_QR:
-    if telaAtual == tNumero and not aguardandoFone: return
-    if definirQrPng(s):
-      let primeira = not qrJaMostrado
-      if telaAtual != tQr: mostrarTela(tQr, hwndBtnVoltar)
-      setWinText(hwndLblStatus, t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))
-      qrJaMostrado = true
-      if primeira:
-        trazerParaFrente()
-        falar(t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))   # renovação automática é silenciosa
-  of EV_CODIGO:
-    if telaAtual == tNumero:
-      codigoAtual = s
-      setWinText(hwndEditCod, s)
-      setWinText(hwndLblStatus, t("Código: ", "Code: ", "Código: ") & s)
-      discard SetFocus(hwndEditCod)
-      discard SendMessageW(hwndEditCod, EM_SETSEL, 0, 0)   # setas começam no 1º caractere
-      falar(t("Código: ", "Code: ", "Código: ") & soletrar(s))
-  of EV_CONECTADO:
-    aguardandoFone = false
-    qrJaMostrado = false
-    limparQr()
-    offlineCache = false
-    iniciarSincronizacaoStatusAoConectar()
-    if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
-    if telaAtual != tChat:
-      chatsPrimeiraCarga = true
-      aguardandoConversas = true
-      bootUltimaFala = 0
-      bootUltimoPct = 0
-
-      # Evita o "desconhecido" do leitor de tela numa lista vazia: texto provisório até a lista chegar.
-      listaConvProvisoria(t("Carregando...", "Loading...", "Cargando..."))
-
-      setWinText(hwndLblStatus, t("Aguarde...", "Please wait...", "Espera..."))
-      mostrarTela(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
-      aplicarEtapaJanela(ejSync)
-    elif s == "1":
-      falar(t("Conectado.", "Connected.", "Conectado."), false)   # lista salva já aberta
-    if s == "1":
-      retomarStatusSeAguardandoConexao()
+  of EV_ERRO: handleError(s)
+  of EV_PRONTO: handleReady()
+  of EV_QR: showQrCode(s)
+  of EV_CODIGO: showPairingCode(s)
+  of EV_CONECTADO: handleConnected(s)
   of EV_DESCONECTADO:
     limparEstadoChat()
     voltarParaLogin(s)
     if escondido: reaparecer()        # sessão perdida em segundo plano: traz a janela para entrar de novo
-  of EV_CHATS:
-    preencherChats(s)
-    if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
-    # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
-    if aguardandoConversas or telaAtual in {tCarregando, tSync}:
-      aguardandoConversas = false
-      mostrarTela(tChat, focoInicialConversas())
-  of EV_CHATS_CACHE:
-    if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
-      preencherChats(s, true)
-      if chatIds.len > 0:
-        offlineCache = true
-        mostrarTela(tChat, focoInicialConversas())
+  of EV_CHATS: handleChats(s)
+  of EV_CHATS_CACHE: handleCachedChats(s)
   of EV_BUSCA: aoResultadoBusca(s)
   of EV_LIGACOES: aoMudarRegistroLigacoes()
   of EV_LINK_CHAMADA: aoLinkChamada(s)
@@ -525,86 +586,11 @@ proc tratarEvento(k: int, s: string) =
   of EV_GRUPO_CRIADO: aoGrupoCriado(s)
   of EV_FIM_HISTORICO: aoFimHistorico(s)
   of EV_VOZ_RECEBIDA: aoVozRecebida(s)
-  of EV_AUDIO_PRONTO:
-    let f = s.split(SEP_CAMPO, 3)
-    if f.len == 4:
-      let msgId = f[0]
-      let apenasCache = f[1] == "1"
-      let caminho = f[3]
-      aoAudioParaTranscricao(msgId, caminho)
-      if not apenasCache and aoMidiaChatPronta(msgId, caminho):
-        discard   # mensagem de áudio/vídeo: tocou na libmpv
-      elif not apenasCache and msgId == msgIdAguardandoDownload:
-        msgIdAguardandoDownload = ""
-        var erro = ""
-        if tocarArquivoLocal(caminho, msgId, erro):
-          notificarAudioReproduzido(msgId)
-          atualizarBotaoReproduzir()
-          agendarPrefetchProximoFila()
-        else:
-          pararReproducao()
-          atualizarBotaoReproduzir()
-          falar(t("Erro ao reproduzir: ", "Playback error: ", "Error al reproducir: ") & erro)
-  of EV_BOOT_PROGRESSO:
-    let f = s.split(SEP_CAMPO, 1)
-    if f.len == 2:
-      let pct = try: parseInt(f[0]) except ValueError: 0
-      # Só a tela de espera troca para a de progresso. Se a lista de conversas já está aberta, ela
-      # continua utilizável e o progresso apenas é falado; em outras telas (login, QR) nem isso.
-      if telaAtual notin {tCarregando, tSync, tChat}: return
-      if telaAtual in {tCarregando, tSync}:
-        # O foco fica na barra de progresso (controle de verdade, com nome e porcentagem), não no rótulo de
-        # texto: num rótulo focado o leitor de tela dizia "desconhecido" logo depois de "Sincronizando".
-        setWinText(hwndLblStatus, f[1])
-        setWinText(hwndProg, f[1])
-        discard SendMessageW(hwndProg, 0x0402, pct, 0)   # PBM_SETPOS antes de mostrar: nunca aparece vazia
-      if telaAtual == tCarregando:
-        mostrarTela(tSync, hwndProg, "")
-      aplicarEtapaJanela(ejSync)
-      if janelaAtiva() and passouMarco(pct, bootUltimaFala, bootUltimoPct):
-        falar(f[1], false)
-  of EV_BANDEJA:
-    definirDicaBandeja(case s
-                       of "2": t("liteZapp Conectado", "liteZapp Connected", "liteZapp Conectado")
-                       of "1": t("liteZapp sincronizando as conversas", "liteZapp syncing chats", "liteZapp sincronizando los chats")
-                       else: "liteZapp")
-    # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
-    # em segundo plano não segura o título.
-    if s == "2" and etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
-    elif s notin ["1", "2"]: interromperEtapaJanela()   # sem conexão nada está sendo baixado
-  of EV_BOOT_FIM:
-    bootUltimaFala = 0
-    bootUltimoPct = 0
-    if etapaJanela == ejSync: aplicarEtapaJanela(ejNormal)
-    let ativa = janelaAtiva()
-    if telaAtual == tSync:
-      setWinText(hwndLblStatus, t("Conectado. Abrindo as conversas...",
-        "Connected. Opening chats...", "Conectado. Abriendo los chats..."))
-      mostrarTela(tCarregando, hwndLblStatus,
-        (if not ativa: ""
-         elif s == "1": t("Sincronização concluída. Abrindo as conversas.",
-           "Sync finished. Opening chats.", "Sincronización terminada. Abriendo los chats.")
-         else: TEXTO_SYNC_PARCIAL))
-    elif telaAtual == tChat and s != "1" and ativa:
-      falar(TEXTO_SYNC_PARCIAL, false)   # lista já aberta: só avisa que o resto continua em segundo plano
-  of EV_NOVA:
-    # chatId, grupo (1/0), nome da conversa, "remetente: texto"
-    let f = s.split(SEP_CAMPO, 3)
-    if f.len == 4:
-      let emUso = janelaAtiva()
-      if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, emUso):
-        tocarSom(if f[1] == "1": sGrupo else: sMensagem)
-        # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
-        # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
-        # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
-        # sempre acontece quando ela não foi mostrada, desligada ou não.
-        if emUso:
-          falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
-        else:
-          let mostrou = config.mostrarNotificacaoMensagem() and
-                        mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
-          if not mostrou:
-            falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+  of EV_AUDIO_PRONTO: handleAudioReady(s)
+  of EV_BOOT_PROGRESSO: handleInitialSyncProgress(s)
+  of EV_BANDEJA: updateTrayStatus(s)
+  of EV_BOOT_FIM: finishInitialSync(s)
+  of EV_NOVA: notifyNewMessage(s, janelaAtiva())
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard
@@ -646,6 +632,165 @@ proc restaurarFocoGlobal() =
         falar(d)
     ultimoFoco = alvo
 
+proc handleActivation(wParam: WPARAM) =
+  let estado = (wParam and 0xFFFF).int
+  if estado == WA_INACTIVE:
+    let f = GetFocus()
+    if daJanelaPrincipal(f):
+      ultimoControleFocado = f
+    ultimoFoco = 0
+  elif menuPrincipalAberto:
+    focoPendenteAposMenu = true
+  elif configJanelaAberta():
+    focarConfig()
+  else:
+    restaurarFocoGlobal()
+
+proc leaveMenuLoop() =
+  menuPrincipalAberto = false
+  if focoPendenteAposMenu:
+    focoPendenteAposMenu = false
+    if not configJanelaAberta() and not escondido:
+      restaurarFocoGlobal()
+
+proc handleTimer(wParam: WPARAM) =
+  if wParam == TIMER_AUDIO_ID:
+    verificarEsperaDownload()
+    # Captura ANTES de verificarFimDeFaixa(): ela já chama pararSomAtual() (que zera
+    # `tocando`) quando a faixa termina, então checar statusEstaTocando() depois sempre
+    # dava falso e esse ramo nunca era tomado (Status de áudio não avançava sozinho, e o
+    # botão Pausar/Reproduzir ficava com o texto desatualizado ao terminar).
+    let eraStatus = statusEstaTocando()
+    if verificarFimDeFaixa():
+      if eraStatus:
+        avancarStatus()
+        atualizarBotoesPlayerStatus()
+      else: avancarFilaAudio()
+  elif wParam == TIMER_ACEITE_ID:
+    discard KillTimer(hwndMain, TIMER_ACEITE_ID)
+    if telaAtual == tAviso and leitorDeTelaAtivo():
+      falar(t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & TEXTO_AVISO.replace("\r\n", " "))
+  elif wParam == TIMER_AVISO_ID:
+    discard KillTimer(hwndMain, TIMER_AVISO_ID)
+    if telaAtual == tCarregando and not aguardandoConversas:
+      falar(t("Aguarde.", "Please wait.", "Espera."), false)
+  elif wParam == TIMER_DISPOSITIVOS_ID:
+    verificarDispositivosDesconectados()
+  elif wParam == TIMER_TRANSC_OCIOSA_ID:
+    verificarOciosidadeTranscricao()
+  else:
+    discard tratarTimerChat(wParam.int)   # pesquisa de conversas (espera de 0,6 s)
+
+proc handleUpdateProgress(hwnd: HWND) =
+  var texto = ""
+  var deveFalar = false
+  while atualizadorapp.proximoProgresso(texto, deveFalar):
+    if deveFalar: falar(texto, false)
+  if atualizadorapp.consumirPedidoFechamento():
+    ## A atualização já relançou uma nova instância confirmada: fecha esta (a antiga) de verdade
+    ## (mesmo caminho do item de menu "Fechar") para não disputar a porta do servidor local.
+    fecharPausando = true
+    discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
+
+proc handleTrayClick(hwnd: HWND, lParam: LPARAM) =
+  case tratarBandeja(hwnd, lParam)
+  of abAbrir:
+    reaparecer()
+  of abFechar:
+    fecharPausando = true         # igual ao item Fechar do menu: sai de vez e derruba o servidor
+    discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
+  of abNenhuma: discard
+
+proc receiveLink(hwnd: HWND, lParam: LPARAM): LRESULT =
+  # Outra cópia aberta por um link "whatsapp:" (site do convite, outro programa) manda o link para esta.
+  let cds = cast[ptr COPYDATASTRUCT](lParam)
+  if cds != nil and cds.dwData == ULONG_PTR(COPIA_LINK) and cds.cbData > 0 and cds.cbData < 4096:
+    var link = newString(cds.cbData.int)
+    copyMem(link[0].addr, cds.lpData, cds.cbData.int)
+    linkPendente = link
+    reaparecer()
+    discard PostMessageW(hwnd, WM_ABRIR_LINK, 0, 0)   # abre depois de responder à outra cópia
+    return 1
+
+proc handleShowShortcut(wParam: WPARAM) =
+  if atalhoMostrarDisparado(wParam.int):
+    let emSync = telaAtual in {tCarregando, tSync} and bootUltimoPct > 0 and bootUltimoPct < 100
+    reaparecer()
+    if not emSync and not configJanelaAberta() and telaAtual == tChat:
+      prepararLeituraNaoLidas()
+
+proc announceTranscriptionModel(ready: bool) =
+  if ready:
+    if transcricaoAtivaNasConfigs():
+      falar(t("Componentes da transcrição prontos.",
+        "Transcription components are ready.", "Los componentes de transcripción están listos."), false)
+  else:
+    let detalhe = ultimoErroDownloadModelo()
+    if not detalhe.toLowerAscii().contains("cancelado"):
+      falar(t("Não foi possível baixar o componente de transcrição. Verifique sua conexão.",
+        "Couldn't download the transcription component. Check your connection.",
+        "No se pudo descargar el componente de transcripción. Revisa tu conexión."), false)
+
+proc handleCommand(hwnd: HWND, wParam: WPARAM) =
+  let id = (wParam and 0xFFFF).int
+  let code = ((wParam shr 16) and 0xFFFF).int
+  if tratarComandoMenu(hwnd, id, hFontUI): return
+  if telaAtual == tChat and tratarComandoChat(id, code):
+    return
+  case id
+  of ID_BTN_NUMERO:
+    enviarComando(CMD_CANCELAR)
+    irParaNumero()
+  of ID_BTN_QR_NUM:
+    enviarComando(CMD_CANCELAR)
+    limparQr()
+    irParaNumero()
+  of ID_BTN_QRCODE: iniciarQr(false)
+  of ID_BTN_GERAR: gerarCodigo()
+  of ID_BTN_REPETIR:
+    if codigoAtual.len > 0: falar(soletrar(codigoAtual))
+  of ID_BTN_ACEITAR:
+    try: writeFile(arquivoAceite(), "aceito")
+    except Exception: discard
+    aplicarEtapaJanela(ejSync)
+    iniciarServicos(true)
+  of ID_BTN_VOLTAR:
+    enviarComando(CMD_CANCELAR)
+    voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
+  else: discard
+
+proc handleDestroy(hwnd: HWND) =
+  discard KillTimer(hwndMain, TIMER_AUDIO_ID)
+  discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
+  discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
+  removerBandeja(hwnd)
+  pararMidiaChat()
+  pararSons()
+  pararSomPc()                       # captura do som do PC (se houver ligação compartilhando) antes da DLL parar
+  encerrarMotorAudio()
+  enviarComando(CMD_ENCERRAR, "1")   # WM_DESTROY so ocorre no fechamento real (Alt+F4 so oculta): sempre derruba o servidor
+  PostQuitMessage(0)
+
+proc mayClose(hwnd: HWND): bool =
+  ## False when the window went to the tray or the user decided to stay.
+  if fechamentoConfirmado: return true
+  # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens
+  # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
+  if config.minimizarBandejaAoFechar() and not fecharPausando and
+     telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
+    pararMidiaChat()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
+    return false
+  if config.confirmarAntesSair():
+    if MessageBoxW(hwnd,
+        t("Tem certeza que deseja sair do LiteZapp?",
+          "Are you sure you want to leave LiteZapp?",
+          "¿Seguro que quieres salir de LiteZapp?"),
+        t("Sair do LiteZapp", "Leave LiteZapp", "Salir de LiteZapp"),
+        MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
+      fecharPausando = false   # desistiu: o próximo Alt+F4/X volta a só minimizar para a bandeja
+      return false
+  true
+
 proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   try:
     if ehTaskbarCriada(msg):
@@ -653,28 +798,13 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     case msg
     of WM_ACTIVATE:
-      let estado = (wParam and 0xFFFF).int
-      if estado == WA_INACTIVE:
-        let f = GetFocus()
-        if daJanelaPrincipal(f):
-          ultimoControleFocado = f
-        ultimoFoco = 0
-      elif menuPrincipalAberto:
-        focoPendenteAposMenu = true
-      elif configJanelaAberta():
-        focarConfig()
-      else:
-        restaurarFocoGlobal()
+      handleActivation(wParam)
       return 0
     of 0x0211:   # WM_ENTERMENULOOP (tecla Alt, Barra de Menus ou Menu do Sistema)
       menuPrincipalAberto = true
       return 0
     of 0x0212:   # WM_EXITMENULOOP
-      menuPrincipalAberto = false
-      if focoPendenteAposMenu:
-        focoPendenteAposMenu = false
-        if not configJanelaAberta() and not escondido:
-          restaurarFocoGlobal()
+      leaveMenuLoop()
       return 0
     of WM_SETFOCUS:
       if menuPrincipalAberto:
@@ -683,32 +813,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       else: restaurarFocoGlobal()
       return 0
     of WM_TIMER:
-      if wParam == TIMER_AUDIO_ID:
-        verificarEsperaDownload()
-        # Captura ANTES de verificarFimDeFaixa(): ela já chama pararSomAtual() (que zera
-        # `tocando`) quando a faixa termina, então checar statusEstaTocando() depois sempre
-        # dava falso e esse ramo nunca era tomado (Status de áudio não avançava sozinho, e o
-        # botão Pausar/Reproduzir ficava com o texto desatualizado ao terminar).
-        let eraStatus = statusEstaTocando()
-        if verificarFimDeFaixa():
-          if eraStatus:
-            avancarStatus()
-            atualizarBotoesPlayerStatus()
-          else: avancarFilaAudio()
-      elif wParam == TIMER_ACEITE_ID:
-        discard KillTimer(hwndMain, TIMER_ACEITE_ID)
-        if telaAtual == tAviso and leitorDeTelaAtivo():
-          falar(t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & TEXTO_AVISO.replace("\r\n", " "))
-      elif wParam == TIMER_AVISO_ID:
-        discard KillTimer(hwndMain, TIMER_AVISO_ID)
-        if telaAtual == tCarregando and not aguardandoConversas:
-          falar(t("Aguarde.", "Please wait.", "Espera."), false)
-      elif wParam == TIMER_DISPOSITIVOS_ID:
-        verificarDispositivosDesconectados()
-      elif wParam == TIMER_TRANSC_OCIOSA_ID:
-        verificarOciosidadeTranscricao()
-      else:
-        discard tratarTimerChat(wParam.int)   # pesquisa de conversas (espera de 0,6 s)
+      handleTimer(wParam)
       return 0
     of WM_NOTIFY:
       if telaAtual == tChat and tratarNotifyChat(lParam): return 0
@@ -735,47 +840,21 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       while proximoEvento(k, s): tratarEvento(k, s)
       return 0
     of WM_LZ_ATUALIZACAO:
-      var texto = ""
-      var deveFalar = false
-      while atualizadorapp.proximoProgresso(texto, deveFalar):
-        if deveFalar: falar(texto, false)
-      if atualizadorapp.consumirPedidoFechamento():
-        ## A atualização já relançou uma nova instância confirmada: fecha esta (a antiga) de verdade
-        ## (mesmo caminho do item de menu "Fechar") para não disputar a porta do servidor local.
-        fecharPausando = true
-        discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
+      handleUpdateProgress(hwnd)
       return 0
     of WM_BANDEJA:
-      case tratarBandeja(hwnd, lParam)
-      of abAbrir:
-        reaparecer()
-      of abFechar:
-        fecharPausando = true         # igual ao item Fechar do menu: sai de vez e derruba o servidor
-        discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
-      of abNenhuma: discard
+      handleTrayClick(hwnd, lParam)
       return 0
     of WM_ABRIR_INSTANCIA:
       reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
       return 0
     of WM_COPYDATA:
-      # Outra cópia aberta por um link "whatsapp:" (site do convite, outro programa) manda o link para esta.
-      let cds = cast[ptr COPYDATASTRUCT](lParam)
-      if cds != nil and cds.dwData == ULONG_PTR(COPIA_LINK) and cds.cbData > 0 and cds.cbData < 4096:
-        var link = newString(cds.cbData.int)
-        copyMem(link[0].addr, cds.lpData, cds.cbData.int)
-        linkPendente = link
-        reaparecer()
-        discard PostMessageW(hwnd, WM_ABRIR_LINK, 0, 0)   # abre depois de responder à outra cópia
-        return 1
+      return receiveLink(hwnd, lParam)
     of WM_ABRIR_LINK:
       abrirLinkPendente()
       return 0
     of WM_HOTKEY:
-      if atalhoMostrarDisparado(wParam.int):
-        let emSync = telaAtual in {tCarregando, tSync} and bootUltimoPct > 0 and bootUltimoPct < 100
-        reaparecer()
-        if not emSync and not configJanelaAberta() and telaAtual == tChat:
-          prepararLeituraNaoLidas()
+      handleShowShortcut(wParam)
       return 0
     of WM_ANUNCIO_LISTA:
       concluirAnuncioLista()
@@ -784,47 +863,13 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       carregarHistoricoLocal()
       return 0
     of WM_MODELO_TRANSCRICAO:
-      if wParam != 0:
-        if transcricaoAtivaNasConfigs():
-          falar(t("Componentes da transcrição prontos.",
-            "Transcription components are ready.", "Los componentes de transcripción están listos."), false)
-      else:
-        let detalhe = ultimoErroDownloadModelo()
-        if not detalhe.toLowerAscii().contains("cancelado"):
-          falar(t("Não foi possível baixar o componente de transcrição. Verifique sua conexão.",
-            "Couldn't download the transcription component. Check your connection.",
-            "No se pudo descargar el componente de transcripción. Revisa tu conexión."), false)
+      announceTranscriptionModel(wParam != 0)
       return 0
     of WM_TRANSCRICAO_MSG:
       tratarResultadosTranscricao()
       return 0
     of WM_COMMAND:
-      let id = (wParam and 0xFFFF).int
-      let code = ((wParam shr 16) and 0xFFFF).int
-      if tratarComandoMenu(hwnd, id, hFontUI): return 0
-      if telaAtual == tChat and tratarComandoChat(id, code):
-        return 0
-      case id
-      of ID_BTN_NUMERO:
-        enviarComando(CMD_CANCELAR)
-        irParaNumero()
-      of ID_BTN_QR_NUM:
-        enviarComando(CMD_CANCELAR)
-        limparQr()
-        irParaNumero()
-      of ID_BTN_QRCODE: iniciarQr(false)
-      of ID_BTN_GERAR: gerarCodigo()
-      of ID_BTN_REPETIR:
-        if codigoAtual.len > 0: falar(soletrar(codigoAtual))
-      of ID_BTN_ACEITAR:
-        try: writeFile(arquivoAceite(), "aceito")
-        except Exception: discard
-        aplicarEtapaJanela(ejSync)
-        iniciarServicos(true)
-      of ID_BTN_VOLTAR:
-        enviarComando(CMD_CANCELAR)
-        voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
-      else: discard
+      handleCommand(hwnd, wParam)
       return 0
     of WM_SIZE:
       var rc: RECT
@@ -845,34 +890,10 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         aguardarEncerramentoWpp(4.5)   # o Windows dá ~5 s antes de encerrar à força
       return 0
     of WM_CLOSE:
-      if not fechamentoConfirmado:
-        # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens
-        # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
-        if config.minimizarBandejaAoFechar() and not fecharPausando and
-           telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
-          pararMidiaChat()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
-          return 0
-        if config.confirmarAntesSair():
-          if MessageBoxW(hwnd,
-              t("Tem certeza que deseja sair do LiteZapp?",
-                "Are you sure you want to leave LiteZapp?",
-                "¿Seguro que quieres salir de LiteZapp?"),
-              t("Sair do LiteZapp", "Leave LiteZapp", "Salir de LiteZapp"),
-              MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
-            fecharPausando = false   # desistiu: o próximo Alt+F4/X volta a só minimizar para a bandeja
-            return 0
+      if not mayClose(hwnd): return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_DESTROY:
-      discard KillTimer(hwndMain, TIMER_AUDIO_ID)
-      discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
-      discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
-      removerBandeja(hwnd)
-      pararMidiaChat()
-      pararSons()
-      pararSomPc()                       # captura do som do PC (se houver ligação compartilhando) antes da DLL parar
-      encerrarMotorAudio()
-      enviarComando(CMD_ENCERRAR, "1")   # WM_DESTROY so ocorre no fechamento real (Alt+F4 so oculta): sempre derruba o servidor
-      PostQuitMessage(0)
+      handleDestroy(hwnd)
       return 0
     else:
       return DefWindowProc(hwnd, msg, wParam, lParam)
@@ -945,6 +966,163 @@ proc criarControles(hInst: HINSTANCE) =
 
 aoMudarIdioma(aplicarTextosLogin)
 
+proc createMainWindow() =
+  let hInst = GetModuleHandle(nil)
+  var wc = WNDCLASSW(
+    lpfnWndProc: WindowProc,
+    hInstance: hInst,
+    lpszClassName: "ZapAcessivelClass",
+    hCursor: LoadCursor(0, IDC_ARROW),
+    hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1)
+  )
+  discard RegisterClassW(wc.addr)
+  hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
+    WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
+  tema.aplicarFundoJanela(hwndMain)
+  criarControles(hInst)
+  criarMenuPrincipal(hwndMain, hFontUI)
+  discard registrarBandeja(hwndMain)
+
+proc startMainTimers() =
+  discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
+  discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
+  discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
+
+proc showFirstScreen() =
+  ## Notice to accept on the first run; otherwise the app connects right away.
+  if fileExists(arquivoAceite()):
+    aplicarEtapaJanela(ejSync)
+    iniciarServicos(false)
+  else:
+    setWinText(hwndEditAviso, TEXTO_AVISO)
+    mostrarTela(tAviso, hwndEditAviso)
+    discard SendMessageW(hwndEditAviso, EM_SETSEL, 0, 0)
+    discard SetTimer(hwndMain, TIMER_ACEITE_ID, 700, nil)
+
+proc translateAndDispatch(msg: var MSG) =
+  discard TranslateMessage(msg.addr)
+  discard DispatchMessage(msg.addr)
+
+proc trackFocus(foco: HWND) =
+  ## Remembers the focused control and, without a screen reader, speaks it.
+  if foco != 0 and foco != hwndMain and
+     not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:
+    if daJanelaPrincipal(foco): ultimoControleFocado = foco
+    if foco != ultimoFoco:
+      ultimoFoco = foco
+      if not leitorDeTelaAtivo():
+        let d = descricaoFoco(foco)
+        if d.len > 0: falar(d)
+
+# Keyboard steps of the main loop. They return true when the message is already handled.
+
+proc handleGlobalShortcut(msg: MSG): bool =
+  if msg.message == WM_KEYDOWN and msg.wParam == VK_F1:
+    mostrarAjudaAtalhos(hwndMain)
+    return true
+
+  if msg.message == WM_KEYDOWN and (msg.lParam and (1 shl 30)) == 0 and GetActiveWindow() == hwndMain:
+    let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
+    let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
+    let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
+    if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
+      configuracoes.abrirConfiguracoes(hwndMain, hFontUI)
+      return true
+    if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and telaAtual == tChat:
+      abrirNovaConversa()
+      return true
+
+proc routeToOtherWindow(msg: var MSG): bool =
+  ## Windows that run on this same thread and treat their own keys.
+  if ajudaAtalhosAberta():
+    # A janela de atalhos é uma janela própria, independente da tela de chat: sem este
+    # desvio, Esc era tratado pelos atalhos do chat (ex.: limpar pesquisa) e tirava o foco/
+    # ativação da janela de atalhos sem fechá-la, deixando-a "morta" atrás da principal.
+    if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
+      fecharAjudaAtalhos()
+    elif not tratarTeclaAjuda(msg.addr) and IsDialogMessage(hwndMain, msg.addr) == 0:
+      translateAndDispatch(msg)
+    return true
+
+  if statusJanelaAberta():
+    if not processarMensagemStatus(msg.addr):
+      translateAndDispatch(msg)
+    return true
+
+  if ehJanelaDaChamada(msg.hwnd):          # a janela da chamada trata as próprias teclas
+    traduzirTeclaChamada(msg)
+    translateAndDispatch(msg)
+    return true
+
+proc handleNoticeKey(msg: MSG, foco: HWND): bool =
+  if telaAtual == tAviso and msg.message == WM_KEYDOWN:
+    if msg.wParam == VK_TAB:
+      discard SetFocus(if foco == hwndBtnAceitar: hwndEditAviso else: hwndBtnAceitar)
+      return true
+    elif msg.wParam == VK_RETURN:
+      if foco == hwndBtnAceitar: discard SendMessageW(hwndBtnAceitar, BM_CLICK, 0, 0)
+      return true
+
+proc handleLoginKey(msg: MSG, foco: HWND): bool =
+  if msg.message == WM_KEYDOWN:
+    if msg.wParam == VK_ESCAPE and atualizadorapp.atualizacaoEmAndamento():
+      atualizadorapp.cancelarDownloadAtualizacao()
+    if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
+      enviarComando(CMD_CANCELAR)
+      voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
+      return true
+    elif msg.wParam == VK_SPACE and foco == hwndEditNum and
+         apenasDigitos(getWinText(hwndEditNum)).len >= 10:
+      gerarCodigo()
+      return true
+    elif msg.wParam == VK_RETURN:
+      for b in [hwndBtnNum, hwndBtnQr, hwndBtnVoltar, hwndBtnQrNum, hwndBtnGerar, hwndBtnRepetir, hwndBtnAceitar]:
+        if foco == b:
+          discard SendMessageW(foco, BM_CLICK, 0, 0)
+          break
+      if foco == hwndEditNum:
+        gerarCodigo()
+        return true
+
+proc readPairingCodeKey(msg: var MSG, foco: HWND): bool =
+  ## Arrows in the code field read one character at a time.
+  if foco == hwndEditCod and msg.message == WM_KEYDOWN and
+     msg.wParam in [VK_LEFT.WPARAM, VK_RIGHT.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM]:
+    if IsDialogMessage(hwndMain, msg.addr) == 0:
+      translateAndDispatch(msg)
+    if not leitorDeTelaAtivo():     # com leitor, a seta já é lida por ele
+      var ini, fim: DWORD
+      discard SendMessageW(hwndEditCod, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
+      let t = getWinText(hwndEditCod)
+      if ini.int < t.len: falar(soletrar($t[ini.int]))
+    return true
+
+proc processMessage(msg: var MSG) =
+  traduzirShiftF10(msg)          # Shift+F10 = tecla Aplicação em todo o programa
+  let foco = GetFocus()
+  trackFocus(foco)
+  if handleGlobalShortcut(msg) or routeToOtherWindow(msg): return
+  if telaAtual == tChat and tratarTeclaChat(msg, foco): return
+  if handleNoticeKey(msg, foco) or handleLoginKey(msg, foco) or readPairingCodeKey(msg, foco): return
+  if IsDialogMessage(hwndMain, msg.addr) == 0:
+    translateAndDispatch(msg)
+
+proc runMessageLoop() =
+  var msg: MSG
+  while GetMessage(msg.addr, 0, 0, 0) > 0:
+    try:
+      processMessage(msg)
+    except Exception:
+      registrarExcecao("Erro no laço de mensagens")
+
+proc shutDown() =
+  encerrarStatusPlayer()
+  encerrarVideoWeb()
+  encerrarDownloadModelo()
+  encerrarTranscricao()
+  aguardarEncerramentoWpp(10.0)   # deixa o thread do backend fechar banco e sessão Neonize
+  encerrarGdiplus()
+
 proc main() =
   garantirPastaDlls()
   try:
@@ -954,182 +1132,32 @@ proc main() =
     let lancadoPosAtualizacao = (paramCount() >= 1 and paramStr(1) == "--pos-atualizacao")
     linkPendente = linkDaLinhaDeComando()
     if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao, link = linkPendente): ExitProcess(0)
-    let protocolo = registrarProtocoloWhatsApp()
-    if protocolo.len > 0: escreverLog("LINKS whatsapp: " & protocolo)
+    registerWhatsAppLinks()
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()
     carregarConfig()
-    if atualizadorapp.verificarRollbackPendente():
-      falar(t("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.",
-        "The previous update couldn't start; the earlier version was restored.",
-        "La actualización anterior no pudo iniciar; se restauró la versión anterior."))
-      discard MessageBoxW(0,
-        t("A atualização do LitZap não conseguiu iniciar corretamente.\n\n" &
-          "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LitZap normalmente.",
-          "The LitZap update couldn't start correctly.\n\n" &
-          "The earlier version was restored automatically. You can keep using LitZap as usual.",
-          "La actualización de LitZap no pudo iniciar bien.\n\n" &
-          "La versión anterior se restauró sola. Puedes seguir usando LitZap con normalidad."),
-        t("Atualização revertida", "Update rolled back", "Actualización revertida"),
-        MB_OK or MB_ICONINFORMATION)
+    warnAboutRolledBackUpdate()
     iniciarGdiplus()
     hFontUI = CreateFontW(-20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH or FF_SWISS, "Segoe UI")
-
-    let hInst = GetModuleHandle(nil)
-    var wc = WNDCLASSW(
-      lpfnWndProc: WindowProc,
-      hInstance: hInst,
-      lpszClassName: "ZapAcessivelClass",
-      hCursor: LoadCursor(0, IDC_ARROW),
-      hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1)
-    )
-    discard RegisterClassW(wc.addr)
-    hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
-      WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
-    tema.aplicarFundoJanela(hwndMain)
-    criarControles(hInst)
-    criarMenuPrincipal(hwndMain, hFontUI)
-    discard registrarBandeja(hwndMain)
+    createMainWindow()
     let atalhoMostrar = config.atalhoMostrar()
     if not aplicarAtalhoMostrar(atalhoMostrar.mods, atalhoMostrar.tecla):
       escreverLog("ATALHO: a combinação para mostrar a janela já está em uso por outro programa")
     carregarConfigSons()
     definirIdiomaEmojis(codigoIdioma())
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização
-    # Aplica os dispositivos escolhidos em Configurações > Dispositivos de Som (precisa vir depois
-    # de preaquecerMotorAudio, que é quem cria o motor de reprodução).
-    let dispSaida = config.dispositivoSaidaId()
-    if dispSaida.len > 0 and not definirDispositivoSaida(dispSaida):
-      config.definirDispositivoSaidaId("")   # não existe mais: não insiste nas próximas inicializações
-    definirDispositivoEntrada(config.dispositivoEntradaId())
-    discard SetTimer(hwndMain, TIMER_AUDIO_ID, 120, nil)
-    discard SetTimer(hwndMain, TIMER_DISPOSITIVOS_ID, 5000, nil)
-    discard SetTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID, 30_000, nil)
-    discard adotarModeloJaBaixado()
-    if transcricaoAtivaNasConfigs() and not transcricaoOnlineEscolhida() and not temModeloTranscricao():
-      discard garantirModeloTranscricao(hwndMain)
+    applySavedSoundDevices()
+    startMainTimers()
+    prepareTranscriptionModel(hwndMain)
 
     definirJanela(hwndMain)
     discard ShowWindow(hwndMain, SW_SHOW)
-    
-    if fileExists(arquivoAceite()):
-      aplicarEtapaJanela(ejSync)
-      iniciarServicos(false)
-    else:
-      setWinText(hwndEditAviso, TEXTO_AVISO)
-      mostrarTela(tAviso, hwndEditAviso)
-      discard SendMessageW(hwndEditAviso, EM_SETSEL, 0, 0)
-      discard SetTimer(hwndMain, TIMER_ACEITE_ID, 700, nil)
+    showFirstScreen()
 
     instalarBloqueioSetasListas()   # listas: só cima e baixo
-    var msg: MSG
-    while GetMessage(msg.addr, 0, 0, 0) > 0:
-      try:
-        traduzirShiftF10(msg)          # Shift+F10 = tecla Aplicação em todo o programa
-        let foco = GetFocus()
-        if foco != 0 and foco != hwndMain and
-           not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:
-          if daJanelaPrincipal(foco): ultimoControleFocado = foco
-          if foco != ultimoFoco:
-            ultimoFoco = foco
-            if not leitorDeTelaAtivo():
-              let d = descricaoFoco(foco)
-              if d.len > 0: falar(d)
-
-        if msg.message == WM_KEYDOWN and msg.wParam == VK_F1:
-          mostrarAjudaAtalhos(hwndMain)
-          continue
-
-        if msg.message == WM_KEYDOWN and (msg.lParam and (1 shl 30)) == 0 and GetActiveWindow() == hwndMain:
-          let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
-          let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
-          let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-          if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
-            configuracoes.abrirConfiguracoes(hwndMain, hFontUI)
-            continue
-          if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and telaAtual == tChat:
-            abrirNovaConversa()
-            continue
-
-        if ajudaAtalhosAberta():
-          # A janela de atalhos é uma janela própria, independente da tela de chat: sem este
-          # desvio, Esc era tratado pelos atalhos do chat (ex.: limpar pesquisa) e tirava o foco/
-          # ativação da janela de atalhos sem fechá-la, deixando-a "morta" atrás da principal.
-          if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
-            fecharAjudaAtalhos()
-          elif not tratarTeclaAjuda(msg.addr) and IsDialogMessage(hwndMain, msg.addr) == 0:
-            discard TranslateMessage(msg.addr)
-            discard DispatchMessage(msg.addr)
-          continue
-
-        if statusJanelaAberta():
-          if not processarMensagemStatus(msg.addr):
-            discard TranslateMessage(msg.addr)
-            discard DispatchMessage(msg.addr)
-          continue
-
-        if ehJanelaDaChamada(msg.hwnd):          # a janela da chamada trata as próprias teclas
-          traduzirTeclaChamada(msg)
-          discard TranslateMessage(msg.addr)
-          discard DispatchMessage(msg.addr)
-          continue
-
-        if telaAtual == tChat and tratarTeclaChat(msg, foco):
-          continue
-
-        if telaAtual == tAviso and msg.message == WM_KEYDOWN:
-          if msg.wParam == VK_TAB:
-            discard SetFocus(if foco == hwndBtnAceitar: hwndEditAviso else: hwndBtnAceitar)
-            continue
-          elif msg.wParam == VK_RETURN:
-            if foco == hwndBtnAceitar: discard SendMessageW(hwndBtnAceitar, BM_CLICK, 0, 0)
-            continue
-
-        if msg.message == WM_KEYDOWN:
-          if msg.wParam == VK_ESCAPE and atualizadorapp.atualizacaoEmAndamento():
-            atualizadorapp.cancelarDownloadAtualizacao()
-          if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
-            enviarComando(CMD_CANCELAR)
-            voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
-            continue
-          elif msg.wParam == VK_SPACE and foco == hwndEditNum and
-               apenasDigitos(getWinText(hwndEditNum)).len >= 10:
-            gerarCodigo()
-            continue
-          elif msg.wParam == VK_RETURN:
-            for b in [hwndBtnNum, hwndBtnQr, hwndBtnVoltar, hwndBtnQrNum, hwndBtnGerar, hwndBtnRepetir, hwndBtnAceitar]:
-              if foco == b:
-                discard SendMessageW(foco, BM_CLICK, 0, 0)
-                break
-            if foco == hwndEditNum:
-              gerarCodigo()
-              continue
-
-        if foco == hwndEditCod and msg.message == WM_KEYDOWN and
-           msg.wParam in [VK_LEFT.WPARAM, VK_RIGHT.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM]:
-          if IsDialogMessage(hwndMain, msg.addr) == 0:
-            discard TranslateMessage(msg.addr)
-            discard DispatchMessage(msg.addr)
-          if not leitorDeTelaAtivo():     # com leitor, a seta já é lida por ele
-            var ini, fim: DWORD
-            discard SendMessageW(hwndEditCod, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
-            let t = getWinText(hwndEditCod)
-            if ini.int < t.len: falar(soletrar($t[ini.int]))
-          continue
-
-        if IsDialogMessage(hwndMain, msg.addr) == 0:
-          discard TranslateMessage(msg.addr)
-          discard DispatchMessage(msg.addr)
-
-      except Exception:
-        registrarExcecao("Erro no laço de mensagens")
-    encerrarStatusPlayer()
-    encerrarVideoWeb()
-    encerrarDownloadModelo()
-    encerrarTranscricao()
-    aguardarEncerramentoWpp(10.0)   # deixa o thread do backend fechar banco e sessão Neonize
-    encerrarGdiplus()
+    runMessageLoop()
+    shutDown()
   except Exception:
     registrarExcecao("Erro fatal na main")
   ExitProcess(0)
