@@ -116,8 +116,11 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
     case m.wParam.int
     of VK_RETURN, VK_SPACE:
       return (if teclaNova(m): acionar(foco) else: rtConsumida)
-    of VK_TAB:                       # o mesmo caminho das setas
-      andar(foco, if GetKeyState(VK_SHIFT) < 0: -1 else: 1)
+    of VK_TAB:                       # o mesmo caminho das setas, mas dando a volta
+      let target = nextTabStop(ordem, foco, backwards = GetKeyState(VK_SHIFT) < 0)
+      if target != 0 and target != foco:
+        discard SetFocus(target)
+        falarFoco(target)
       return rtConsumida
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT:
       if foco == resumo or (foco == lista and informacoes): return rtSeguir   # as setas leem o texto do campo

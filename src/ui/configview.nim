@@ -42,27 +42,9 @@ proc focarConfig*() =
   if IsIconic(dlg) != 0: discard ShowWindow(dlg, SW_RESTORE)
   discard SetForegroundWindow(dlg)
 
-proc traduzirAvisoModelo(aviso: string): string =
-  ## Os avisos do download vêm em português de modelo_transcricao.nim; aqui viram o idioma da tela.
-  if aviso == AVISO_BAIXANDO:
-    t("Os componentes da transcrição serão baixados em segundo plano. Logo estará pronto.",
-      "Transcription components will be downloaded in the background. It will be ready soon.",
-      "Los componentes de transcripción se descargarán en segundo plano. Pronto estará listo.")
-  elif aviso == AVISO_JA_BAIXANDO:
-    t("Os componentes da transcrição já estão sendo baixados em segundo plano. Logo estará pronto.",
-      "Transcription components are already downloading in the background. It will be ready soon.",
-      "Los componentes de transcripción ya se están descargando en segundo plano. Pronto estará listo.")
-  elif aviso == AVISO_PRONTO or aviso.len == 0:
-    t("Os componentes da transcrição já estão prontos.", "Transcription components are ready.",
-      "Los componentes de transcripción están listos.")
-  else:
-    t("Não foi possível iniciar o download dos componentes da transcrição.",
-      "Could not start downloading the transcription components.",
-      "No se pudo iniciar la descarga de los componentes de transcripción.")
-
 proc nomeQualidadeComEstado(i: int): string =
   ## "Média — leve, já baixado" para quem não vê a pasta de modelos.
-  result = QUALIDADES_TRANSCRICAO[i].nome
+  result = nomeQualidadeTranscricao(i)
   if i > 0:
     if modeloValido(i - 1): result.add t(", já baixado", ", already downloaded", ", ya descargado")
     else: result.add t(", precisa baixar", ", needs download", ", hay que descargar")
@@ -191,8 +173,8 @@ proc pedirChaveTranscricao*(pai: HWND) =
   discard pedirChaveDialogo(pai, cfgAtual.transcricaoMotor)
 
 proc nomesMotorTranscricao*(): seq[string] =
-  for item in MOTORES_TRANSCRICAO:
-    var n = item.nome
+  for i, item in MOTORES_TRANSCRICAO:
+    var n = nomeMotorTranscricao(i)
     if motorOnline(item.codigo):
       n.add(if temChaveIa(item.codigo): t(", chave salva", ", key saved", ", clave guardada")
             else: t(", sem chave", ", no key", ", sin clave"))
@@ -226,7 +208,8 @@ proc definirQualidadeTranscricao*(i: int) =
 proc baixarModeloTranscricao*(): string =
   ## Começa o download do modelo escolhido, se faltar. Devolve o aviso para falar ("" = nada a dizer).
   if transcricaoOnline() or indiceQualidadeTranscricao() == 0: return ""
-  traduzirAvisoModelo(garantirModeloTranscricao(hwndRaizCfg))
+  let aviso = garantirModeloTranscricao(hwndRaizCfg)
+  if aviso.len == 0: avisoPronto() else: aviso
 
 proc nomesIdiomaTranscricao*(): seq[string] =
   for item in IDIOMAS_TRANSCRICAO: result.add item.nome

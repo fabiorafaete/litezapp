@@ -90,7 +90,7 @@ proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): 
   let hInst = cast[HINSTANCE](GetModuleHandle(nil))
   registrarClasse(hInst)
   respostaFinal = ruLembrarDepois
-  hwndDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Atualização do LitZap", "LitZap update", "Actualización de LitZap"),
+  hwndDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Atualização do LiteZapp", "LiteZapp update", "Actualización de LiteZapp"),
     WS_POPUP or WS_CAPTION or WS_SYSMENU,
     0, 0, 470, 290, hwndOwner, 0, hInst, nil)
   if hwndDlg == 0: return ruLembrarDepois

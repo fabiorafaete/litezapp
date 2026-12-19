@@ -237,7 +237,6 @@ proc openForm(d: NewChatDialog, modoEdicao: bool, alvo: ItemContatoUi = ItemCont
   d.inForm = true
   d.editing = modoEdicao
   d.editedId = if modoEdicao: alvo.jid else: ""
-  d.toggleGroup(d.searchControls, false)
   d.toggleGroup(d.formControls, true)
 
   if modoEdicao:
@@ -256,6 +255,7 @@ proc openForm(d: NewChatDialog, modoEdicao: bool, alvo: ItemContatoUi = ItemCont
     setWinText(d.edLastName, "")
 
   discard SetFocus(d.edNumber)
+  d.toggleGroup(d.searchControls, false)   # after the focus left: a focused control being disabled is read as "unavailable"
   discard SendMessageW(d.edNumber, EM_SETSEL, getWinText(d.edNumber).len.WPARAM, getWinText(d.edNumber).len.LPARAM)
   if not leitorDeTelaAtivo():
     falar((if modoEdicao: t("Editar contato. ", "Edit contact. ", "Editar contacto. ")
@@ -266,11 +266,11 @@ proc closeFormRestoringFocus(d: NewChatDialog, jidSel: string = "") =
   d.inForm = false
   d.editing = false
   d.editedId = ""
-  d.toggleGroup(d.formControls, false)
   d.toggleGroup(d.searchControls, true)
   d.fillContactList(jidSel)
   let destino = if d.previousFocus == d.lstContacts and d.visible.len > 0: d.lstContacts else: d.edSearch
   discard SetFocus(destino)
+  d.toggleGroup(d.formControls, false)
   if not leitorDeTelaAtivo():
     if destino == d.lstContacts: d.announceListItem() else: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
 
@@ -360,15 +360,18 @@ proc openContactMenu(d: NewChatDialog) =
 # ---------------------------------------------------------------------------------------------
 
 proc moveSearchTab(d: NewChatDialog, focoAtual: HWND, voltar: bool) =
-  if focoAtual in [d.edSearch, d.lstContacts]:
-    d.previousFocus = focoAtual
-    discard SetFocus(d.btnNewContact)
-    if not leitorDeTelaAtivo(): falar(t("Novo contato", "New contact", "Nuevo contacto"))
-  else:
-    let destino = if voltar and d.visible.len > 0: d.lstContacts else: d.edSearch
-    discard SetFocus(destino)
-    if not leitorDeTelaAtivo():
-      if destino == d.lstContacts: d.announceListItem() else: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
+  ## Search field, contact list (skipped while empty), New contact button, and around again.
+  var order = @[d.edSearch]
+  if d.visible.len > 0: order.add d.lstContacts
+  order.add d.btnNewContact
+  let step = if voltar: order.len - 1 else: 1
+  let target = order[(max(0, order.find(focoAtual)) + step) mod order.len]
+  if target == d.btnNewContact: d.previousFocus = focoAtual
+  discard SetFocus(target)
+  if leitorDeTelaAtivo(): return
+  if target == d.lstContacts: d.announceListItem()
+  elif target == d.edSearch: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
+  else: falar(t("Novo contato", "New contact", "Nuevo contacto"))
 
 proc moveFormTab(d: NewChatDialog, voltar: bool) =
   var ix = d.formTabOrder.find(GetFocus())
@@ -529,12 +532,10 @@ proc startInSearch(d: NewChatDialog) =
   discard SetForegroundWindow(d.dlg)
   discard SetFocus(d.edSearch)
   d.lastAnnouncedTotal = if d.visible.len > 0: d.visible.len else: -1
+  if leitorDeTelaAtivo(): return   # it reads the title and the count label when the dialog opens
   if d.visible.len > 0:
-    if leitorDeTelaAtivo():
-      falar(textoContagemContatos(d.visible.len))
-    else:
-      falar(t("Nova conversa. Pesquisar contatos. ", "New chat. Search contacts. ", "Nuevo chat. Buscar contactos. ") & textoContagemContatos(d.visible.len))
-  elif not leitorDeTelaAtivo():
+    falar(t("Nova conversa. Pesquisar contatos. ", "New chat. Search contacts. ", "Nuevo chat. Buscar contactos. ") & textoContagemContatos(d.visible.len))
+  else:
     falar(t("Nova conversa. Pesquisar contatos", "New chat. Search contacts", "Nuevo chat. Buscar contactos"))
 
 proc closeDialog(d: NewChatDialog, focoPaiAntes: HWND) =

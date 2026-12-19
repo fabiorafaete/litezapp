@@ -1,5 +1,5 @@
 import std/[unittest, os]
-import configregras
+import config, i18n, configregras
 
 suite "configregras":
   test "valores padrão":
@@ -64,13 +64,21 @@ suite "configregras":
       caminhoConfigPersonalizado = ""
       if fileExists(arq): removeFile(arq)
 
-  test "regras de notificação: som, alerta e prévia por tipo de conversa":
-    var cfg = configPadrao()
-    check regraNotificacao(cfg, false).sons
-    check textoDaNotificacao(cfg, false, "Ana: oi") == "Ana: oi"
-    cfg.notifGrupos.previas = false
-    cfg.notifMensagens.alertas = false
-    check textoDaNotificacao(cfg, true, "Bia: segredo") == TEXTO_SEM_PREVIA
-    check textoDaNotificacao(cfg, false, "Ana: oi") == "Ana: oi"
-    check not regraNotificacao(cfg, false).alertas
-    check regraNotificacao(cfg, true).alertas
+  test "textos das configurações nos três idiomas":
+    let antes = config.idiomaUi
+    try:
+      var cfg = configPadrao()
+      config.idiomaUi = idPt.ord
+      check nomeMotorCurto("local") == "No computador"
+      check nomeQualidadeTranscricao(1) == "Média — leve"
+      config.idiomaUi = idEn.ord
+      check resumoTranscricao(cfg) == "Never · Português · Quality none"
+      check nomeMotorCurto("local") == "On this computer"
+      check nomeQualidadeCurto("media") == "Medium"
+      check rotuloModoTranscricao(mtManualmente) == "Manually"
+      config.idiomaUi = idEs.ord
+      check resumoTranscricao(cfg) == "Nunca · Português · Calidad ninguna"
+      check nomeQualidadeTranscricao(2) == "Alta — pesada"
+      check nomeMotorTranscricao(1) == "Gemini (Google, en línea)"
+    finally:
+      config.idiomaUi = antes

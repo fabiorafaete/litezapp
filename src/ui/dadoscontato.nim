@@ -56,9 +56,8 @@ proc rodarModal*(pai, dlg: HWND, ordem: seq[HWND], tratar: proc (m: MSG, foco: H
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4): break
       if msg.wParam == VK_TAB:
-        let pos = ordem.find(foco)
-        let prox = if GetKeyState(VK_SHIFT) < 0: pos - 1 else: pos + 1
-        if pos >= 0 and prox >= 0 and prox < ordem.len: discard SetFocus(ordem[prox])
+        let target = nextTabStop(ordem, foco, backwards = GetKeyState(VK_SHIFT) < 0)
+        if target != 0: discard SetFocus(target)
         continue
     discard TranslateMessage(msg.addr)
     discard DispatchMessageW(msg.addr)
@@ -77,7 +76,7 @@ proc falarItemSemLeitor*(m: MSG, lista: HWND) =
 
 # ---------------------------------------------------------------------------------------------
 # Várias partes numa janela (ex.: Dados do grupo: campo Informações, lista de membros e botões de Opções)
-# Setas andam dentro da parte; Tab / Shift+Tab passam para o próximo campo, lista ou botão (sem dar a volta).
+# Setas andam dentro da parte; Tab / Shift+Tab passam para o próximo campo, lista ou botão (depois do último vem o primeiro).
 # ---------------------------------------------------------------------------------------------
 
 type
@@ -337,7 +336,8 @@ proc handleMessage(d: SectionsDialog, m: MSG, foco: HWND): ResultadoTecla =
   if m.message == WM_KEYDOWN and m.wParam == VK_TAB:
     var cadeia = (if d.infoField != 0: @[d.infoField] else: @[]) & d.lists & d.buttons
     if d.closeButton != 0: cadeia.add d.closeButton
-    d.goToNeighbor(cadeia, foco, if GetKeyState(VK_SHIFT) < 0: -1 else: 1)
+    let target = nextTabStop(cadeia, foco, backwards = GetKeyState(VK_SHIFT) < 0)
+    if target != 0 and target != foco: d.goTo(target)
     return rtConsumida
   if m.message == WM_KEYDOWN and emBotao and
      m.wParam in [VK_UP.WPARAM, VK_LEFT.WPARAM, VK_DOWN.WPARAM, VK_RIGHT.WPARAM]:

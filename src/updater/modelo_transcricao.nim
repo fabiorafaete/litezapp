@@ -2,7 +2,7 @@
 ## (ggml-small-q8_0.bin) ou alta (ggml-large-v3-turbo-q5_0.bin), conforme a escolha nas Configurações.
 import winim/lean
 import std/[os, httpclient, atomics, locks, strutils, times]
-import dados, registro, configregras
+import dados, registro, configregras, i18n
 
 type
   EspecModelo* = object
@@ -335,7 +335,7 @@ proc baixarEmPedacos(url, tempArq: string, total: int64, timeoutMs: int): string
     removerSilencioso(arqProg)
   let modo = if feitosAntes.len > 0: fmReadWriteExisting else: fmReadWrite
   if not open(dlArquivo, tempArq, modo):
-    return "Não foi possível criar o arquivo do modelo em " & tempArq
+    return "Não foi possível criar o arquivo do modelo em " & tempArq   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
 
   dlTotal = total
   dlNumPedacos = n
@@ -364,9 +364,9 @@ proc baixarEmPedacos(url, tempArq: string, total: int64, timeoutMs: int): string
   dlFeitos = nil
   close(dlArquivo)
 
-  if cancelarDownloadModelo.load: return "Download do modelo de transcrição cancelado."
+  if cancelarDownloadModelo.load: return "Download do modelo de transcrição cancelado."   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
   if faltam > 0:
-    return "Falha ao baixar modelo de transcrição (" & $faltam & " partes pendentes). " &
+    return "Falha ao baixar modelo de transcrição (" & $faltam & " partes pendentes). " &   # i18n-ok: só log
            "Na próxima tentativa o download continua de onde parou."
   removerSilencioso(arqProg)
   ""
@@ -383,18 +383,19 @@ proc baixarArquivoUnico(url, tempArq: string, timeoutMs: int): string =
     ""
   except CatchableError as e:
     removerSilencioso(tempArq)
-    if cancelarDownloadModelo.load: "Download do modelo de transcrição cancelado."
-    else: "Falha ao baixar modelo de transcrição: " & e.msg
+    if cancelarDownloadModelo.load: "Download do modelo de transcrição cancelado."   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
+    else: "Falha ao baixar modelo de transcrição: " & e.msg   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
 
 proc baixarModeloSincrono*(indice: int, pasta = "",
-                           timeoutMs = TIMEOUT_HTTP_MODELO_MS): ResultadoDownloadModelo =
+                           timeoutMs = TIMEOUT_HTTP_MODELO_MS, urlAlternativa = ""): ResultadoDownloadModelo =
   ## Baixa o modelo para `.part` em streaming no disco e só move para `.bin` após validar.
+  ## `urlAlternativa` troca o endereço oficial (usada pelos testes, para não depender da internet).
   let espec = MODELOS_TRANSCRICAO[max(0, min(MODELOS_TRANSCRICAO.high, indice))]
-  let url = espec.url
+  let url = if urlAlternativa.len > 0: urlAlternativa else: espec.url
   let tamanhoMinBytes = espec.tamanhoMin
   when not defined(ssl):
     if url.toLowerAscii().startsWith("https://"):
-      let msg = "Suporte SSL indisponível para baixar o modelo de transcrição (compile com -d:ssl)."
+      let msg = "Suporte SSL indisponível para baixar o modelo de transcrição (compile com -d:ssl)."   # i18n-ok: só log
       escreverLog("TRANSCRIÇÃO: " & msg)
       return ResultadoDownloadModelo(ok: false, erro: msg)
 
@@ -402,7 +403,7 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
   try:
     if not dirExists(dirModelos): createDir(dirModelos)
   except CatchableError as e:
-    let msg = "Não foi possível criar a pasta de modelos (" & dirModelos & "): " & e.msg
+    let msg = "Não foi possível criar a pasta de modelos (" & dirModelos & "): " & e.msg   # i18n-ok: só log
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
 
@@ -425,7 +426,7 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
   let obtido = try: getFileSize(tempArq) except CatchableError: -1'i64
   if total > 0 and obtido != total:
     removerSilencioso(tempArq)
-    let msg = "Download incompleto do modelo de transcrição."
+    let msg = "Download incompleto do modelo de transcrição."   # i18n-ok: só log
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
   let seg = max(0.1, epochTime() - t0)
@@ -434,7 +435,7 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
 
   if not arquivoModeloValido(tempArq, tamanhoMinBytes):
     removerSilencioso(tempArq)
-    let msg = "Arquivo baixado do modelo de transcrição está incompleto ou inválido."
+    let msg = "Arquivo baixado do modelo de transcrição está incompleto ou inválido."   # i18n-ok: só log
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
 
@@ -443,7 +444,7 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
     moveFile(tempArq, destino)
   except CatchableError as e:
     removerSilencioso(tempArq)
-    let msg = "Não foi possível salvar o modelo de transcrição: " & e.msg
+    let msg = "Não foi possível salvar o modelo de transcrição: " & e.msg   # i18n-ok: só log
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
 
@@ -475,10 +476,24 @@ proc workerDownloadModelo(hwndNotif: HWND) {.thread.} =
       discard PostMessageW(hwndNotif, WM_MODELO_TRANSCRICAO,
                            (if ok: 1.WPARAM else: 0.WPARAM), 0)
 
-const
-  AVISO_BAIXANDO* = "Os componentes necessários para a transcrição serão baixados em segundo plano. Logo estará pronto."
-  AVISO_JA_BAIXANDO* = "Os componentes necessários para a transcrição já estão sendo baixados em segundo plano. Logo estará pronto."
-  AVISO_PRONTO* = "Os componentes da transcrição já estão prontos."
+proc avisoBaixando*(): string =
+  t("Os componentes da transcrição serão baixados em segundo plano. Logo estará pronto.",
+    "Transcription components will be downloaded in the background. It will be ready soon.",
+    "Los componentes de transcripción se descargarán en segundo plano. Pronto estará listo.")
+
+proc avisoJaBaixando*(): string =
+  t("Os componentes da transcrição já estão sendo baixados em segundo plano. Logo estará pronto.",
+    "Transcription components are already downloading in the background. It will be ready soon.",
+    "Los componentes de transcripción ya se están descargando en segundo plano. Pronto estará listo.")
+
+proc avisoPronto*(): string =
+  t("Os componentes da transcrição já estão prontos.", "Transcription components are ready.",
+    "Los componentes de transcripción están listos.")
+
+proc avisoFalhaIniciarDownload(): string =
+  t("Não foi possível iniciar o download dos componentes da transcrição.",
+    "Could not start downloading the transcription components.",
+    "No se pudo iniciar la descarga de los componentes de transcripción.")
 
 proc garantirModeloTranscricao*(hwndNotif: HWND = 0): string =
   ## Verifica se há modelo em `services/models/`. Se não houver, inicia download em segundo plano
@@ -490,7 +505,7 @@ proc garantirModeloTranscricao*(hwndNotif: HWND = 0): string =
   if jaBaixando: cancelarDownloadModelo.store(false)   # desfaz um cancelamento que ainda não parou a thread
   release(lockFimDownload)
   if jaBaixando:
-    return AVISO_JA_BAIXANDO
+    return avisoJaBaixando()
 
   definirUltimoErro("")
   cancelarDownloadModelo.store(false)
@@ -501,12 +516,12 @@ proc garantirModeloTranscricao*(hwndNotif: HWND = 0): string =
       threadIniciada = false
     createThread(threadModelo, workerDownloadModelo, hwndNotif)
     threadIniciada = true
-    AVISO_BAIXANDO
+    avisoBaixando()
   except CatchableError as e:
     baixandoModelo.store(false)
     definirUltimoErro(e.msg)
     escreverLog("TRANSCRIÇÃO: não foi possível iniciar thread de download: " & e.msg)
-    "Não foi possível iniciar o download dos componentes da transcrição."
+    avisoFalhaIniciarDownload()
   finally:
     release(lockEstadoModelo)
 

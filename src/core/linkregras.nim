@@ -27,7 +27,6 @@ const
   ESQUEMAS_PERMITIDOS* = ["http", "https"]   ## qualquer outro esquema é recusado (segurança)
   TAMANHO_MAX_URL* = 2048
   MAX_LINKS_POR_TEXTO* = 20
-  ROTULO_ITEM_LINK* = "[Abrir link]"         ## sufixo da linha da mensagem, como o "[Reproduzir]" do áudio
 
   ## Domínios sem esquema ("site.com"): só valem se o final for conhecido, para não confundir "fim.Obrigado",
   ## "versao.2" ou "arquivo.pdf" com site. Os do segundo grupo, mais curtos e parecidos com palavras
@@ -458,18 +457,18 @@ proc destinoPadrao*(url: string): DestinoLink =
 
 proc mensagemDeErro(codigo: int): string =
   case codigo
-  of 0, 8: "Sem memória para abrir o link."
-  of 5: "O Windows negou o acesso ao abrir o link."
-  of 27, 31: "Não há navegador padrão definido no Windows para abrir este tipo de link."
-  of 28, 29, 30: "O navegador padrão não respondeu."
-  else: "Não consegui abrir o link no navegador padrão. Código " & $codigo & "."
+  of 0, 8: t("Sem memória para abrir o link.", "Not enough memory to open the link.", "No hay memoria suficiente para abrir el enlace.")
+  of 5: t("O Windows negou o acesso ao abrir o link.", "Windows denied access when opening the link.", "Windows denegó el acceso al abrir el enlace.")
+  of 27, 31: t("Não há navegador padrão definido no Windows para abrir este tipo de link.", "No default browser is set in Windows to open this type of link.", "No hay un navegador predeterminado en Windows para abrir este tipo de enlace.")
+  of 28, 29, 30: t("O navegador padrão não respondeu.", "The default browser did not respond.", "El navegador predeterminado no respondió.")
+  else: t("Não consegui abrir o link no navegador padrão. Código ", "Could not open the link in the default browser. Code ", "No pude abrir el enlace en el navegador predeterminado. Código ") & $codigo & "."
 
 proc abrirUrl*(pai: HWND, entrada: string): ResultadoAbertura =
   ## Abre o link no aplicativo padrão do Windows para o esquema dele. Revalida SEMPRE (quem chama pode ter
   ## esquecido): só http/https chegam ao shell. Não escolhe navegador: quem decide é o Windows.
   var url: string
   if not normalizarUrl(entrada, url):
-    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "Este link não pode ser aberto: endereço inválido ou de tipo não permitido.")
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: t("Este link não pode ser aberto: endereço inválido ou de tipo não permitido.", "This link cannot be opened: invalid address or type not allowed.", "Este enlace no se puede abrir: dirección no válida o tipo no permitido."))
   carregarApis()
   var codigo = -1
   if fnShellExecute != nil:
@@ -491,10 +490,10 @@ proc abrirUrl*(pai: HWND, entrada: string): ResultadoAbertura =
 proc abrirArquivoMidia*(pai: HWND, caminho: string): ResultadoAbertura =
   ## Abre um arquivo de mídia local no aplicativo padrão do Windows. Aceita somente arquivos de mídia existentes.
   if not fileExists(caminho):
-    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O arquivo temporário do Status não foi encontrado.")
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: t("O arquivo temporário do Status não foi encontrado.", "The temporary Status file was not found.", "No se encontró el archivo temporal del estado."))
   let ext = splitFile(caminho).ext.toLowerAscii()
   if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".3gpp", ".mov", ".m4v", ".mp3", ".m4a", ".ogg", ".opus"]:
-    return ResultadoAbertura(ok: false, codigo: -1, mensagem: "O tipo deste arquivo não é permitido para abertura como mídia de Status.")
+    return ResultadoAbertura(ok: false, codigo: -1, mensagem: t("O tipo deste arquivo não é permitido para abertura como mídia de Status.", "This file type is not allowed to be opened as Status media.", "Este tipo de archivo no está permitido para abrirse como contenido de un estado."))
   carregarApis()
   var codigo = -1
   if fnShellExecute != nil:
@@ -510,7 +509,7 @@ proc abrirArquivoMidia*(pai: HWND, caminho: string): ResultadoAbertura =
     return ResultadoAbertura(ok: true, codigo: codigo)
   except Exception:
     discard
-  ResultadoAbertura(ok: false, codigo: codigo, mensagem: "Não consegui abrir a mídia no aplicativo padrão do Windows.")
+  ResultadoAbertura(ok: false, codigo: codigo, mensagem: t("Não consegui abrir a mídia no aplicativo padrão do Windows.", "Could not open the media in the default Windows app.", "No pude abrir el archivo multimedia en la aplicación predeterminada de Windows."))
 
 # ---------------------------------------------------------------------------------------------
 # Preferência "não perguntar mais" (gravada em disco)
@@ -537,7 +536,7 @@ proc carregarPreferencias() =
       if l.len == 0 or l.startsWith("#"): continue
       let par = l.split('=', 1)
       if par.len == 2 and par[0].strip().toLowerAscii() == "confirmar_abertura":
-        confirmarCache = par[1].strip().toLowerAscii() notin ["0", "nao", "false", "nunca"]
+        confirmarCache = par[1].strip().toLowerAscii() notin ["0", "nao", "false", "nunca"]  # i18n-ok: valor gravado no links.cfg
   except Exception:
     confirmarCache = true   # arquivo ilegível: volta ao padrão seguro (perguntar)
 

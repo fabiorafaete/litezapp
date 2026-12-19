@@ -93,7 +93,7 @@ proc salvarConfig*() =
   ## Grava config.cfg. Nunca levanta erro: falha só vai para o log.
   try:
     createDir(dirDados())
-    var t = "# LiteZapp - configurações gerais.\n"
+    var t = "# LiteZapp - configurações gerais.\n"   # i18n-ok: cabeçalho do arquivo config.cfg
     t.add "idioma=" & IDIOMA_CHAVES[cfg.idioma] & "\n"
     t.add "idioma_escolhido=1\n"
     t.add "minimizar_bandeja_ao_fechar=" & (if cfg.minimizarBandejaAoFechar: "1" else: "0") & "\n"

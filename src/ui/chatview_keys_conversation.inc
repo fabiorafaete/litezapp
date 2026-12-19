@@ -14,6 +14,14 @@ proc handleHeaderShortcuts(key: KeyPress): KeyOutcome =
       return keyHandled
   keyNotMine
 
+proc handleCallMenuAltDown(key: KeyPress): KeyOutcome =
+  ## Alt+Down on the "Call" button opens its menu. It arrives as WM_SYSKEYDOWN, so handleHeaderControls never sees it.
+  if key.focus == hwndBtnLigar and chatAbertoId.len > 0 and key.alt and key.wParam == VK_DOWN and
+     not key.ctrl and not key.shift:
+    if not key.repeated: abrirMenuLigar()
+    return keyHandled
+  keyNotMine
+
 proc handleMentionSelector(key: KeyPress): KeyOutcome =
   ## Incremental mention selector ("@"), with the focus kept in the message field.
   ## Shift+Tab or Ctrl+Tab only closes it: the key goes on to the next handlers.
@@ -98,7 +106,7 @@ proc handleHeaderControls(key: KeyPress): KeyOutcome =
       return keyHandled
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT: return keyHandled
     else: discard
-  # "Call" button: Enter, Space, Down or Alt+Down open the voice and video menu.
+  # "Call" button: Enter, Space or Down open the voice and video menu (Alt+Down: handleCallMenuAltDown).
   if key.focus == hwndBtnLigar and chatAbertoId.len > 0 and not key.ctrl and not key.shift:
     case key.wParam.int
     of VK_RETURN, VK_SPACE, VK_DOWN:

@@ -14,12 +14,12 @@ proc warnAboutRolledBackUpdate*() =
       "The previous update couldn't start; the earlier version was restored.",
       "La actualización anterior no pudo iniciar; se restauró la versión anterior."))
     discard MessageBoxW(0,
-      t("A atualização do LitZap não conseguiu iniciar corretamente.\n\n" &
-        "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LitZap normalmente.",
-        "The LitZap update couldn't start correctly.\n\n" &
-        "The earlier version was restored automatically. You can keep using LitZap as usual.",
-        "La actualización de LitZap no pudo iniciar bien.\n\n" &
-        "La versión anterior se restauró sola. Puedes seguir usando LitZap con normalidad."),
+      t("A atualização do LiteZapp não conseguiu iniciar corretamente.\n\n" &
+        "A versão anterior foi restaurada automaticamente. Você pode continuar usando o LiteZapp normalmente.",
+        "The LiteZapp update couldn't start correctly.\n\n" &
+        "The earlier version was restored automatically. You can keep using LiteZapp as usual.",
+        "La actualización de LiteZapp no pudo iniciar bien.\n\n" &
+        "La versión anterior se restauró sola. Puedes seguir usando LiteZapp con normalidad."),
       t("Atualização revertida", "Update rolled back", "Actualización revertida"),
       MB_OK or MB_ICONINFORMATION)
 

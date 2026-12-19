@@ -1,5 +1,5 @@
 import std/[unittest, os, osproc, strutils, math]
-import opusdec, transcricao, modelo_transcricao, configregras, msgacoes, msgmenu, chavesapi
+import opusdec, transcricao, modelo_transcricao, configregras, msgacoes, msgmenu, transcricao_online
 
 suite "transcricao":
   test "reamostragem em memória 48kHz estéreo para 16kHz mono float32":
@@ -15,10 +15,13 @@ suite "transcricao":
     check pico > 0.80'f32 and pico <= 0.95'f32
 
   test "limite de threads para manter fluidez":
-    let t = threadsWhisperIdeal()
+    # Só núcleos físicos, deixando um livre para a interface; o teto é o do modelo (6 no médio, 8 no alto).
     let cpus = countProcessors()
-    check t >= 1 and t <= 4
-    check t == min(4, max(1, cpus div 2))
+    let medio = threadsWhisperIdeal(0)
+    let alto = threadsWhisperIdeal(1)
+    check medio >= 1 and medio <= 6
+    check alto >= medio and alto <= 8
+    check medio <= max(1, cpus - 1)
 
   test "regra de visibilidade do menu Transcrever mídia (Ctrl+T)":
     let dirTmp = getTempDir() / "litezapp_test_cfg_tr"
@@ -32,27 +35,29 @@ suite "transcricao":
       cfg.transcricaoModo = mtNunca
       check salvarConfigApp(cfg)
       check not transcricaoDisponivel()
-      # A opção aparece mesmo desligada: ao usar, ela explica o que falta e leva à configuração.
-      check amTranscrever in acoesDisponiveis(@[MsgUi(id: "m0", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true)], false)
+      # Com a transcrição desligada ou sem o que ela precisa, o menu não oferece a opção.
+      check amTranscrever notin acoesDisponiveis(@[MsgUi(id: "m0", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true)], false)
 
       # Online sem chave salva: ainda indisponível (e não pede o modelo offline)
       caminhoChavesPersonalizado = dirTmp / "chaves.dat"
       cfg.transcricaoModo = mtManualmente
-      cfg.transcricaoMotor = moGroq
+      cfg.transcricaoMotor = "grok"
       check salvarConfigApp(cfg)
       check not transcricaoDisponivel()
-      check not transcricaoUsaModeloLocal()
-      cfg.transcricaoMotor = moLocal
+      check transcricaoOnlineEscolhida()
+      cfg.transcricaoMotor = "local"
 
       # Só ativar na config não basta sem o modelo ggml-small-q8_0.bin
       cfg.transcricaoModo = mtManualmente
+      cfg.transcricaoQualidade = "media"
       check salvarConfigApp(cfg)
+      check not transcricaoOnlineEscolhida()
       check not transcricaoDisponivel()
 
       # Cria modelo válido -> agora fica disponível
-      var dadosModelo = newString(TAMANHO_MIN_MODELO_BYTES.int + 16)
+      var dadosModelo = newString(MODELOS_TRANSCRICAO[0].tamanhoMin.int + 16)
       dadosModelo[0] = 'l'; dadosModelo[1] = 'm'; dadosModelo[2] = 'g'; dadosModelo[3] = 'g'
-      writeFile(dirTmp / NOME_MODELO_TRANSCRICAO, dadosModelo)
+      writeFile(dirTmp / MODELOS_TRANSCRICAO[0].arquivo, dadosModelo)
       check transcricaoDisponivel()
 
       let vozNaoTranscrita = MsgUi(id: "m1", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true)
@@ -116,7 +121,7 @@ suite "transcricao":
   test "carregamento real de whisper.dll + ggml-small-q8_0.bin e fixação de idioma FFI":
     let pastaModelos = getCurrentDir() / "services" / "models"
     if not dirExists(getCurrentDir() / "services" / "lib") or
-       not fileExists(pastaModelos / NOME_MODELO_TRANSCRICAO):
+       not fileExists(pastaModelos / MODELOS_TRANSCRICAO[0].arquivo):
       skip()
     else:
       definirPastaModelosPersonalizada(pastaModelos)

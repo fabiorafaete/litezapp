@@ -69,7 +69,7 @@ proc verificarRollbackPendente*(): bool =
   if not fileExists(caminhoAntigo()):
     apagarMarcador()
     return false
-  restaurarVersaoAntiga("marcador órfão de uma sessão anterior")
+  restaurarVersaoAntiga("marcador órfão de uma sessão anterior")   # i18n-ok: motivo só vai para o log
   true
 
 proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, erro: string] =
@@ -106,7 +106,7 @@ proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, 
 
   if iniciou == 0:
     if hEvento != 0: discard CloseHandle(hEvento)
-    restaurarVersaoAntiga("o novo programa não conseguiu iniciar")
+    restaurarVersaoAntiga("o novo programa não conseguiu iniciar")   # i18n-ok: motivo só vai para o log
     return (false, t("A atualização não conseguiu iniciar; a versão anterior foi restaurada.",
       "The update couldn't start; the earlier version was restored.",
       "La actualización no pudo iniciar; se restauró la versión anterior."))
@@ -129,7 +129,7 @@ proc instalarEReiniciar*(caminhoNovoExe, versaoAntiga: string): tuple[ok: bool, 
     try: discard TerminateProcess(pi.hProcess, 1)
     except Exception: discard
     discard CloseHandle(pi.hProcess)
-    restaurarVersaoAntiga("a nova versão não respondeu a tempo ao iniciar")
+    restaurarVersaoAntiga("a nova versão não respondeu a tempo ao iniciar")   # i18n-ok: motivo só vai para o log
     return (false, t("A nova versão não conseguiu iniciar; a versão anterior foi restaurada.",
       "The new version couldn't start; the earlier version was restored.",
       "La versión nueva no pudo iniciar; se restauró la versión anterior."))

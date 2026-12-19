@@ -337,11 +337,14 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
           let shift = (GetKeyState(VK_SHIFT) and 0x8000) != 0
           if shift:
             if foco == hLista: focarCategorias()
+            elif foco == hBusca:
+              if visuais.len > 0: focarListaEmojis() else: focarCategorias()
             else: focarBusca()
           else:
             if foco == hBusca: focarCategorias()
-            elif foco == hCats: ativarCategoriaSelecionada()
-            elif foco == hLista: focarCategorias()
+            elif foco == hCats:
+              ativarCategoriaSelecionada()
+              if visuais.len == 0: focarBusca()   # empty category: the list is skipped
             else: focarBusca()
           continue
         if foco == hBusca and (m.wParam == VK_DOWN or m.wParam == VK_RETURN):

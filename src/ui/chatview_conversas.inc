@@ -387,11 +387,7 @@ proc renderizarStatusNaListaConv(erroVazio: string = "") =
 
   discard SendMessageW(hwndListConv, WM_SETREDRAW, 0, 0)
   try:
-    for l in novas: listaAdicionar(hwndListConv, l)
-    discard SendMessageW(hwndListConv, LB_SETCURSEL, (totalAtual + pos).WPARAM, 0)
-    for _ in 0 ..< totalAtual:
-      discard SendMessageW(hwndListConv, LB_DELETESTRING, 0, 0)
-    discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
+    replaceListRows(hwndListConv, novas, pos)
     discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
     if nomeSelAntes.len == 0:
       discard SendMessageW(hwndListConv, LB_SETTOPINDEX, 0, 0)
@@ -906,7 +902,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
 
   # A ListBox NUNCA fica vazia no meio da atualização: com a lista vazia e em foco, o leitor de tela
   # fala "desconhecido". Mesma ordem de conversas: troca só as linhas que mudaram. Ordem diferente:
-  # insere as novas no fim e só então remove as antigas.
+  # replaceListRows insere as novas no topo e só então remove as antigas.
   discard SendMessageW(hwndListConv, WM_SETREDRAW, 0, 0)
   try:
     let totalAtual = SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int
@@ -917,29 +913,27 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
             discard SendMessageW(hwndListConv, LB_DELETESTRING, i.WPARAM, 0)
             listaInserirEm(hwndListConv, i, novasLinhas[i])
       else:
-        for l in novasLinhas: listaAdicionar(hwndListConv, l)
-        discard SendMessageW(hwndListConv, LB_SETCURSEL, (totalAtual + pos).WPARAM, 0)
-        for _ in 0 ..< totalAtual:
-          discard SendMessageW(hwndListConv, LB_DELETESTRING, 0, 0)
+        replaceListRows(hwndListConv, novasLinhas, max(0, pos))
+    elif novasLinhas.len > 0:
+      replaceListRows(hwndListConv, novasLinhas, max(0, pos))
     else:
-      discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
-      for l in novasLinhas: listaAdicionar(hwndListConv, l)
-      if novasLinhas.len == 0:
-        # Nunca vazia (o leitor diria "desconhecido"): linha informativa que não é conversa.
-        listaAdicionar(hwndListConv, if aba == ABA_LIGACOES and q.len > 0: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada.")
-                                     elif aba == ABA_LIGACOES: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
-                                     elif chatIds.len == 0: t("Carregando...", "Loading...", "Cargando...")
-                                     elif q.len > 0: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
-                                     else: t("Nenhuma conversa nesta aba.", "No chats on this tab.", "Ningún chat en esta pestaña."))
-        discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+      # Nunca vazia (o leitor diria "desconhecido"): linha informativa que não é conversa.
+      replaceListRows(hwndListConv, [if aba == ABA_LIGACOES and q.len > 0: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada.")
+                                   elif aba == ABA_LIGACOES: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
+                                   elif chatIds.len == 0: t("Carregando...", "Loading...", "Cargando...")
+                                   elif q.len > 0: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
+                                   else: t("Nenhuma conversa nesta aba.", "No chats on this tab.", "Ningún chat en esta pestaña.")], 0)
     listaConvIds = novosIds
     listaConvLinhas = novasLinhas
     if chatVisiveis.len > 0:
       # Sempre reafirma seleção, cursor de foco e rolagem. O Windows ajusta esses índices por conta própria
       # a cada LB_DELETESTRING/INSERTSTRING; comparar só o LB_GETCURSEL deixava o cursor de foco (que o
       # leitor de tela anuncia) e o topo da rolagem onde as exclusões os largaram, no fim da lista.
-      discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
-      discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
+      # Se os dois já estão na linha certa, não repete: o leitor de tela leria a mesma linha duas vezes.
+      if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int != pos or
+         SendMessageW(hwndListConv, LB_GETCARETINDEX, 0, 0).int != pos:
+        discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
+        discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
       if idSel.len == 0 and pos == 0:   # sem linha anterior a preservar: começa no topo da lista
         discard SendMessageW(hwndListConv, LB_SETTOPINDEX, 0, 0)
   finally:
@@ -1264,9 +1258,7 @@ proc listaConvProvisoria*(texto: string) =
   listaConvIds.setLen(0)
   listaConvLinhas.setLen(0)
   ultimoPayloadChats = ""
-  discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
-  listaAdicionar(hwndListConv, texto)
-  discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+  replaceListRows(hwndListConv, [texto], 0)
 
 proc chaveListaAtual(): int =
   ## Guia e, em Conversas, o filtro. Trocar qualquer um deles limpa a pesquisa.

@@ -1,6 +1,7 @@
 ## Regras puras e validação binária (magic numbers + duração MP4/3GP) para Status do WhatsApp.
 ## Módulo único de validação usado pela interface e pela camada core.
 import std/[os, strutils, math, unicode, json, algorithm]
+import i18n, msgstatus
 
 const
   MAX_TEXTO_STATUS* = 700
@@ -9,9 +10,6 @@ const
   MAX_DURACAO_VIDEO_STATUS_SEG* = 90
   MAX_BYTES_IMAGEM_STATUS* = 16'i64 * 1024 * 1024
   MAX_BYTES_VIDEO_STATUS* = 100'i64 * 1024 * 1024
-
-  MSG_FORMATO_INVALIDO_STATUS* =
-    "Este tipo de arquivo não é compatível com o status do WhatsApp. Use fotos em JPG, PNG ou WebP, ou vídeos em MP4 ou 3GP."
 
   CORES_FUNDO_STATUS* = [
     (nome: "verde-escuro", hex: "#075E54"),
@@ -27,13 +25,39 @@ const
   ]
 
   FONTES_STATUS* = [
-    (id: 0, nome: "padrão"),
-    (id: 1, nome: "serifada"),
-    (id: 2, nome: "manuscrita"),
-    (id: 3, nome: "caligráfica"),
-    (id: 4, nome: "maiúscula"),
-    (id: 5, nome: "negrito pesado")
+    (id: 0), (id: 1), (id: 2), (id: 3), (id: 4), (id: 5)   # names: statusFontName
   ]
+
+proc msgFormatoInvalidoStatus*(): string =
+  t("Este tipo de arquivo não é compatível com o status do WhatsApp. Use fotos em JPG, PNG ou WebP, ou vídeos em MP4 ou 3GP.",
+    "This file type is not supported for WhatsApp status. Use JPG, PNG or WebP photos, or MP4 or 3GP videos.",
+    "Este tipo de archivo no es compatible con los estados de WhatsApp. Usa fotos JPG, PNG o WebP, o videos MP4 o 3GP.")
+
+proc statusColorName*(idx: int): string =
+  ## Spoken name of the background color at `idx` in CORES_FUNDO_STATUS (the `nome` field is the Portuguese one).
+  case idx
+  of 0: t("verde-escuro", "dark green", "verde oscuro")
+  of 1: t("azul-marinho", "navy blue", "azul marino")
+  of 2: t("roxo", "purple", "morado")
+  of 3: t("rosa-escuro", "dark pink", "rosa oscuro")
+  of 4: t("vermelho-escuro", "dark red", "rojo oscuro")
+  of 5: t("laranja-escuro", "dark orange", "naranja oscuro")
+  of 6: t("marrom", "brown", "marrón")
+  of 7: t("cinza-chumbo", "charcoal gray", "gris plomo")
+  of 8: t("azul-petróleo", "teal", "azul petróleo")
+  of 9: t("preto", "black", "negro")
+  else: ""
+
+proc statusFontName*(idx: int): string =
+  ## Spoken name of the text font at `idx` in FONTES_STATUS.
+  case idx
+  of 0: t("padrão", "default", "predeterminada")
+  of 1: t("serifada", "serif", "con serifa")
+  of 2: t("manuscrita", "handwritten", "manuscrita")
+  of 3: t("caligráfica", "calligraphic", "caligráfica")
+  of 4: t("maiúscula", "uppercase", "mayúsculas")
+  of 5: t("negrito pesado", "heavy bold", "negrita gruesa")
+  else: ""
 
 type
   TipoMidiaStatus* = enum
@@ -77,18 +101,12 @@ proc textoCabeNoLimite*(s: string, limite: int): bool =
   contarCaracteresStatus(s) <= limite
 
 proc formatarDuracaoFalada*(seg: int): string =
-  let s = max(0, seg)
-  if s < 60:
-    return $s & (if s == 1: " segundo" else: " segundos")
-  let m = s div 60
-  let r = s mod 60
-  let pMin = $m & (if m == 1: " minuto" else: " minutos")
-  if r == 0: pMin
-  else: pMin & " e " & $r & (if r == 1: " segundo" else: " segundos")
+  duracaoFalada(seg)
 
 proc mensagemVideoLongoStatus*(duracaoSeg: int): string =
-  "Vídeo com " & formatarDuracaoFalada(duracaoSeg) &
-    ". O limite de um status é " & $MAX_DURACAO_VIDEO_STATUS_SEG & " segundos. Escolha outro vídeo."
+  t("Vídeo com ", "Video with ", "Video de ") & formatarDuracaoFalada(duracaoSeg) &
+    t(". O limite de um status é ", ". The limit for a status is ", ". El límite de un estado es de ") &
+    $MAX_DURACAO_VIDEO_STATUS_SEG & t(" segundos. Escolha outro vídeo.", " seconds. Choose another video.", " segundos. Elige otro video.")
 
 proc hexParaColorRef*(hexStr: string): uint32 =
   ## Converte "#RRGGBB" para COLORREF BGR do Win32.
@@ -145,7 +163,7 @@ proc validarCabecalhoMidiaStatus*(cabecalho: openArray[byte]): ValidacaoMidiaSta
     return ValidacaoMidiaStatus(ok: true, tipo: tmsVideo, mime: "video/mp4",
                                 formato: "MP4", extensaoCanonica: ".mp4")
 
-  ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: MSG_FORMATO_INVALIDO_STATUS)
+  ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: msgFormatoInvalidoStatus())
 
 proc lerCabBox(f: File, fim: int64, tipo: var string, payloadTam, proxPos: var int64): bool =
   let posBox = getFilePos(f)
@@ -217,23 +235,23 @@ proc inspecionarVideoIsoBmff(caminho: string, duracaoExataSeg: var float, temFai
 proc validarArquivoStatus*(caminho: string): ValidacaoMidiaStatus =
   ## Valida arquivo real pelo cabeçalho binário + metadados de vídeo (sem confiar em extensão/MIME).
   if caminho.len == 0 or not fileExists(caminho):
-    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: "Arquivo não encontrado.")
+    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: t("Arquivo não encontrado.", "File not found.", "Archivo no encontrado."))
   var tam = 0'i64
   try:
     tam = getFileSize(caminho)
   except CatchableError:
-    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: MSG_FORMATO_INVALIDO_STATUS)
+    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: msgFormatoInvalidoStatus())
   if tam < 12:
-    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: MSG_FORMATO_INVALIDO_STATUS)
+    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: msgFormatoInvalidoStatus())
 
   var f: File
   if not open(f, caminho, fmRead):
-    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: "Não foi possível abrir o arquivo.")
+    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: t("Não foi possível abrir o arquivo.", "Could not open the file.", "No se pudo abrir el archivo."))
   var cab = newSeq[byte](min(128, tam.int))
   let lidos = f.readBytes(cab, 0, cab.len)
   f.close()
   if lidos < 12:
-    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: MSG_FORMATO_INVALIDO_STATUS)
+    return ValidacaoMidiaStatus(ok: false, tipo: tmsInvalido, erro: msgFormatoInvalidoStatus())
   cab.setLen(lidos)
 
   result = validarCabecalhoMidiaStatus(cab)
@@ -243,19 +261,19 @@ proc validarArquivoStatus*(caminho: string): ValidacaoMidiaStatus =
   if result.tipo == tmsImagem:
     if tam > MAX_BYTES_IMAGEM_STATUS:
       result.ok = false
-      result.erro = "A imagem ultrapassa o limite de 16 MB para status."
+      result.erro = t("A imagem ultrapassa o limite de 16 MB para status.", "The image exceeds the 16 MB limit for status.", "La imagen supera el límite de 16 MB para estados.")
     return
 
   if result.tipo == tmsVideo:
     if tam > MAX_BYTES_VIDEO_STATUS:
       result.ok = false
-      result.erro = "O vídeo ultrapassa o limite de 100 MB para envio."
+      result.erro = t("O vídeo ultrapassa o limite de 100 MB para envio.", "The video exceeds the 100 MB limit for sending.", "El video supera el límite de 100 MB para el envío.")
       return
     var durExata = 0.0
     var temVideo = false
     if not inspecionarVideoIsoBmff(caminho, durExata, temVideo) or not temVideo:
       result.ok = false
-      result.erro = MSG_FORMATO_INVALIDO_STATUS
+      result.erro = msgFormatoInvalidoStatus()
       return
     result.temVideo = temVideo
     result.duracaoSeg = int(round(durExata))

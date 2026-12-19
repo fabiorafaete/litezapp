@@ -5,7 +5,7 @@ import std/[os, osproc, strutils, unicode, sets, math, atomics]
 import audio, banco, configregras, modelo_transcricao, opusdec, registro, i18n, transcricao_online
 
 when not defined(cpu64):
-  {.error: "Os deslocamentos binários da whisper.dll exigem compilação 64 bits.".}
+  {.error: "Os deslocamentos binários da whisper.dll exigem compilação 64 bits.".}   # i18n-ok: erro de compilação
 
 const
   WM_TRANSCRICAO_MSG* = WM_APP + 103
@@ -344,9 +344,9 @@ proc liberarApiWhisper*(api: var WhisperApi, ctx: var pointer) =
 proc promptInicialParaIdioma*(codigo: string): string {.gcsafe.} =
   ## Prompt curto por idioma para guiar pontuação e ortografia natural sem introduzir alucinações.
   case codigo.toLowerAscii()
-  of "pt": "Conversa informal em português do Brasil, com pontuação natural."
+  of "pt": "Conversa informal em português do Brasil, com pontuação natural."   # i18n-ok: prompt do whisper
   of "en": "Casual voice message with natural punctuation."
-  of "es": "Mensaje de voz informal con puntuación natural."
+  of "es": "Mensaje de voz informal con puntuación natural."   # i18n-ok: prompt do whisper
   of "fr": "Message vocal naturel et bien ponctué."
   of "de": "Lockere Sprachnachricht mit natürlicher Zeichensetzung."
   of "it": "Messaggio vocale informale con punteggiatura naturale."
@@ -414,9 +414,9 @@ proc limparTextoTranscricao*(s: string): string {.gcsafe.} =
       let fim = s.find(fecho, i + 1)
       if fim > i:
         let tag = s[i + 1 ..< fim].strip().toLowerAscii()
-        if tag in ["música", "musica", "music", "silêncio", "silencio", "silence",
+        if tag in ["música", "musica", "music", "silêncio", "silencio", "silence",   # i18n-ok: marcas do whisper
                    "aplausos", "applause", "risos", "laughter", "inaudível", "inaudivel",
-                   "inaudible", "barulho", "noise", "sem áudio", "blank_audio"]:
+                   "inaudible", "barulho", "noise", "sem áudio", "blank_audio"]:   # i18n-ok: marcas do whisper
           i = fim + 1
           continue
     limpo.add s[i]
