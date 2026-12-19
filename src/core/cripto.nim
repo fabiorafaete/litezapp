@@ -26,6 +26,15 @@ proc bcryptAleatorio(alg: pointer, buf: ptr byte, n: uint32, flags: uint32): int
   {.stdcall, dynlib: "bcrypt", importc: "BCryptGenRandom".}
 proc liberarLocal(p: pointer): pointer
   {.stdcall, dynlib: "kernel32", importc: "LocalFree".}
+proc bcryptAbrirAlgoritmo(alg: ptr pointer, nome: WideCString, impl: WideCString, flags: uint32): int32
+  {.stdcall, dynlib: "bcrypt", importc: "BCryptOpenAlgorithmProvider".}
+proc bcryptFecharAlgoritmo(alg: pointer, flags: uint32): int32
+  {.stdcall, dynlib: "bcrypt", importc: "BCryptCloseAlgorithmProvider".}
+proc bcryptPbkdf2(alg: pointer, senha: ptr byte, nSenha: uint32, sal: ptr byte, nSal: uint32,
+                  iteracoes: uint64, saida: ptr byte, nSaida: uint32, flags: uint32): int32
+  {.stdcall, dynlib: "bcrypt", importc: "BCryptDeriveKeyPBKDF2".}
+
+const BCRYPT_ALG_HANDLE_HMAC_FLAG = 0x8'u32
 
 proc bytesAleatorios(n: int): string =
   result = newString(n)
@@ -66,6 +75,39 @@ proc paraHex(s: string): string =
   for c in s: result.add toHex(ord(c), 2).toLowerAscii()
 
 proc arquivoChave*(): string = dirDados() / "db.key"
+
+proc pbkdf2*(hash: string, senha, sal: string, iteracoes, tamanho: int): string =
+  ## PBKDF2-HMAC pelo Windows (BCryptDeriveKeyPBKDF2). hash: "SHA512" ou "SHA384". Vazio se falhar.
+  if iteracoes <= 0 or tamanho <= 0: return ""
+  var alg: pointer
+  if bcryptAbrirAlgoritmo(addr alg, newWideCString(hash), nil, BCRYPT_ALG_HANDLE_HMAC_FLAG) != 0: return ""
+  try:
+    var s = senha
+    var sl = sal
+    result = newString(tamanho)
+    let pS = if s.len > 0: cast[ptr byte](addr s[0]) else: nil
+    let pSal = if sl.len > 0: cast[ptr byte](addr sl[0]) else: nil
+    if bcryptPbkdf2(alg, pS, s.len.uint32, pSal, sl.len.uint32, iteracoes.uint64,
+                    cast[ptr byte](addr result[0]), tamanho.uint32, 0) != 0:
+      result = ""
+  finally:
+    discard bcryptFecharAlgoritmo(alg, 0)
+
+proc iguaisTempoConstante(a, b: string): bool =
+  if a.len != b.len: return false
+  var d = 0
+  for i in 0 ..< a.len: d = d or (ord(a[i]) xor ord(b[i]))
+  d == 0
+
+proc conferirSenhaUsuario*(transformador: int, sal: string, iteracoes: int, guardado, digitado: string): bool =
+  ## UserPassword do WhatsApp (código secreto das conversas trancadas): 0 = sem transformação,
+  ## 1 = PBKDF2-HMAC-SHA512, 2 = PBKDF2-HMAC-SHA384. O tamanho da saída é o do valor guardado.
+  if guardado.len == 0 or digitado.len == 0: return false
+  case transformador
+  of 0: iguaisTempoConstante(guardado, digitado)
+  of 1: iguaisTempoConstante(guardado, pbkdf2("SHA512", digitado, sal, iteracoes, guardado.len))
+  of 2: iguaisTempoConstante(guardado, pbkdf2("SHA384", digitado, sal, iteracoes, guardado.len))
+  else: false
 
 proc protegerDados*(dado: string): string = proteger(dado)
 proc desprotegerDados*(dado: string): string = desproteger(dado)

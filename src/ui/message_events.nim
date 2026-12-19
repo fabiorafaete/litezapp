@@ -9,6 +9,12 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
   if f.len == 4:
     if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, windowInUse):
       tocarSom(if f[1] == "1": sGrupo else: sMensagem)
+      if conversaTrancada(f[0]):   # neither who nor what, as in WhatsApp
+        let notice = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
+                       "Nuevo mensaje en un chat bloqueado.")
+        if windowInUse or not (config.mostrarNotificacaoMensagem() and mostrarAviso("LiteZapp", notice)):
+          falar(notice, false)
+        return
       # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
       # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
       # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)

@@ -603,6 +603,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_BANDEJA: updateTrayStatus(s)
   of EV_BOOT_FIM: finishInitialSync(s)
   of EV_NOVA: notifyNewMessage(s, janelaAtiva())
+  of EV_CODIGO_TRANCADAS: aoCodigoTrancadas(s)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard

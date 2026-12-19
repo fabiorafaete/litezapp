@@ -840,6 +840,10 @@ proc processarMensagemStatus*(msg: ptr MSG): bool =
         elif playerTemMidiaTemporal():
           discard buscarPlayerStatus(if msg.wParam == VK_RIGHT.WPARAM: 5.0 else: -5.0)
         return true
+      if msg.wParam == ord('T').WPARAM and not shiftOn and not ctrlOn and not naCaixaTexto and not statusRespAberta and
+         videoWebNoStatus() and (foco == hwndCanvasStatus or foco == hwndListaStatus):
+        if not rep: falarTempoVideoWebStatus()
+        return true
       if not shiftOn and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM] and foco == hwndCanvasStatus:
         if playerTemMidiaTemporal() or videoWebNoStatus():
           discard ajustarVolumeComFala(if msg.wParam == VK_UP.WPARAM: 5 else: -5)

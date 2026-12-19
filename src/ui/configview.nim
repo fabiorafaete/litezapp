@@ -151,18 +151,13 @@ proc definirTranscricaoLigada*(sim: bool) =
     cancelarDownloadEmAndamento()
     liberarContextoTranscricao()
 
-proc nomesTranscreverSozinho*(): seq[string] =
-  ## Caixa de combinação "Transcrever automaticamente", na ordem de AUTO_TRANSCRICAO.
-  @[t("Desativado", "Off", "Desactivado"), t("Ativado", "On", "Activado")]
+proc transcreverTodasSozinho*(): bool =
+  ## Caixa "Transcrever automaticamente todas as mensagens de voz" (as conversas marcadas valem de qualquer jeito).
+  autoTranscricaoPesada(cfgAtual.transcricaoAuto)
 
-proc indiceTranscreverSozinho*(): int = indiceAutoTranscricao(cfgAtual.transcricaoAuto)
-
-proc transcreverSozinhoPesado*(i: int): bool =
-  i >= 0 and i <= AUTO_TRANSCRICAO.high and autoTranscricaoPesada(AUTO_TRANSCRICAO[i])
-
-proc definirTranscreverSozinho*(i: int) =
-  if i < 0 or i > AUTO_TRANSCRICAO.high or i == indiceTranscreverSozinho(): return
-  cfgAtual.transcricaoAuto = AUTO_TRANSCRICAO[i]
+proc definirTranscreverTodasSozinho*(sim: bool) =
+  if transcreverTodasSozinho() == sim: return
+  cfgAtual.transcricaoAuto = if sim: "todas" else: "nao"   # i18n-ok: values saved in config.cfg
   discard salvarConfigApp(cfgAtual)
 
 proc transcricaoOnline*(): bool = motorOnline(cfgAtual.transcricaoMotor)

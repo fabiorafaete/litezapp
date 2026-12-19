@@ -62,7 +62,7 @@ suite "Dados do contato":
 
   test "na tela só entra o que funciona":
     check itensNaTelaDadosContato(contato("Ana", 1), false) ==
-      @[idcFoto, idcNome, idcNumero, idcRecado, idcTemporarias, idcGruposComum]
+      @[idcFoto, idcNome, idcNumero, idcRecado, idcTemporarias, idcTrancar, idcGruposComum]
 
   test "recado e favoritos ainda não existem: leitura local vazia":
     check recadoLocal("5593990000021@s.whatsapp.net").texto.len == 0

@@ -142,6 +142,7 @@ type
     jid*: PbJid
     flag*: bool            ## archived / pinned / muted / read
     muteEndTimestamp*: int64
+    doSyncCompleto*: bool  ## FromFullSync (4): veio de uma sincronização completa, não de uma mudança agora
 
   PbMsgDeleteForMe* = object
     chatJid*: PbJid
@@ -1616,6 +1617,8 @@ proc decodificarChatEstadoEv*(buf: string): PbChatEstadoEv =
         result.flag = a.flag
         result.muteEndTimestamp = a.ts
       else: pularCampo(buf, pos, wt)
+    of 4:
+      if wt == 0: result.doSyncCompleto = lerVarint(buf, pos) != 0 else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
 
@@ -2306,6 +2309,99 @@ proc codificarPatchSilenciar*(chatJid: string, silencio: int64, agoraMs: int64):
   addI64(val, 1, agoraMs)
   addMsgField(val, 4, act)
   codificarPatchInfo(4'i32, @["mute", jidParaWhatsAppString(chatJid)], 2'i32, val, agoraMs)
+
+proc codificarPatchTrancar*(chatJid: string, trancar: bool, agoraMs: int64): string =
+  ## Trancar conversa (WAWebLockChatSync): REGULAR_LOW (3), índice ["lock", jid], versão 7,
+  ## SyncActionValue {1 timestamp, 50 lockChatAction {1 locked}}.
+  var act = ""
+  addBool(act, 1, trancar)
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, 50, act)
+  codificarPatchInfo(3'i32, @["lock", jidParaWhatsAppString(chatJid)], 7'i32, val, agoraMs)
+
+proc decodificarTravaAppState*(buf: string): tuple[ok: bool, jid: string, trancada: bool] =
+  ## Evento AppState (55) da Neonize: 1 = índice (repetido), 2 = SyncActionValue. Só interessa o
+  ## índice ["lock", jid] com lockChatAction (50) {1 locked}; sem o valor, é ignorado (como no WhatsApp Web).
+  var pos = 0
+  var campo, wt: int
+  var indice: seq[string]
+  var valor = ""
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: indice.add lerSlice(buf, pos)
+    elif campo == 2 and wt == 2: valor = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+  if indice.len < 2 or indice[0] != "lock" or valor.len == 0: return
+  var acao = ""
+  var temAcao = false
+  pos = 0
+  while lerTag(valor, pos, campo, wt):
+    if campo == 50 and wt == 2:
+      acao = lerSlice(valor, pos)
+      temAcao = true
+    else: pularCampo(valor, pos, wt)
+  if not temAcao: return
+  pos = 0
+  while lerTag(acao, pos, campo, wt):
+    if campo == 1 and wt == 0:
+      result = (true, indice[1], lerVarint(acao, pos) != 0)
+    else: pularCampo(acao, pos, wt)
+
+type
+  PbSenhaUsuario* = object      ## waUserPassword.UserPassword (o código secreto, já transformado)
+    transformador*: int         ## 0 nenhum, 1 PBKDF2-HMAC-SHA512, 2 PBKDF2-HMAC-SHA384
+    sal*: string                ## argumento em bytes (asBlob)
+    iteracoes*: int             ## argumento numérico (asUnsignedInteger)
+    dado*: string               ## transformedData
+
+proc decodificarSenhaUsuario*(buf: string): PbSenhaUsuario =
+  ## 1 encoding, 2 transformer, 3 transformerArg {1 key, 2 value {1 asBlob, 2 asUnsignedInteger}}, 4 dado.
+  ## Os nomes dos argumentos não importam: o de bytes é o sal e o numérico é o número de iterações.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 2 and wt == 0: result.transformador = int(lerVarint(buf, pos))
+    elif campo == 4 and wt == 2: result.dado = lerSlice(buf, pos)
+    elif campo == 3 and wt == 2:
+      let arg = lerSlice(buf, pos)
+      var p2 = 0
+      while lerTag(arg, p2, campo, wt):
+        if campo == 2 and wt == 2:
+          let v = lerSlice(arg, p2)
+          var p3 = 0
+          while lerTag(v, p3, campo, wt):
+            if campo == 1 and wt == 2: result.sal = lerSlice(v, p3)
+            elif campo == 2 and wt == 0: result.iteracoes = int(lerVarint(v, p3))
+            else: pularCampo(v, p3, wt)
+        else: pularCampo(arg, p2, wt)
+    else: pularCampo(buf, pos, wt)
+
+proc decodificarCodigoTrancadasAppState*(buf: string): tuple[ok: bool, codigo: string] =
+  ## Evento AppState (55) com índice ["setting_chatLock"]: SyncActionValue.chatLockSettings (51)
+  ## {1 hideLockedChats, 2 secretCode (UserPassword)}. codigo = bytes do UserPassword; vazio = sem código.
+  var pos = 0
+  var campo, wt: int
+  var indice: seq[string]
+  var valor = ""
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: indice.add lerSlice(buf, pos)
+    elif campo == 2 and wt == 2: valor = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+  if indice.len < 1 or indice[0] != "setting_chatLock": return
+  var ajustes = ""
+  var tem = false
+  pos = 0
+  while lerTag(valor, pos, campo, wt):
+    if campo == 51 and wt == 2:
+      ajustes = lerSlice(valor, pos)
+      tem = true
+    else: pularCampo(valor, pos, wt)
+  if not tem: return
+  result.ok = true
+  pos = 0
+  while lerTag(ajustes, pos, campo, wt):
+    if campo == 2 and wt == 2: result.codigo = lerSlice(ajustes, pos)
+    else: pularCampo(ajustes, pos, wt)
 
 proc codificarPatchFixarConversa*(chatJid: string, fixar: bool, agoraMs: int64): string =
   ## PatchInfo de appstate.BuildPin (whatsmeow): REGULAR_LOW (3), índice ["pin_v1", jid], versão 5,

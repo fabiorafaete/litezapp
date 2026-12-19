@@ -170,6 +170,9 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
       if rawNorm != idCanon: histRespostaEm[rawNorm] = agoraResp
     # A conversa comigo mesmo também é guardada (aparece como "Meu nome (você)", como no WhatsApp).
 
+    # Trava do WhatsApp (Conversation.locked, vinda do celular): só aqui o campo ainda não se mistura com a
+    # restrição de grupo "só admins editam", que reaproveita o mesmo campo mais adiante.
+    if c.locked: discard definirTrancada(e, idCanon, true)
     var final = c
     final.id = idCanon
     if e.chatsHist.hasKey(idCanon):
@@ -769,10 +772,19 @@ proc processarEventosNeonize(e: var Estado) =
         atualizarBloqueados(e)
       of 56, 58: # AppStateSyncCompleteEv, ContactSyncEv
         if e.modo == mConectado: agendarReleituraAgenda(e)
+        # Uma vez por sessão, depois da primeira sincronização: busca de novo a regular_low com os eventos
+        # ligados. Só assim chegam as conversas que já estavam trancadas e o código secreto criado antes.
+        if ev.eventId == 56 and e.modo == mConectado and not e.trancRecarregada and
+           neonizeRecarregarAppStateDisponivel():
+          e.trancRecarregada = true
+          let err = neonizeRecarregarAppState("regular_low")
+          if err.len > 0: escreverLog("TRANCADAS: recarregar regular_low: " & err)
       of 59: # PushNameEv: a mensagem que o trouxe já leva o nome à tela (agendarPerfisNaTela); a agenda vem depois
         if e.modo == mConectado: agendarReleituraAgenda(e, 30.0)
       of 46, 47, 48, 49: # ChatArchiveEv, ChatPinEv, ChatMuteEv, ChatMarkAsReadEv
         let st = decodificarChatEstadoEv(ev.payload)
+        # "Marcar como lida" de uma sincronização completa é antigo: zeraria não lidas que chegaram depois.
+        if ev.eventId == 49 and st.doSyncCompleto: continue
         var chatCanon = normalizarJid(jidParaString(st.jid))
         if chatCanon.endsWith("@lid") and e.lidFone.hasKey(chatCanon):
           chatCanon = normalizarJid(e.lidFone[chatCanon])
@@ -812,6 +824,18 @@ proc processarEventosNeonize(e: var Estado) =
             else: discard
             e.chatsHist[chave] = c
           if chaves.len > 0 and e.modo == mConectado: marcarChatsDirty(e)
+      of 55: # AppStateEv: só a trava de conversa (as demais ações já chegam pelos eventos próprios)
+        let tv = decodificarTravaAppState(ev.payload)
+        if tv.ok:
+          var chatCanon = normalizarJid(tv.jid)
+          if chatCanon.endsWith("@lid") and e.lidFone.hasKey(chatCanon):
+            chatCanon = normalizarJid(e.lidFone[chatCanon])
+          if definirTrancada(e, chatCanon, tv.trancada) and e.modo == mConectado: marcarChatsDirty(e)
+        else:
+          let cs = decodificarCodigoTrancadasAppState(ev.payload)
+          if cs.ok:
+            garantirTrancadas(e)
+            guardarCodigoTrancadas(e, cs.codigo)
       of 51: # ChatDeleteEv
         let j = decodificarJidCampo1(ev.payload)
         var chatCanon = normalizarJid(jidParaString(j))
