@@ -49,7 +49,7 @@ proc tickHistorico(e: var Estado) =
   if e.histFila.len == 0:
     if e.histProgIniciado and not e.histProgConcluidos:
       e.histProgConcluidos = true
-      if e.histAnunciar: enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+      if e.histAnunciar: reportDownloadStage(dsChatsDone)
     # Nada pendente depois da sincronização inicial: avisa na hora, sem esperar os 120 s da próxima varredura.
     let concluirVazio = not e.syncPrimeira and e.histAnunciar and not e.histProgConcluidos and not e.histProgIniciado
     if agora < e.histProx and not concluirVazio: return
@@ -65,14 +65,14 @@ proc tickHistorico(e: var Estado) =
     if e.histFila.len == 0:
       if e.histAnunciar and not e.syncPrimeira and not e.histProgConcluidos:
         e.histProgConcluidos = true
-        enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+        reportDownloadStage(dsChatsDone)
       return
     if not e.histProgIniciado:
       e.histProgIniciado = true
       e.histProgConcluidos = false
       e.histProgTotal = e.histFila.len
       e.histProgFeitos = 0
-      if e.histAnunciar: enviarEvento(EV_PROGRESSO, "Baixando todas as conversas. Você pode continuar usando o aplicativo.")
+      if e.histAnunciar: reportDownloadStage(dsChatsStarted)
   var tentativas = 0
   while e.histFila.len > 0 and tentativas < 50:
     inc tentativas
@@ -103,14 +103,14 @@ proc tickHistorico(e: var Estado) =
     if e.histProgIniciado and e.histProgTotal > 0:
       let feitosEst = min(e.histProgTotal, max(e.histProgFeitos, e.histProgTotal - e.histFila.len))
       let pct = min(99, max(1, (feitosEst * 100) div e.histProgTotal))
-      if e.histAnunciar: enviarEvento(EV_PROGRESSO, "Baixando conversas " & $pct & "%")
+      if e.histAnunciar: reportDownloadStage(dsChatsProgress, pct)
     # Com a pausa, sobra tempo para enviar, receber e responder sem saturar a fila.
     e.histPasso = epochTime() + HIST_PAUSA_SEG
     return
   if e.histFila.len == 0:
     if e.histProgIniciado and not e.histProgConcluidos:
       e.histProgConcluidos = true
-      if e.histAnunciar: enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+      if e.histAnunciar: reportDownloadStage(dsChatsDone)
     e.histPasso = epochTime() + 10.0
 
 proc cmdBuscar(e: var Estado, payload: string) =
@@ -244,11 +244,11 @@ proc avisarEtapaDownload(e: var Estado) =
   if e.modo != mConectado or e.syncPrimeira: return
   if not e.histAnunciar and not (e.histFila.len > 0) and e.histIniciado and not etapaDownloadAvisada:
     etapaDownloadAvisada = true
-    enviarEvento(EV_PROGRESSO, "Download das conversas concluído.")
+    reportDownloadStage(dsChatsDone)
   let midiaAtiva = baixarMidiasAuto() and midiaFila.len > 0
   if midiaAtiva and not etapaMidiaAtiva:
     etapaMidiaAtiva = true
-    enviarEvento(EV_PROGRESSO, "Baixando mídias.")
+    reportDownloadStage(dsMediaStarted)
   elif not midiaAtiva and etapaMidiaAtiva:
     etapaMidiaAtiva = false
-    enviarEvento(EV_PROGRESSO, "Download de mídias concluído.")
+    reportDownloadStage(dsMediaDone)

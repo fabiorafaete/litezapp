@@ -6,8 +6,8 @@ import i18n
 const
   ## Category ids. They travel in the send commands and are stored with the message, so they are never
   ## translated. Use `categoryLabel` for what the user sees or hears.
-  CATEGORY_DOCUMENT* = "Documento"
-  CATEGORY_IMAGE* = "Imagem"
+  CATEGORY_DOCUMENT* = "Documento"   # i18n-ok: category id
+  CATEGORY_IMAGE* = "Imagem"    # i18n-ok: category id
   CATEGORY_VIDEO* = "Vídeo"     # i18n-ok: category id
   CATEGORY_AUDIO* = "Áudio"     # i18n-ok: category id
 

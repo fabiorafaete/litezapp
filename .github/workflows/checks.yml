@@ -1,0 +1,49 @@
+# Build, tests and translation check for every pull request and every push to main.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that every interface text is translated
+        run: python tools/check_translations.py
+
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.2"
+
+      - name: Install Nim packages
+        run: nimble install -y --depsOnly
+
+      # The tests that open the database or the DLL need the files of the bin-dlls release.
+      - name: Download the DLLs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download bin-dlls --pattern litezapp-bin.zip --dir "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/dlls" bin
+          unzip -q "$RUNNER_TEMP/litezapp-bin.zip" -d "$RUNNER_TEMP/dlls"
+          find "$RUNNER_TEMP/dlls" -name '*.dll' -exec cp {} bin/ \;
+
+      - name: Build
+        run: nim c --hints:off src/main.nim
+
+      - name: Tests
+        run: python tools/run_tests.py

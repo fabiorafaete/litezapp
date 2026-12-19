@@ -116,7 +116,7 @@ const
   EV_AUDIO_PRONTO*  = 13
   EV_PRESENCA*      = 14
   EV_FIM_HISTORICO* = 15
-  EV_PROGRESSO*     = 16
+  EV_PROGRESSO*     = 16   ## text to speak, already translated
   EV_CHATS_CACHE*   = 17
   EV_BUSCA*         = 18
   EV_BOOT_PROGRESSO* = 21
@@ -160,6 +160,7 @@ const
   EV_LINK_CHAMADA*     = 62 ## link oficial (vazio = falhou) SEP_CAMPO erro já em texto falado
   EV_LINK_WHATSAPP*    = 63 ## link SEP_GRUPO erro SEP_GRUPO campos da prévia (SEP_CAMPO; ver cmdLinkWhatsApp)
   EV_VOZ_RECEBIDA*     = 65 ## msgId SEP_CAMPO chatId SEP_CAMPO grupo(1/0): mensagem de voz de outra pessoa, chegou agora
+  EV_DOWNLOAD_STAGE*   = 66 ## ord(DownloadStage) SEP_CAMPO percent: the screen decides the title and what to say
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
   SEP_REG*   = '\x1e'
@@ -260,6 +261,7 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 14: "EV_PRESENCA"
   of 15: "EV_FIM_HISTORICO"
   of 16: "EV_PROGRESSO"
+  of 66: "EV_DOWNLOAD_STAGE"
   of 17: "EV_CHATS_CACHE"
   of 18: "EV_BUSCA"
   of 21: "EV_BOOT_PROGRESSO"
@@ -424,6 +426,13 @@ proc enviarEvento*(kind: int, s: string = "") =
     release(lockFilas)
   if hwndDestino != 0:
     discard PostMessageW(cast[HWND](hwndDestino), WM_WPP_EVENTO, 0, 0)
+
+type
+  DownloadStage* = enum   ## payload of EV_DOWNLOAD_STAGE
+    dsChatsStarted, dsChatsProgress, dsChatsDone, dsMediaStarted, dsMediaDone
+
+proc reportDownloadStage(stage: DownloadStage, percent = 0) =
+  enviarEvento(EV_DOWNLOAD_STAGE, $stage.ord & SEP_CAMPO & $percent)
 
 proc proximoEvento*(kind: var int, s: var string): bool =
   acquire(lockFilas)

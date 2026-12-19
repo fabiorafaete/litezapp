@@ -107,7 +107,7 @@ proc cmdSair(e: var Estado) =
   try: limparTudoLocal()
   except Exception: discard
   resetarSyncStatus()
-  enviarEvento(EV_DESCONECTADO, "Sessão encerrada com sucesso.")
+  enviarEvento(EV_DESCONECTADO, t("Sessão encerrada com sucesso.", "Logged out successfully.", "Sesión cerrada correctamente."))
 
 proc threadWpp*() {.thread.} =
   marcarWppIniciado()

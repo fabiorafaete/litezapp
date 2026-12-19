@@ -371,6 +371,38 @@ template TEXTO_SYNC_PARCIAL: string =
     "Couldn't sync everything now. The rest continues in the background.",
     "No se pudo sincronizar todo ahora. El resto sigue en segundo plano.")
 
+proc onDownloadStage(payload: string) =
+  ## History and automatic media download. Only the media queue changes the window title.
+  ## Nothing is spoken outside the window, and then the milestone is not spent: the next one is announced on return.
+  if telaAtual in {tLogin, tQr, tNumero}: return   # left over from a session that ended
+  let fields = payload.split(SEP_CAMPO)
+  if fields.len < 2: return
+  let percent = try: parseInt(fields[1]) except ValueError: 0
+  let stage = try: DownloadStage(parseInt(fields[0])) except ValueError, RangeDefect: return
+  var text = ""
+  case stage
+  of dsMediaStarted:
+    if config.baixarMidiasAuto(): aplicarEtapaJanela(ejMidias)
+    return
+  of dsMediaDone:
+    if etapaJanela == ejMidias: aplicarEtapaJanela(ejNormal)
+    return
+  of dsChatsStarted:
+    text = t("Baixando todas as conversas. Você pode continuar usando o aplicativo.",
+             "Downloading all chats. You can keep using the app.",
+             "Descargando todos los chats. Puedes seguir usando la aplicación.")
+  of dsChatsDone:
+    if etapaJanela != ejMidias: aplicarEtapaJanela(ejNormal)
+    text = t("Download das conversas concluído.", "Chats downloaded.", "Descarga de los chats completada.")
+  of dsChatsProgress:
+    # Milestones: 1%, 2%, 3%, 4%, 5%, 10%... The core sends every new percentage.
+    if not (janelaAtiva() and passouMarco(percent, progUltimoMarco, progUltimoPct)): return
+    text = t("Baixando conversas ", "Downloading chats ", "Descargando chats ") & $percent & "%"
+  if stage != dsChatsProgress:
+    progUltimoMarco = 0
+    progUltimoPct = 0
+  if janelaAtiva(): falar(text, false)
+
 proc tratarEvento(k: int, s: string) =
   case k
   of EV_STATUS:
@@ -478,27 +510,8 @@ proc tratarEvento(k: int, s: string) =
   of EV_LINK_WHATSAPP: aoLinkWhatsApp(s)
   of EV_GRUPO_ENTRAR_LINK: aoGrupoEntrarLink(s)
   of EV_PROGRESSO:
-    if telaAtual in {tLogin, tQr, tNumero}: return   # sobra da sessão que acabou
-    # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
-    if s == "Baixando mídias.":
-      if config.baixarMidiasAuto(): aplicarEtapaJanela(ejMidias)
-      return
-    if s == "Download de mídias concluído.":
-      if etapaJanela == ejMidias: aplicarEtapaJanela(ejNormal)
-      return
-    elif s.startsWith("Download das conversas concluído") and etapaJanela != ejMidias:
-      aplicarEtapaJanela(ejNormal)
-    # Marcos 1%, 2%, 3%, 4%, 5%, 10%... (o servidor manda cada porcentagem nova; aqui só se fala o marco)
-    # Fora da janela não se fala nada (e o marco não é gasto: ao voltar, o próximo é anunciado).
-    let ativa = janelaAtiva()
-    if s.endsWith("%"):
-      let sp = s.rfind(' ')
-      let pct = try: parseInt(s[sp + 1 .. ^2]) except ValueError: -1
-      if pct >= 0 and not (ativa and passouMarco(pct, progUltimoMarco, progUltimoPct)): return
-    else:
-      progUltimoMarco = 0
-      progUltimoPct = 0
-    if ativa: falar(s, false)
+    if telaAtual notin {tLogin, tQr, tNumero} and janelaAtiva(): falar(s, false)
+  of EV_DOWNLOAD_STAGE: onDownloadStage(s)
   of EV_MSGS: preencherMsgs(s)
   of EV_REACAO_MSG: aoReacaoMsgAtualizada(s)
   of EV_BLOQUEADOS: definirBloqueados(s)

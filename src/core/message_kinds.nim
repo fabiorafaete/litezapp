@@ -81,7 +81,8 @@ proc displayText*(kind, text: string): string =
   if isDeletedText(text): return deletedLabel()
   let k = messageKind(kind, text)
   if k == "image" and text == "Foto": return t("Foto", "Photo", "Foto")                    # quoted photo
-  if k != "chat" and text == "Mensagem": return t("Mensagem", "Message", "Mensaje")        # quoted, other kinds
+  if k != "chat" and text == "Mensagem":   # i18n-ok: stored text of a quote of any other kind
+    return t("Mensagem", "Message", "Mensaje")
   translateLabel(k, text)
 
 proc displayPreview*(text: string): string =

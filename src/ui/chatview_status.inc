@@ -11,7 +11,7 @@ let EVENT_OBJECT_FOCUS = DWORD(0x8005)
 let EVENT_OBJECT_NAMECHANGE = DWORD(0x800C)
 const
   OBJID_CLIENT = -4'i32
-  NOME_AUTOR_GENERICO = "Contato"   ## autor de Status de quem não se sabe nome nem número (igual ao do serviço)
+  NOME_AUTOR_GENERICO = "Contato"   ## i18n-ok: compared with the name the core sends; autor de Status de quem não se sabe nome nem número (igual ao do serviço)
 
 proc desligarVisualStyles(hwnd: HWND) =
   ## Alguns temas visuais (XP/Aero/moderno) têm um defeito conhecido em controles trackbar
@@ -1416,7 +1416,7 @@ proc analisarStatusPayload(payload: string, erro: var string): seq[ItemStatusUi]
             t: item{"t"}.getBiggestInt(0),
             messageId: messageId,
             media: item{"media"}.getBool(false),
-            visto: item{"visto"}.getBool(false) or meu or statusVistoLocal(messageId),
+            visto: item{"visto"}.getBool(false) or meu or statusVistoLocal(messageId),   # i18n-ok: JSON key
             fromMe: meu,
             viewCount: item{"viewCount"}.getInt(0),
             curtidasCount: nCurtidas,

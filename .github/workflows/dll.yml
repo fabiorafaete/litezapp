@@ -1,0 +1,46 @@
+# Builds neonize-windows-amd64.dll from the source in neonize-src and keeps it as a workflow artifact.
+# Publishing it in the bin-dlls release is still a manual step.
+name: Neonize DLL
+
+on:
+  pull_request:
+    paths: ["neonize-src/**", ".github/workflows/dll.yml"]
+  push:
+    branches: [main]
+    paths: ["neonize-src/**", ".github/workflows/dll.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dll:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: neonize-src/**/go.sum
+
+      - name: Check that the patches match the modified code
+        run: python neonize-src/meowcaller/litezapp_patches/litezapp_patches.py check
+
+      - name: Test and build
+        shell: cmd
+        run: neonize-src\build_dll.bat
+
+      - name: Checksum
+        shell: bash
+        working-directory: bin
+        run: sha256sum neonize-windows-amd64.dll | tee neonize-windows-amd64.dll.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neonize-windows-amd64
+          path: |
+            bin/neonize-windows-amd64.dll
+            bin/neonize-windows-amd64.dll.sha256
+          if-no-files-found: error
