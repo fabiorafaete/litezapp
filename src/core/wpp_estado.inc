@@ -18,6 +18,7 @@ type
     cmd: int
     tentativaT: int64                ## unix da última tentativa (janela da conferência)
     incerta: bool                    ## a tentativa pode ter saído: conferir no servidor antes de reenviar
+    tentativas: int                  ## quantas vezes já tentou depois de uma falha dura (reFalhou/reSemResposta)
 
   VotoEsperando = object       ## voto que chegou antes da enquete estar guardada
     alvo, payload, chat, sender: string

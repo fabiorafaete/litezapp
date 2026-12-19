@@ -303,7 +303,8 @@ proc cmdEnviarAudio(e: var Estado, payload: string): ResEnvio =
   if f.len < 3: return reFalhou
   let arq = f[2]
   result = enviarVozNeonize(e, f[0], arq)
-  if result != reOffline:             # offline: o arquivo fica para a nova tentativa da fila
+  # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
+  if result == reEnviada:
     try: removeFile(arq)
     except Exception: discard
 

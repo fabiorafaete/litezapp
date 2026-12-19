@@ -235,6 +235,8 @@ proc encherCombo(cb: HWND, itens: openArray[string], sel: int) =
     discard SendMessageW(cb, CB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
   discard SendMessageW(cb, CB_SETCURSEL, max(0, sel).WPARAM, 0)
 
+proc textoSobre(): string
+
 proc aplicarTextosConfiguracoes() =
   if hwndCfg == 0: return
   setWinText(hwndCfg, t("Configurações", "Settings", "Ajustes"))
