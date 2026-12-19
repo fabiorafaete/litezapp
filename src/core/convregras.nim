@@ -10,7 +10,7 @@
 ## As ações de grupo e de dados do contato que vão ao servidor ficam em grupoacoes.nim.
 import winim/lean
 import std/[strutils, times, sets]
-import acessibilidade, wppapi, gruporegras, metaiaregras, grupoacoes, i18n
+import acessibilidade, wppapi, gruporegras, metaiaregras, grupoacoes, i18n, configregras
 
 type
   ConversaInfo* = object
@@ -40,6 +40,7 @@ type
     acDados                              ## "Dados do contato" / "Dados do grupo"
     acBloquear, acAdicionarContato, acLimparConversa, acApagarConversa, acArquivar, acFixar, acSilenciar
     acAdicionarMembros, acSairGrupo      ## só em grupo
+    acTranscreverSozinha                 ## marca a conversa: mensagem de voz transcrita sem pedir (aba Transcrições)
 
   DuracaoSilencio* = enum     ## só vale para acSilenciar; dsNenhuma = ativar as notificações de novo
     dsNenhuma, ds8Horas, ds1Semana, dsSempre
@@ -51,6 +52,7 @@ type
     amoTemporarias, amoPermissoes, amoAdicionarComunidade                          ## só grupo
     amoLimparConversa, amoExportar, amoBloquear
     amoDenunciar, amoSairGrupo                                                    ## só grupo
+    amoTranscreverSozinha    ## mesma marcação de acTranscreverSozinha
 
   ItemDadosContato* = enum    ## linhas de "Dados do contato" (nome/número no cabeçalho), na ordem da tela
     idcFoto, idcNome, idcNumero, idcRecado
@@ -62,6 +64,15 @@ type
 # ---------------------------------------------------------------------------------------------
 # Estado da conversa (o texto do menu muda conforme estas respostas)
 # ---------------------------------------------------------------------------------------------
+
+proc mostraTranscreverSozinha*(info: ConversaInfo): bool =
+  ## O item "Transcrever áudios automaticamente" só aparece quando faz diferença: transcrição ligada e a opção
+  ## "todas as conversas" (aba Transcrições) desligada.
+  let c = carregarConfigApp()
+  c.transcricaoModo != mtNunca and not autoCobreTipo(c, info.grupo)
+
+proc transcreveSozinhaMarcada*(info: ConversaInfo): bool =
+  info.id in carregarConfigApp().transcreverConversas
 
 proc contatoSalvo*(info: ConversaInfo): bool =
   ## Usa agenda real sincronizada quando disponível; senão usa heurística de nome vs telefone.
@@ -204,6 +215,21 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
         t("Sair do grupo", "Leave group", "Salir del grupo"), MB_YESNO or MB_ICONQUESTION) == IDYES:
       falar(t("Saindo do grupo.", "Leaving the group.", "Saliendo del grupo."))
       enviarComando(CMD_SAIR_GRUPO, info.id)
+  of acTranscreverSozinha:
+    var c = carregarConfigApp()
+    let i = c.transcreverConversas.find(info.id)
+    if i >= 0: c.transcreverConversas.delete(i)
+    else: c.transcreverConversas.add info.id
+    if not salvarConfigApp(c):
+      falar(t("Não foi possível salvar.", "Could not save.", "No se pudo guardar."))
+    elif i < 0:
+      falar(t("As mensagens de voz desta conversa serão transcritas automaticamente.",
+        "Voice messages in this chat will be transcribed automatically.",
+        "Los mensajes de voz de este chat se transcribirán automáticamente."))
+    else:
+      falar(t("As mensagens de voz desta conversa não serão mais transcritas automaticamente.",
+        "Voice messages in this chat will no longer be transcribed automatically.",
+        "Los mensajes de voz de este chat ya no se transcribirán automáticamente."))
   of acNenhuma: discard
 
 # ---------------------------------------------------------------------------------------------
@@ -228,11 +254,15 @@ proc acoesMaisOpcoes*(info: ConversaInfo, propria: bool, grupo = GrupoPerfilUI()
   ## Ordem do WhatsApp. Grupo: menu próprio (acoesMaisOpcoesGrupo, conforme `grupo`). Contato: "Adicionar aos
   ## contatos" só se ainda não salvo; a conversa consigo mesmo não tem "Adicionar aos contatos" nem "Bloquear".
   ## Robô (Meta IA) não é contato da agenda: sem "Adicionar aos contatos".
-  if info.grupo: return acoesMaisOpcoesGrupo(grupo)
+  if info.grupo:
+    result = acoesMaisOpcoesGrupo(grupo)
+    if mostraTranscreverSozinha(info): result.insert(amoTranscreverSozinha, result.find(amoSilenciar) + 1)
+    return
   let contato = not propria
   if contato and not contatoSalvo(info) and not ehRoboWhatsApp(info.id): result.add amoAdicionarContato
   result.add amoPesquisar
   result.add amoSilenciar
+  if mostraTranscreverSozinha(info): result.add amoTranscreverSozinha
   if contato and not ehRoboWhatsApp(info.id): result.add amoTemporarias
   result.add amoLimparConversa
   result.add amoExportar

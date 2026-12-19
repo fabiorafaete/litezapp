@@ -550,6 +550,10 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
                             limpar(nomeExib) & SEP_CAMPO & limpar(if previa.len > 0: previa else: mi.texto))
     if chatCanon != e.chatId:
       e.chatsNotifSuprimidas[chatCanon] = int(conv.unreadCount)
+  # Transcrição automática (Configurações, aba Transcrições): a tela decide se transcreve. Só a que chegou agora;
+  # as acumuladas enquanto o app estava fechado não, para não encher a fila de transcrição de uma vez.
+  if not mi.euMesmo and not acumulada and mi.tipo == "ptt" and mi.id.len > 0 and not mi.id.startsWith("sint:"):
+    enviarEvento(EV_VOZ_RECEBIDA, mi.id & SEP_CAMPO & limpar(chatCanon) & SEP_CAMPO & (if grp: "1" else: "0"))
   if e.modo == mConectado and not e.syncPrimeira:
     marcarChatsDirty(e)
 

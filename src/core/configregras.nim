@@ -22,6 +22,8 @@ type
     transcricaoIdioma*: string
     transcricaoQualidade*: string   ## "nenhuma", "media" (small) ou "alta" (large-v3-turbo)
     transcricaoMotor*: string       ## "local" (Whisper no computador), "gemini", "openai" ou "grok"
+    transcricaoAuto*: string        ## mensagem de voz que chega, transcrita sozinha: ver AUTO_TRANSCRICAO
+    transcreverConversas*: seq[string]  ## conversas marcadas no menu da conversa ("Transcrever áudios automaticamente")
     notifMensagens*: ConfigNotifGrupo
     notifGrupos*: ConfigNotifGrupo
 
@@ -60,6 +62,11 @@ const
     IdiomaTranscricao(nome: "Grok (xAI, online)", codigo: "grok")
   ]
 
+const
+  ## "Transcrever automaticamente as mensagens de voz de todas as conversas" (aba Transcrições), na ordem da caixa.
+  ## As conversas marcadas no menu da conversa transcrevem sozinhas em qualquer caso.
+  AUTO_TRANSCRICAO* = ["nao", "todas"]
+
 var
   caminhoConfigPersonalizado*: string = ""   ## usado por testes automatizados
   configCache: ConfigLiteZapp
@@ -72,6 +79,7 @@ proc configPadrao*(): ConfigLiteZapp =
     transcricaoIdioma: "pt",
     transcricaoQualidade: "nenhuma",
     transcricaoMotor: "local",
+    transcricaoAuto: "nao",
     notifMensagens: ConfigNotifGrupo(sons: true, alertas: true, previas: true),
     notifGrupos: ConfigNotifGrupo(sons: true, alertas: true, previas: true)
   )
@@ -130,6 +138,27 @@ proc resumoTranscricao*(cfg: ConfigLiteZapp): string =
   if motorOnline(cfg.transcricaoMotor): result.add nomeMotorCurto(cfg.transcricaoMotor)
   else: result.add "Qualidade " & nomeQualidadeCurto(cfg.transcricaoQualidade).toLowerAscii()
 
+proc indiceAutoTranscricao*(codigo: string): int =
+  let c = codigo.strip().toLowerAscii()
+  for i, item in AUTO_TRANSCRICAO:
+    if item == c: return i
+  0
+
+proc autoTranscricaoPesada*(codigo: string): bool =
+  ## Todas as conversas: cada mensagem de voz que chega ocupa o computador (ou a cota online).
+  AUTO_TRANSCRICAO[indiceAutoTranscricao(codigo)] == "todas"
+
+proc autoCobreTipo*(cfg: ConfigLiteZapp, grupo: bool): bool =
+  ## A escolha "Transcrever automaticamente" já vale para esta conversa sem marcar? (`grupo` fica para quando
+  ## houver opção por tipo de conversa; hoje só "Todas as conversas" vale sem marcar.)
+  discard grupo
+  AUTO_TRANSCRICAO[indiceAutoTranscricao(cfg.transcricaoAuto)] == "todas"
+
+proc transcreveSozinha*(cfg: ConfigLiteZapp, chatId: string, grupo: bool): bool =
+  ## A mensagem de voz que chega nesta conversa é transcrita sem pedir? Com a transcrição ligada: todas as
+  ## conversas (opção da aba Transcrições) ou só as marcadas no menu da conversa.
+  cfg.transcricaoModo != mtNunca and (autoCobreTipo(cfg, grupo) or chatId in cfg.transcreverConversas)
+
 proc parseBoolCfg(val: string, padrao: bool): bool =
   let v = val.strip().toLowerAscii()
   if v in ["1", "true", "sim", "on", "ativo"]: return true
@@ -166,6 +195,11 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
         configCache.transcricaoQualidade = QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(v)].codigo
       of "transcricao.motor":
         configCache.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(v)].codigo
+      of "transcricao.auto": configCache.transcricaoAuto = AUTO_TRANSCRICAO[indiceAutoTranscricao(v)]
+      of "transcricao.auto.conversas":
+        configCache.transcreverConversas = @[]
+        for id in v.split(','):
+          if id.strip().len > 0: configCache.transcreverConversas.add id.strip()
       of "notif.mensagens.sons": configCache.notifMensagens.sons = parseBoolCfg(v, true)
       of "notif.mensagens.alertas": configCache.notifMensagens.alertas = parseBoolCfg(v, true)
       of "notif.mensagens.previas": configCache.notifMensagens.previas = parseBoolCfg(v, true)
@@ -203,6 +237,8 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
       "transcricao.idioma=" & normalizada.transcricaoIdioma & "\n" &
       "transcricao.qualidade=" & normalizada.transcricaoQualidade & "\n" &
       "transcricao.motor=" & normalizada.transcricaoMotor & "\n" &
+      "transcricao.auto=" & AUTO_TRANSCRICAO[indiceAutoTranscricao(normalizada.transcricaoAuto)] & "\n" &
+      "transcricao.auto.conversas=" & normalizada.transcreverConversas.join(",") & "\n" &
       "notif.mensagens.sons=" & bStr(normalizada.notifMensagens.sons) & "\n" &
       "notif.mensagens.alertas=" & bStr(normalizada.notifMensagens.alertas) & "\n" &
       "notif.mensagens.previas=" & bStr(normalizada.notifMensagens.previas) & "\n" &

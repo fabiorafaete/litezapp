@@ -234,6 +234,7 @@ var
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   chatAbertoProprio = false        ## true quando a conversa aberta é consigo mesmo
   aguardandoAudioTranscricao = initTable[string, string]() ## msgId -> chatId esperando download do áudio para transcrever
+  transcricoesAutomaticas = initHashSet[string]()  ## transcrições pedidas sozinhas (Configurações): erro não é falado
   hwndPainelVideo*: HWND           ## saída do vídeo da conversa (libmpv): oculto, aparece só enquanto um vídeo toca
   midiaMsgId = ""                  ## mensagem de áudio/vídeo carregada na libmpv (tocando ou pausada)
   midiaAguardandoId = ""           ## mensagem de áudio/vídeo esperando o download para começar

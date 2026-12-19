@@ -169,6 +169,20 @@ proc definirTranscricaoLigada*(sim: bool) =
     cancelarDownloadEmAndamento()
     liberarContextoTranscricao()
 
+proc nomesTranscreverSozinho*(): seq[string] =
+  ## Caixa de combinação "Transcrever automaticamente", na ordem de AUTO_TRANSCRICAO.
+  @[t("Desativado", "Off", "Desactivado"), t("Ativado", "On", "Activado")]
+
+proc indiceTranscreverSozinho*(): int = indiceAutoTranscricao(cfgAtual.transcricaoAuto)
+
+proc transcreverSozinhoPesado*(i: int): bool =
+  i >= 0 and i <= AUTO_TRANSCRICAO.high and autoTranscricaoPesada(AUTO_TRANSCRICAO[i])
+
+proc definirTranscreverSozinho*(i: int) =
+  if i < 0 or i > AUTO_TRANSCRICAO.high or i == indiceTranscreverSozinho(): return
+  cfgAtual.transcricaoAuto = AUTO_TRANSCRICAO[i]
+  discard salvarConfigApp(cfgAtual)
+
 proc transcricaoOnline*(): bool = motorOnline(cfgAtual.transcricaoMotor)
 
 proc textoTranscricaoChave*(): string = textoBtnChave()
@@ -230,8 +244,10 @@ proc desfazerTranscricao*() =
   let motorMudou = cfgAtual.transcricaoMotor != originalTrans.transcricaoMotor
   if not qualidadeMudou and not motorMudou and
      cfgAtual.transcricaoModo == originalTrans.transcricaoModo and
-     cfgAtual.transcricaoIdioma == originalTrans.transcricaoIdioma: return
+     cfgAtual.transcricaoIdioma == originalTrans.transcricaoIdioma and
+     cfgAtual.transcricaoAuto == originalTrans.transcricaoAuto: return
   cfgAtual.transcricaoModo = originalTrans.transcricaoModo
+  cfgAtual.transcricaoAuto = originalTrans.transcricaoAuto
   cfgAtual.transcricaoMotor = originalTrans.transcricaoMotor
   cfgAtual.transcricaoQualidade = originalTrans.transcricaoQualidade
   cfgAtual.transcricaoIdioma = originalTrans.transcricaoIdioma
