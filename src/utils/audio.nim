@@ -1281,6 +1281,8 @@ proc esticarVoz(velocidade: float, saida: var pointer, saidaFrames: var uint64):
 proc tocarEfeitoSistema*(caminho: string, volume: int): bool
 proc tocarEfeitoLoop*(caminho: string, volume: int): bool
 proc pararEfeitoLoop*()
+proc tocarEfeitoPrevia*(caminho: string, volume, limiteSeg: int): bool
+proc pararEfeitoPrevia*()
 proc pcmEfeitosPreCarregar()
 proc motorAudioEmUso(): bool
   ## true se o ma_engine está com algum som ativo agora — mensagem de voz/status (`tocando`) OU
@@ -1330,6 +1332,8 @@ proc preaquecerMotorAudio*() =
   tocadorSistema = tocarEfeitoSistema      # sons nativos (k70, k69, k67, new-message-1, k4q) tocam por aqui
   tocadorLoop = tocarEfeitoLoop            # tom de chamada e toque da ligação recebida
   pararTocadorLoop = pararEfeitoLoop
+  tocadorPrevia = tocarEfeitoPrevia        # prévia dos sons nas Configurações
+  pararTocadorPrevia = pararEfeitoPrevia
   pcmEfeitosPreCarregar()
 
 # ---- Dispositivos de áudio (aba "Dispositivos de Som" das Configurações) ------------------------
@@ -1353,6 +1357,7 @@ proc definirDispositivoSaida*(nome: string): bool =
   ## uso — se `nome` não existir mais, a função C já recupera o padrão sozinha, mas aqui isso conta
   ## como false, para quem chama não persistir um nome que não está de fato ativo.
   if not engineOk or enginePtr == nil or motorAudioEmUso(): return false
+  pararEfeitoPrevia()   # só uma prévia das Configurações: não impede a troca, mas não pode sobrar no motor antigo
   let r = lz_audio_definir_saida(enginePtr, nome.cstring)
   engineOk = r != 0
   r == 1
@@ -1918,17 +1923,20 @@ proc liberarEfeito(e: EfeitoAtivo) =
 
 proc liberarEfeitosSistema() =
   pararEfeitoLoop()
+  pararEfeitoPrevia()
   for e in efeitosAtivos: liberarEfeito(e)
   efeitosAtivos.setLen(0)
 
 proc ma_sound_set_looping(pSound: ptr ma_sound, isLooping: ma_bool32) {.importc, header: "miniaudio.h".}
 
-proc iniciarEfeito(caminho: string, volume: int, repetir: bool, ef: var EfeitoAtivo): bool =
+proc iniciarEfeito(caminho: string, volume: int, repetir: bool, ef: var EfeitoAtivo, limiteSeg = 0): bool =
   ## Cria e inicia o som a partir do PCM já decodificado (pré-carregado: começa sem atraso).
   ## O motor usa o dispositivo padrão do Windows em modo compartilhado: não toma o áudio de outros programas.
+  ## `limiteSeg` > 0: entrega só esse começo do arquivo, e o som acaba ali sozinho.
   if not garantirEngineAudio(): return false
   var pe: PcmEfeito
   if not pcmEfeitoDe(caminho, pe): return false
+  if limiteSeg > 0: pe.frames = min(pe.frames, pe.taxa.uint64 * limiteSeg.uint64)
   let bPtr = c_alloc_abuf()
   if bPtr == nil: return false
   if ma_abuf_init_rate(MA_FORMAT_S16, pe.canais, pe.taxa, pe.frames, pe.dados, bPtr) != MA_SUCCESS:
@@ -1980,6 +1988,23 @@ proc tocarEfeitoLoop*(caminho: string, volume: int): bool =
     result = iniciarEfeito(caminho, volume, true, efeitoLoop)
   except Exception:
     registrarExcecao("Erro ao tocar o som da ligação")
+    result = false
+
+var efeitoPrevia: EfeitoAtivo   ## prévia das Configurações: uma por vez, fora de efeitosAtivos
+
+proc pararEfeitoPrevia*() =
+  if efeitoPrevia.som == nil: return
+  discard ma_sound_stop(efeitoPrevia.som)
+  liberarEfeito(efeitoPrevia)
+  efeitoPrevia = EfeitoAtivo()
+
+proc tocarEfeitoPrevia*(caminho: string, volume, limiteSeg: int): bool =
+  ## Toca uma vez, no máximo `limiteSeg` segundos. Corta a prévia anterior.
+  try:
+    pararEfeitoPrevia()
+    result = iniciarEfeito(caminho, volume, false, efeitoPrevia, limiteSeg)
+  except Exception:
+    registrarExcecao("Erro ao tocar a prévia do som")
     result = false
 
 proc extensaoPorMime(mime: string): string =

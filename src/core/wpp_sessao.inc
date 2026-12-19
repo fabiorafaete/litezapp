@@ -536,7 +536,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
                      let gName = if e.gruposMeta.hasKey(chatCanon): e.gruposMeta[chatCanon].name else: ""
                      primeiroNaoVazio(gName, conv.displayName, conv.name, parteUsuario(chatCanon))
                    else:
-                     tituloPrivado(resolverNomeContatoMsg(e, chatCanon, nm.info.pushname))
+                     nomeParaMostrar(resolverNomeContatoMsg(e, chatCanon, nm.info.pushname))
     let previa = formatarNotificacaoMsg(chatCanon, mi, e.meusIds)
     var avisar = true
     if acumulada:   # a que foi enviada agora avisa normalmente, mesmo com a fila ainda chegando

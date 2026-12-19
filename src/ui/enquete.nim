@@ -3,7 +3,7 @@
 ## Os dados chegam prontos do núcleo em EV_ENQUETE (JSON); um voto novo chega em EV_ENQUETE_VOTO (só o msgId).
 import winim/lean
 import std/[strutils, json, sets, tables]
-import acessibilidade, winutil, wppapi, i18n
+import acessibilidade, winutil, wppapi, i18n, msgmenu
 
 const
   ID_ENQ_LBL_PERGUNTA = 9601
@@ -111,7 +111,8 @@ proc preencherLista() =
   discard SendMessageW(lstEnq, LB_SETCURSEL, min(sel, max(0, dadosEnq.opcoes.len - 1)).WPARAM, 0)
   discard SendMessageW(lstEnq, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(lstEnq, nil, TRUE)
-  setWinText(lblEnq, textoCabecalho(dadosEnq))
+  let cabecalho = textoCabecalho(dadosEnq)
+  if getWinText(lblEnq) != comQuebras(cabecalho): setWinText(lblEnq, comQuebras(cabecalho))   # quem está lendo não perde o lugar
 
 proc anunciarMudancas(antes, depois: DadosEnq) =
   ## Fala o que mudou: o meu voto (quando acabei de votar) e os votos que outras pessoas deram agora.
@@ -181,16 +182,18 @@ proc mostrarJanela(pai: HWND) =
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let ch = rc.bottom.int
-  lblEnq = criarControleDlg(dlg, "STATIC", textoCabecalho(dadosEnq), SS_LEFT,
-    12, 10, cw - 24, 58, ID_ENQ_LBL_PERGUNTA, font)
+  lblEnq = criarCampoLeitura(dlg, t("Pergunta", "Question", "Pregunta"), textoCabecalho(dadosEnq), 12, 6, cw - 24, 58,
+                             font, variasLinhas = true).campo
+  discard criarControleDlg(dlg, "STATIC", t("Opções da enquete", "Poll options", "Opciones de la encuesta"), SS_LEFT,
+    12, 92, cw - 24, 18, ID_ENQ_LBL_PERGUNTA, font)
   lstEnq = criarControleDlg(dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
-    12, 74, cw - 24, ch - 136, ID_ENQ_LISTA, font, WS_EX_CLIENTEDGE)
+    12, 112, cw - 24, ch - 172, ID_ENQ_LISTA, font, WS_EX_CLIENTEDGE)
   let btnQuem = criarControleDlg(dlg, "BUTTON", t("Ver quem votou", "See who voted", "Ver quién votó"),
     WS_TABSTOP or BS_PUSHBUTTON, 12, ch - 48, 160, 34, ID_ENQ_BTN_QUEM, font)
   let btnFechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_TABSTOP or BS_PUSHBUTTON, cw - 132, ch - 48, 120, 34, ID_ENQ_BTN_FECHAR, font)
-  definirNomeAcessivel(lstEnq, t("Opções da enquete", "Poll options", "Opciones de la encuesta"))
+  let ordem = [lblEnq, lstEnq, btnQuem, btnFechar]
   preencherLista()
 
   discard EnableWindow(pai, FALSE)
@@ -202,7 +205,7 @@ proc mostrarJanela(pai: HWND) =
           " Las flechas recorren las opciones, Espacio o Intro vota o quita el voto."), false)
 
   proc mostrarQuem() =
-    discard MessageBoxW(dlg, textoQuemVotou(dadosEnq), t("Quem votou", "Who voted", "Quién votó"), (MB_OK or MB_ICONINFORMATION).UINT)
+    mostrarTextoMensagem(dlg, t("Quem votou", "Who voted", "Quién votó"), textoQuemVotou(dadosEnq), enterFecha = true)
     discard SetFocus(btnQuem)
 
   var msg: MSG
@@ -215,6 +218,14 @@ proc mostrarJanela(pai: HWND) =
       if (msg.wParam == VK_ESCAPE and not repeticao) or
          (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
         break
+      if msg.wParam == VK_TAB and foco in ordem:
+        # Tab feito aqui: o campo de várias linhas fica com o Tab para si.
+        let nf = ordem[(ordem.find(foco) + (if GetKeyState(VK_SHIFT) < 0: ordem.high else: 1)) mod ordem.len]
+        discard SetFocus(nf)
+        if nf == lstEnq:
+          if not leitorDeTelaAtivo(): falar(listaTexto(lstEnq, max(0, SendMessageW(lstEnq, LB_GETCURSEL, 0, 0).int)))
+        elif not leitorDeTelaAtivo(): falar(getWinText(nf))
+        continue
       if foco == lstEnq and msg.wParam in [VK_SPACE.WPARAM, VK_RETURN.WPARAM]:
         if not repeticao: votarNaSelecionada()
         continue
@@ -237,13 +248,7 @@ proc mostrarJanela(pai: HWND) =
       continue
     if msg.message == WM_SYSCOMMAND and msg.wParam == SC_CLOSE: break
     if IsDialogMessage(dlg, msg.addr) != 0:
-      if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and not leitorDeTelaAtivo():
-        let nf = GetFocus()
-        if nf == lstEnq:
-          let i = SendMessageW(lstEnq, LB_GETCURSEL, 0, 0).int
-          if i >= 0: falar(listaTexto(lstEnq, i))
-        elif nf in [btnQuem, btnFechar]: falar(getWinText(nf))
-      elif msg.message == WM_KEYDOWN and foco == lstEnq and not leitorDeTelaAtivo() and
+      if msg.message == WM_KEYDOWN and foco == lstEnq and not leitorDeTelaAtivo() and
            msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM]:
         let i = SendMessageW(lstEnq, LB_GETCURSEL, 0, 0).int
         if i >= 0: falar(listaTexto(lstEnq, i))

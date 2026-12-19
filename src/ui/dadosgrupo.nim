@@ -3,8 +3,8 @@
 ## Só a interface: o QUE aparece vem de gruporegras.nim (ViewModels e flags); o que precisa do resto do
 ## programa (conversar, ligar, adicionar membros, sair...) volta para quem chamou pelos callbacks.
 ##
-## Teclado: a tela tem três listas, uma embaixo da outra: Grupo (nome, descrição, temporárias...), Membros e
-## Opções (Sair e Denunciar). Setas andam dentro da lista; Tab / Shift+Tab passam para a próxima / anterior;
+## Teclado: a tela tem duas listas, Grupo (nome e descrição) e Membros, e embaixo os botões de Opções (editar,
+## adicionar membros, temporárias, sair...) e Fechar. Setas andam dentro da parte; Tab / Shift+Tab passam adiante;
 ## Enter (ou Espaço) aciona; Esc fecha e quem chamou devolve o foco à origem. As janelinhas (texto,
 ## permissões) usam a base modal de dadoscontato.nim: Tab / Shift+Tab sem dar a volta, Esc cancela.
 ## O que vai ao servidor (nome, descrição, permissões, temporárias, link) sai por grupoacoes.nim.
@@ -188,7 +188,10 @@ proc textoTopo(ui: GrupoPerfilUI, it: ItemTopoGrupo): string =
   of itgNome: ui.nome
   of itgEditarNome: t("Editar nome", "Edit name", "Editar nombre")
   of itgSubtitulo: t("Grupo · ", "Group · ", "Grupo · ") & textoContagemMembros(ui.participantes.len)
-  of itgDescricao: t("Descrição: ", "Description: ", "Descripción: ") & ui.descricao.replace("\r\n", " ").replace('\n', ' ')
+  of itgDescricao:
+    if ui.descricao.strip().len > 0: ui.descricao
+    elif ui.descricaoCarregada: t("Sem descrição", "No description", "Sin descripción")
+    else: t("Carregando...", "Loading...", "Cargando...")
   of itgEditarDescricao:
     if ui.descricaoCarregada and ui.descricao.strip().len == 0:
       t("Adicionar descrição ao grupo", "Add group description", "Añadir descripción al grupo")
@@ -225,7 +228,7 @@ type AtualizacaoGrupo* = proc (): tuple[mudou: bool, ui: GrupoPerfilUI]
 
 proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGrupo,
                         atualizado: AtualizacaoGrupo = nil) =
-  ## Três listas (Grupo, Membros, Opções), para não ter de passar por todos os membros até chegar a Sair.
+  ## Nome e descrição num campo só de leitura, a lista de membros e, em botões, as Opções: não é preciso passar por todos os membros até chegar a Sair.
   ## A contagem de membros vira o nome da lista de membros. Linhas sem permissão não são criadas.
   ## Com `atualizado`, a tela acompanha o servidor (membro removido/adicionado, admin, nome...) sem fechar.
   var ui = uiInicial
@@ -234,16 +237,23 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
   proc montarSecoes(): seq[SecaoLista] =
     for s in SecaoDadosGrupo: linhasSecao[s].setLen(0)
     for l in linhasDadosGrupo(ui):
-      if l.tipo == ldgTituloMembros: continue
+      if not linhaNaTela(l): continue
       linhasSecao[secaoDaLinha(l)].add l
     nomeMembros = if ui.participantes.len > 0: textoContagemMembros(ui.participantes.len)
                   else: t("Membros: carregando...", "Members: loading...", "Miembros: cargando...")
     for s in SecaoDadosGrupo:
       var sec = SecaoLista(nome: (case s
-                                  of sdgGrupo: t("Grupo", "Group", "Grupo")
+                                  of sdgGrupo: t("Informações", "Information", "Información")
                                   of sdgMembros: nomeMembros
                                   of sdgOpcoes: t("Opções", "Options", "Opciones")))
-      for l in linhasSecao[s]: sec.textos.add textoLinhaGrupo(ui, l)
+      sec.botoes = s == sdgOpcoes
+      if s == sdgGrupo:                          # a descrição aparece sempre: pode chegar depois
+        sec.informacoes = @[(rotulo: t("Nome do grupo", "Group name", "Nombre del grupo"), texto: textoTopo(ui, itgNome)),
+                       (rotulo: t("Descrição do grupo", "Group description", "Descripción del grupo"),
+                                    texto: textoTopo(ui, itgDescricao))]
+      else:
+        for l in linhasSecao[s]: sec.textos.add textoLinhaGrupo(ui, l)
+      if s == sdgMembros and sec.textos.len == 0: sec.textos.add t("Carregando...", "Loading...", "Cargando...")
       result.add sec
   let secoes = montarSecoes()
   var recarregar: proc (): seq[SecaoLista] = nil
@@ -257,7 +267,7 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
   proc acionarTopo(dlg: HWND, it: ItemTopoGrupo) =
     var novo = ""
     case it
-    of itgNome, itgSubtitulo, itgDescricao: falar(textoTopo(ui, it))   # só leitura
+    of itgNome, itgSubtitulo, itgDescricao: discard                    # ficam no campo só de leitura
     of itgEditarNome:
       if pedirTextoCurto(dlg, t("Editar nome", "Edit name", "Editar nombre"),
                          t("Nome do grupo", "Group name", "Nombre del grupo"), ui.nome, LIMITE_NOME_GRUPO, novo):

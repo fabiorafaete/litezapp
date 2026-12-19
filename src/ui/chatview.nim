@@ -11,7 +11,7 @@ import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
 from config import nil
 from std/times import epochTime, now, DateTime
 from std/algorithm import sort
-from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
+from chamadas import TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
   TEXTO_LIGACAO_TERMINOU, pessoasDaChamadaAtiva, nomesCurtos, listarNomes, resumirNomes, carregarPerfis
 import registroligacoes, telaligacao, criarlinkchamada, linkwhatsapp, convites
 from neonize_ffi import neonizeConvitesDisponivel
@@ -46,6 +46,7 @@ const
   ID_RAD_NAO_LIDAS    = 236
   ID_RAD_GRUPOS       = 237
   ID_BTN_LIGAR        = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
+  ID_BTN_DADOS        = 214   # nome no alto da conversa: abre os dados do contato ou do grupo
   ID_BTN_AUDIO_PC     = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
   TIMER_BUSCA_ID     = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
   TIMER_MINHA_PRESENCA_ID = 7701   # de tempos em tempos: avisa os outros que estou digitando ou gravando
@@ -129,7 +130,7 @@ var
   hwndPai: HWND
   hFonteChat: HFONT
   hwndLblConv*, hwndListConv*: HWND
-  hwndLblMsg*, hwndListMsg*, hwndLblEdit*, hwndEditMsg*: HWND
+  hwndBtnDados*, hwndListMsg*, hwndLblEdit*, hwndEditMsg*: HWND
   hwndLblHist*: HWND         ## rótulo da lista de mensagens: é dele que o leitor de tela tira o nome da lista
   historicoVisitado = false  ## já entrou na lista desta conversa: ao voltar, o foco fica na mensagem em que estava
   naoLidasAoEntrar* = 0      ## quantas não lidas a conversa tinha ao ser aberta (a lista zera isso ao marcar como lida)
@@ -210,7 +211,6 @@ var
   chatUltimaDuracao: seq[int]    ## duração em segundos da última mensagem (áudio/vídeo/voz); 0 se não for mídia com duração
   chatNomesNorm: seq[string]     ## nomes sem acento/minúsculos, para a pesquisa
   chatTelefones: seq[string]     ## dígitos com DDI de chats 1:1 (inclui resolvidos de @lid)
-  chatPerfis: seq[string]        ## chat 1:1 com quem não está salvo: nome de perfil (PushName), sem "~"
   listaConvIds: seq[string]      ## o que está de fato na ListBox agora: permite atualizar sem esvaziá-la
   listaConvLinhas: seq[string]
   chatVisiveis*: seq[int]        ## linha da lista -> posição em chatIds (depois de aba e pesquisa)
@@ -219,7 +219,6 @@ var
   buscaIds: seq[string]          ## conversas achadas pelo conteúdo das mensagens
   buscaAnunciar = false
   chatAbertoId*, chatAbertoNome* = ""
-  chatAbertoPerfil = ""            ## conversa particular aberta com quem não está salvo: PushName (cabeçalho)
   painelMsgAberto* = false
   ultimoLayoutW, ultimoLayoutH = 0
   msgsAtuais*: seq[MsgUi]
@@ -229,8 +228,7 @@ var
   msgIdAguardandoDownload* = ""
   esperaDesde = 0'i64
   esperaAnunciada = true
-  itemLigacao = 0                  ## controle do nome do contato: 0 = nome e visto, 1 = chamada de voz, 2 = chamada de vídeo
-  textoContatoBase = ""            ## "Nome (visto por último)" que o item 0 mostra
+  dicaCabecalhoAtual = ""          ## dica que o botão do nome já mostra
   statusContatoAberto = ""         ## status da conversa aberta (online, visto por último...)
   digitandoAberto = ""             ## "digitando" / "gravando áudio" da conversa aberta (some com o aviso de parou)
   meusContatos = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
@@ -321,7 +319,6 @@ proc aplicarTextosChat*() =
   definirRotuloBusca(rotuloBuscaAtual())
   if hwndBtnOpcoesLista != 0: setWinText(hwndBtnOpcoesLista, t("Mais opções", "More options", "Más opciones"))
   if chatAbertoId.len > 0: atualizarTextoCabecalho()
-  nomearCabecalho()
   if hwndLblHist != 0: setWinText(hwndLblHist, rotuloHistorico())
   if hwndAvisoSoAdmin != 0: definirNomeAcessivel(hwndAvisoSoAdmin, t("Aviso", "Notice", "Aviso"))
   if hwndListMencoes != 0: definirNomeAcessivel(hwndListMencoes, t("Sugestões de menção", "Mention suggestions", "Sugerencias de mención"))

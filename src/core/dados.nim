@@ -12,7 +12,6 @@ type
     ultimoAck*: int        ## estado de entrega (só quando ultimaDeMim); ACK_* de msgstatus.nim
     ultimoAutor*: string   ## em grupo, quem enviou (vazio se for eu ou não for grupo)
     ultimaDuracao*: int    ## duração em segundos (áudio/vídeo/mensagem de voz); 0 se não for mídia com duração
-    nomePerfil*: string    ## conversa particular com quem não está salvo: nome de perfil (PushName), sem "~"
 
   MsgInfo* = object
     id*, remetente*, texto*, hora*: string

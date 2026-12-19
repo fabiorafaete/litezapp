@@ -495,7 +495,7 @@ proc digitosDoChat(e: Estado, id: string, reg: RegistroContato): string =
 
 proc comPerfil(fone, perfil: string): string =
   ## Nome guardado de quem não está salvo: "+55 11 99999-0000 ~Nome do perfil" (forma única: nomecontato.nim).
-  ## Cada lugar da tela o mostra do seu jeito (remetenteGrupo, autorPreviaGrupo, tituloPrivado).
+  ## A tela mostra com nomeParaMostrar; o número guardado serve aos Dados do contato.
   nomeComposto(IdentidadeContato(fone: fone, perfil: limparPerfil(perfil)))
 
 proc nomeDoCelularValido(t, id: string): bool =
@@ -506,8 +506,8 @@ proc nomeDoCelularValido(t, id: string): bool =
 
 proc nomeChatPrivado(e: Estado, ci: var ChatInfo, nomeCelular = "", exibicaoCelular = ""): bool =
   ## Título da conversa particular na lista, no padrão do WhatsApp (nomecontato.nim): nome salvo (agenda do
-  ## whatsmeow, comercial ou o nome que o celular dá à conversa); senão só o número real; o nome de perfil vai à
-  ## parte (ci.nomePerfil), para o cabeçalho. Sem número nem perfil: o número mascarado legível ou "Contato"
+  ## whatsmeow, comercial ou o nome que o celular dá à conversa); senão o "~perfil"; senão o
+  ## número real. Sem número nem perfil: o número mascarado legível ou "Contato"
   ## (nunca um @lid cru). true quando o título é um nome de verdade, que pode ir ao mapa de nomes.
   let reg = buscarRegistroAgenda(e.contatosAgenda, ci.id, parteUsuario(ci.id), e.lidFone)
   let cands = jidsDaPessoa(ci.id)
@@ -525,8 +525,7 @@ proc nomeChatPrivado(e: Estado, ci: var ChatInfo, nomeCelular = "", exibicaoCelu
     if not ehPerfil: nomesCelularGlobal[ci.id] = exib
   let ident = identidade(primeiroNaoVazio(reg.nomeSalvo, nomeComercialDe(ci.id), nomeSalvoDoCelular(cands)),
                          perfil, digitosDoChat(e, ci.id, reg))
-  ci.nome = tituloPrivado(ident)
-  ci.nomePerfil = if ident.salvo.len == 0: ident.perfil else: ""
+  ci.nome = nomeParaMostrar(ident)
   if ci.nome.len > 0: return ident.salvo.len > 0
   let oculto = ocultoDoLid.getOrDefault(ci.id, "")
   ci.nome = if oculto.len > 0: numeroOcultoLegivel(oculto)
@@ -861,7 +860,6 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       let nomeReal = nomeChatPrivado(e, ci, c.name, c.displayName)
       if euProprio:
         ci.nome = nomeConversaPropria(e, ci.id)
-        ci.nomePerfil = ""
       elif nomeReal:
         adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
     preencherUltimaChat(e, ci, aliasesPorChat.getOrDefault(ci.id, @[]))
@@ -893,7 +891,6 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
         let nomeReal = nomeChatPrivado(e, ci)
         if euProprio:
           ci.nome = nomeConversaPropria(e, ci.id)
-          ci.nomePerfil = ""
         elif nomeReal:
           adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
       preencherUltimaChat(e, ci, (if idCanon != normalizarJid(rawLocal): @[normalizarJid(rawLocal)] else: @[]))
@@ -1127,11 +1124,6 @@ proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string])
       return memo[jid]
   result = nomeDoOculto(chatId, gravado)
 
-proc nomeNaConversa(chatId, nome: string): string =
-  ## Nome de um contato dentro da conversa, no padrão do WhatsApp (nomecontato.nim): em grupo
-  ## "~perfil número" para quem não está salvo; na conversa particular, o título dela (o número).
-  if ehGrupo(chatId): remetenteGrupo(nome) else: tituloPrivado(nome)
-
 proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =
   ## Pares "jid=Nome" da mensagem com o nome de hoje de cada mencionado (salvo > telefone real).
   if m.mencionados.len == 0: return m.mencoesNomes
@@ -1150,7 +1142,7 @@ proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, stri
         achou = true
     if not achou: pares.add (mn, nome)
   var partes: seq[string]
-  for p in pares: partes.add p[0] & "=" & nomeNaConversa(chatId, p[1]).multiReplace(("\x1c", " "), ("=", " "))
+  for p in pares: partes.add p[0] & "=" & nomeParaMostrar(p[1]).multiReplace(("\x1c", " "), ("=", " "))
   partes.join("\x1c")
 
 proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
@@ -1161,7 +1153,7 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       m.id & SEP_CAMPO &
       (if m.euMesmo: "1" else: "0") & SEP_CAMPO &
       limpar(if m.euMesmo: m.remetente
-             else: nomeNaConversa(chatId, nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
+             else: nomeParaMostrar(nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
       limpar(m.texto) & SEP_CAMPO &
       m.hora & SEP_CAMPO &
       (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
@@ -1170,7 +1162,7 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
       (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "") & SEP_CAMPO &
       limpar(m.mencionados.join(",")) & SEP_CAMPO &
       limpar(mencoesNomesAtuais(chatId, m, memo)) & SEP_CAMPO &
-      limpar(if m.citEu: m.citAutor else: nomeNaConversa(chatId, nomeParaTela(chatId, m.citJid, m.citAutor, memo))) & SEP_CAMPO &
+      limpar(if m.citEu: m.citAutor else: nomeParaMostrar(nomeParaTela(chatId, m.citJid, m.citAutor, memo))) & SEP_CAMPO &
       limpar(m.citTexto) & SEP_CAMPO &
       limpar(m.citTipo) & SEP_CAMPO &
       (if m.citEu: "1" else: "0") & SEP_CAMPO &
@@ -1220,17 +1212,17 @@ proc rotuloMidiaAviso(tipo, texto: string): string =
 
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
-  ## Quem enviou, como na prévia da lista (nomecontato.nim): em grupo "~perfil" de quem não está salvo; na
-  ## conversa particular, o número.
+  ## Quem enviou, como na prévia da lista (nomecontato.nim): "~perfil" de quem não está salvo; sem
+  ## perfil, o número.
   var mapa = nomesJidsGlobal
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
-  let quem = if ehGrupo(chatId): autorPreviaGrupo(m.remetente) else: tituloPrivado(m.remetente)
+  let quem = nomeParaMostrar(m.remetente)
   # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
   let rotulo = rotuloMidiaAviso(m.tipo, m.texto)
   let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoPorExtenso(m.duracao) & ")" else: rotulo
   formatarTextoMsgComContexto(
     "", quem, texto, m.euMesmo, m.mencionados,
-    (if m.citEu: m.citAutor else: nomeNaConversa(chatId, m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
+    (if m.citEu: m.citAutor else: nomeParaMostrar(m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
     mapa, meusIds
   )
 

@@ -151,6 +151,7 @@ type
     resumo*: string            ## situação da ligação em grupo (vazio na de duas pessoas)
     nomeLista*: string         ## rótulo da lista, lido pelo leitor de tela ao entrar nela
     linhas*: seq[string]
+    informacoes*: bool         ## as linhas são informações da ligação (campo só de leitura), não pessoas (lista)
 
 proc rotulo*(a: AcaoLigacao): string =
   case a
@@ -183,7 +184,7 @@ proc detalheEncerrada*(r: RegistroLigacao, titulo: string, nomes: seq[string], a
 proc detalheIndividual*(r: RegistroLigacao, nome, numero: string, agora: DateTime): DetalheLigacao =
   result = DetalheLigacao(titulo: t("Ligação com ", "Call with ", "Llamada con ") & nome, acoes: @[alVoz, alVideo],
                           nomeLista: t("Informações da ligação", "Call information", "Información de la llamada"),
-                          linhas: @[t("Contato: ", "Contact: ", "Contacto: ") & nome])
+                          informacoes: true, linhas: @[t("Contato: ", "Contact: ", "Contacto: ") & nome])
   if numero.len > 0 and numero != nome: result.linhas.add t("Número: ", "Number: ", "Número: ") & numero
   result.linhas.add t("Tipo: ", "Type: ", "Tipo: ") & textoTipo(r.video)
   let situacao = case r.resultado

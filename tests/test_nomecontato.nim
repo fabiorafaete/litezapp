@@ -3,10 +3,6 @@ import std/[unittest, strutils]
 import nomecontato
 from mencoes import ehNomePerfil, primeiroPerfil, perfilDoNome
 
-proc secundario(id: IdentidadeContato): string =
-  ## O que o cabeçalho mostra depois do título da conversa particular.
-  secundarioCabecalho(tituloPrivado(id), id.perfil)
-
 let
   salvo = identidade("Ana Souza", "Aninha", "5511999999999")         ## contato salvo na agenda
   comPerfil = identidade("", "Aninha", "5511999999999")              ## não salvo, com PushName
@@ -21,49 +17,27 @@ suite "número internacional":
   test "nome que é só número não é nome":
     check identidade("5511999999999", "+55 11 99999-9999", "5511999999999") == semPerfil
 
-suite "contato salvo: só o nome da agenda, em todo lugar":
-  test "grupo, prévia, lista e cabeçalho":
-    check remetenteGrupo(salvo) == "Ana Souza"
-    check autorPreviaGrupo(salvo) == "Ana Souza"
-    check tituloPrivado(salvo) == "Ana Souza"
-    check secundario(salvo) == ""
-
-suite "não salvo, com PushName":
-  test "mensagem em grupo: só ~Nome (o número só aparece sem perfil)":
-    check remetenteGrupo(comPerfil) == "~Aninha"
-  test "prévia do grupo: só ~Nome":
-    check autorPreviaGrupo(comPerfil) == "~Aninha"
-  test "lista de conversas: só o número":
-    check tituloPrivado(comPerfil) == "+55 11 99999-9999"
-  test "cabeçalho: número e ~Nome secundário":
-    check tituloPrivado(comPerfil) == "+55 11 99999-9999"
-    check secundario(comPerfil) == "~Aninha"
-    check secundarioCabecalho("+55 11 99999-9999", "Aninha") == "~Aninha"
-    check secundarioCabecalho("Ana Souza", "Aninha") == ""
-
-suite "não salvo, sem PushName: só o número":
-  test "todos os lugares":
-    check remetenteGrupo(semPerfil) == "+55 11 99999-9999"
-    check autorPreviaGrupo(semPerfil) == "+55 11 99999-9999"
-    check tituloPrivado(semPerfil) == "+55 11 99999-9999"
-    check secundario(semPerfil) == ""
-    check secundarioCabecalho("+55 11 99999-9999", "") == ""
-
-suite "sem número conhecido (@lid não resolvido, número oculto)":
-  test "nunca mostra o @lid: fica o ~perfil":
-    check remetenteGrupo(soPerfil) == "~Aninha"
-    check autorPreviaGrupo(soPerfil) == "~Aninha"
-    check tituloPrivado(soPerfil) == "~Aninha"
-    check secundario(soPerfil) == ""
+suite "uma regra só: nome salvo > ~perfil > número":
+  test "contato salvo: só o nome da agenda":
+    check nomeParaMostrar(salvo) == "Ana Souza"
+  test "não salvo com perfil: só ~Nome, sem o número":
+    check nomeParaMostrar(comPerfil) == "~Aninha"
+    check nomeParaMostrar("+55 11 99999-9999 ~Aninha") == "~Aninha"
+    check nomeParaMostrar("~Aninha, +55 11 99999-9999") == "~Aninha"
+  test "não salvo sem perfil: só o número":
+    check nomeParaMostrar(semPerfil) == "+55 11 99999-9999"
+  test "sem número conhecido (@lid não resolvido, número oculto): ~perfil":
+    check nomeParaMostrar(soPerfil) == "~Aninha"
+  test "soNumero: ainda não há nome para mostrar":
+    check soNumero("+55 11 99999-9999")
+    check not soNumero("~Aninha") and not soNumero("Ana Souza") and not soNumero("")
 
 suite "@lid resolvido para o número real":
   test "o telefone vindo do mapa LID -> PN fica guardado; no grupo aparece só ~Nome":
     # O backend troca o @lid pelo telefone (SenderAlt / GetPNFromLID) e guarda "número ~perfil".
     let guardado = nomeComposto(identidade("", "Davi", "12066813928"))
     check guardado == "+1 (206) 681-3928 ~Davi"
-    check remetenteGrupo(guardado) == "~Davi"
-    check autorPreviaGrupo(guardado) == "~Davi"
-    check tituloPrivado(guardado) == "+1 (206) 681-3928"
+    check nomeParaMostrar(guardado) == "~Davi"
 
 suite "nome que vem do backend ou do banco":
   test "todos os formatos":
@@ -79,20 +53,19 @@ suite "nome que vem do backend ou do banco":
       let r = identidade(id.salvo, id.perfil, id.fone)
       check lerNome(nomeComposto(r)).nomeComposto == nomeComposto(r)
       if id.salvo.len == 0:   # no grupo, com perfil, o número não aparece: volta só o que foi mostrado
-        let lido = lerNome(remetenteGrupo(r))
+        let lido = lerNome(nomeParaMostrar(r))
         check lido.perfil == r.perfil and (r.perfil.len > 0 or lido.fone == r.fone)
   test "nomes comuns com til ou sinal de mais ficam como estão":
-    check remetenteGrupo("Clube ~ da Leitura") == "Clube ~ da Leitura"
-    check tituloPrivado("C++ Brasil") == "C++ Brasil"
-    check tituloPrivado("Nome (você)") == "Nome (você)"
+    check nomeParaMostrar("Clube ~ da Leitura") == "Clube ~ da Leitura"
+    check nomeParaMostrar("C++ Brasil") == "C++ Brasil"
+    check nomeParaMostrar("Nome (você)") == "Nome (você)"
 
 suite "nome de perfil: qualquer texto que a pessoa escolheu":
   test "pontuação também é nome de perfil (o WhatsApp mostra ~.)":
     for p in [".", "...", "( )", "-", "Ana", "~Ana", "João 2"]:
       check ehNomePerfil(p)
-    check remetenteGrupo(identidade("", ".", "5511999999999")) == "~."
-    check autorPreviaGrupo("+55 93 9152-2655 ~.") == "~."
-    check secundarioCabecalho("+55 93 9152-2655", ".") == "~."
+    check nomeParaMostrar(identidade("", ".", "5511999999999")) == "~."
+    check nomeParaMostrar("+55 93 9152-2655 ~.") == "~."
   test "não é nome de perfil: telefone, mascarado, nome já montado com o número, vazio":
     for p in ["", "  ", "~", "5511999999999", "+55 11 99999-9999", "+55∙∙∙∙∙∙∙∙92", "+55 11 99999-9999 ~Ana"]:
       check not ehNomePerfil(p)
@@ -101,18 +74,13 @@ suite "nome de perfil: qualquer texto que a pessoa escolheu":
 suite "strings limpas para o leitor de tela":
   test "sem til duplicado, sem espaço duplo, sem separador sobrando":
     let sujo = identidade("", "  ~~Ana   Paula  ", "5511999999999")
-    check remetenteGrupo(sujo) == "~Ana Paula"
-    check autorPreviaGrupo(sujo) == "~Ana Paula"
-    check secundario(sujo) == "~Ana Paula"
+    check nomeParaMostrar(sujo) == "~Ana Paula"
     check identidade("  Ana    Souza ", "", "").salvo == "Ana Souza"
-    for s in [remetenteGrupo(sujo), autorPreviaGrupo(sujo), tituloPrivado(sujo), secundario(sujo)]:
-      check "  " notin s
-      check "~~" notin s
-      check not s.endsWith(",") and not s.endsWith(" ")
+    let s = nomeParaMostrar(sujo)
+    check "  " notin s
+    check "~~" notin s
   test "nada conhecido: vazio (quem chama usa o próprio reserva)":
-    check remetenteGrupo(IdentidadeContato()) == ""
-    check tituloPrivado(IdentidadeContato()) == ""
-    check ehTituloNaoSalvo("~Ana") and ehTituloNaoSalvo("+55 11 99999-9999") and not ehTituloNaoSalvo("Ana")
+    check nomeParaMostrar(IdentidadeContato()) == ""
 
 suite "perfil guardado em qualquer forma (mapas de nomes do backend)":
   test "acha o perfil no nome simples, com til e no nome já montado com o número":

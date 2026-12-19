@@ -60,11 +60,9 @@ suite "Dados do contato":
     check idcGruposComum notin itens
     check idcDenunciar notin itens
 
-  test "nome: salvo, senão ~nome público, senão o número":
-    check nomeParaDados("Ana Souza", "Aninha", "+55 93 99000-0021") == "Ana Souza"
-    check nomeParaDados("", "Aninha", "+55 93 99000-0021") == "~Aninha"
-    check nomeParaDados("", "~ Aninha", "+55 93 99000-0021") == "~Aninha"
-    check nomeParaDados("", "", "+55 93 99000-0021") == "+55 93 99000-0021"
+  test "na tela só entra o que funciona":
+    check itensNaTelaDadosContato(contato("Ana", 1), false) ==
+      @[idcFoto, idcNome, idcNumero, idcRecado, idcTemporarias, idcGruposComum]
 
   test "recado e favoritos ainda não existem: leitura local vazia":
     check recadoLocal("5593990000021@s.whatsapp.net").texto.len == 0

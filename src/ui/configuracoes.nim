@@ -371,6 +371,7 @@ proc mostrarAba(indice: int) =
     for h in pagina:
       discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
   mostrarBotoesTranscricao(indice == ABA_TRANSCRICAO)
+  if indice != ABA_SONS: sons.pararPrevia()
   if indice != ABA_SONS and hwndCbArquivoSel != 0:
     discard ShowWindow(hwndCbArquivoSel, SW_HIDE)   # fora de `paginas`: "Alterar som" é quem o mostra
   darTeclas(hwndCfg)   # Alt+letra de cada controle da aba
@@ -559,10 +560,11 @@ proc tratarComandoSons(id, code: int) =
       let i = SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int
       if i >= 0:
         atualizarPainelSomSelecionado()
-        sons.tocarSom(Som(i), previa = true)
+        sons.tocarPrevia(Som(i))   # corta a prévia anterior
   of ID_CHK_SOM_SEL:
     if code == BN_CLICKED:
       sons.definirAtivo(somSelecionado(), checkboxMarcado(hwndChkSomSel))
+      if not checkboxMarcado(hwndChkSomSel): sons.pararPrevia()
   of ID_BTN_ALTERAR_SOM:
     # Tab a partir da lista chega aqui. O combo de arquivos fica escondido o resto do tempo; o botão
     # só o mostra e já abre o menu, para o usuário escolher na hora sem precisar de mais um Tab.
@@ -957,6 +959,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     discard DestroyWindow(hwnd)
     return 0
   of WM_DESTROY:
+    sons.pararPrevia()      # fechar a janela cala o som que estava sendo ouvido
     pararTesteMicrofone()   # não deixa o microfone aberto nem o timer rodando além da janela
     tema.removerJanela(hwnd)
     hwndCfg = 0   # o loop em abrirConfiguracoes já sai sozinho ao ver isto (if hwndCfg == 0: break).

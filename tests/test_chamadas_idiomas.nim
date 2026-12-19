@@ -6,7 +6,7 @@ import ../src/core/midiaregras
 
 proc textos(): seq[string] =
   var perdida = false
-  result = @[ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO, TEXTO_RECONECTADO, TEXTO_SEM_CAMERA_LIGAR,
+  result = @[TEXTO_PROPRIO_NUMERO, TEXTO_RECONECTADO, TEXTO_SEM_CAMERA_LIGAR,
     TEXTO_SEM_CAMERA_ATENDER, TEXTO_CAMERA_FALHOU, TEXTO_VIDEO_INDISPONIVEL, ROTULO_PARTICIPANTES,
     ROTULO_ADICIONAR_PARTICIPANTE, ROTULO_ADICIONAR_A_LIGACAO, ROTULO_SOM_PC_LIGAR, ROTULO_SOM_PC_PARAR,
     ROTULO_LISTA_SOM_PC, TEXTO_SOM_PC_PARADO, TEXTO_SOM_PC_PAROU, TEXTO_SOM_PC_FALHOU, TEXTO_SOM_PC_SEM_AUDIO,
@@ -41,5 +41,4 @@ suite "ligações em três idiomas":
     check tituloLigacao("Ana", dirEntrada, true, true) == "Ligação de vídeo em grupo de Ana"
     check tituloLigacao("Ana", dirEntrada, false, false) == "Ligação de voz de Ana"
     check tituloLigacao("Ana", dirSaida, true, true) == "Ligando para Ana (ligação de vídeo em grupo)"
-    check ROTULO_ITEM_VOZ == "Ligação de voz, Control L"
     check textoFalhaAtender("nenhuma chamada") == "A ligação não está mais disponível."

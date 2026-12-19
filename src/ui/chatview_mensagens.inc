@@ -684,7 +684,6 @@ proc limparEstadoChat*() =
   chatUltimaDuracao.setLen(0)
   chatNomesNorm.setLen(0)
   chatTelefones.setLen(0)
-  chatPerfis.setLen(0)
   chatVisiveis.setLen(0)
   listaConvIds.setLen(0)
   listaConvLinhas.setLen(0)
@@ -1093,7 +1092,6 @@ proc abrirCanalComoConversa(ix: int) =
   resetarHistorico()
   chatAbertoId = c.id
   chatAbertoNome = c.nome
-  chatAbertoPerfil = ""
   comNomeAberta = ""
   comAvisos = false
   comPaiAberta = ""
@@ -1122,7 +1120,6 @@ proc abrirCanalComoConversa(ix: int) =
   else: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
   mostrarPainelMsg(true)
   atualizarBotaoReproduzir()
-  itemLigacao = 0
   chatAbertoProprio = false
   statusContatoAberto = ""
   digitandoAberto = ""

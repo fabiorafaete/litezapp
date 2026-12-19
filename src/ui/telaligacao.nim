@@ -1,12 +1,13 @@
 ## LiteZapp — tela "Detalhes da ligação" (Enter numa ligação da guia Ligações).
 ##
 ## De cima para baixo, e na ordem do Tab: botão principal (recebe o foco), botão secundário se houver, o resumo
-## (só em grupo), a lista (participantes ou informações) e Voltar. As setas percorrem a tela inteira: na lista,
-## andam pelas linhas e, na primeira ou na última, passam para o item de cima ou de baixo. Esc ou Voltar fecha.
+## (só em grupo), a lista de participantes (ou, na de duas pessoas, as informações num campo só de leitura) e Voltar. As setas percorrem a tela inteira: na lista,
+## andam pelas linhas e, na primeira ou na última, passam para o item de cima ou de baixo; nos campos, leem o texto. Esc ou Voltar fecha.
 ## A tela acompanha a ligação: se ela termina, "Entrar na chamada" vira "Ligar novamente" sem fechar.
 ## Só monta e mostra: os textos vêm de registroligacoes.nim e a ação escolhida é feita por quem chama.
 import winim/lean
 from std/times import epochTime
+from std/strutils import join
 import acessibilidade, winutil, registroligacoes, dadoscontato, i18n
 
 const
@@ -19,7 +20,7 @@ const
 proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLigacao =
   ## `atual` é relido a cada 0,5 s enquanto a tela está aberta. Devolve o botão acionado ou alNenhuma.
   var d = atual()
-  let dlg = criarDialogoModal(pai, d.titulo, LARG, ALT_LISTA + 210)
+  let dlg = criarDialogoModal(pai, d.titulo, LARG, if d.informacoes: 300 else: ALT_LISTA + 230)
   if dlg == 0: return alNenhuma
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
@@ -30,18 +31,22 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
   for i, a in d.acoes:
     botoes.add criarControleDlg(dlg, "BUTTON", rotulo(a), WS_TABSTOP or (if i == 0: BS_DEFPUSHBUTTON else: BS_PUSHBUTTON).DWORD,
                                 12 + i * (largBotao + 12), 12, largBotao, ALT_BOTAO, 0, font)
-  # O resumo é um campo só de leitura para poder receber o foco e ser relido.
+  let nomeResumo = t("Resumo da ligação", "Call summary", "Resumen de la llamada")
   let resumo = if d.resumo.len == 0: HWND(0)
-               else: criarControleDlg(dlg, "EDIT", d.resumo, WS_TABSTOP or (ES_READONLY or ES_AUTOHSCROLL).DWORD,
-                                      12, 56, larg, 22, 0, font)
-  definirNomeAcessivel(resumo, t("Resumo da ligação", "Call summary", "Resumen de la llamada"))
+               else: criarCampoLeitura(dlg, nomeResumo, d.resumo, 12, 52, larg, 24, font).campo
+  let yLista = if resumo != 0: 106 else: 56
+  let informacoes = d.informacoes                 # informações: campo só de leitura no lugar da lista
   # O rótulo vem logo antes da lista: é o nome que o leitor de tela dá a ela.
-  let rotuloLista = criarControleDlg(dlg, "STATIC", d.nomeLista, 0, 12, 88, larg, 20, 0, font)
-  let lista = criarControleDlg(dlg, "LISTBOX", d.nomeLista, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
-                               12, 110, larg, ALT_LISTA, 0, font, WS_EX_CLIENTEDGE)
-  for l in d.linhas: listaAdicionar(lista, l)
-  discard SendMessageW(lista, LB_SETCURSEL, 0, 0)
-  let voltar = criarControleDlg(dlg, "BUTTON", t("Voltar", "Back", "Volver"), WS_TABSTOP or BS_PUSHBUTTON, 12, 120 + ALT_LISTA, larg,
+  let rotuloLista = criarControleDlg(dlg, "STATIC", d.nomeLista, 0, 12, yLista, larg, 18, 0, font)
+  let altLista = if informacoes: 110 else: ALT_LISTA
+  let lista = if informacoes: criarControleDlg(dlg, "EDIT", comQuebras(d.linhas.join("\n")), WS_TABSTOP or WS_VSCROLL or
+                                (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL).DWORD, 12, yLista + 20, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
+              else: criarControleDlg(dlg, "LISTBOX", d.nomeLista, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
+                                     12, yLista + 20, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
+  if not informacoes:
+    for l in d.linhas: listaAdicionar(lista, l)
+    discard SendMessageW(lista, LB_SETCURSEL, 0, 0)
+  let voltar = criarControleDlg(dlg, "BUTTON", t("Voltar", "Back", "Volver"), WS_TABSTOP or BS_PUSHBUTTON, 12, yLista + 32 + altLista, larg,
                                 ALT_BOTAO, 0, font)
   let ordem = botoes & (if resumo != 0: @[resumo] else: @[]) & @[lista, voltar]
   var escolhida = alNenhuma
@@ -50,8 +55,9 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
   proc falarFoco(h: HWND) =
     ## Sem leitor de tela, o controle que recebeu o foco é falado aqui (com leitor, ele mesmo lê).
     if leitorDeTelaAtivo(): return
-    if h == lista: falar(d.nomeLista & ". " & listaTexto(lista, max(0, SendMessageW(lista, LB_GETCURSEL, 0, 0).int)))
-    elif h == resumo: falar(d.resumo)
+    if h == lista and informacoes: falar(d.nomeLista & ". " & d.linhas.join(". "))
+    elif h == lista: falar(d.nomeLista & ". " & listaTexto(lista, max(0, SendMessageW(lista, LB_GETCURSEL, 0, 0).int)))
+    elif h == resumo: falar(nomeResumo & ". " & d.resumo)
     else: falar(getWinText(h) & t(", botão.", ", button.", ", botón."))
 
   proc andar(de: HWND, passo: int) =
@@ -81,8 +87,10 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
       setWinText(resumo, d.resumo)
     if d.nomeLista != antes.nomeLista:
       setWinText(rotuloLista, d.nomeLista)
-      setWinText(lista, d.nomeLista)
-    if d.linhas != antes.linhas:
+      if not informacoes: setWinText(lista, d.nomeLista)
+    if informacoes:
+      if d.linhas != antes.linhas: setWinText(lista, comQuebras(d.linhas.join("\n")))
+    elif d.linhas != antes.linhas:
       # Quem estava selecionado continua selecionado; se saiu, fica a pessoa que ocupou o lugar.
       let sel = max(0, SendMessageW(lista, LB_GETCURSEL, 0, 0).int)
       let textoSel = if sel < antes.linhas.len: antes.linhas[sel] else: ""
@@ -99,8 +107,7 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
       falar(d.resumo & t(". Botão principal agora: ", ". Main button is now: ", ". Botón principal ahora: ") & rotulo(d.acoes[0]) & ".")
     elif d.resumo != antes.resumo: falar(d.resumo, false)
 
-  discard SetFocus(botoes[0])
-  falar(d.titulo & ". " & (if d.resumo.len > 0: d.resumo & ". " else: "") & rotulo(d.acoes[0]) & t(", botão.", ", button.", ", botón."))
+  discard SetFocus(botoes[0])      # o leitor de tela diz sozinho o título e o botão
   discard SetTimer(dlg, TIMER_DETALHES, 500, nil)
   rodarModal(pai, dlg, ordem, proc (m: MSG, foco: HWND): ResultadoTecla =
     if m.message == WM_CHAR and m.wParam in [VK_RETURN.WPARAM, VK_SPACE.WPARAM]: return rtConsumida
@@ -113,6 +120,7 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
       andar(foco, if GetKeyState(VK_SHIFT) < 0: -1 else: 1)
       return rtConsumida
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT:
+      if foco == resumo or (foco == lista and informacoes): return rtSeguir   # as setas leem o texto do campo
       let passo = if m.wParam.int in [VK_UP, VK_LEFT]: -1 else: 1
       if foco == lista:
         let alvo = SendMessageW(lista, LB_GETCURSEL, 0, 0).int + passo

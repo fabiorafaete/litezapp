@@ -247,13 +247,15 @@ proc itensDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato
   result.add idcFavoritos
   if not propria: result.add idcDenunciar
 
-proc nomeParaDados*(nomeSalvo, nomePerfil, numeroFormatado: string): string =
-  ## Nome salvo na agenda; senão "~Nome público" (como o WhatsApp mostra quem não está salvo); senão o número.
-  let s = nomeSalvo.strip()
-  if s.len > 0: return s
-  let p = nomePerfil.strip(chars = {'~', ' '})
-  if p.len > 0: return "~" & p
-  numeroFormatado
+const
+  DADOS_INFORMACAO* = {idcNome, idcNumero, idcRecado}   ## só para ler; o resto são ações (botões)
+  DADOS_SEM_IMPLEMENTACAO* = {idcMidia, idcTrancar, idcFavoritos, idcDenunciar}
+    ## Ficam fora da tela até existirem de verdade. Ao implementar, tirar daqui e de executarDadosContatoPendente.
+
+proc itensNaTelaDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato] =
+  ## O que a janela mostra: os itens do contato, menos os que ainda não fazem nada.
+  for it in itensDadosContato(info, propria):
+    if it notin DADOS_SEM_IMPLEMENTACAO: result.add it
 
 proc recadoLocal*(jid: string): RecadoContato =
   ## Ponto único de leitura do recado, local-first (sem rede, a tela abre na hora): o que veio por último do

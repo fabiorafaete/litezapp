@@ -3,7 +3,7 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/msgacoes.
 import winim/lean
 import std/[strutils, tables, sets]
-import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, msgstatus
+import acessibilidade, winutil, msgacoes, linkregras, transcricao, i18n, msgstatus, dadoscontato
 
 type
   AcaoMsg* = enum
@@ -262,79 +262,63 @@ proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var stri
   if cmd == ID_SEM_REACAO: return amReagir
   amNenhuma
 
-proc dialogoLista(pai: HWND, titulo: string, linhas: seq[string], anuncio: string,
-                  escolher: bool, aceitarDigitos: bool = false): int =
-  ## Janelinha com uma lista simples (uma linha por item), navegável com as setas. NÃO é menu: o leitor de
-  ## tela lê direto o item, sem dizer "menu". Esc fecha (-1). Enter fecha e devolve o índice do item atual
-  ## (escolher) ou -1 (só leitura). Duplo clique também escolhe.
+proc dialogoLista(pai: HWND, titulo, rotulo: string, linhas: seq[string], rotuloOk: string,
+                  aceitarDigitos: bool = false): int =
+  ## Janelinha de escolha: o rótulo diz o que escolher, a lista traz uma linha por opção e embaixo ficam o botão
+  ## que confirma (`rotuloOk`) e Cancelar. NÃO é menu: o leitor de tela lê direto o item, sem dizer "menu".
+  ## Devolve o índice escolhido (Enter, botão, duplo clique ou, com `aceitarDigitos`, o número do item) ou -1
+  ## (Esc, Cancelar).
   result = -1
   if linhas.len == 0: return
-  var rp: RECT
-  discard GetWindowRect(pai, rp.addr)
-  let larg = 380
-  let alt = min(120 + linhas.len * 22, 380)
-  let x = rp.left + ((rp.right - rp.left) - larg) div 2
-  let y = rp.top + ((rp.bottom - rp.top) - alt) div 2
-  let dlg = CreateWindowExW(WS_EX_DLGMODALFRAME or WS_EX_TOPMOST, "#32770", titulo,
-    WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE, x.int32, y.int32, larg.int32, alt.int32, pai, 0, 0, nil)
+  let altLista = min(linhas.len * 22 + 8, 260)
+  let dlg = criarDialogoModal(pai, titulo, 480, altLista + 132)
   if dlg == 0: return
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
-  let lst = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD or WS_VISIBLE or WS_TABSTOP or
-    WS_VSCROLL or LBS_NOINTEGRALHEIGHT, 0, 0, rc.right, rc.bottom, dlg, 0, 0, nil)
-  discard SendMessageW(lst, WM_SETFONT, cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT)), TRUE)
-  for l in linhas:
-    var w = utf8ToWchar(l)
-    discard SendMessageW(lst, LB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
+  let font = fontePadraoDialogo()
+  let larg = rc.right.int - 24
+  let meia = (larg - 12) div 2
+  # O rótulo vem logo antes da lista: é o nome que o leitor de tela dá a ela.
+  discard criarControleDlg(dlg, "STATIC", rotulo, 0, 12, 10, larg, 18, 0, font)
+  let lst = criarControleDlg(dlg, "LISTBOX", rotulo, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
+                             12, 32, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
+  for l in linhas: listaAdicionar(lst, l)
   discard SendMessageW(lst, LB_SETCURSEL, 0, 0)
-  definirNomeAcessivel(lst, titulo)
+  let btnOk = criarControleDlg(dlg, "BUTTON", rotuloOk, WS_TABSTOP or BS_DEFPUSHBUTTON, 12, altLista + 44, meia, 34, 0, font)
+  let btnCancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
+                                     24 + meia, altLista + 44, meia, 34, 0, font)
+  discard SetFocus(lst)            # o leitor de tela diz sozinho o título, o rótulo e o item: falar aqui repetiria
 
-  discard EnableWindow(pai, FALSE)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(lst)
-  if anuncio.len > 0: falar(anuncio & " " & linhas[0])
-  elif not leitorDeTelaAtivo(): falar(linhas[0])
-
-  var msg: MSG
-  darTeclas(dlg)
-  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
-    traduzirTeclaAcesso(dlg, msg)
-    if msg.message == WM_CHAR and aceitarDigitos and
-       msg.wParam in ord('1').WPARAM .. ord('9').WPARAM:
-      continue
-    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4): break
-      if msg.wParam == VK_RETURN:
-        if escolher: result = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-        break
-      if msg.wParam == VK_TAB: continue      # só há a lista
-      if aceitarDigitos and escolher and (msg.lParam and (1 shl 30)) == 0:
-        let k = msg.wParam.int
-        let dig =
-          if k >= ord('1') and k <= ord('9'): k - ord('1')
-          elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
-          else: -1
-        if dig >= 0 and dig < linhas.len:
-          discard SendMessageW(lst, LB_SETCURSEL, dig.WPARAM, 0)
-          result = dig
-          break
-    if escolher and msg.message == WM_LBUTTONDBLCLK and msg.hwnd == lst:
-      result = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-      break
-    discard TranslateMessage(msg.addr)
-    discard DispatchMessage(msg.addr)
-    if msg.message == WM_KEYDOWN and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM] and
-       not leitorDeTelaAtivo():
-      let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
-      if i >= 0: falar(listaTexto(lst, i))
-
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
+  var escolhida = -1
+  proc escolher(): ResultadoTecla =
+    escolhida = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
+    rtFechar
+  rodarModal(pai, dlg, @[lst, btnOk, btnCancelar], proc (m: MSG, foco: HWND): ResultadoTecla =
+    if m.message == WM_CHAR and (m.wParam in [VK_RETURN.WPARAM, VK_SPACE.WPARAM] or
+       (aceitarDigitos and m.wParam in ord('1').WPARAM .. ord('9').WPARAM)): return rtConsumida
+    if m.message == WM_LBUTTONDBLCLK and m.hwnd == lst: return escolher()
+    if m.message == WM_LBUTTONUP and m.hwnd == btnOk: return escolher()
+    if m.message == WM_LBUTTONUP and m.hwnd == btnCancelar: return rtFechar
+    if m.message != WM_KEYDOWN: return rtSeguir
+    let k = m.wParam.int
+    if k == VK_RETURN or (k == VK_SPACE and foco != lst):
+      if not teclaNova(m): return rtConsumida        # o Enter que abriu a janela, mantido apertado, não escolhe
+      return (if foco == btnCancelar: rtFechar else: escolher())
+    if aceitarDigitos and teclaNova(m):
+      let dig = if k in ord('1') .. ord('9'): k - ord('1')
+                elif k in VK_NUMPAD1 .. VK_NUMPAD9: k - VK_NUMPAD1
+                else: -1
+      if dig in 0 .. linhas.high:
+        escolhida = dig
+        return rtFechar
+    rtSeguir,
+    proc (m: MSG) = falarItemSemLeitor(m, lst))
+  result = escolhida
 
 proc escolherContatoDaMsg*(pai: HWND, titulo: string, linhas: seq[string]): int =
   ## Mensagem com vários contatos: qual deles? Devolve a posição, ou -1 se cancelou.
-  dialogoLista(pai, titulo, linhas, titulo & ".", true)
+  dialogoLista(pai, titulo, t("Escolha o contato", "Choose the contact", "Elige el contacto"), linhas,
+               t("Escolher", "Choose", "Elegir"))
 
 proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): bool =
   ## Menu acessível de reações (`Ctrl+Shift+R`): 6 emojis na conversa ou 8 emojis no Status.
@@ -346,18 +330,23 @@ proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): 
   else:
     for i, it in REACOES_CHAT:
       linhas.add $(i + 1) & ". " & nomeReacao(it[0]) & " " & it[1]
-  let idx = dialogoLista(pai, t("Reagir", "React", "Reaccionar"), linhas, t("Reagir.", "React.", "Reaccionar."), true, aceitarDigitos = true)
+  let idx = dialogoLista(pai, t("Reagir", "React", "Reaccionar"),
+                         t("Escolha a reação ou digite o número dela", "Choose a reaction or type its number", "Elige la reacción o escribe su número"),
+                         linhas, t("Reagir", "React", "Reaccionar"), aceitarDigitos = true)
   if idx < 0: return false
   escolhido = if paraStatus: REACOES_STATUS[idx][1] else: REACOES_CHAT[idx][1]
   true
+
+proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)
 
 proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   ## Delete: lista com "Apagar para mim" (sempre) e "Apagar para todos" (só se todas forem suas), já visível
   ## e lida como em "Dados da mensagem". Enter executa na hora, sem pergunta extra; Esc cancela.
   var linhas = @[t("Apagar para mim", "Delete for me", "Eliminar para mí")]
   if paraTodos: linhas.add t("Apagar para todos", "Delete for everyone", "Eliminar para todos")
-  case dialogoLista(pai, t("Apagar mensagem", "Delete message", "Eliminar mensaje"), linhas,
-                    t("Apagar mensagem.", "Delete message.", "Eliminar mensaje."), true)
+  case dialogoLista(pai, t("Apagar mensagem", "Delete message", "Eliminar mensaje"),
+                    t("Escolha para quem apagar", "Choose who to delete it for", "Elige para quién eliminarlo"), linhas,
+                    t("Apagar", "Delete", "Eliminar"))
   of 0: oaParaMim
   of 1: oaParaTodos
   else: oaNenhuma
@@ -365,164 +354,66 @@ proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
 proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
                       meusIds: HashSet[string] = initHashSet[string](),
                       mapaExtra: Table[string, string] = initTable[string, string]()) =
-  ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados. Só leitura: Esc ou Enter fecham.
-  discard dialogoLista(pai, t("Dados da mensagem", "Message info", "Datos del mensaje"), linhasDados(m, grupo, meusIds, mapaExtra),
-                       t("Dados da mensagem.", "Message info.", "Datos del mensaje."), false)
+  ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados, num campo só de leitura. Esc ou
+  ## Enter fecham.
+  mostrarTextoMensagem(pai, t("Dados da mensagem", "Message info", "Datos del mensaje"),
+                       linhasDados(m, grupo, meusIds, mapaExtra).join("\n"), enterFecha = true)
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um
 # As REGRAS (o que é link, qual navegador, preferência) ficam em linkregras.nim; aqui só a tela.
 # ---------------------------------------------------------------------------------------------
 
-const
-  CLASSE_DLG_LINK = "LiteZappDlgLink"
-  ID_DLGLINK_ABRIR = 4101
-  ID_DLGLINK_CANCELAR = 4103
-  ID_DLGLINK_NAOPERGUNTAR = 4104
-  LARG_DLG_LINK = 428      ## área útil da janelinha
-  ALT_DLG_LINK = 164
-
-var
-  dlgLinkNomeClasse = utf8ToWchar(CLASSE_DLG_LINK)   ## fica vivo o programa todo: o Windows guarda o ponteiro
-  dlgLinkRegistrada = false
-  dlgLinkResposta = rlCancelar
-  dlgLinkFim = false
-  dlgLinkCaixa: HWND = 0   ## caixa "Não perguntar mais"
-
-proc dlgLinkProc(hwnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
-  ## Só registra a escolha; quem fecha a janela é perguntarAbrirLink (reabilita a janela principal ANTES de
-  ## destruir esta, senão o Windows passa o foco para outro programa).
-  case uMsg
-  of WM_COMMAND:
-    case (wParam.int and 0xFFFF)
-    of ID_DLGLINK_ABRIR:
-      let marcada = dlgLinkCaixa != 0 and SendMessageW(dlgLinkCaixa, BM_GETCHECK, 0, 0) == BST_CHECKED
-      dlgLinkResposta = if marcada: rlAbrirSempre else: rlAbrir
-      dlgLinkFim = true
-    of ID_DLGLINK_CANCELAR, IDCANCEL:
-      dlgLinkResposta = rlCancelar
-      dlgLinkFim = true
-    else: discard
-    return 0
-  of WM_CLOSE:
-    dlgLinkResposta = rlCancelar
-    dlgLinkFim = true
-    return 0
-  else: discard
-  DefWindowProcW(hwnd, uMsg, wParam, lParam)
-
-proc registrarClasseDlgLink(): bool =
-  if dlgLinkRegistrada: return true
-  var wc: WNDCLASSEXW
-  wc.cbSize = sizeof(WNDCLASSEXW).UINT
-  wc.lpfnWndProc = dlgLinkProc
-  wc.hInstance = GetModuleHandleW(nil)
-  wc.hCursor = LoadCursorW(0, IDC_ARROW)
-  wc.hbrBackground = (COLOR_BTNFACE + 1).HBRUSH
-  wc.lpszClassName = cast[LPCWSTR](dlgLinkNomeClasse[0].addr)
-  if RegisterClassExW(wc.addr) != 0 or GetLastError() == ERROR_CLASS_ALREADY_EXISTS:
-    dlgLinkRegistrada = true
-  dlgLinkRegistrada
-
 proc perguntarAbrirLink*(pai: HWND, url: string, destino: DestinoLink): RespostaLink =
-  ## Janelinha modal enxuta: uma linha dizendo que o link abre no navegador padrão do Windows (com o nome dele),
-  ## o endereço (uma vez só), a caixa "Não perguntar mais" e [Abrir] / [Cancelar].
-  ## Foco inicial em "Abrir" (Enter confirma). Tab avança e Shift+Tab volta pelos 4 itens; Esc cancela.
-  ## Abrir com a caixa marcada devolve rlAbrirSempre.
-  result = rlCancelar
-  if not registrarClasseDlgLink():
-    # sem a janela própria, a pergunta simples do Windows ainda protege o usuário
-    return (if MessageBoxW(pai, t("Abrir o link no navegador padrão?\n\n", "Open the link in the default browser?\n\n", "¿Abrir el enlace en el navegador predeterminado?\n\n") & url,
-                           t("Abrir link", "Open link", "Abrir enlace"),
-                           MB_YESNO or MB_ICONQUESTION) == IDYES: rlAbrir else: rlCancelar)
-
+  ## Aviso antes de abrir: a pergunta com o nome do navegador padrão, o endereço num campo só de leitura (para
+  ## conferir ou copiar), a caixa "Não perguntar mais" e [Abrir] / [Cancelar].
+  ## Foco inicial em "Abrir" (Enter confirma, em qualquer item menos Cancelar); Tab e Shift+Tab andam pelos itens;
+  ## Esc cancela. Abrir com a caixa marcada devolve rlAbrirSempre.
+  let titulo = t("Abrir link", "Open link", "Abrir enlace")
   let nav = if destino.nome.len > 0: " (" & destino.nome & ")" else: ""
-  let info = t("Abrir no navegador padrão", "Open in the default browser", "Abrir en el navegador predeterminado") & nav & ":"
+  let pergunta = t("Abrir este link no navegador padrão", "Open this link in the default browser",
+                   "¿Abrir este enlace en el navegador predeterminado") & nav & "?"
+  let dlg = criarDialogoModal(pai, titulo, 480, 262)
+  if dlg == 0:   # sem a janela própria, a pergunta simples do Windows ainda protege o usuário
+    return (if MessageBoxW(pai, pergunta & "\n\n" & url, titulo, MB_YESNO or MB_ICONQUESTION) == IDYES: rlAbrir else: rlCancelar)
+  var rc: RECT
+  discard GetClientRect(dlg, rc.addr)
+  let font = fontePadraoDialogo()
+  let larg = rc.right.int - 24
+  let meia = (larg - 12) div 2
+  discard criarControleDlg(dlg, "STATIC", pergunta, SS_NOPREFIX, 12, 12, larg, 18, 0, font)
+  let campo = criarCampoLeitura(dlg, t("Endereço do link", "Link address", "Dirección del enlace"), url, 12, 38, larg, 60, font,
+                                variasLinhas = true).campo
+  let caixa = mkCheck(dlg, t("Não perguntar mais", "Don't ask again", "No volver a preguntar"), 12, 128, larg, 24, 0, false, font)
+  definirDica(caixa, t("Os próximos links abrem direto. Para voltar a perguntar, use o menu de opções de uma mensagem com link.",
+                       "Next links open right away. To be asked again, use the options menu of a message with a link.",
+                       "Los próximos enlaces se abren directamente. Para que vuelva a preguntar, usa el menú de opciones de un mensaje con enlace."))
+  let abrir = criarControleDlg(dlg, "BUTTON", t("Abrir", "Open", "Abrir"), WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 166, meia, 34, 0, font)
+  let cancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
+                                  24 + meia, 166, meia, 34, 0, font)
+  discard SetFocus(abrir)          # o leitor de tela diz sozinho o título, a pergunta e o botão
 
-  let estilo = cast[DWORD](WS_POPUP or WS_CAPTION or WS_SYSMENU)
-  let estiloEx = cast[DWORD](WS_EX_DLGMODALFRAME or WS_EX_TOPMOST)
-  var rc = RECT(left: 0, top: 0, right: LARG_DLG_LINK, bottom: ALT_DLG_LINK)
-  discard AdjustWindowRectEx(rc.addr, estilo, FALSE, estiloEx)
-  let larg = rc.right - rc.left
-  let alt = rc.bottom - rc.top
-  var rp: RECT
-  discard GetWindowRect(pai, rp.addr)
-  let x = max(0, rp.left + ((rp.right - rp.left) - larg) div 2)
-  let y = max(0, rp.top + ((rp.bottom - rp.top) - alt) div 2)
-
-  let dlg = CreateWindowExW(estiloEx, cast[LPCWSTR](dlgLinkNomeClasse[0].addr), t("Abrir link", "Open link", "Abrir enlace"), estilo,
-                            x.int32, y.int32, larg.int32, alt.int32, pai, 0, GetModuleHandleW(nil), nil)
-  if dlg == 0: return
-
-  let fonte = cast[WPARAM](GetStockObject(DEFAULT_GUI_FONT))
-  let lblInfo = CreateWindowExW(0, "STATIC", info, WS_CHILD or WS_VISIBLE, 12, 12, 404, 18, dlg, 0, 0, nil)
-  let edEnd = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", url,
-                              WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or
-                              ES_READONLY or ES_AUTOVSCROLL, 12, 34, 404, 56, dlg, 0, 0, nil)
-  let caixa = CreateWindowExW(0, "BUTTON", t("Não perguntar mais", "Don't ask again", "No volver a preguntar"),
-                              WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_AUTOCHECKBOX,
-                              12, 98, 404, 20, dlg, cast[HMENU](ID_DLGLINK_NAOPERGUNTAR), 0, nil)
-  let btnAbrir = CreateWindowExW(0, "BUTTON", t("Abrir", "Open", "Abrir"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,
-                                 240, 124, 84, 28, dlg, cast[HMENU](ID_DLGLINK_ABRIR), 0, nil)
-  let btnCancelar = CreateWindowExW(0, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
-                                    332, 124, 84, 28, dlg, cast[HMENU](ID_DLGLINK_CANCELAR), 0, nil)
-  for h in [lblInfo, edEnd, caixa, btnAbrir, btnCancelar]:
-    discard SendMessageW(h, WM_SETFONT, fonte, TRUE)
-  dlgLinkCaixa = caixa
-
-  dlgLinkFim = false
-  dlgLinkResposta = rlCancelar
-  discard EnableWindow(pai, FALSE)
-  discard ShowWindow(dlg, SW_SHOW)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(btnAbrir)
-  falar(t("Abrir link", "Open link", "Abrir enlace") & nav & ".")
-
-  let ordem = [edEnd, caixa, btnAbrir, btnCancelar]   # ordem do Tab
-  darTeclas(dlg)
-  var msg: MSG
-  while not dlgLinkFim and IsWindow(dlg) != 0:
-    let r = GetMessageW(msg.addr, 0, 0, 0)
-    if r <= 0:
-      if r == 0: PostQuitMessage(msg.wParam.int32)   # devolve o pedido de saída ao laço principal
-      break
-    traduzirTeclaAcesso(dlg, msg)
-    if msg.message == WM_KEYDOWN:
-      if msg.wParam == VK_ESCAPE:
-        dlgLinkResposta = rlCancelar
-        break
-      if msg.wParam == VK_TAB:
-        # navegação própria: Tab avança, Shift+Tab volta, dando a volta nas pontas
-        let voltar = GetKeyState(VK_SHIFT) < 0
-        var atual = 0
-        let foco = GetFocus()
-        for k in 0 ..< ordem.len:
-          if ordem[k] == foco: atual = k
-        let prox = if voltar: (atual + ordem.len - 1) mod ordem.len else: (atual + 1) mod ordem.len
-        discard SetFocus(ordem[prox])
-        continue
-      if msg.wParam == VK_RETURN:
-        # o Enter que abriu esta janela, se mantido apertado, repete: não pode confirmar sozinho
-        if (msg.lParam and (1 shl 30)) != 0: continue
-        if msg.hwnd == btnCancelar:
-          discard SendMessageW(btnCancelar, BM_CLICK, 0, 0)
-        else:
-          discard SendMessageW(btnAbrir, BM_CLICK, 0, 0)   # Enter em qualquer outro item = botão padrão
-        continue
-    discard TranslateMessage(msg.addr)
-    discard DispatchMessageW(msg.addr)
-
-  dlgLinkCaixa = 0
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
-  result = dlgLinkResposta
+  var resposta = rlCancelar
+  proc confirmar(): ResultadoTecla =
+    resposta = if isChecked(caixa): rlAbrirSempre else: rlAbrir
+    rtFechar
+  rodarModal(pai, dlg, @[campo, caixa, abrir, cancelar], proc (m: MSG, foco: HWND): ResultadoTecla =
+    if m.message == WM_CHAR and m.wParam == VK_RETURN.WPARAM: return rtConsumida
+    if m.message == WM_LBUTTONUP and m.hwnd == abrir: return confirmar()
+    if m.message == WM_LBUTTONUP and m.hwnd == cancelar: return rtFechar
+    if m.message == WM_KEYDOWN and (m.wParam == VK_RETURN or (m.wParam == VK_SPACE and foco in [abrir, cancelar])):
+      # o Enter que abriu esta janela, se mantido apertado, repete: não pode confirmar sozinho
+      if not teclaNova(m): return rtConsumida
+      return (if foco == cancelar: rtFechar else: confirmar())
+    rtSeguir)
+  resposta
 
 proc escolherLink*(pai: HWND, urls: seq[string]): int =
   ## Mensagem com mais de um link: lista simples (como "Apagar mensagem"); Enter escolhe, Esc cancela (-1).
-  dialogoLista(pai, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"), urls,
+  dialogoLista(pai, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"),
                t("Esta mensagem tem ", "This message has ", "Este mensaje tiene ") & $urls.len &
-               t(" links. Escolha qual abrir.", " links. Choose which one to open.", " enlaces. Elige cuál abrir."), true)
+               t(" links. Escolha qual abrir", " links. Choose which one to open", " enlaces. Elige cuál abrir"), urls,
+               t("Abrir", "Open", "Abrir"))
 
 var abrirLinkDoWhatsApp*: proc (url: string): bool {.nimcall.}
   ## Ligado pela chatview: convite de grupo, link de chamada e canal abrem dentro do programa (como no WhatsApp).
@@ -575,9 +466,10 @@ proc abrirLinksDaMensagem*(pai: HWND, texto: string, forcarPergunta: bool = fals
     if escolhido < 0 or escolhido >= links.len: return false
   abrirLinkComAviso(pai, links[escolhido].url, forcarPergunta)
 
-proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
-  ## Texto da mensagem num campo só de leitura: setas e Ctrl+setas leem, Shift seleciona, Ctrl+A seleciona
-  ## tudo, Ctrl+C copia o que estiver selecionado. Botões Copiar tudo e Fechar. Esc fecha.
+proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false) =
+  ## Texto longo (mensagem, dados da mensagem, quem votou) num campo só de leitura: setas e Ctrl+setas leem, Shift seleciona, Ctrl+A seleciona
+  ## tudo, Ctrl+C copia o que estiver selecionado. Botões Copiar tudo e Fechar. Esc fecha
+  ## (`enterFecha`: Enter no campo também).
   if texto.len == 0: return
   let corpo = texto.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
   let font = fontePadraoDialogo()
@@ -624,7 +516,7 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
         let n = (i + (if GetKeyState(VK_SHIFT) < 0: ordem.len - 1 else: 1)) mod ordem.len
         discard SetFocus(ordem[n])
         if ordem[n] == edt: discard SendMessageW(edt, EM_SETSEL, 0, 0)
-        if not leitorDeTelaAtivo(): falar(if ordem[n] == edt: t("Texto da mensagem", "Message text", "Texto del mensaje") else: getWinText(ordem[n]))
+        if not leitorDeTelaAtivo(): falar(if ordem[n] == edt: titulo else: getWinText(ordem[n]))
         continue
       if foco == edt and ctrl and msg.wParam == ord('A').WPARAM:
         discard SendMessageW(edt, EM_SETSEL, 0, -1)
@@ -639,6 +531,7 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string) =
         else:
           falar(t("Nada selecionado. Use Shift com as setas, ou Control A para tudo.", "Nothing selected. Use Shift with the arrows, or Control A for all.", "Nada seleccionado. Usa Shift con las flechas, o Control A para todo."))
         continue
+      if enterFecha and foco == edt and msg.wParam == VK_RETURN and not repeticao: break
       if (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE) and foco in [btnCopiar, btnFechar]:
         if repeticao: continue
         if foco == btnFechar: break

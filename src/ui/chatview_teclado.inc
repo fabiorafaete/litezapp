@@ -42,21 +42,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     return false
 
   # Cabeçalho da conversa (nome e Mais opções) não tem menu de contexto: a tecla Aplicação (ou Shift+F10, que o
-  # laço principal já traduz para ela) e o botão direito são ignorados (sem isto o campo do nome abriria o menu
-  # do Windows: Copiar, Selecionar tudo...).
+  # laço principal já traduz para ela) e o botão direito são ignorados.
   if ehCabecalhoConversa(foco) or ehCabecalhoConversa(msg.hwnd):
     let tecla = msg.message in [WM_KEYDOWN.UINT, WM_KEYUP.UINT, WM_SYSKEYDOWN.UINT, WM_SYSKEYUP.UINT]
     if (tecla and msg.wParam == VK_APPS) or
-       (msg.hwnd == hwndLblMsg and msg.message in [WM_RBUTTONDOWN.UINT, WM_RBUTTONUP.UINT, WM_CONTEXTMENU.UINT]):
+       (msg.hwnd == hwndBtnDados and msg.message in [WM_RBUTTONDOWN.UINT, WM_RBUTTONUP.UINT, WM_CONTEXTMENU.UINT]):
       return true
-
-  # Clique no nome do contato (cabeçalho): abre "Dados do contato". O clique é entregue antes ao campo
-  # (ele solta a captura do mouse) e só depois a tela abre.
-  if msg.message == WM_LBUTTONUP and msg.hwnd == hwndLblMsg and chatAbertoId.len > 0:
-    var m = msg
-    discard DispatchMessageW(m.addr)
-    abrirDadosContato()
-    return true
 
   if msg.message notin [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]: return false
   if foco == hwndListMsg and linhaMsg.len > 0:   # usou a lista: daqui em diante ela guarda o lugar
@@ -216,22 +207,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('E').WPARAM and chamadaAtiva():
     if not repetidaTecla: alternarCameraLigacao()
     return true
-  # Cabeçalho da conversa (nome do contato): seta direita ou para baixo avança e seta esquerda ou para cima
-  # volta, sem dar a volta e sem sair do controle: nome -> chamada de voz -> chamada de vídeo.
-  # Enter no nome abre "Dados do contato"; numa opção de ligação, liga. Outras teclas (Esc, Tab...) seguem.
-  if foco == hwndLblMsg and chatAbertoId.len > 0 and not ctrlOn and not altOn and not shiftOn:
+  # Botão do nome, no alto da conversa: Enter ou Espaço abrem "Dados do contato" / "Dados do grupo". As setas não
+  # fazem nada (sem isto o Windows as usa para pular para outro controle).
+  if foco == hwndBtnDados and chatAbertoId.len > 0 and not ctrlOn and not altOn and not shiftOn:
     case msg.wParam.int
-    of VK_RIGHT, VK_DOWN:
-      if itemLigacao < ultimoItemContato(): mostrarItemContatoFalando(itemLigacao + 1)
+    of VK_RETURN, VK_SPACE:
+      if not repetidaTecla: abrirDadosContato()
       return true
-    of VK_LEFT, VK_UP:
-      if itemLigacao > 0: mostrarItemContatoFalando(itemLigacao - 1)
-      return true
-    of VK_RETURN:
-      if not repetidaTecla:
-        if itemLigacao == 0: abrirDadosContato()
-        else: ligarDaConversa(itemLigacao == 2)
-      return true
+    of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT: return true
     else: discard
   # Aviso "Somente admins podem enviar..." (no lugar do campo): seta para cima volta às mensagens, como a
   # partir do campo de escrever; as outras setas não fazem nada (não pulam para outro controle).
@@ -392,7 +375,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       pararMidiaChat()
       atualizarBotaoReproduzir()
       enviarComando(CMD_FECHAR_CHAT)
-      itemLigacao = 0
       let fechada = chatAbertoId
       chatAbertoId = ""
       chatAbertoProprio = false
@@ -438,7 +420,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
 
   if chatAbertoId.len > 0 and (msg.wParam == ord('E').WPARAM or msg.wParam == ord('e').WPARAM) and
-     (foco == hwndListMsg or foco == hwndLblMsg or foco == hwndBtnMaisOpcoes or foco == hwndBtnLigar or foco == hwndBtnReprod or
+     (foco == hwndListMsg or foco == hwndBtnDados or foco == hwndBtnMaisOpcoes or foco == hwndBtnLigar or foco == hwndBtnReprod or
       foco == hwndBtnEmojis or foco == hwndBtnAnexar or foco == hwndBtnEnviar or foco == hwndBtnGravar):
     if not ctrlOn and not altOn:
       focarComposicao()
@@ -470,7 +452,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       return true
 
   if msg.wParam == VK_TAB and not ctrlOn and not altOn:
-    if foco == hwndLblMsg: voltarAoNomeDoContato()   # saiu do controle: volta a mostrar o nome do contato
     let shift = (GetKeyState(VK_SHIFT) and 0x8000) != 0
     var cadeia: seq[HWND] = @[hwndEditMsg]
     cadeia.add botoesBarra()
@@ -505,7 +486,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       elif foco == hwndBtnLigar:
         discard SetFocus(hwndBtnMaisOpcoes)
         return true
-      elif foco == hwndLblMsg:
+      elif foco == hwndBtnDados:
         discard SetFocus(hwndBtnLigar)
         return true
       elif foco == hwndListFix:
@@ -558,7 +539,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       if foco == hwndBtnLigar:
         focarNomeDoContato()
         return true
-      elif foco == hwndLblMsg:
+      elif foco == hwndBtnDados:
         if fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
         elif comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
         else: focarMensagens()
@@ -771,6 +752,9 @@ proc tratarComandoChat*(id, code: int): bool =
   case id
   of ID_BTN_OPCOES_LISTA:
     abrirMenuLista()
+    return true
+  of ID_BTN_DADOS:         # clique no nome, no alto da conversa
+    abrirDadosContato()
     return true
   of ID_BTN_MAIS_OPCOES:   # clique no ⋮ do cabeçalho (o teclado é tratado em tratarTeclaChat)
     abrirMaisOpcoesConversa()

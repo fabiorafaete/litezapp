@@ -2,8 +2,8 @@
 ##
 ## Como no WhatsApp, o link não vai para o navegador: a tela mostra do que se trata e o botão para entrar.
 ## De cima para baixo, e na ordem do Tab: botão principal (Entrar no grupo, Pedir para entrar, Abrir conversa,
-## Entrar na chamada, Seguir canal ou Abrir canal; recebe o foco quando os dados chegam), Copiar link, a lista
-## "Detalhes" (uma informação por linha, lida com as setas) e Fechar. Esc ou Fechar fecha.
+## Entrar na chamada, Seguir canal ou Abrir canal; recebe o foco quando os dados chegam), Copiar link, o campo
+## só de leitura "Detalhes" (uma informação por linha, lida com as setas) e Fechar. Esc ou Fechar fecha.
 ##
 ## Os dados vêm da thread do WhatsApp (CMD_LINK_WHATSAPP -> EV_LINK_WHATSAPP, aoLinkWhatsApp). Só mostra: a ação
 ## escolhida é feita por quem chama (chatview).
@@ -23,7 +23,7 @@ type
 const
   TIMER_PREVIA = 7405
   LARG = 520
-  ALT_LISTA = 150
+  ALT_DETALHES = 150
   ALT_BOTAO = 32
 
 var
@@ -55,7 +55,7 @@ proc mostrarLinkWhatsApp*(pai: HWND, link: LinkWhatsApp, nomeDe: proc (id, pn: s
   result.link = link
   if link.tipo == lwNenhum: return
   let titulo = tituloDoLink(link.tipo)
-  let dlg = criarDialogoModal(pai, titulo, LARG, ALT_LISTA + 150)
+  let dlg = criarDialogoModal(pai, titulo, LARG, ALT_DETALHES + 150)
   if dlg == 0: return
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
@@ -66,35 +66,29 @@ proc mostrarLinkWhatsApp*(pai: HWND, link: LinkWhatsApp, nomeDe: proc (id, pn: s
                                    WS_TABSTOP or BS_DEFPUSHBUTTON, 12, 12, meia, ALT_BOTAO, 0, font)
   let copiar = criarControleDlg(dlg, "BUTTON", t("Copiar link", "Copy link", "Copiar enlace"), WS_TABSTOP or BS_PUSHBUTTON,
                                 24 + meia, 12, meia, ALT_BOTAO, 0, font)
-  # O rótulo vem logo antes da lista: é o nome que o leitor de tela dá a ela.
-  let nomeLista = t("Detalhes", "Details", "Detalles")
-  discard criarControleDlg(dlg, "STATIC", nomeLista, 0, 12, 56, larg, 20, 0, font)
-  let lista = criarControleDlg(dlg, "LISTBOX", nomeLista, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
-                               12, 78, larg, ALT_LISTA, 0, font, WS_EX_CLIENTEDGE)
+  let nomeDetalhes = t("Detalhes", "Details", "Detalles")
+  let detalhes = criarCampoLeitura(dlg, nomeDetalhes, t("Buscando os dados do link...", "Fetching the link details...",
+                                   "Buscando los datos del enlace..."), 12, 56, larg, ALT_DETALHES, font, variasLinhas = true).campo
   let fechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"), WS_TABSTOP or BS_PUSHBUTTON,
-                                12, 90 + ALT_LISTA, larg, ALT_BOTAO, 0, font)
+                                12, 90 + ALT_DETALHES, larg, ALT_BOTAO, 0, font)
   discard EnableWindow(principal, FALSE)
-  listaAdicionar(lista, t("Buscando os dados do link...", "Fetching the link details...", "Buscando los datos del enlace..."))
-  discard SendMessageW(lista, LB_SETCURSEL, 0, 0)
   var linhas: seq[string]
   var temAcao = false
   var escolha = result
 
   proc ordem(): seq[HWND] =
     if temAcao: result.add principal
-    result.add [copiar, lista, fechar]
+    result.add [copiar, detalhes, fechar]
 
   proc falarFoco(h: HWND) =
     ## Sem leitor de tela, o controle que recebeu o foco é falado aqui (com leitor, ele mesmo lê).
     if leitorDeTelaAtivo(): return
-    if h == lista: falar(nomeLista & ". " & listaTexto(lista, max(0, SendMessageW(lista, LB_GETCURSEL, 0, 0).int)))
+    if h == detalhes: falar(nomeDetalhes & ". " & linhas.join(" "))
     else: falar(getWinText(h) & t(", botão.", ", button.", ", botón."))
 
   proc mostrarLinhas(novas: seq[string]) =
     linhas = novas
-    discard SendMessageW(lista, LB_RESETCONTENT, 0, 0)
-    for l in linhas: listaAdicionar(lista, l)
-    discard SendMessageW(lista, LB_SETCURSEL, 0, 0)
+    setWinText(detalhes, comQuebras(linhas.join("\n")))
 
   proc aoResposta() =
     if not resposta.chegou: return
@@ -104,7 +98,7 @@ proc mostrarLinkWhatsApp*(pai: HWND, link: LinkWhatsApp, nomeDe: proc (id, pn: s
       let texto = textoFalhaLinkWhatsApp(link.tipo, resposta.erro)   # a mesma frase do WhatsApp oficial
       mostrarLinhas(@[texto])
       discard ShowWindow(principal, SW_HIDE)
-      discard SetFocus(lista)
+      discard SetFocus(detalhes)
       falar(texto)
       return
     var comunidade = false
@@ -160,7 +154,7 @@ proc mostrarLinkWhatsApp*(pai: HWND, link: LinkWhatsApp, nomeDe: proc (id, pn: s
     if m.message != WM_KEYDOWN: return rtSeguir
     case m.wParam.int
     of VK_RETURN, VK_SPACE:
-      if foco == lista: return rtConsumida
+      if foco == detalhes: return rtConsumida
       if not teclaNova(m): return rtConsumida
       return acionar(foco)
     of VK_TAB:                       # o botão principal entra na ordem quando os dados chegam

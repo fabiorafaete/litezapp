@@ -3,7 +3,7 @@
 import std/[strutils, tables, sets, unicode]
 import telefones, nomecontato, i18n
 export telefones   # formatarFoneLimpo / codigoDoPais (padrão de número do WhatsApp)
-export nomecontato # como o nome de um contato aparece em cada lugar (remetenteGrupo, tituloPrivado...)
+export nomecontato # como o nome de um contato aparece em cada lugar (nomeParaMostrar)
 
 const
   LIMITE_NOMES_VISIVEIS* = 4

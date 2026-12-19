@@ -6,7 +6,7 @@
 import std/[strutils, algorithm, unicode]
 from acessibilidade import falar
 from mencoes import ehNumeroOculto
-from nomecontato import remetenteGrupo, identidade
+from nomecontato import nomeParaMostrar, identidade
 import i18n
 
 const
@@ -250,15 +250,25 @@ proc linhasDadosGrupo*(ui: GrupoPerfilUI): seq[LinhaDadosGrupo] =
   for l in linhasMembros(ui): result.add LinhaDadosGrupo(tipo: ldgMembro, membro: l)
   for it in itensRodapeGrupo(ui): result.add LinhaDadosGrupo(tipo: ldgRodape, rodape: it)
 
-type SecaoDadosGrupo* = enum     ## partes da tela, uma lista cada: Tab / Shift+Tab passam de uma para outra
+type SecaoDadosGrupo* = enum     ## partes da tela: campos, lista de membros e botões
   sdgGrupo, sdgMembros, sdgOpcoes
 
 proc secaoDaLinha*(l: LinhaDadosGrupo): SecaoDadosGrupo =
-  ## Topo do grupo; "X membros" e membros; Sair e Denunciar.
+  ## Grupo: só o que se lê (nome, descrição), em campos. Membros: a lista. Opções: tudo o que é ação.
   case l.tipo
-  of ldgTopo: sdgGrupo
-  of ldgTituloMembros, ldgMembro: sdgMembros
+  of ldgTopo: (if l.topo in {itgNome, itgSubtitulo, itgDescricao}: sdgGrupo else: sdgOpcoes)
+  of ldgTituloMembros: sdgMembros
+  of ldgMembro: (if l.membro.tipo == tlmAdicionarMembros: sdgOpcoes else: sdgMembros)
   of ldgRodape: sdgOpcoes
+
+proc linhaNaTela*(l: LinhaDadosGrupo): bool =
+  ## Falso para o que repete o título da lista de membros ("23 membros") e para o que ainda não faz nada: Status,
+  ## etiqueta de membro e Denunciar. Ao implementar um deles, tirar daqui.
+  case l.tipo
+  of ldgTopo: l.topo notin {itgSubtitulo, itgStatus}
+  of ldgTituloMembros: false
+  of ldgMembro: l.membro.tipo != tlmEtiquetaVoce
+  of ldgRodape: l.rodape != irgDenunciarGrupo
 
 proc acoesMembro*(ui: GrupoPerfilUI, p: ParticipanteGrupoUI): seq[AcaoMembro] =
   ## Menu do membro (nunca para "Você"). Ações de admin só para quem é admin.
@@ -280,7 +290,7 @@ proc nomeDoMembro*(p: ParticipanteGrupoUI): string =
   let ehLid = p.jid.endsWith("@lid")
   let push = if ehNumeroOculto(p.nomePush): "" else: p.nomePush
   let fone = if p.numeroFormatado.len > 0: p.numeroFormatado elif ehLid: "" else: p.numero
-  result = remetenteGrupo(identidade(p.nomeSalvo, push, fone))
+  result = nomeParaMostrar(identidade(p.nomeSalvo, push, fone))
   if result.len == 0: result = if ehLid: t("Contato", "Contact", "Contacto") else: p.numero
 
 proc textoMembro*(p: ParticipanteGrupoUI): string =
@@ -303,6 +313,13 @@ proc textoTemporaria*(d: DuracaoTemporaria): string =
   of dt7Dias: t("7 dias", "7 days", "7 días")
   of dt90Dias: t("90 dias", "90 days", "90 días")
   of dtNenhuma: ""
+
+proc textoBotaoDados*(titulo: string, membros: int, status: string): string =
+  ## Botão com o nome, no alto da conversa: "Família, 23 membros (3 online)" ou "Ana (online)".
+  ## `membros` 0 = conversa particular, ou grupo cujos membros ainda não chegaram.
+  result = titulo
+  if membros > 0: result.add ", " & textoContagemMembros(membros)
+  if status.len > 0: result.add " (" & status & ")"
 
 proc subtituloCabecalhoGrupo*(nomes: seq[string], limite = LIMITE_SUBTITULO_CABECALHO,
                               maxNomes = LIMITE_NOMES_CABECALHO): string =

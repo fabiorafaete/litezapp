@@ -80,6 +80,12 @@ suite "membros":
     check acoesMembro(adm, membro(voce = true)).len == 0
 
 suite "cabeçalho":
+  test "botão dos dados: nome, quantidade de membros e status":
+    check textoBotaoDados("Família", 23, "") == "Família, 23 membros"
+    check textoBotaoDados("Família", 23, "3 online") == "Família, 23 membros (3 online)"
+    check textoBotaoDados("Família", 0, "") == "Família"
+    check textoBotaoDados("Ana", 0, "online") == "Ana (online)"
+
   test "subtítulo com reticências quando passa do limite":
     check subtituloCabecalhoGrupo(@["João", "Maria", "Você"]) == "João, Maria, Você"
     check subtituloCabecalhoGrupo(@["João", "Maria", "+55 93 99123-4567", "Você"], 20) == "João, Maria..."
@@ -95,13 +101,20 @@ suite "lista e partes da tela":
     check l[^1].rodape == irgDenunciarGrupo
     check l[9].membro.tipo == tlmAdicionarMembros
 
-  test "três partes: grupo, membros e opções (Tab passa de uma para outra)":
+  test "na tela: o que se lê nas listas, o que se faz nos botões, sem as opções que ainda não funcionam":
     let g = grupo(true, true, ps = @[membro(voce = true, admin = true, num = "1"), membro("Ana", num = "2")])
-    var secoes: seq[SecaoDadosGrupo]
-    for l in linhasDadosGrupo(g): secoes.add secaoDaLinha(l)
-    check secoes[0] == sdgGrupo and secoes[7] == sdgGrupo
-    check secoes[8 .. 12] == @[sdgMembros, sdgMembros, sdgMembros, sdgMembros, sdgMembros]
-    check secoes[^2] == sdgOpcoes and secoes[^1] == sdgOpcoes
+    var porParte: array[SecaoDadosGrupo, seq[LinhaDadosGrupo]]
+    for l in linhasDadosGrupo(g):
+      if linhaNaTela(l): porParte[secaoDaLinha(l)].add l
+    check porParte[sdgGrupo].len == 1 and porParte[sdgGrupo][0].topo == itgNome
+    check porParte[sdgMembros].len == 2
+    for l in porParte[sdgMembros]: check l.membro.tipo == tlmMembro
+    var topo: seq[ItemTopoGrupo]
+    for l in porParte[sdgOpcoes]:
+      if l.tipo == ldgTopo: topo.add l.topo
+    check topo == @[itgEditarNome, itgEditarDescricao, itgCompartilhar, itgTemporarias, itgPermissoes]
+    check porParte[sdgOpcoes][^2].membro.tipo == tlmAdicionarMembros
+    check porParte[sdgOpcoes][^1].rodape == irgSairGrupo
 
 suite "correções da revisão":
   test "subtítulo corta por caractere, nunca no meio de um acento":

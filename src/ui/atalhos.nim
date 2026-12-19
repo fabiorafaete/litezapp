@@ -57,10 +57,9 @@ Tecla Aplicação numa conversa da lista — A primeira opção é Dados do cont
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
 Ctrl+Shift+E — Abre o seletor de emojis na conversa.
 Shift+Tab nas mensagens — Vai para a comunidade, as fixadas ou o nome do contato ou do grupo.
-Setas no nome do contato — Direita/baixo e esquerda/cima percorrem: nome, Chamada de voz e Chamada de vídeo.
-Enter no nome do contato ou do grupo — Abre Dados do contato ou Dados do grupo (Esc fecha); Enter numa chamada — Liga.
-Em Dados do contato — Setas percorrem as linhas; Enter ou Espaço aciona; Esc fecha.
-Em Dados do grupo — Três partes: Grupo, Membros e Opções (Sair e Denunciar). Setas andam dentro da parte; Tab / Shift+Tab passam para a próxima / anterior; Enter ou Espaço aciona; Enter num membro abre as opções dele.
+Enter ou Espaço no botão com o nome do contato ou do grupo — Abre Dados do contato ou Dados do grupo (Esc fecha).
+Em Dados do contato — Nome, número e recado num campo só de leitura, um por linha (setas leem, Ctrl+C copia) e, com Tab, os botões das opções. Enter ou Espaço aciona o botão; Esc fecha.
+Em Dados do grupo — Nome e descrição num campo só de leitura, a lista de membros e os botões de Opções (editar, adicionar membros, sair e outras). Tab / Shift+Tab passam para o próximo / anterior; Enter ou Espaço aciona; Enter num membro abre as opções dele.
 Seta para cima no aviso "Somente admins podem enviar mensagens" — Volta para as mensagens.
 Enter ou Espaço em Mais opções — Abre o menu da conversa (Esc fecha).
 Alt+M — Abre Mais opções da conversa aberta, de qualquer ponto da conversa.
@@ -166,10 +165,9 @@ Application key on a chat in the list — The first option is Contact info or Gr
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
 Ctrl+Shift+E — Opens the emoji picker in the chat.
 Shift+Tab in messages — Goes to the community, the pinned messages, or the contact or group name.
-Arrows on the contact name — Right/down and left/up move through: name, Voice call, and Video call.
-Enter on the contact or group name — Opens Contact info or Group info (Esc closes); Enter on a call — Calls.
-In Contact info — Arrows move through the lines; Enter or Space activates; Esc closes.
-In Group info — Three parts: Group, Members, and Options (Leave and Report). Arrows move inside the part; Tab / Shift+Tab go to the next / previous; Enter or Space activates; Enter on a member opens that member's options.
+Enter or Space on the button with the contact or group name — Opens Contact info or Group info (Esc closes).
+In Contact info — Name, number and about in one read-only field, one per line (arrows read, Ctrl+C copies) and, with Tab, the option buttons. Enter or Space activates the button; Esc closes.
+In Group info — Name and description in one read-only field, the member list, and the Options buttons (edit, add members, leave, and others). Tab / Shift+Tab go to the next / previous one; Enter or Space activates; Enter on a member opens that member's options.
 Up arrow on the notice "Only admins can send messages" — Goes back to the messages.
 Enter or Space on More options — Opens the chat menu (Esc closes).
 Alt+M — Opens More options for the open chat, from anywhere in the chat.
@@ -275,10 +273,9 @@ Tecla Aplicación en un chat de la lista — La primera opción es Datos del con
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
 Ctrl+Shift+E — Abre el selector de emojis en el chat.
 Shift+Tab en los mensajes — Va a la comunidad, los fijados o el nombre del contacto o del grupo.
-Flechas en el nombre del contacto — Derecha/abajo e izquierda/arriba recorren: nombre, Llamada de voz y Llamada de video.
-Enter en el nombre del contacto o del grupo — Abre Datos del contacto o Datos del grupo (Esc cierra); Enter en una llamada — Llama.
-En Datos del contacto — Las flechas recorren las líneas; Enter o Espacio activa; Esc cierra.
-En Datos del grupo — Tres partes: Grupo, Miembros y Opciones (Salir y Denunciar). Las flechas se mueven dentro de la parte; Tab / Shift+Tab pasan a la siguiente / anterior; Enter o Espacio activa; Enter en un miembro abre sus opciones.
+Enter o Espacio en el botón con el nombre del contacto o del grupo — Abre Datos del contacto o Datos del grupo (Esc cierra).
+En Datos del contacto — Nombre, número e info en un campo de solo lectura, uno por línea (las flechas leen, Ctrl+C copia) y, con Tab, los botones de opciones. Enter o Espacio activa el botón; Esc cierra.
+En Datos del grupo — Nombre y descripción en un campo de solo lectura, la lista de miembros y los botones de Opciones (editar, añadir miembros, salir y otras). Tab / Shift+Tab pasan al siguiente / anterior; Enter o Espacio activa; Enter en un miembro abre sus opciones.
 Flecha arriba en el aviso "Solo los admins pueden enviar mensajes" — Vuelve a los mensajes.
 Enter o Espacio en Más opciones — Abre el menú del chat (Esc cierra).
 Alt+M — Abre Más opciones del chat abierto, desde cualquier punto del chat.

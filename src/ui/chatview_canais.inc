@@ -236,10 +236,11 @@ proc seguirCanalPeloLink() =
   enviarComando(CMD_SEGUIR_CANAL_LINK, link.strip())
 
 type AcaoLinhaCanal = enum
-  alcInfo, alcNotificacoes, alcSeguir, alcCopiarLink, alcAtualizar
+  alcInfo, alcSeguir, alcNotificacoes, alcCopiarLink, alcAtualizar
 
 proc abrirTelaCanal(ix: int) =
-  ## Enter num canal: os dados e as opções em cima, as atualizações embaixo (a mais recente primeiro).
+  ## Enter num canal: os dados num campo só de leitura, a lista de atualizações (a mais recente primeiro) e as
+  ## opções em botões.
   ## Enter numa atualização: reagir. A tela se completa quando o servidor responde.
   if ix < 0 or ix >= canaisLista.len: return
   let canal = canaisLista[ix].id
@@ -256,23 +257,22 @@ proc abrirTelaCanal(ix: int) =
     if k >= 0: c = canaisLista[k]
     acoes.setLen(0)
     var dados: seq[string]
-    dados.add c.nome & (if c.verificado: t(", verificado", ", verified", ", verificado") else: "")
-    acoes.add alcInfo
-    if c.descricao.len > 0:
-      dados.add t("Descrição: ", "Description: ", "Descripción: ") & c.descricao
-      acoes.add alcInfo
-    dados.add textoSeguidores(c.seguidores)
-    acoes.add alcInfo
-    if seguindo:
-      dados.add (if c.silenciado: t("Notificações: silenciadas. Enter ativa", "Notifications: muted. Enter turns on", "Notificaciones: silenciadas. Enter activa")
-                 else: t("Notificações: ativadas. Enter silencia", "Notifications: on. Enter mutes", "Notificaciones: activadas. Enter silencia"))
-      acoes.add alcNotificacoes
+    let infos: seq[Informacao] = @[
+      (rotulo: t("Nome do canal", "Channel name", "Nombre del canal"),
+                   texto: c.nome & (if c.verificado: t(", verificado", ", verified", ", verificado") else: "")),
+      (rotulo: t("Seguidores", "Followers", "Seguidores"), texto: textoSeguidores(c.seguidores)),
+      (rotulo: t("Descrição do canal", "Channel description", "Descripción del canal"),
+                   texto: (if c.descricao.strip().len > 0: c.descricao else: t("Sem descrição", "No description", "Sin descripción")))]
     dados.add (if seguindo: t("Deixar de seguir", "Unfollow", "Dejar de seguir") else: t("Seguir o canal", "Follow the channel", "Seguir el canal"))
     acoes.add alcSeguir
+    if seguindo:
+      dados.add (if c.silenciado: t("Ativar notificações", "Turn on notifications", "Activar notificaciones")
+                 else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
+      acoes.add alcNotificacoes
     if c.convite.len > 0:
       dados.add t("Copiar o link do canal", "Copy the channel link", "Copiar el enlace del canal")
       acoes.add alcCopiarLink
-    dados.add t("Atualizar as atualizações", "Refresh the updates", "Refrescar las actualizaciones")
+    dados.add t("Recarregar atualizações", "Reload updates", "Recargar actualizaciones")
     acoes.add alcAtualizar
     var linhas: seq[string]
     serverIds.setLen(0)
@@ -284,16 +284,17 @@ proc abrirTelaCanal(ix: int) =
       linhas.add (if not versaoAtualizacoesCanal.hasKey(canal): t("Carregando as atualizações...", "Loading the updates...", "Cargando las actualizaciones...")
                   elif erroAtualizacoesCanal.getOrDefault(canal).len > 0: t("Não foi possível carregar as atualizações.", "Could not load the updates.", "No se pudieron cargar las actualizaciones.")
                   else: t("Nenhuma atualização.", "No updates.", "Ninguna actualización."))
-    @[SecaoLista(nome: t("Canal", "Channel", "Canal"), textos: dados),
-      SecaoLista(nome: t("Atualizações", "Updates", "Actualizaciones"), textos: linhas)]
+    @[SecaoLista(nome: t("Informações", "Information", "Información"), informacoes: infos),
+      SecaoLista(nome: t("Atualizações", "Updates", "Actualizaciones"), textos: linhas),
+      SecaoLista(nome: t("Opções", "Options", "Opciones"), textos: dados, botoes: true)]
 
   let iniciais = montar()
   mostrarSecoesAcionaveis(hwndPai, c.nome, iniciais,
     proc (dlg: HWND, secao, i: int): tuple[fechar: bool, novoTexto: string] =
-      if secao == 0:
+      if secao == 2:
         if i < 0 or i >= acoes.len: return
         case acoes[i]
-        of alcInfo: discard
+        of alcInfo: discard        # só no menu do canal
         of alcNotificacoes:
           enviarComando(CMD_CANAL_ACAO, canal & SEP_CAMPO & (if c.silenciado: "ativar" else: "silenciar"))
         of alcSeguir:

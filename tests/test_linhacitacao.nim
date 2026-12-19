@@ -76,10 +76,10 @@ suite "lista de mencionados":
 
 suite "quem enviou no grupo":
   test "com nome de perfil, só ~Nome (o número só aparece sem perfil)":
-    check remetenteGrupo("+1 206-681-3928 ~Davi") == "~Davi"
-    check remetenteGrupo("+55 93 99209-1234 ~Ana Paula") == "~Ana Paula"
+    check nomeParaMostrar("+1 206-681-3928 ~Davi") == "~Davi"
+    check nomeParaMostrar("+55 93 99209-1234 ~Ana Paula") == "~Ana Paula"
   test "outros nomes ficam como estão":
-    check remetenteGrupo("Maria") == "Maria"
-    check remetenteGrupo("+55 93 99209-1234") == "+55 93 99209-1234"
-    check remetenteGrupo("~Davi") == "~Davi"
-    check remetenteGrupo("Clube ~ da Leitura") == "Clube ~ da Leitura"
+    check nomeParaMostrar("Maria") == "Maria"
+    check nomeParaMostrar("+55 93 99209-1234") == "+55 93 99209-1234"
+    check nomeParaMostrar("~Davi") == "~Davi"
+    check nomeParaMostrar("Clube ~ da Leitura") == "Clube ~ da Leitura"

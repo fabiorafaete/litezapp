@@ -1,15 +1,9 @@
-## Como a identidade de um contato aparece em cada lugar da tela, no padrão do WhatsApp. Módulo puro (sem
-## Windows e sem rede): é a única fonte das regras de "~", de nome salvo e de número.
+## Como a identidade de um contato aparece na tela e na fala. Módulo puro (sem Windows e sem rede): é a única
+## fonte das regras de "~", de nome salvo e de número.
 ##
-## Regra do til: "~Nome" é SEMPRE o nome de perfil (PushName) que a própria pessoa escolheu, nunca um nome da
-## agenda. Contato salvo (FullName/FirstName) aparece só com o nome salvo, em qualquer lugar.
-##
-## Quem não está salvo, por lugar:
-##   remetenteGrupo     mensagem em grupo, resposta e menção  "~Ana" (sem perfil: só o número)
-##   autorPreviaGrupo   prévia do grupo na lista              "~Ana" (sem perfil: o número)
-##   tituloPrivado      título da conversa na lista e no cabeçalho: só o número
-##   secundarioCabecalho dado complementar do cabeçalho         "~Ana"
-## Sem telefone conhecido (número oculto pela pessoa, @lid ainda sem número): "~Ana". Um @lid cru nunca aparece.
+## Uma regra só, `nomeParaMostrar`, para todo lugar (lista, cabeçalho, mensagens, avisos, membros, ligações):
+##   nome salvo na agenda  >  "~Ana", o nome de perfil (PushName) que a própria pessoa escolheu  >  o número
+## O número de quem tem nome ou perfil fica nos Dados do contato. Um @lid cru nunca aparece.
 ##
 ## O backend guarda o nome de quem não está salvo como "número ~perfil" (`nomeComposto`); `lerNome` entende
 ## esse formato e os antigos ("~perfil, número", "~perfil número"), para mensagens que já estão no banco.
@@ -93,51 +87,17 @@ proc nomeComposto*(id: IdentidadeContato): string =
     return if id.perfil.len > 0: id.fone & " ~" & id.perfil else: id.fone
   if id.perfil.len > 0: "~" & id.perfil else: ""
 
-proc comTil(perfil: string): string {.inline.} = "~" & perfil
+proc nomeParaMostrar*(id: IdentidadeContato): string =
+  ## Nome salvo; senão "~perfil"; senão o número. "" quando nada se sabe (quem chama usa a própria reserva).
+  if id.salvo.len > 0: id.salvo
+  elif id.perfil.len > 0: "~" & id.perfil
+  else: id.fone
 
-# ---------------------------------------------------------------------------------------------
-# Um formatador por lugar da tela
-# ---------------------------------------------------------------------------------------------
-
-proc remetenteGrupo*(id: IdentidadeContato): string =
-  ## Quem enviou a mensagem no grupo (também resposta, menção e lista de membros):
-  ## salvo -> "Ana Souza"; não salvo -> "~Ana" (o número só aparece quando não há perfil).
-  if id.salvo.len > 0: return id.salvo
-  if id.perfil.len > 0: return comTil(id.perfil)
-  id.fone
-
-proc autorPreviaGrupo*(id: IdentidadeContato): string =
-  ## Autor na prévia do grupo na lista de conversas ("~Ana: mensagem"): o perfil no lugar do número.
-  if id.salvo.len > 0: return id.salvo
-  if id.perfil.len > 0: return comTil(id.perfil)
-  id.fone
-
-proc tituloPrivado*(id: IdentidadeContato): string =
-  ## Título da conversa particular, na lista e no cabeçalho: nome salvo; senão só o número (o perfil não entra).
-  ## Sem número conhecido (oculto pela pessoa), o "~perfil" é o que sobra.
-  if id.salvo.len > 0: return id.salvo
-  if id.fone.len > 0: return id.fone
-  if id.perfil.len > 0: return comTil(id.perfil)
-  ""
-
-# Atalhos para o nome que já vem pronto do backend ou do banco (ver `lerNome`).
-proc remetenteGrupo*(nome: string): string =
-  result = remetenteGrupo(lerNome(nome))
-  if result.len == 0: result = nome.strip()
-proc autorPreviaGrupo*(nome: string): string =
-  result = autorPreviaGrupo(lerNome(nome))
-  if result.len == 0: result = nome.strip()
-proc tituloPrivado*(nome: string): string =
-  result = tituloPrivado(lerNome(nome))
+proc nomeParaMostrar*(nome: string): string =
+  ## O mesmo, para o nome que já vem pronto do backend ou do banco (ver `lerNome`).
+  result = nomeParaMostrar(lerNome(nome))
   if result.len == 0: result = nome.strip()
 
-proc secundarioCabecalho*(titulo, perfil: string): string =
-  ## Cabeçalho da conversa particular: "~perfil" só quando o título mostrado é o número (contato não salvo).
-  if not ehFone(titulo): return ""
-  let p = limparPerfil(perfil)
-  if p.len == 0 or ehFone(p): "" else: comTil(p)
-
-proc ehTituloNaoSalvo*(titulo: string): bool =
-  ## Título que não é nome da agenda: número ou "~perfil".
-  let t = titulo.strip()
-  t.len > 0 and (t[0] == '~' or ehFone(t))
+proc soNumero*(nome: string): bool =
+  ## true quando o nome mostrado é só o telefone: não há nome salvo nem perfil conhecido.
+  ehFone(nome)

@@ -105,6 +105,8 @@ const
   BYTES_PARAR_GRAV = staticRead(DIR_SONS_SISTEMA / "wa_ptt_stop_record.ogg")
   EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
   ALIAS_MCI = "lzsom"
+  ALIAS_MCI_PREVIA = "lzprevia"   ## separado: a prévia das Configurações não corta um aviso de verdade
+  LIMITE_PREVIA_SEG* = 6          ## a prévia para sozinha aqui (o tom de chamada tem 12 s; cabem dois toques)
 
 var
   tocadorSistema*: proc(caminho: string, volume: int): bool = nil
@@ -113,6 +115,10 @@ var
     ## O audio.nim registra aqui quem toca em LOOP sem emenda (um por vez; tocar outro troca o anterior).
   pararTocadorLoop*: proc() = nil
     ## ...e quem para esse loop na hora.
+  tocadorPrevia*: proc(caminho: string, volume, limiteSeg: int): bool = nil
+    ## O audio.nim registra aqui quem toca a prévia das Configurações (uma por vez, cortada em limiteSeg).
+  pararTocadorPrevia*: proc() = nil
+    ## ...e quem a para na hora.
   caminhoNativoGuardado: array[Som, string]   ## evita consultar o disco a cada toque
   escolhas: array[Som, EscolhaSom]
   volumeGeral = 100                    ## 0..100
@@ -334,14 +340,34 @@ proc definirVolumeLigacao*(v: int) =
 proc pararSons*() =
   discard mciSendStringW("close " & ALIAS_MCI, nil, 0, 0)
 
-proc tocarArquivo(caminho: string, vol: int): bool =
-  ## Toca pelo MCI do Windows (wav, mp3, wma). Em segundo plano: volta na hora.
-  pararSons()
-  if mciSendStringW("open \"" & caminho & "\" alias " & ALIAS_MCI, nil, 0, 0) != 0:
+proc pararPrevia*() =
+  ## Corta a prévia das Configurações. Não mexe nos avisos nem nos sons da ligação.
+  try:
+    discard mciSendStringW("close " & ALIAS_MCI_PREVIA, nil, 0, 0)
+    if pararTocadorPrevia != nil: pararTocadorPrevia()
+  except Exception:
+    registrarExcecao("Erro ao parar a prévia do som")
+
+proc duracaoMci(alias: string): int =
+  ## Duração em ms do arquivo aberto com `alias`; 0 se o Windows não informar.
+  var buf: array[32, WCHAR]
+  discard mciSendStringW("set " & alias & " time format milliseconds", nil, 0, 0)
+  if mciSendStringW("status " & alias & " length", buf[0].addr, buf.len.UINT, 0) != 0: return 0
+  try: parseInt(($cast[LPWSTR](buf[0].addr)).strip())
+  except ValueError: 0
+
+proc tocarArquivo(caminho: string, vol: int, alias = ALIAS_MCI, limiteSeg = 0): bool =
+  ## Toca pelo MCI do Windows (wav, mp3, wma). Em segundo plano: volta na hora. Troca o que estava
+  ## tocando no mesmo `alias`. `limiteSeg` > 0: para nesse ponto se o arquivo for mais longo.
+  discard mciSendStringW("close " & alias, nil, 0, 0)
+  if mciSendStringW("open \"" & caminho & "\" alias " & alias, nil, 0, 0) != 0:
     return false
-  discard mciSendStringW("setaudio " & ALIAS_MCI & " volume to " & $(vol * 10), nil, 0, 0)
-  if mciSendStringW("play " & ALIAS_MCI, nil, 0, 0) != 0:
-    pararSons()
+  discard mciSendStringW("setaudio " & alias & " volume to " & $(vol * 10), nil, 0, 0)
+  var comando = "play " & alias
+  if limiteSeg > 0 and duracaoMci(alias) > limiteSeg * 1000:
+    comando.add " from 0 to " & $(limiteSeg * 1000)
+  if mciSendStringW(comando, nil, 0, 0) != 0:
+    discard mciSendStringW("close " & alias, nil, 0, 0)
     return false
   true
 
@@ -359,13 +385,10 @@ proc pedeMotorProprio(s: Som, caminho: string): bool =
   ## m4a/ogg não tocam pelo MCI: vão para o motor do audio.nim (que também toca os nativos).
   regras[s].nativo or splitFile(caminho).ext.toLowerAscii() in [".ogg", ".m4a"]
 
-proc tocarSom*(s: Som, previa = false) =
+proc tocarSom*(s: Som) =
   ## Toca o som da situação `s`, respeitando ativo, volume e cooldown. Se o arquivo não existe ou o
-  ## formato não toca, usa um aviso sonoro de reserva (sons de mensagem: beep do Windows; nativos só
-  ## quando `previa` — a tela de Configurações passa `previa = true` para quem está testando sempre
-  ## ouvir alguma coisa, mesmo que o arquivo nativo esteja faltando no instalador — usando Beep() do
-  ## kernel32 em vez do MessageBeep porque este depende do esquema de sons do Windows e fica mudo se o
-  ## usuário não tiver nenhum som de sistema configurado). Nunca levanta erro.
+  ## formato não toca, usa um aviso sonoro de reserva nos sons de mensagem (beep do Windows). Nunca
+  ## levanta erro. Para ouvir um som nas Configurações, use tocarPrevia.
   try:
     garantirConfig()
     let vol = if s in SONS_LIGACAO: volLigacao else: volumeGeral
@@ -378,15 +401,28 @@ proc tocarSom*(s: Som, previa = false) =
     let tocou = caminho.len > 0 and
                 (if pedeMotorProprio(s, caminho) and tocadorSistema != nil: tocadorSistema(caminho, vol)
                  else: tocarArquivo(caminho, vol))
-    # Arquivo ausente ou formato que não toca: beep de reserva, mas só nos sons de mensagem (fora da
-    # prévia). Sons nativos (inclusive o toque da ligação) ficam em silêncio em uso normal, senão o
-    # aviso soaria junto do toque do próprio WhatsApp — na prévia da tela de Configurações, sempre
-    # avisa (Beep do kernel32: toca mesmo sem nenhum som de sistema configurado no Windows).
-    if not tocou:
-      if previa: discard Beep(750, 200)
-      elif not regras[s].nativo: discard MessageBeep(MB_OK)
+    # Arquivo ausente ou formato que não toca: beep de reserva, mas só nos sons de mensagem. Os nativos
+    # ficam em silêncio, senão o aviso soaria junto do toque do próprio WhatsApp.
+    if not tocou and not regras[s].nativo: discard MessageBeep(MB_OK)
   except Exception:
     registrarExcecao("Erro ao tocar som")
+
+proc tocarPrevia*(s: Som) =
+  ## Configurações: toca `s` para o usuário ouvir. Sempre corta a prévia anterior (mesmo que `s` esteja
+  ## desligado) e para sozinha em LIMITE_PREVIA_SEG. Sem cooldown: voltar ao mesmo som toca de novo.
+  ## Arquivo que falta ou não toca: Beep do kernel32, que soa mesmo sem esquema de sons no Windows.
+  pararPrevia()
+  try:
+    garantirConfig()
+    let vol = if s in SONS_LIGACAO: volLigacao else: volumeGeral
+    if not escolhas[s].ativo or vol <= 0: return
+    let caminho = caminhoDoSom(s)
+    let tocou = caminho.len > 0 and
+                (if pedeMotorProprio(s, caminho) and tocadorPrevia != nil: tocadorPrevia(caminho, vol, LIMITE_PREVIA_SEG)
+                 else: tocarArquivo(caminho, vol, ALIAS_MCI_PREVIA, LIMITE_PREVIA_SEG))
+    if not tocou: discard Beep(750, 200)
+  except Exception:
+    registrarExcecao("Erro ao tocar a prévia do som")
 
 # ---- Sons da ligação ------------------------------------------------------------------------------
 type

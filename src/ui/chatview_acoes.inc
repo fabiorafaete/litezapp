@@ -184,12 +184,9 @@ proc digitosDaConversa(id, nome: string, idx: int): string =
 
 proc nomePerfilDaConversa(info: ConversaInfo): string =
   ## Nome público (do perfil) de quem não está salvo, sem "~"; vazio se só houver o número.
-  let ix = chatIds.find(info.id)
-  if ix >= 0 and ix < chatPerfis.len and chatPerfis[ix].len > 0: return chatPerfis[ix]
-  if info.id == chatAbertoId and chatAbertoPerfil.len > 0: return chatAbertoPerfil
   # Os mapas guardam "Ana", "~Ana" ou já "+55 11 99999-0000 ~Ana" (membro de grupo): perfilDoNome lê todos.
-  for nome in [buscarEmMapaPorId(mapaNomesContatosGlobal, info.id), buscarEmMapaPorId(mapaNomesChatAberto, info.id),
-               info.nome]:
+  for nome in [info.nome, buscarEmMapaPorId(mapaNomesContatosGlobal, info.id),
+               buscarEmMapaPorId(mapaNomesChatAberto, info.id)]:
     result = perfilDoNome(nome)
     if result.len > 0: return
 
@@ -274,7 +271,7 @@ proc abrirMenuConversa() =
 # Cabeçalho da conversa aberta: nome do contato (abre "Dados do contato") e botão "Mais opções" (⋮)
 # ---------------------------------------------------------------------------------------------
 
-proc ehCabecalhoConversa(h: HWND): bool = h != 0 and (h == hwndLblMsg or h == hwndBtnMaisOpcoes or h == hwndBtnLigar)
+proc ehCabecalhoConversa(h: HWND): bool = h != 0 and (h == hwndBtnDados or h == hwndBtnMaisOpcoes or h == hwndBtnLigar)
 
 proc focoDeVolta(foco, padrao: HWND): HWND =
   ## Para onde o foco volta ao fechar uma janela/menu do cabeçalho: de onde o atalho foi usado, ou `padrao`.
@@ -283,25 +280,25 @@ proc focoDeVolta(foco, padrao: HWND): HWND =
 proc mostrarDadosDoContato(pai: HWND, info: ConversaInfo, idx: int, propria: bool) =
   ## "Dados do contato" de qualquer contato (o da conversa aberta ou um membro de grupo). Tudo vem da
   ## memória/cache local: abre na hora. O recado e os grupos em comum, se ainda não vieram, são pedidos agora
-  ## e a linha mostra "carregando" (Enter nela relê). Quem chama devolve o foco.
+  ## e a tela mostra "carregando" até a resposta chegar. Quem chama devolve o foco.
   let numFmt = formatarFoneLimpo(digitosDaConversa(info.id, info.nome, idx))
   let nome = if propria: nomeDaConversa(info)
-             else: nomeParaDados(buscarEmMapaPorId(mapaNomesSalvos, info.id), nomePerfilDaConversa(info),
-                                 (if numFmt.len > 0: numFmt else: formatarSeFone(info.nome)))
+             else: nomeParaMostrar(identidade(buscarEmMapaPorId(mapaNomesSalvos, info.id), nomePerfilDaConversa(info),
+                                             (if numFmt.len > 0: numFmt else: info.nome)))
   let robo = ehRoboWhatsApp(info.id)
   if not propria and not robo: pedirInfoContato(info.id)      # atualiza em segundo plano (barato)
   proc textoDe(it: ItemDadosContato): string =
     let extra = infoContato(info.id)
     case it
-    of idcFoto: t("Foto do perfil", "Profile photo", "Foto del perfil")
+    of idcFoto: t("Ver foto do perfil", "View profile photo", "Ver foto del perfil")
     of idcNome: nome
     of idcNumero: (if numFmt.len > 0: numFmt else: t("Número de telefone indisponível", "Phone number unavailable", "Número de teléfono no disponible"))
     of idcRecado:
       let recado = recadoLocal(info.id)
-      if recado.texto.len > 0: t("Recado: ", "About: ", "Info: ") & recado.texto & (if recado.data.len > 0: ", " & recado.data else: "")
-      elif propria or robo: t("Recado: não disponível", "About: not available", "Info: no disponible")
-      elif not extra.recadoCarregado: t("Recado: carregando", "About: loading", "Info: cargando")
-      else: t("Recado: não disponível ou oculto pela privacidade", "About: not available or hidden by privacy", "Info: no disponible u oculto por la privacidad")
+      if recado.texto.len > 0: recado.texto & (if recado.data.len > 0: ", " & recado.data else: "")
+      elif propria or robo: t("Não disponível", "Not available", "No disponible")
+      elif not extra.recadoCarregado: t("Carregando...", "Loading...", "Cargando...")
+      else: t("Não disponível ou oculto pela privacidade", "Not available or hidden by privacy", "No disponible u oculto por la privacidad")
     of idcMidia: t("Mídia, links e docs", "Media, links and docs", "Multimedia, enlaces y docs")
     of idcTemporarias:
       t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
@@ -313,16 +310,13 @@ proc mostrarDadosDoContato(pai: HWND, info: ConversaInfo, idx: int, propria: boo
     of idcFavoritos: (if contatoFavorito(info.id): t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos") else: t("Adicionar aos Favoritos", "Add to Favorites", "Añadir a Favoritos"))
     of idcDenunciar: t("Denunciar ", "Report ", "Denunciar ") & nome
   var linhas: seq[LinhaDadosContato]
-  for it in itensDadosContato(info, propria):
+  for it in itensNaTelaDadosContato(info, propria):
     linhas.add LinhaDadosContato(item: it, texto: textoDe(it))
   var depois: proc () = nil          # abrir um grupo em comum: só depois que a tela fechar
   mostrarDadosContato(pai, t("Dados do contato", "Contact info", "Datos del contacto"), linhas, textoAtual = textoDe,
     aoAcionar = proc (dlg: HWND, it: ItemDadosContato): tuple[fechar: bool, novoTexto: string] =
       case it
-      of idcNome, idcNumero, idcRecado:            # só leitura: Enter repete o texto (o recado pode ter chegado)
-        let t = textoDe(it)
-        falar(t)
-        return (false, t)
+      of idcNome, idcNumero, idcRecado: discard    # campos só de leitura
       of idcFoto:
         pedirFotoPerfil(info.id, nome)
       of idcTemporarias:
@@ -486,7 +480,7 @@ proc abrirDadosGrupo(info: ConversaInfo, foco: HWND) =
       (true, grupoPerfilDe(info)))
   if depois != nil: depois()
   # Volta para onde estava (cabeçalho ou lista), a não ser que "Conversar" tenha aberto outra conversa.
-  if devolverFoco and chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndLblMsg))
+  if devolverFoco and chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndBtnDados))
 
 proc abrirDados(info: ConversaInfo, idx: int, propria: bool, foco: HWND) =
   ## "Dados do contato" ou "Dados do grupo", com as regras de cada um, venha do cabeçalho ou da lista. Ao
@@ -496,7 +490,7 @@ proc abrirDados(info: ConversaInfo, idx: int, propria: bool, foco: HWND) =
     return
   let abertaAntes = chatAbertoId
   mostrarDadosDoContato(hwndPai, info, idx, propria)
-  if chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndLblMsg))
+  if chatAbertoId == abertaAntes: discard SetFocus(focoDeVolta(foco, hwndBtnDados))
 
 proc abrirDadosContato(foco: HWND = 0) =
   ## Enter ou clique no nome do contato/grupo, ou Ctrl+I de qualquer ponto da conversa: "Dados do contato" ou
@@ -507,7 +501,6 @@ proc abrirDadosContato(foco: HWND = 0) =
     return
   let (ok, info, idx, propria) = conversaAberta()
   if not ok: return
-  voltarAoNomeDoContato()
   abrirDados(info, idx, propria, foco)
 
 var dadosGrupoPendente: tuple[id: string, desde: float]   ## grupo pedido pela lista, esperando os membros

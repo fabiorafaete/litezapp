@@ -1323,8 +1323,7 @@ proc ehNomeDefinitivo(nome: string): bool =
 proc nomeAutorStatus(chatId, doServico: string): string =
   ## O nome vem resolvido pelo serviço a cada envio da lista (agenda > "telefone ~perfil" > número), e é refeito
   ## quando a agenda e os perfis chegam. O título da conversa só entra quando o serviço não sabe nada ("Contato")
-  ## ou só tem o número e a conversa já tem nome: antes ele mandava sempre, e quem não está salvo ficava só com
-  ## o número (o título da conversa não traz o perfil).
+  ## ou só tem o número e a conversa já tem nome.
   let n = doServico.strip()
   if ehNomeDefinitivo(n): return n
   let daLista = nomeDoContatoConhecido(chatId)

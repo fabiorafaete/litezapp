@@ -66,13 +66,6 @@ const
 
   ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)
   ROTULO_ATALHO_CAMERA_JANELA* = "Control E"      ## idem, liga/desliga a câmera (e na conversa, em ligação)
-  ROTULO_ATALHO_LIGAR_VOZ* = "Control L"          ## na conversa aberta (tratado em chatview.nim)
-  ROTULO_ATALHO_LIGAR_VIDEO* = "Control Shift L"
-
-template ROTULO_ITEM_VOZ*: string =     ## 1º item depois do nome (seta para o lado ou para baixo)
-  t("Ligação de voz, ", "Voice call, ", "Llamada de voz, ") & ROTULO_ATALHO_LIGAR_VOZ
-template ROTULO_ITEM_VIDEO*: string =   ## 2º item
-  t("Ligação de vídeo, ", "Video call, ", "Videollamada, ") & ROTULO_ATALHO_LIGAR_VIDEO
 
 type
   Direcao* = enum dirEntrada, dirSaida
@@ -823,7 +816,7 @@ proc nomePeloPerfil*(perfil, pn: string): string =
   ## Quem não está salvo, como o WhatsApp mostra: "~Ana +55 11 99999-9999"; sem telefone (lid, ou convidado
   ## do navegador, que não tem conta), só "~Ana". Vazio = sem nome definido.
   let fone = if pn.len > 0 and not pn.endsWith("@lid"): pn.split('@')[0] else: ""
-  remetenteGrupo(identidade("", perfil, fone))
+  nomeParaMostrar(identidade("", perfil, fone))
 
 template TEXTO_AGUARDANDO_HOST*: string =
   t("Aguardando o criador da chamada aprovar sua entrada.", "Waiting for the call creator to let you in.",

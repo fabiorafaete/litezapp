@@ -1,6 +1,8 @@
 ## Utilitários Win32 compartilhados (texto UTF-8 <-> UTF-16, listbox, leitor de tela)
 import winim/lean
 import std/strutils
+from winim/inc/commctrl import TTTOOLINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW,
+  TTM_UPDATETIPTEXTW, TTM_SETMAXTIPWIDTH
 import teclasacesso
 export teclasacesso
 
@@ -196,9 +198,9 @@ proc leitorDeTelaAtivo*(): bool =
 proc CoCreateInstance(clsid, outer: pointer, ctx: DWORD, iid, outObj: pointer): int32 {.importc, dynlib: "ole32", stdcall.}
 proc CoInitializeEx(reserved: pointer, coinit: DWORD): int32 {.importc, dynlib: "ole32", stdcall.}
 
-proc definirNomeAcessivel*(hwnd: HWND, nome: string) =
-  ## Nome lido pelo NVDA e pelo JAWS no próprio controle (não só no rótulo ao lado).
-  if hwnd == 0 or nome.len == 0: return
+proc definirPropAcessivel(hwnd: HWND, propriedade: GUID, texto: string) =
+  ## Anota no controle um texto que o leitor de tela lê (nome ou descrição), sem mudar o que aparece na tela.
+  if hwnd == 0 or texto.len == 0: return
   discard CoInitializeEx(nil, 2)   # COINIT_APARTMENTTHREADED; S_FALSE se já iniciado
   var clsid = GUID(Data1: 0xB5F8350B'i32, Data2: 0x0548'u16, Data3: 0x48B1'u16,
                    Data4: [0xA6'u8, 0xEE, 0x88, 0xBD, 0x00, 0xB4, 0xA5, 0xE7])
@@ -209,17 +211,55 @@ proc definirNomeAcessivel*(hwnd: HWND, nome: string) =
   type FnStr = proc(this: pointer, hwnd: HWND, idObject, idChild: DWORD, idProp: ptr GUID, str: ptr WCHAR): int32 {.stdcall.}
   type FnRel = proc(this: pointer): uint32 {.stdcall.}
   let vtbl = cast[ptr UncheckedArray[pointer]](cast[ptr pointer](obj)[])
-  var prop = GUID(Data1: 0x608D3DF8'i32, Data2: 0x8128'u16, Data3: 0x4AA7'u16,
-                  Data4: [0xA4'u8, 0x28, 0xF5, 0x5E, 0x49, 0x26, 0x72, 0x91])
-  var w = utf8ToWchar(nome)
+  var prop = propriedade
+  var w = utf8ToWchar(texto)
   discard cast[FnStr](vtbl[7])(obj, hwnd, DWORD(-4), DWORD(0), prop.addr, w[0].addr)
   discard cast[FnRel](vtbl[2])(obj)
+
+proc definirNomeAcessivel*(hwnd: HWND, nome: string) =
+  ## Nome lido pelo NVDA e pelo JAWS no próprio controle (não só no rótulo ao lado).
+  definirPropAcessivel(hwnd, GUID(Data1: 0x608D3DF8'i32, Data2: 0x8128'u16, Data3: 0x4AA7'u16,
+                                  Data4: [0xA4'u8, 0x28, 0xF5, 0x5E, 0x49, 0x26, 0x72, 0x91]), nome)
+
+proc definirDescricaoAcessivel(hwnd: HWND, descricao: string) =
+  ## Descrição: o leitor de tela lê depois do nome e do tipo do controle.
+  definirPropAcessivel(hwnd, GUID(Data1: 0x4D48DFE4'i32, Data2: 0xBD3F'u16, Data3: 0x491F'u16,
+                                  Data4: [0xA6'u8, 0x48, 0x49, 0x2D, 0x6F, 0x20, 0xC5, 0x88]), descricao)
+
+const PROP_DICA = "LiteZappDica"   ## janela da dica de cada controle
+
+proc definirDica*(hwnd: HWND, texto: string) =
+  ## Dica (tooltip) do controle: aparece com o mouse parado em cima, e o leitor de tela lê o mesmo texto como
+  ## descrição quando o foco chega. Pode ser chamada de novo para trocar o texto.
+  if hwnd == 0 or texto.len == 0: return
+  var w = utf8ToWchar(texto)
+  var info: TTTOOLINFOW
+  info.cbSize = sizeof(info).UINT
+  info.uFlags = TTF_IDISHWND or TTF_SUBCLASS
+  info.hwnd = GetParent(hwnd)
+  info.uId = cast[UINT_PTR](hwnd)
+  info.lpszText = w[0].addr
+  var dica = cast[HWND](GetPropW(hwnd, PROP_DICA))
+  if dica == 0:
+    dica = CreateWindowExW(WS_EX_TOPMOST, "tooltips_class32", "", WS_POPUP or TTS_ALWAYSTIP or TTS_NOPREFIX,
+      CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, GetParent(hwnd), 0, GetModuleHandle(nil), nil)
+    if dica != 0:
+      discard SetPropW(hwnd, PROP_DICA, cast[HANDLE](dica))
+      discard SendMessageW(dica, TTM_SETMAXTIPWIDTH, 0, 400)   # texto longo quebra em linhas
+      discard SendMessageW(dica, TTM_ADDTOOLW, 0, cast[LPARAM](info.addr))
+  else:
+    discard SendMessageW(dica, TTM_UPDATETIPTEXTW, 0, cast[LPARAM](info.addr))
+  definirDescricaoAcessivel(hwnd, texto)
 
 proc fontePadraoDialogo*(hFont: HFONT = 0): WPARAM =
   ## Fonte padrão do sistema usada em diálogos modais nativos (ou fallback fornecido).
   let sys = GetStockObject(DEFAULT_GUI_FONT)
   if sys != 0: cast[WPARAM](sys)
   else: cast[WPARAM](hFont)
+
+proc comQuebras*(texto: string): string =
+  ## Quebras de linha como o campo de texto do Windows espera (CR LF).
+  texto.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\r\n")
 
 proc criarDialogoModal*(pai: HWND, titulo: string, larg, alt: int): HWND =
   ## Cria diálogo nativo "#32770" centralizado sobre `pai`.
@@ -238,6 +278,18 @@ proc criarControleDlg*(dlg: HWND, cls, txt: string, estilo: DWORD,
     x.int32, y.int32, w.int32, h.int32, dlg, cast[HMENU](id), GetModuleHandle(nil), nil)
   if result != 0 and font != 0:
     discard SendMessageW(result, WM_SETFONT, font, TRUE)
+
+proc criarCampoLeitura*(dlg: HWND, rotulo, texto: string, x, y, w, h: int, font: WPARAM,
+                        variasLinhas = false): tuple[rotulo, campo: HWND] =
+  ## Informação num campo só de leitura: recebe o foco e pode ser lida por letra, palavra ou linha, selecionada e
+  ## copiada. O rótulo (20 de altura) vem logo antes do campo: é o nome que o leitor de tela dá a ele. `h` é a
+  ## altura do campo, que fica em y + 20.
+  ## Sempre ES_MULTILINE, mesmo com uma linha só: ao abrir um diálogo, o NVDA lê de uma vez todos os campos só de
+  ## leitura de uma linha, como se fossem o texto da janela. Assim ele diz só o título e o campo em foco.
+  result.rotulo = criarControleDlg(dlg, "STATIC", rotulo, 0, x, y + 2, w, 18, 0, font)
+  let estilo = if variasLinhas: ES_AUTOVSCROLL.DWORD or WS_VSCROLL else: ES_AUTOHSCROLL.DWORD
+  result.campo = criarControleDlg(dlg, "EDIT", comQuebras(texto), WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD or estilo,
+                                  x, y + 20, w, h, 0, font, WS_EX_CLIENTEDGE)
 
 proc isChecked*(h: HWND): bool =
   SendMessageW(h, BM_GETCHECK, 0, 0) == BST_CHECKED

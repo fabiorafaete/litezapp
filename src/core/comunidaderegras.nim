@@ -5,6 +5,7 @@
 ## participar e as opções (as de admin só para admin).
 import std/strutils
 from wppapi import SEP_GRUPO, SEP_REG, SEP_CAMPO
+import i18n
 
 type
   EstadoGrupoCom* = enum
@@ -69,28 +70,33 @@ proc itensOpcoesComunidade*(c: ComunidadeUI): seq[ItemComunidade] =
 
 proc textoItemComunidade*(c: ComunidadeUI, it: ItemComunidade): string =
   case it
-  of icNome: "Nome: " & c.nome
-  of icDescricao: "Descrição: " & c.descricao
-  of icAvisos: "Avisos"
-  of icEditarNome: "Editar nome"
-  of icEditarDescricao: (if c.descricao.len > 0: "Editar descrição" else: "Adicionar descrição")
-  of icConvidar: "Convidar membros (copiar o link)"
-  of icAdicionarGrupos: "Adicionar grupos existentes"
-  of icSair: "Sair da comunidade"
+  of icNome: c.nome
+  of icDescricao:
+    if c.descricao.len > 0: c.descricao
+    elif c.carregada: t("Sem descrição", "No description", "Sin descripción")
+    else: t("Carregando...", "Loading...", "Cargando...")
+  of icAvisos: t("Abrir os avisos", "Open announcements", "Abrir los avisos")
+  of icEditarNome: t("Editar nome", "Edit name", "Editar nombre")
+  of icEditarDescricao:
+    if c.descricao.len > 0: t("Editar descrição", "Edit description", "Editar descripción")
+    else: t("Adicionar descrição", "Add description", "Añadir descripción")
+  of icConvidar: t("Copiar link de convite", "Copy invite link", "Copiar enlace de invitación")
+  of icAdicionarGrupos: t("Adicionar grupos existentes", "Add existing groups", "Añadir grupos existentes")
+  of icSair: t("Sair da comunidade", "Leave community", "Salir de la comunidad")
 
 proc textoGrupoCom*(g: GrupoCom): string =
   case g.estado
   of egcParticipa, egcDisponivel: g.nome
-  of egcPedido: g.nome & " — pedido enviado"
+  of egcPedido: g.nome & t(" — pedido enviado", " — request sent", " — solicitud enviada")
 
 proc tituloGruposQueParticipo*(n: int): string =
-  "Grupos de que você participa (" & $n & ")"
+  t("Grupos de que você participa (", "Groups you are in (", "Grupos en los que participas (") & $n & ")"
 
 proc tituloGruposParaParticipar*(n: int): string =
-  "Grupos para participar (" & $n & ")"
+  t("Grupos para participar (", "Groups to join (", "Grupos para unirte (") & $n & ")"
 
 proc textoSemGrupos*(c: ComunidadeUI, participo: bool): string =
   ## Linha que fica no lugar de uma parte vazia (a parte não some: a lista pode chegar depois).
-  if not c.carregada: "Carregando os grupos..."
-  elif participo: "Nenhum grupo além dos avisos."
-  else: "Nenhum outro grupo para participar."
+  if not c.carregada: t("Carregando os grupos...", "Loading the groups...", "Cargando los grupos...")
+  elif participo: t("Nenhum grupo além dos avisos.", "No groups besides announcements.", "Ningún grupo además de los avisos.")
+  else: t("Nenhum outro grupo para participar.", "No other groups to join.", "Ningún otro grupo al que unirse.")

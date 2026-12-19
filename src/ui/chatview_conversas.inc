@@ -1,24 +1,8 @@
 ## Parte de chatview.nim (incluída com `include`: mesmo módulo, mesmas variáveis e mesma ordem).
 ## Cabeçalho da conversa (nome, ligações), abrir conversa, lista de conversas, abas e pesquisa.
 
-proc textoItemContato(): string =
-  if itemLigacao == 1: ROTULO_ITEM_VOZ
-  elif itemLigacao == 2: ROTULO_ITEM_VIDEO
-  else: textoContatoBase
-
-proc mostrarItemContato() =
-  ## O controle do nome do contato mostra o item escolhido: nome e visto, chamada de voz ou chamada de vídeo.
-  let t = textoItemContato()
-  if getWinText(hwndLblMsg) != t: setWinText(hwndLblMsg, t)
-
-proc voltarAoNomeDoContato() =
-  ## O controle do nome mostrava uma opção de ligação: volta a mostrar o nome (e o visto).
-  if itemLigacao != 0:
-    itemLigacao = 0
-    mostrarItemContato()
-
 proc ligarDaConversa(video: bool) =
-  ## Control L (voz) e Control Shift L (vídeo), ou Enter sobre o item no controle do nome do contato.
+  ## Control L (voz) e Control Shift L (vídeo), ou o menu do botão Ligar.
   if chatAbertoId.len == 0:
     falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
@@ -28,16 +12,11 @@ proc ligarDaConversa(video: bool) =
   if ehRoboWhatsApp(chatAbertoId):
     falar(t("A Meta IA não recebe ligações.", "Meta AI doesn't take calls.", "La IA de Meta no recibe llamadas."))
     return
-  voltarAoNomeDoContato()
   if ehConversaPropria(chatAbertoId):
     chatAbertoProprio = true
     falar(TEXTO_PROPRIO_NUMERO)
     return
   solicitarLigacao(chatAbertoId, chatAbertoNome, video)
-
-proc ultimoItemContato(): int =
-  ## O nome do contato agora só mostra o nome: as ligações ficam no botão Ligar, ao lado.
-  0
 
 proc abrirMenuLigar() =
   ## Botão "Ligar" do cabeçalho: menu com chamada de voz e de vídeo (os atalhos Ctrl+L e Ctrl+Shift+L continuam).
@@ -51,20 +30,13 @@ proc abrirMenuLigar() =
   if cmd == 1 or cmd == 2: ligarDaConversa(cmd == 2)
   elif IsWindowVisible(hwndBtnLigar) != 0: discard SetFocus(hwndBtnLigar)
 
-proc mostrarItemContatoFalando(item: int) =
-  itemLigacao = item
-  mostrarItemContato()
-  falar(getWinText(hwndLblMsg))
-
 proc focarNomeDoContato() =
-  ## Leva o foco ao cabeçalho da conversa, sempre mostrando o nome do contato.
-  voltarAoNomeDoContato()
-  discard SetFocus(hwndLblMsg)
+  ## Leva o foco ao botão com o nome, no alto da conversa.
+  discard SetFocus(hwndBtnDados)
 
 proc atualizarEstadoProprioAberto() =
   if chatAbertoId.len == 0: return
   chatAbertoProprio = ehConversaPropria(chatAbertoId)
-  if chatAbertoProprio: voltarAoNomeDoContato()
 
 proc definirMeusContatos*(payload: string) =
   meusContatos.clear()
@@ -82,44 +54,47 @@ proc participanteUI(p: ParticipanteGrupo): ParticipanteGrupoUI =
                       numeroFormatado: (if dig.len >= 8: formatarFoneLimpo(dig) else: ""),
                       ehAdmin: p.ehAdmin, ehVoce: ehConversaPropria(p.jid))
 
-proc textoCabecalhoBase(): string =
-  ## Texto do nome no cabeçalho (item 0): nome da conversa e, em grupo, o subtítulo com os primeiros
-  ## participantes (nome salvo ou número formatado; "Você" no fim), mais o status (digitando, visto...).
-  result = if comAvisos: chatAbertoNome & t(" — comunidade", " — community", " — comunidad")
-           elif comNomeAberta.len > 0: chatAbertoNome & t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & comNomeAberta
-           else: chatAbertoNome
-  if not ehGrupoId(chatAbertoId):
-    # Contato não salvo: o número é o título e o "~perfil" vem logo depois, como dado secundário.
-    let sec = secundarioCabecalho(chatAbertoNome, chatAbertoPerfil)
-    if sec.len > 0: result.add ". " & sec
-  # Grupo com alguém online: o total ("3 online") fica no lugar dos nomes dos participantes.
-  let grupoOnline = ehGrupoId(chatAbertoId) and statusContatoAberto.endsWith(" online")
-  if grupoOnline:
-    result.add ". " & statusContatoAberto
-    return
-  if ehGrupoId(chatAbertoId) and not comAvisos and grupoParticipantesAberto.len > 0:
-    var ps: seq[ParticipanteGrupoUI]
-    for p in grupoParticipantesAberto: ps.add participanteUI(p)
-    ordenarParticipantes(ps, adminsPrimeiro = false)
-    var nomes: seq[string]
-    var euNoGrupo = false
-    for p in ps:
-      if p.ehVoce: euNoGrupo = true
-      else:
-        # Salvo ou número (como no WhatsApp); sem número conhecido, o "~perfil"; nunca os dígitos de um @lid.
-        let push = if ehNumeroOculto(p.nomePush): "" else: p.nomePush
-        let n = tituloPrivado(identidade(p.nomeSalvo, push, p.numeroFormatado))
-        if n.len > 0: nomes.add n
-        elif not p.jid.endsWith("@lid") and p.numero.len > 0: nomes.add p.numero
-    if euNoGrupo: nomes.add t("Você", "You", "Tú")
-    let sub = subtituloCabecalhoGrupo(nomes)
-    if sub.len > 0: result.add ". " & sub
-  if digitandoAberto.len > 0: result.add " (" & digitandoAberto & ")"
-  elif statusContatoAberto.len > 0: result.add " (" & statusContatoAberto & ")"
+proc dicaCabecalho(): string =
+  ## Dica do botão do nome: o que ele abre e, em grupo, os primeiros participantes (nome salvo ou número
+  ## formatado; "Você" no fim).
+  result = if chatAbertoId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
+           elif chatAbertoId.endsWith("@newsletter"): t("Dados do canal", "Channel info", "Datos del canal")
+           else: t("Dados do contato", "Contact info", "Datos del contacto")
+  if not ehGrupoId(chatAbertoId) or comAvisos or grupoParticipantesAberto.len == 0: return
+  var ps: seq[ParticipanteGrupoUI]
+  for p in grupoParticipantesAberto: ps.add participanteUI(p)
+  ordenarParticipantes(ps, adminsPrimeiro = false)
+  var nomes: seq[string]
+  var euNoGrupo = false
+  for p in ps:
+    if p.ehVoce: euNoGrupo = true
+    else:
+      # Salvo ou "~perfil"; o número só de quem não tem perfil; nunca os dígitos de um @lid.
+      let push = if ehNumeroOculto(p.nomePush): "" else: p.nomePush
+      let n = nomeParaMostrar(identidade(p.nomeSalvo, push, p.numeroFormatado))
+      if n.len > 0: nomes.add n
+      elif not p.jid.endsWith("@lid") and p.numero.len > 0: nomes.add p.numero
+  if euNoGrupo: nomes.add t("Você", "You", "Tú")
+  let sub = subtituloCabecalhoGrupo(nomes)
+  if sub.len > 0: result.add ". " & sub
+
+proc textoCabecalho(): string =
+  ## Texto do botão do nome: nome da conversa, quantidade de membros (em grupo) e status (digitando, visto...).
+  var titulo = if comAvisos: chatAbertoNome & t(" — comunidade", " — community", " — comunidad")
+               elif comNomeAberta.len > 0: chatAbertoNome & t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & comNomeAberta
+               else: chatAbertoNome
+  let grupo = ehGrupoId(chatAbertoId)
+  textoBotaoDados(titulo, (if grupo and not comAvisos: grupoParticipantesAberto.len else: 0),
+                  (if digitandoAberto.len > 0: digitandoAberto else: statusContatoAberto))
 
 proc atualizarTextoCabecalho() =
-  textoContatoBase = textoCabecalhoBase()
-  if itemLigacao == 0: mostrarItemContato()   # com uma opção de ligação à vista, o texto só atualiza por baixo
+  ## Só mexe no botão quando algo mudou: com o foco nele, cada troca é lida pelo leitor de tela.
+  let texto = textoCabecalho()
+  if getWinText(hwndBtnDados) != texto: setWinText(hwndBtnDados, escaparTecla(texto))   # "&" do nome é texto
+  let dica = dicaCabecalho()
+  if dica != dicaCabecalhoAtual:
+    dicaCabecalhoAtual = dica
+    definirDica(hwndBtnDados, dica)
 
 var versaoGrupoUi: Table[string, int]   ## sobe a cada EV_PARTICIPANTES_GRUPO: a tela Dados do grupo aberta se refaz
 var aoGrupoCarregado: proc (gid: string) = nil   ## definido em chatview_acoes.inc (abrirDadosGrupoPendente)
@@ -222,16 +197,16 @@ proc abrirChat(id, nome: string) =
     let ix = chatIds.find(id)
     naoLidasAoEntrar = if ix >= 0 and ix < chatNaoLidas.len: chatNaoLidas[ix] else: 0
   historicoVisitado = false
-  nomearCabecalho()
-  chatAbertoPerfil = ""
   if not ehGrupoId(id):
-    # Nome que veio de um grupo ("~Ana +55 11 99999-9999") ou de um membro: título e perfil separados.
+    # Nome que veio de um grupo ("+55 11 99999-9999 ~Ana"): mostra só "~Ana" e guarda o número para os Dados.
     let ident = lerNome(nome)
-    if ident.salvo.len == 0 and ident.fone.len > 0:
-      chatAbertoNome = tituloPrivado(ident)
-      chatAbertoPerfil = ident.perfil
+    chatAbertoNome = nomeParaMostrar(nome)
+    let jLid = if id.endsWith("@lid"): normalizarJidContato(id) else: ""
+    if jLid.len > 0 and ident.fone.len > 0 and jLid notin mapaLidFoneUi:
+      mapaLidFoneUi[jLid] = digitosTelefone(ident.fone)
     let ix = chatIds.find(id)
-    if chatAbertoPerfil.len == 0 and ix >= 0 and ix < chatPerfis.len: chatAbertoPerfil = chatPerfis[ix]
+    if soNumero(chatAbertoNome) and ix >= 0 and ix < chatNomes.len and chatNomes[ix].len > 0:
+      chatAbertoNome = chatNomes[ix]      # a lista já pode saber o nome
   block comunidade:
     var tipoCom = ""
     var paiCom = ""
@@ -289,7 +264,6 @@ proc abrirChat(id, nome: string) =
 
   mostrarPainelMsg(true)
   atualizarBotaoReproduzir()
-  itemLigacao = 0
   chatAbertoProprio = ehConversaPropria(chatAbertoId)
   statusContatoAberto = ""
   digitandoAberto = ""
@@ -1115,7 +1089,7 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       let rodape = rodapeUltimaMsg("", hora, ultimaDuracao)
       if ultimoAutor.len > 0:
         # Prévia do grupo: "~Perfil: mensagem" de quem não está salvo (o número só sem perfil). nomecontato.nim
-        result &= ": " & autorPreviaGrupo(ultimoAutor) & ": " & ultimaMsg
+        result &= ": " & nomeParaMostrar(ultimoAutor) & ": " & ultimaMsg
       else:
         result &= ": " & ultimaMsg
       if rodape.len > 0: result &= " — " & rodape
@@ -1243,9 +1217,9 @@ proc aoDigitando*(payload: string) =
   let audio = f[3] == "2"
   var texto: string
   if ehGrupoId(chatAbertoId):
-    # Nome que o backend já resolveu (salvo; senão o número), como no WhatsApp. O mapa da conversa é a reserva.
+    # Nome que o backend já resolveu (salvo; senão "~perfil"; senão o número). O mapa da conversa é a reserva.
     var nome = if f.len > 4: f[4].strip() else: ""
-    if nome.len == 0: nome = tituloPrivado(buscarEmMapaPorId(mapaNomesChatAberto, f[1]))
+    if nome.len == 0: nome = nomeParaMostrar(buscarEmMapaPorId(mapaNomesChatAberto, f[1]))
     if nome.len == 0: nome = t("Alguém", "Someone", "Alguien")
     texto = nome & (if audio: t(" está gravando áudio", " is recording audio", " está grabando audio")
                     else: t(" está digitando", " is typing", " está escribiendo"))
@@ -1409,7 +1383,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     return
   ultimoPayloadChats = payload
 
-  var novosIds, novosNomes, novasLinhas, novosNorm, novosTelefones, novosPerfis: seq[string]
+  var novosIds, novosNomes, novasLinhas, novosNorm, novosTelefones: seq[string]
   var novosNL: seq[int]
   var novosArq: seq[bool]
   var novosSil: seq[int64]
@@ -1429,13 +1403,8 @@ proc preencherChats*(payload: string, doCache: bool = false) =
     var n = 0
     try: n = parseInt(f[2])
     except ValueError: discard
-    # Conversa particular com quem não está salvo: o título é o número e o perfil vem à parte (só no
-    # cabeçalho, como no WhatsApp); a pesquisa continua achando a conversa pelos dois.
-    let perfil = if f.len >= 18 and not ehGrupoId(f[0]): limparPerfil(f[17]) else: ""
     novosIds.add f[0]
     novosNomes.add f[1]
-    novosPerfis.add perfil
-    novosNorm.add normalizarBusca(if perfil.len > 0: f[1] & " " & perfil else: f[1])
     novosNL.add n
     var sil = 0'i64
     if f.len >= 5:
@@ -1459,6 +1428,9 @@ proc preencherChats*(payload: string, doCache: bool = false) =
       except ValueError: discard
     let ultimoAutor = if f.len >= 16: f[15] else: ""
     let foneChat = if f.len >= 17: f[16] else: ""
+    # Quem aparece pelo perfil ("~Ana") continua sendo achado pelo número na pesquisa.
+    novosNorm.add normalizarBusca(if f[1].startsWith("~") and foneChat.len >= 8: f[1] & " " & formatarFoneLimpo(foneChat)
+                                  else: f[1])
     var ultimoT = 0'i64
     if f.len >= 19:
       try: ultimoT = parseBiggestInt(f[18])
@@ -1482,8 +1454,6 @@ proc preencherChats*(payload: string, doCache: bool = false) =
                  else: ""
     if not ehGrupoId(f[0]) and f[1].len > 0 and not pareceTelefone(f[1]):
       adicionarMapaNomes(mapaNomesContatosGlobal, f[0], f[1])
-    elif perfil.len > 0:
-      adicionarMapaNomes(mapaNomesContatosGlobal, f[0], "~" & perfil)
     let previaLimpa = limparMencoesNoTexto(ultimaMsg, mapaNomesContatosGlobal, meusContatos)
     novasLinhas.add linhaDaConversa(f[1], n, sil, fix, sufCom, previaLimpa, ultimaDeMim, ultimoAck,
                                      ultimoAutor, ehGrupoId(f[0]), ultimoT, ultimaDuracao)
@@ -1509,18 +1479,14 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   chatLinhas = novasLinhas
   chatNomesNorm = novosNorm
   chatTelefones = novosTelefones
-  chatPerfis = novosPerfis
   reaplicarNomesStatusPelaLista()   # Status que ficaram só com o número ganham o nome que a conversa agora tem
   block nomeDoAberto:   # nome salvo ou PushName podem chegar depois de abrir a conversa: o cabeçalho acompanha
     let ix = chatIds.find(chatAbertoId)
-    if chatAbertoId.len == 0 or ehGrupoId(chatAbertoId) or ix < 0 or ix >= chatPerfis.len or
-       ix >= chatNomes.len or chatNomes[ix].len == 0: break nomeDoAberto
-    let perfil = if not ehTituloNaoSalvo(chatNomes[ix]): ""          # salvo: só o nome da agenda
-                 elif chatPerfis[ix].len > 0: chatPerfis[ix]
-                 else: chatAbertoPerfil                                 # o que veio ao abrir (ex.: de um grupo)
-    if chatNomes[ix] != chatAbertoNome or perfil != chatAbertoPerfil:
+    if chatAbertoId.len == 0 or ehGrupoId(chatAbertoId) or ix < 0 or ix >= chatNomes.len or
+       chatNomes[ix].len == 0: break nomeDoAberto
+    # O nome com que abriu (ex.: de um grupo) vale mais que uma lista que ainda só tem o número.
+    if chatNomes[ix] != chatAbertoNome and not (soNumero(chatNomes[ix]) and chatAbertoNome.startsWith("~")):
       chatAbertoNome = chatNomes[ix]
-      chatAbertoPerfil = perfil
       atualizarTextoCabecalho()
   chatNaoLidas = novosNL
   chatArq = novosArq

@@ -78,8 +78,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
   ## fixada (1/0) e, só em grupo, a situação no grupo (0 = não participa, 1 = pode adicionar membros,
   ## 2 = participa sem poder adicionar), tipo de comunidade (C = avisos, S = subgrupo, vazio = comum), id e nome da
   ## comunidade. O grupo-pai da comunidade não vai (ver comOculta). As fixadas vão para o topo da lista.
-  ## Depois: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp. Na
-  ## conversa particular com quem não está salvo, o nome de perfil (para o cabeçalho; a lista mostra o número).
+  ## Depois: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp. O campo 17 vai vazio (era o
+  ## perfil, que hoje já está no nome): as listas salvas no disco contam com a posição dos seguintes.
   ## Por último: horário (segundos Unix) e duração em segundos (áudio/vídeo/voz) da última mensagem.
   var fixas, demais: seq[string]
   for c in chats:
@@ -106,7 +106,7 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
               limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
               $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO & limpar(foneChat) & SEP_CAMPO &
-              limpar(c.nomePerfil) & SEP_CAMPO & $c.t & SEP_CAMPO & $c.ultimaDuracao
+              SEP_CAMPO & $c.t & SEP_CAMPO & $c.ultimaDuracao
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 

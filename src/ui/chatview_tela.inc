@@ -243,15 +243,6 @@ proc fecharSeletorMencoes*(anunciar: bool = false)
 proc rotuloHistorico(): string = t("Histórico de mensagens", "Message history", "Historial de mensajes")
 proc rotuloCampoMsg*(): string = t("Digite uma mensagem", "Write a message", "Escribir mensaje")
 
-proc nomearCabecalho() =
-  ## Nome do campo com o contato ou grupo aberto, no alto da conversa (Enter abre os dados). Sem isto o leitor
-  ## de tela lia só o texto, sem dizer o que o campo é.
-  if hwndLblMsg == 0: return
-  definirNomeAcessivel(hwndLblMsg,
-    if chatAbertoId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
-    elif chatAbertoId.endsWith("@newsletter"): t("Dados do canal", "Channel info", "Datos del canal")
-    else: t("Dados do contato", "Contact info", "Datos del contacto"))
-
 proc listaAviso(texto: string) =
   ## Lista com um único item de texto (sem mensagem real por trás: linhaMsg fica vazio).
   discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
@@ -272,7 +263,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblHist, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndBtnDados, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblHist, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -300,7 +291,7 @@ proc fixadasVisiveis(): bool =
   fixadasChat.len > 0
 
 proc controlesPainelMsg(): seq[HWND] =
-  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndLblMsg]   # ordem do Tab: Mais opções, Ligar e nome do contato
+  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndBtnDados]   # ordem do Tab: Mais opções, Ligar e nome do contato
   if fixadasVisiveis():
     result.add hwndLblFix
     result.add hwndListFix
@@ -425,7 +416,8 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_CRIAR_LINK), hInst, nil)
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
-  hwndLblMsg    = CreateWindowExW(0, "EDIT", "", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
+  hwndBtnDados = CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT,
+    0, 0, 0, 0, pai, cast[HMENU](ID_BTN_DADOS), hInst, nil)   # texto e dica: atualizarTextoCabecalho
   hwndLblFix    = rotulo("Mensagens fixadas")
   hwndListFix   = lista(ID_LIST_FIX)
   hwndLblCom    = rotulo("Grupos da comunidade")
@@ -513,7 +505,7 @@ proc layoutChat*(w, h: int) =
   y += 22
   mover(hwndListConv, 0, y, lw, max(h - y, 40))
 
-  mover(hwndLblMsg, lw, 0, rw - 220, 24)
+  mover(hwndBtnDados, lw, 0, rw - 220, 24)
   mover(hwndBtnLigar, lw + rw - 220, 0, 100, 24)
   mover(hwndBtnMaisOpcoes, lw + rw - 120, 0, 120, 24)
   
@@ -816,8 +808,8 @@ proc reconstruirMapaNomesChatAberto() =
     # Menção de quem não está salvo, como o remetente no grupo: "~Perfil número" (nomecontato.nim).
     var pp = p
     let push = if ehNumeroOculto(p.pushname): "" else: p.pushname
-    let nm = remetenteGrupo(identidade(p.nome, push, digitosDoParticipante(p)))
-    pp.nomeExibicao = if nm.len > 0: nm else: remetenteGrupo(p.nomeExibicao)
+    let nm = nomeParaMostrar(identidade(p.nome, push, digitosDoParticipante(p)))
+    pp.nomeExibicao = if nm.len > 0: nm else: nomeParaMostrar(p.nomeExibicao)
     registrarParticipanteNoMapa(mapaNomesChatAberto, pp)
   for m in todasMsgs:
     preencherMapaNomesSerializado(mapaNomesChatAberto, m.mencoesNomes, atual = true)
