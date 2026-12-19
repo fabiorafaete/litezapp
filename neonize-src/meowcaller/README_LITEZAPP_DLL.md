@@ -26,6 +26,10 @@ ao Nim usam os clientes guardados no `goneonize`, que importa o `meowcaller`, e 
 | Arquivo | Funções exportadas |
 |---|---|
 | `litezapp_chamadas.go` (voz, vídeo, grupo, callbacks) | `SetCallCallback`, `CallStart`, `CallAnswer`, `CallHangup`, `CallSetMute`, `CallJoin`, `CallAddParticipant`, `SetVideoCallback`, `CallStartVideo`, `CallAcceptVideo`, `CallStopVideo`, `CallMostrarVideoDe`, `CallSetVideoEnabled`, `CallSendVideo`, `CallPedirQuadroChave`, `SendNodeJSON` |
+| `litezapp_linkchamada.go` (link de chamada, sala de espera, mão levantada, limite do servidor) | `CallLinkCreate`, `CallLinkJoin`, `CallWaitingAdmit`, `CallSetHandRaised` |
+| Link de chamada de voz: a meowcaller monta `call.whatsapp.com/audio/TOKEN` (o WhatsApp só abre `/voice/`) e recusa `/voice/` ao entrar. Corrigido na camada LiteZapp, sem mexer na meowcaller: `urlLinkChamada` e `tokenLinkChamada` em `litezapp_linkchamada.go` | (vale avisar o projeto meowcaller) |
+| Nomes na chamada: `litezapp_nomeschamada.go` lê o nome que cada pessoa definiu (perfil, ou o digitado por quem entra pelo navegador) das mensagens `<call>` e do PushName guardado; vai no 5º campo da lista (`jid,pn,estado,mão,nome`) e no 4º da sala de espera. Ao entrar por link, manda "disponível" (leva o seu nome de perfil). Também lê o ack de silenciar/remover (`litezapp_moderacao.go`) | |
+| `litezapp_convites.go` (links do WhatsApp abertos no programa: prévia do convite de grupo e do link de chamada, entrar no grupo) | `GroupLinkPreview`, `GroupLinkJoin`, `CallLinkPreview` |
 | `litezapp_somdopc.go` | `LzSomPcIniciar`, `LzSomPcEnviar`, `LzSomPcParar` |
 | `litezapp_midia.go` | `UploadFile`, `DownloadToPath`, `TransferProgress`, `CancelTransfer` |
 | `litezapp_meustatus.go` | `LzEnviarStatus`, `LzReagirStatus` |
@@ -41,7 +45,8 @@ ao Nim usam os clientes guardados no `goneonize`, que importa o `meowcaller`, e 
 | Queda e reconexão | `litezapp_reconnect.go` |
 | Relays da chamada em grupo | `litezapp_group_links.go` |
 | Anúncio dos nossos relays ao grupo | `litezapp_group_announce.go`, `signaling/litezapp_group_announce.go` |
-| Sinal de presença do grupo e escolha do convite | `litezapp_group_heartbeat.go` |
+| Sinal de presença do grupo e escolha do convite; `Call.KeepGroupCallAlive` manda o sinal antes da mídia (criador sozinho no link: sem isso o servidor encerrava em ~60 s) | `litezapp_group_heartbeat.go` |
+| Silenciar e remover alguém (administrador da chamada): `mute_v2 request-state="1"` para o aparelho da pessoa e `remove_user jid` para a chamada, lidos do motor de chamadas do WhatsApp Desktop 2.2647; a resposta do servidor volta como evento `moderation_ok`/`moderation_failed` (`goneonize/litezapp_moderacao.go`, export `CallModerate`) | `litezapp_group_moderation.go`, `signaling/litezapp_group_moderation.go` |
 | Convite para o grupo | `litezapp_invite.go`, `signaling/litezapp_group_invite.go` |
 | Chave de áudio do grupo | `litezapp_group_key.go` |
 | Quem está na chamada | `litezapp_participants.go` |

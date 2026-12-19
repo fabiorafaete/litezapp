@@ -128,6 +128,9 @@ proc atualizarTextoReproduzir()
 proc atualizarBotoesPlayerStatus*()
 proc voltarDaAbaStatus()
 proc abaStatusAtiva*(): bool
+proc abaLigacoesAtiva*(): bool
+proc abrirConversaDaLigacao(id, nome: string) {.nimcall.}
+proc abrirLinkWhatsAppNaTela(url: string): bool {.nimcall.}
 proc naGuiaConversas*(): bool
 proc indiceFiltro*(): int
 proc aplicarSelecaoAba(anunciarSempre: bool)

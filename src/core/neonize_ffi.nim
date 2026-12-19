@@ -107,6 +107,12 @@ type
   FnSetVideoCb = proc(cb: FnVideoCb) {.cdecl, gcsafe.}
   FnCallAdd = proc(id, callId, target: cstring): pointer {.cdecl, gcsafe.}
   FnCallJoin = proc(id, callId: cstring): pointer {.cdecl, gcsafe.}
+  FnCallLinkCreate = proc(id: cstring, video: bool): pointer {.cdecl, gcsafe.}
+  FnCallLinkPreview = proc(id, link: cstring, video: bool): pointer {.cdecl, gcsafe.}
+  FnTextoDeTexto = proc(id, texto: cstring): pointer {.cdecl, gcsafe.}
+  FnCallLinkJoin = proc(id, link: cstring, video: bool, aprovacao: cint): pointer {.cdecl, gcsafe.}
+  FnCallWaitingAdmit = proc(id, callId, user: cstring, admit: bool): pointer {.cdecl, gcsafe.}
+  FnCallModerate = proc(id, callId, user, acao: cstring): pointer {.cdecl, gcsafe.}
   FnSomPcIniciar = proc(id, callId: cstring): cint {.cdecl, gcsafe.}
   FnSomPcEnviar* = proc(alca: cint, dados: ptr float32, n: cint): cint {.cdecl, gcsafe.}
   FnSomPcParar = proc(alca: cint) {.cdecl, gcsafe.}
@@ -258,6 +264,14 @@ var
   fnCallMostrarVideoDe: FnCallAdd
   fnCallPedirQuadroChave: FnCallPedirQuadroChave
   fnCallJoin: FnCallJoin
+  fnCallLinkCreate: FnCallLinkCreate
+  fnCallLinkPreview: FnCallLinkPreview      ## LiteZapp: prévia do link de chamada recebido
+  fnGroupLinkPreview: FnTextoDeTexto        ## LiteZapp: dados do grupo pelo convite
+  fnGroupLinkJoin: FnTextoDeTexto           ## LiteZapp: entrar no grupo pelo convite
+  fnCallLinkJoin: FnCallLinkJoin
+  fnCallWaitingAdmit: FnCallWaitingAdmit
+  fnCallModerate: FnCallModerate
+  fnCallSetHandRaised: FnCallMute
   fnSomPcIniciar: FnSomPcIniciar
   fnSomPcEnviar: FnSomPcEnviar
   fnSomPcParar: FnSomPcParar
@@ -526,6 +540,15 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnCallMostrarVideoDe = cast[FnCallAdd](winGetProcAddress(dllHandle, cstring("CallMostrarVideoDe")))
   fnCallPedirQuadroChave = cast[FnCallPedirQuadroChave](winGetProcAddress(dllHandle, cstring("CallPedirQuadroChave")))
   fnCallJoin = cast[FnCallJoin](winGetProcAddress(dllHandle, cstring("CallJoin")))
+  # Chamada por link, sala de espera e mão levantada (litezapp_linkchamada.go): opcionais.
+  fnCallLinkCreate = cast[FnCallLinkCreate](winGetProcAddress(dllHandle, cstring("CallLinkCreate")))
+  fnCallLinkPreview = cast[FnCallLinkPreview](winGetProcAddress(dllHandle, cstring("CallLinkPreview")))
+  fnGroupLinkPreview = cast[FnTextoDeTexto](winGetProcAddress(dllHandle, cstring("GroupLinkPreview")))
+  fnGroupLinkJoin = cast[FnTextoDeTexto](winGetProcAddress(dllHandle, cstring("GroupLinkJoin")))
+  fnCallLinkJoin = cast[FnCallLinkJoin](winGetProcAddress(dllHandle, cstring("CallLinkJoin")))
+  fnCallWaitingAdmit = cast[FnCallWaitingAdmit](winGetProcAddress(dllHandle, cstring("CallWaitingAdmit")))
+  fnCallModerate = cast[FnCallModerate](winGetProcAddress(dllHandle, cstring("CallModerate")))
+  fnCallSetHandRaised = cast[FnCallMute](winGetProcAddress(dllHandle, cstring("CallSetHandRaised")))
   # Som do PC na ligação (litezapp_somdopc.go): opcional, uma DLL antiga só fica sem o botão.
   fnSomPcIniciar = cast[FnSomPcIniciar](winGetProcAddress(dllHandle, cstring("LzSomPcIniciar")))
   fnSomPcEnviar = cast[FnSomPcEnviar](winGetProcAddress(dllHandle, cstring("LzSomPcEnviar")))
@@ -571,11 +594,12 @@ proc winCoInitEx(reservado: pointer, modelo: uint32): int32
   {.stdcall, dynlib: "ole32", importc: "CoInitializeEx".}
 
 type
-  TipoPedidoCall = enum pcStart, pcAnswer, pcHangup, pcMute
+  TipoPedidoCall = enum pcStart, pcAnswer, pcHangup, pcMute, pcLink
   PedidoCall = object
     tipo: TipoPedidoCall
     alvo: cstring
     flag: bool
+    aprovacao: cint   ## pcLink: 1 exige aprovação, 0 não, -1 não mexe
     ret: pointer
 
 proc threadPedidoCall(p: ptr PedidoCall) {.thread.} =
@@ -589,10 +613,11 @@ proc threadPedidoCall(p: ptr PedidoCall) {.thread.} =
   of pcAnswer: p.ret = fnCallAnswer(cstring(GO_UUID), p.alvo)
   of pcHangup: p.ret = fnCallHangup(cstring(GO_UUID), p.alvo)
   of pcMute: p.ret = fnCallSetMute(cstring(GO_UUID), p.alvo, p.flag)
+  of pcLink: p.ret = fnCallLinkJoin(cstring(GO_UUID), p.alvo, p.flag, p.aprovacao)
 
-proc pedirCallEmMta(tipo: TipoPedidoCall, alvo: string, flag = false): string =
+proc pedirCallEmMta(tipo: TipoPedidoCall, alvo: string, flag = false, aprovacao = -1): string =
   ## Executa o pedido de ligação numa thread MTA e espera a resposta (quem chama já esperaria a DLL).
-  var ped = PedidoCall(tipo: tipo, alvo: cstring(alvo), flag: flag)
+  var ped = PedidoCall(tipo: tipo, alvo: cstring(alvo), flag: flag, aprovacao: cint(aprovacao))
   var thr: Thread[ptr PedidoCall]
   createThread(thr, threadPedidoCall, addr ped)
   joinThread(thr)
@@ -674,6 +699,75 @@ proc neonizeCallJoin*(callId: string): string =
   ## pedido sair (até 20 s, na DLL): rodar na thread do WhatsApp. "" = entrando; senão, o erro.
   if dllHandle == nil or fnCallJoin == nil: return SEM_LIGACAO_NA_DLL
   erroDaDll(lerCStrEFree(fnCallJoin(cstring(GO_UUID), cstring(callId))))
+
+# ---- Chamada por link (litezapp_linkchamada.go) ----
+proc neonizeLinkChamadaDisponivel*(): bool = fnCallLinkCreate != nil and fnCallLinkJoin != nil
+
+proc neonizeCallLinkCreate*(video: bool): tuple[url, erro: string] =
+  ## Cria um link de chamada reutilizável (até 20 s, na DLL): rodar na thread do WhatsApp. Sem dispositivo de som.
+  if dllHandle == nil or fnCallLinkCreate == nil: return ("", SEM_LIGACAO_NA_DLL)
+  let r = lerCStrEFree(fnCallLinkCreate(cstring(GO_UUID), video))
+  let erro = erroDaDll(r)
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: "falha"))
+  if r.strip().len == 0: return ("", "o servidor não devolveu o link")
+  (r.strip(), "")
+
+proc textoOuErro(r, falta: string): tuple[texto, erro: string] =
+  ## Retorno "texto" ou "ERR: ..." das funções LiteZapp de convite.
+  let erro = erroDaDll(r)
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: r[4 .. ^1].strip()))
+  if r.strip().len == 0: return ("", falta)
+  (r, "")
+
+proc neonizeConvitesDisponivel*(): bool =
+  ## DLL que mostra o convite de grupo e o link de chamada antes de entrar.
+  fnGroupLinkPreview != nil and fnGroupLinkJoin != nil and fnCallLinkPreview != nil
+
+proc neonizeCallLinkPreview*(link: string, video: bool): tuple[texto, erro: string] =
+  ## Quem criou o link de chamada, vídeo e aprovação, sem entrar (até 20 s): rodar na thread do WhatsApp.
+  ## texto = vídeo SEP_CAMPO aprovação SEP_CAMPO host SEP_CAMPO criador SEP_CAMPO telefone do criador.
+  if dllHandle == nil or fnCallLinkPreview == nil: return ("", SEM_LIGACAO_NA_DLL)
+  textoOuErro(lerCStrEFree(fnCallLinkPreview(cstring(GO_UUID), cstring(link), video)), "o servidor não devolveu o link")
+
+proc neonizeGroupLinkPreview*(codigo: string): tuple[texto, erro: string] =
+  ## Dados do grupo pelo convite, sem entrar (até 20 s). Campos em litezapp_convites.go (textoPreviaGrupo).
+  if dllHandle == nil or fnGroupLinkPreview == nil: return ("", "GroupLinkPreview indisponível nesta versão da DLL Neonize.")
+  textoOuErro(lerCStrEFree(fnGroupLinkPreview(cstring(GO_UUID), cstring(codigo))), "grupo não encontrado")
+
+proc neonizeGroupLinkJoin*(codigo: string): tuple[jid, erro: string] =
+  ## Entra no grupo pelo convite; num grupo que pede aprovação, manda o pedido aos admins. Devolve o jid.
+  if dllHandle == nil or fnGroupLinkJoin == nil: return ("", "GroupLinkJoin indisponível nesta versão da DLL Neonize.")
+  let r = textoOuErro(lerCStrEFree(fnGroupLinkJoin(cstring(GO_UUID), cstring(codigo))), "o servidor não devolveu o grupo")
+  (r.texto.strip(), r.erro)
+
+proc neonizeCallLinkJoin*(link: string, video: bool, aprovacao: int): tuple[id, erro: string, naEspera: bool] =
+  ## Entra na chamada do link (como host, se você o criou). `aprovacao`: 1 exige aprovação, 0 deixa entrar
+  ## direto, -1 não mexe. Abre microfone e alto-falante: vai pela thread MTA, como neonizeCallStart.
+  ## `naEspera`: você ficou na sala de espera do link de outra pessoa (aguarda o criador aprovar).
+  if dllHandle == nil or fnCallLinkJoin == nil: return ("", SEM_LIGACAO_NA_DLL, false)
+  let r = pedirCallEmMta(pcLink, link, video, aprovacao)
+  let erro = erroDaDll(r)
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: "falha"), false)
+  let f = r.strip().split('\x1f')            # "id" (DLL anterior) ou "id SEP_CAMPO espera"
+  if f[0].len == 0: return ("", "a ligação não começou", false)
+  (f[0], "", f.len > 1 and f[1] == "1")
+
+proc neonizeCallWaitingAdmit*(callId, usuario: string, aprovar: bool): string =
+  ## Aprova ou recusa quem está na sala de espera. Rodar na thread do WhatsApp (até 20 s, na DLL).
+  if dllHandle == nil or fnCallWaitingAdmit == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallWaitingAdmit(cstring(GO_UUID), cstring(callId), cstring(usuario), aprovar)))
+
+proc neonizeMaoLevantadaDisponivel*(): bool = fnCallSetHandRaised != nil
+
+proc neonizeCallModerar*(callId, usuario, acao: string): string =
+  ## Administrador da chamada: "mute" pede ao aparelho da pessoa que desligue o microfone; "remove" tira a pessoa
+  ## da chamada. A resposta do servidor volta como evento "moderation_ok" / "moderation_failed".
+  if dllHandle == nil or fnCallModerate == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallModerate(cstring(GO_UUID), cstring(callId), cstring(usuario), cstring(acao))))
+
+proc neonizeCallSetHandRaised*(callId: string, levantada: bool): string =
+  if dllHandle == nil or fnCallSetHandRaised == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallSetHandRaised(cstring(GO_UUID), cstring(callId), levantada)))
 
 # ---- Som do PC na ligação (a mistura com o microfone fica na DLL; a captura, em somdopc.nim) ----
 proc neonizeSomPcDisponivel*(): bool = fnSomPcIniciar != nil and fnSomPcEnviar != nil and fnSomPcParar != nil

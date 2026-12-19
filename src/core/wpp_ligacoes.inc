@@ -135,7 +135,7 @@ proc cmdChamadaCamera(e: var Estado, payload: string) =
     if erro.len > 0 and jaVideo: erro = neonizeCallVideo(id, ovIniciar)
     if erro.len > 0:
       logarFalhaLigacao("Câmera (ligar)", erro)
-      negarLigacao(TEXTO_CAMERA_FALHOU)
+      negarLigacao(if "not a video call" in erro: TEXTO_CAMERA_GRUPO_VOZ else: TEXTO_CAMERA_FALHOU)
       emitirCh(aeCamera, id, dirSaida)
       return
     enviarEventoChamada(EventoChamada(acao: aeCamera, id: id, camera: true))
@@ -189,6 +189,106 @@ proc cmdLigacoesGravar(payload: string) =
     gravarLigacoesBanco(regs)
     enviarEvento(EV_LIGACOES)
   except Exception as ex: escreverLog("LIGACAO: registro não gravado -> " & ex.msg)
+
+# ==============================================================================
+# Chamada por link (aba Ligações: "Criar link de chamada"): criar, entrar como host, sala de espera e mão.
+# ==============================================================================
+proc cmdLinkChamadaCriar(e: var Estado, payload: string) =
+  ## payload = video(1/0) SEP_CAMPO aprovação(1/0). O link criado vai direto para o registro (topo da aba
+  ## Ligações) e volta à tela em EV_LINK_CHAMADA.
+  let f = campos(payload, 2)
+  let video = f.len >= 1 and f[0] == "1"
+  let aprovacao = f.len >= 2 and f[1] == "1"
+  var url, erro: string
+  if e.modo notin {mConectado, mReconectando}:
+    erro = t("O WhatsApp não está conectado.", "WhatsApp isn't connected.", "WhatsApp no está conectado.")
+  else:
+    (url, erro) = neonizeCallLinkCreate(video)
+    if erro.len > 0:
+      logarFalhaLigacao("CallLinkCreate", erro)
+      erro = textoFalhaCriarLink(erro)
+  if url.len > 0:
+    let r = registroDoLink(url, video, aprovacao, int64(epochTime()))
+    if r.id.len > 0:
+      try:
+        gravarLigacoesBanco([r])
+        enviarEvento(EV_LIGACOES)
+      except Exception as ex: escreverLog("LIGACAO: link não gravado no registro -> " & ex.msg)
+  enviarEvento(EV_LINK_CHAMADA, url & SEP_CAMPO & erro.replace(SEP_CAMPO, ' '))
+
+proc cmdLinkChamadaEntrar(e: var Estado, payload: string) =
+  ## payload = link SEP_CAMPO video SEP_CAMPO aprovação SEP_CAMPO geração. A janela já está aberta em
+  ## "Entrando na chamada do link" com a vaga reservada; o id da chamada vem da DLL.
+  let f = campos(payload, 4)
+  if f.len < 4 or f[0].len == 0: return
+  let video = f[1] == "1"
+  let geracao = try: parseInt(f[3]) except ValueError: -1
+  template aindaEhEsta(): bool = chamadaOcupada() and geracaoChamada() == geracao
+  if not aindaEhEsta(): return
+  if e.modo notin {mConectado, mReconectando}:
+    liberarChamada()
+    naoIniciouLigacao(t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."), video)
+    return
+  let aprovacao = try: parseInt(f[2]) except ValueError: -1   # 1 exige, 0 não exige, -1 não mexe (convidado)
+  let (id, erro, naEspera) = neonizeCallLinkJoin(f[0], video, aprovacao)
+  if erro.len > 0:
+    logarFalhaLigacao("CallLinkJoin", erro)
+    if aindaEhEsta():
+      liberarChamada()
+      naoIniciouLigacao((if ehErroMicrofone(erro): textoFalhaAtender(erro) else: textoFalhaLinkWhatsApp(lwChamada, erro)), video)
+    return
+  if not aindaEhEsta():
+    discard neonizeCallHangup(id)          # a janela desistiu enquanto o pedido saía
+    return
+  revelarIdChamada(id)
+  # Como no WhatsApp: entrou no link, está na chamada, mesmo sozinho esperando os outros (o áudio só liga quando
+  # alguém entra). Esperar a mídia ligar fazia a janela desistir em 60 s com o criador sozinho. Na sala de espera
+  # do link de outra pessoa, fica "conectando" até o criador aprovar.
+  emitirCh(aeFase, id, dirSaida, (if naEspera: faseConectando else: faseEmLigacao), video = video)
+
+proc cmdChamadaAprovar(e: var Estado, payload: string) =
+  ## payload = id SEP_CAMPO jid SEP_CAMPO aprovar(1/0). A janela já tirou a pessoa da lista de espera; só a
+  ## falha volta (aeNegada), e a próxima lista do servidor a devolve se ela continuar esperando.
+  let f = campos(payload, 3)
+  if f.len < 3 or f[0].len == 0 or f[1].len == 0: return
+  let aprovar = f[2] == "1"
+  let erro = neonizeCallWaitingAdmit(f[0], f[1], aprovar)
+  if erro.len > 0:
+    logarFalhaLigacao(if aprovar: "CallWaitingAdmit (aprovar)" else: "CallWaitingAdmit (recusar)", erro)
+    negarLigacao(if aprovar: t("Não foi possível aprovar a entrada.", "Couldn't approve the request to join.", "No se pudo aprobar la entrada.")
+                 else: t("Não foi possível recusar a entrada.", "Couldn't decline the request to join.", "No se pudo rechazar la entrada."))
+
+proc cmdChamadaModerar(payload: string) =
+  ## payload = id SEP_CAMPO jid SEP_CAMPO "mute"/"remove". O resultado do servidor volta pela DLL
+  ## ("moderation_ok"/"moderation_failed"); aqui só a falha de nem conseguir enviar.
+  let f = campos(payload, 3)
+  if f.len < 3 or f[0].len == 0 or f[1].len == 0 or f[2] notin ["mute", "remove"]: return
+  let erro = neonizeCallModerar(f[0], f[1], f[2])
+  if erro.len > 0:
+    logarFalhaLigacao("CallModerate (" & f[2] & ")", erro)
+    negarLigacao(textoModeracaoFalhou(f[2], ""))
+
+proc cmdChamadaMao(e: var Estado, payload: string) =
+  ## payload = id SEP_CAMPO levantar(1/0). A confirmação volta pela DLL (evento "hand" com você no peer).
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0: return
+  let erro = neonizeCallSetHandRaised(f[0], f[1] == "1")
+  if erro.len > 0:
+    logarFalhaLigacao("CallSetHandRaised", erro)
+    negarLigacao(t("Não foi possível mudar a sua mão.", "Couldn't change your hand.", "No se pudo cambiar tu mano."))
+
+proc cmdLigacaoRemover(payload: string) =
+  if payload.len == 0: return
+  try:
+    removerLigacaoBanco(payload)
+    enviarEvento(EV_LIGACOES)
+  except Exception as ex: escreverLog("LIGACAO: registro não removido -> " & ex.msg)
+
+proc cmdPerfilLigacao(payload: string) =
+  let f = payload.split(SEP_CAMPO)
+  if f.len < 2: return
+  try: guardarPerfilLigacao(f[0], f[1])
+  except Exception as ex: escreverLog("LIGACAO: nome não guardado -> " & ex.msg)
 
 proc cmdChamadaRecusarOutra(e: var Estado, id: string) =
   ## Chegou uma 2ª ligação durante outra: recusa sozinha (não há ligação em espera).

@@ -513,10 +513,16 @@ proc escolherLink*(pai: HWND, urls: seq[string]): int =
                t("Esta mensagem tem ", "This message has ", "Este mensaje tiene ") & $urls.len &
                t(" links. Escolha qual abrir.", " links. Choose which one to open.", " enlaces. Elige cuál abrir."), true)
 
+var abrirLinkDoWhatsApp*: proc (url: string): bool {.nimcall.}
+  ## Ligado pela chatview: convite de grupo, link de chamada e canal abrem dentro do programa (como no WhatsApp).
+  ## Devolve false quando não é link do WhatsApp (ou a DLL não sabe abri-lo): segue para o navegador.
+
 proc abrirLinkComAviso*(pai: HWND, entrada: string, forcarPergunta: bool = false): bool =
   ## Fluxo único de abertura de link (mensagens agora, Status depois): valida, avisa (a menos que o usuário já
   ## tenha escolhido "não perguntar mais") e entrega ao navegador padrão do Windows. `forcarPergunta` mostra o
   ## aviso mesmo com a preferência desligada. Devolve true se o link foi aberto.
+  ## Link do WhatsApp abre a tela do próprio programa; Shift+Enter (`forcarPergunta`) ainda leva ao navegador.
+  if not forcarPergunta and abrirLinkDoWhatsApp != nil and abrirLinkDoWhatsApp(entrada): return true
   var url: string
   if not normalizarUrl(entrada, url):
     falar(t("Este link não pode ser aberto: endereço inválido ou de tipo não permitido.",

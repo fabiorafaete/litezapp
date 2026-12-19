@@ -43,7 +43,7 @@ proc formatarLinhaBase(m: MsgUi): string =
     sufixo = dur & t(" [Reproduzir]", " [Play]", " [Reproducir]")
   else:
     let nLinks = qtdLinksMsg(m)
-    if nLinks > 0: sufixo = " " & rotuloLinks(nLinks)
+    if nLinks > 0: sufixo = " " & rotuloLinksDoTexto(m.texto, nLinks)
   formatarTextoMsgComContexto(
     sel, quemBase, m.texto, m.euMesmo, m.mencionados,
     m.citAutor, m.citTexto, m.citTipo, m.citEu, false, sufixo, mapaNomesChatAberto, meusContatos

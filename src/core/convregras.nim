@@ -33,7 +33,7 @@ type
 
   AcaoLista* = enum           ## botão "Mais opções das conversas"
     alNenhuma
-    alNovoGrupo, alNovaComunidade, alMarcarTodasLidas, alFavoritas
+    alNovoGrupo, alNovaComunidade, alAbrirLinkWhatsApp, alMarcarTodasLidas, alFavoritas
 
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
@@ -142,7 +142,7 @@ proc dadosComando(info: ConversaInfo, valor: string): string =
 
 proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   case acao
-  of alNovoGrupo, alNovaComunidade: discard   # telas próprias (ui/novogrupo.nim), abertas pela UI
+  of alNovoGrupo, alNovaComunidade, alAbrirLinkWhatsApp: discard   # telas próprias, abertas pela UI
   of alMarcarTodasLidas: falar(t("Marcar todas como lidas: ainda não disponível.",
     "Mark all as read: not available yet.", "Marcar todas como leídas: aún no disponible."))
   of alFavoritas: falar(t("Favoritas: ainda não disponível.", "Favorites: not available yet.",

@@ -86,6 +86,16 @@ Ctrl+Shift+A — Alternativa para atender, só se Alt+A estiver ocupado por outr
 Ctrl+Shift+R — Alternativa para recusar/encerrar, só se Alt+R estiver ocupado.
 Ctrl+Shift+D — Liga/desliga o microfone durante a ligação; atalho global, de qualquer programa.
 Ctrl+Shift+F11 — Alternativa para o microfone, só se Ctrl+Shift+D estiver ocupado.
+Alt+H — Na janela da chamada em grupo, levanta ou abaixa a sua mão.
+Ctrl+A — Em qualquer parte da janela da chamada, aprova quem está selecionado em Aguardando aprovação (sem seleção, a primeira pessoa).
+Ctrl+R — Do mesmo jeito, recusa. Na própria lista, Delete também recusa.
+Ctrl+Shift+A — Na janela da chamada, aprova todos que estão aguardando (até a chamada encher).
+Aplicações na lista Aguardando aprovação — Aprovar ou Recusar.
+Aplicações num participante — Ver vídeo (só com vídeo na chamada), Silenciar e Remover (se você administra a chamada; vale também para quem entrou pelo navegador), Abrir conversa e Bloquear (não para quem entrou pelo navegador, sem conta). Enter: na chamada de vídeo, mostra o vídeo da pessoa; na de voz, abre este menu.
+Criar link de chamada — Botão da guia Ligações: escolha voz ou vídeo e se é preciso aprovar quem entra; o link fica no topo da guia.
+Enter num link de chamada — Entra na chamada como host. Aplicações: Entrar na chamada, Copiar link e Remover do registro. Ctrl+C copia o link.
+Enter numa mensagem com link do WhatsApp — Convite de grupo, link de chamada ou canal abre uma tela com os detalhes e o botão Entrar no grupo, Pedir para entrar, Entrar na chamada ou Seguir canal. Shift+Enter abre no navegador.
+Mais opções > Abrir link do WhatsApp — Abre o link de grupo, chamada ou canal que estiver copiado (ou pede para colar). Links de convite clicados no navegador também chegam ao LiteZapp se você escolher o LiteZapp para abrir links do WhatsApp.
 
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
 
@@ -183,6 +193,16 @@ Ctrl+Shift+A — Alternative to answer, only if Alt+A is used by another program
 Ctrl+Shift+R — Alternative to decline or end, only if Alt+R is used.
 Ctrl+Shift+D — Turns the microphone on or off during the call; global shortcut, from any program.
 Ctrl+Shift+F11 — Alternative for the microphone, only if Ctrl+Shift+D is used.
+Alt+H — In the group call window, raises or lowers your hand.
+Ctrl+A — Anywhere in the call window, approves whoever is selected in Waiting for approval (with no selection, the first person).
+Ctrl+R — The same way, declines. In the list itself, Delete also declines.
+Ctrl+Shift+A — In the call window, approves everyone waiting (until the call is full).
+Applications key in the Waiting for approval list — Approve or Decline.
+Applications key on a participant — View video (only with video in the call), Mute and Remove (if you are the call admin; also for someone who joined from a browser), Open chat and Block (not for someone who joined from a browser without an account). Enter: in a video call, shows the person's video; in a voice call, opens this menu.
+Create call link — Button on the Calls tab: choose voice or video and whether people need approval to join; the link stays at the top of the tab.
+Enter on a call link — Joins the call as host. Applications key: Join call, Copy link and Remove from history. Ctrl+C copies the link.
+Enter on a message with a WhatsApp link — A group invite, call link or channel opens a screen with the details and the Join group, Request to join, Join call or Follow channel button. Shift+Enter opens it in the browser.
+More options > Open WhatsApp link — Opens the copied group, call or channel link (or asks you to paste it). Invite links clicked in the browser also reach LiteZapp if you choose LiteZapp to open WhatsApp links.
 
 In the call window, use Tab to move between buttons, Enter to activate, and Esc to decline or cancel.
 
@@ -280,6 +300,16 @@ Ctrl+Shift+A — Alternativa para contestar, solo si Alt+A está ocupado por otr
 Ctrl+Shift+R — Alternativa para rechazar o colgar, solo si Alt+R está ocupado.
 Ctrl+Shift+D — Activa o desactiva el micrófono durante la llamada; atajo global, desde cualquier programa.
 Ctrl+Shift+F11 — Alternativa para el micrófono, solo si Ctrl+Shift+D está ocupado.
+Alt+H — En la ventana de la llamada grupal, levanta o baja tu mano.
+Ctrl+A — En cualquier parte de la ventana de la llamada, aprueba a quien está seleccionado en Esperando aprobación (sin selección, la primera persona).
+Ctrl+R — Del mismo modo, rechaza. En la propia lista, Supr también rechaza.
+Ctrl+Shift+A — En la ventana de la llamada, aprueba a todos los que esperan (hasta que la llamada se llene).
+Aplicaciones en la lista Esperando aprobación — Aprobar o Rechazar.
+Aplicaciones en un participante — Ver video (solo con video en la llamada), Silenciar y Quitar (si administras la llamada; también para quien entró desde el navegador), Abrir chat y Bloquear (no para quien entró desde el navegador, sin cuenta). Enter: en la videollamada, muestra el video de la persona; en la de voz, abre este menú.
+Crear enlace de llamada — Botón de la pestaña Llamadas: elige voz o video y si hay que aprobar a quien entra; el enlace queda arriba en la pestaña.
+Enter en un enlace de llamada — Entra en la llamada como anfitrión. Aplicaciones: Entrar en la llamada, Copiar enlace y Quitar del registro. Ctrl+C copia el enlace.
+Enter en un mensaje con enlace de WhatsApp — Una invitación a grupo, enlace de llamada o canal abre una pantalla con los detalles y el botón Unirse al grupo, Solicitar unirse, Entrar en la llamada o Seguir canal. Shift+Enter lo abre en el navegador.
+Más opciones > Abrir enlace de WhatsApp — Abre el enlace de grupo, llamada o canal copiado (o pide pegarlo). Los enlaces de invitación pulsados en el navegador también llegan a LiteZapp si eliges LiteZapp para abrir enlaces de WhatsApp.
 
 En la ventana de llamada, usa Tab para cambiar de botón, Enter para activar y Esc para rechazar o cancelar.
 

@@ -16,6 +16,7 @@ proc rotuloLista(a: AcaoLista): string =
   case a
   of alNovoGrupo: t("Novo grupo", "New group", "Nuevo grupo")
   of alNovaComunidade: t("Nova comunidade", "New community", "Nueva comunidad")
+  of alAbrirLinkWhatsApp: t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp")
   of alMarcarTodasLidas: t("Marcar todas como lidas", "Mark all as read", "Marcar todas como leídas")
   of alFavoritas: t("Favoritas", "Favorites", "Favoritas")
   of alNenhuma: ""

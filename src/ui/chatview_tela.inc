@@ -258,7 +258,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblNaoLidas, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblNaoLidas, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -326,13 +326,25 @@ proc definirRotuloBusca*(texto: string) =
   setWinText(hwndLblBusca, texto)
   definirNomeAcessivel(hwndEditBusca, texto)
 
+proc botaoDaAba*(): HWND =
+  ## Botão entre as guias e a lista, quando a guia tem um: "Novo status" (Status) ou "Criar link de chamada"
+  ## (Ligações). 0 = nenhum.
+  if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0: hwndBtnNovoStatus
+  elif abaLigacoesAtiva() and hwndBtnCriarLink != 0 and IsWindowEnabled(hwndBtnCriarLink) != 0: hwndBtnCriarLink
+  else: 0
+
+proc falarBotaoDaAba*() =
+  ## Sem leitor de tela, o botão que recebeu o foco é falado aqui (com leitor, ele mesmo lê).
+  let b = botaoDaAba()
+  if b != 0 and not leitorDeTelaAtivo(): falar(getWinText(b) & t(", botão.", ", button.", ", botón."))
+
 proc controlesChatAtivos*(): seq[HWND] =
   ## Tab: Mais opções -> pesquisa -> guias -> filtros (só em Conversas) -> lista -> painel da conversa.
   result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
   if naGuiaConversas():
     result.add @[hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
-  if abaStatusAtiva() and hwndBtnNovoStatus != 0:
-    result.add hwndBtnNovoStatus
+  let botaoAba = botaoDaAba()
+  if botaoAba != 0: result.add botaoAba
   result.add hwndLblConv
   result.add hwndListConv
   if painelMsgAberto: result.add controlesPainelMsg()
@@ -348,6 +360,8 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   contatosLigacao = proc(): seq[ItemContatoUi] {.nimcall.} =
     if contatosSalvosLista.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
     contatosSalvosLista
+  abrirConversaLigacao = abrirConversaDaLigacao
+  abrirLinkDoWhatsApp = abrirLinkWhatsAppNaTela
   iniciarChamadas(pai, hInst)   # janela da ligação (oculta até haver ligação)
   template btn(texto: string, id: int): HWND =
     CreateWindowW("BUTTON", texto, WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
@@ -392,6 +406,9 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndBtnNovoStatus = CreateWindowW("BUTTON", "Novo status",
     WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_NOVO_STATUS), hInst, nil)
+  hwndBtnCriarLink = CreateWindowW("BUTTON", ROTULO_CRIAR_LINK,
+    WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_BTN_CRIAR_LINK), hInst, nil)
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
   hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
@@ -464,13 +481,20 @@ proc layoutChat*(w, h: int) =
   if naGuiaConv and hwndTabs != 0:
     for hb in [hwndRadGrupos, hwndRadNaoLidas, hwndRadTodas]:
       if hb != 0: discard SetWindowPos(hb, hwndTabs, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE)
+  let naAbaLigacoes = abaLigacoesAtiva()
   if hwndBtnNovoStatus != 0:
     discard ShowWindow(hwndBtnNovoStatus, if naAbaStatus: SW_SHOW else: SW_HIDE)
     discard EnableWindow(hwndBtnNovoStatus, if naAbaStatus: TRUE else: FALSE)
+  if hwndBtnCriarLink != 0:
+    discard ShowWindow(hwndBtnCriarLink, if naAbaLigacoes: SW_SHOW else: SW_HIDE)
+    discard EnableWindow(hwndBtnCriarLink, if naAbaLigacoes: TRUE else: FALSE)
   var y = altBusca + altGuia
   if naGuiaConv: y += altFiltro
   elif naAbaStatus:
     mover(hwndBtnNovoStatus, 0, y, lw, 30)
+    y += 32
+  elif naAbaLigacoes:
+    mover(hwndBtnCriarLink, 0, y, lw, 30)
     y += 32
   mover(hwndLblConv, 0, y, lw, 22)
   y += 22

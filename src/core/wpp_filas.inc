@@ -91,6 +91,15 @@ const
   CMD_CONTATOS_ENVIAR* = 85   ## chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG)
   CMD_TITULO_VIDEO*   = 87    ## endereço do vídeo SEP_CAMPO título: guarda no banco (botão "Reproduzir vídeo")
   CMD_LIMPAR_TODAS*   = 88    ## no WhatsApp também, apagar da lista, apagar as mídias (1/0 cada, com SEP_CAMPO): todas as conversas
+  CMD_LINK_CHAMADA_CRIAR* = 89  ## video(1/0) SEP_CAMPO aprovação(1/0): cria o link, grava no registro e volta em EV_LINK_CHAMADA
+  CMD_LINK_CHAMADA_ENTRAR* = 90 ## link SEP_CAMPO video(1/0) SEP_CAMPO aprovação(1/0) SEP_CAMPO geração: entra como host
+  CMD_CHAMADA_APROVAR* = 91     ## id da ligação SEP_CAMPO jid de quem espera SEP_CAMPO aprovar(1/0)
+  CMD_CHAMADA_MAO*    = 92      ## id da ligação SEP_CAMPO levantar(1/0)
+  CMD_LIGACAO_REMOVER* = 93     ## id do registro (link de chamada): tira da aba Ligações
+  CMD_LINK_WHATSAPP* = 94       ## link do WhatsApp (grupo, chamada ou canal): prévia, volta em EV_LINK_WHATSAPP
+  CMD_GRUPO_ENTRAR_LINK* = 95   ## código do convite SEP_CAMPO nome do grupo: entra (ou pede); volta em EV_GRUPO_ENTRAR_LINK
+  CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações
+  CMD_CHAMADA_MODERAR* = 97     ## id da ligação SEP_CAMPO jid SEP_CAMPO "mute" ou "remove" (administrador da chamada)
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -148,6 +157,9 @@ const
   EV_ENQUETE_VOTO* = 59    ## msgId da enquete que recebeu um voto (a tela pede os dados de novo, se estiver aberta)
   EV_LIGACOES*         = 60 ## o registro das ligações mudou: a aba Ligações relê o banco
   EV_DIGITANDO*        = 61 ## chatId SEP_CAMPO remetente SEP_CAMPO estado (1 escrevendo, 2 parou) SEP_CAMPO mídia (1 texto, 2 áudio) SEP_CAMPO nome (grupo: salvo, senão o número)
+  EV_LINK_CHAMADA*     = 62 ## link oficial (vazio = falhou) SEP_CAMPO erro já em texto falado
+  EV_LINK_WHATSAPP*    = 63 ## link SEP_GRUPO erro SEP_GRUPO campos da prévia (SEP_CAMPO; ver cmdLinkWhatsApp)
+  EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
   SEP_REG*   = '\x1e'
   SEP_CAMPO* = '\x1f'
@@ -287,6 +299,9 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 59: "EV_ENQUETE_VOTO"
   of 60: "EV_LIGACOES"
   of 61: "EV_DIGITANDO"
+  of 62: "EV_LINK_CHAMADA"
+  of 63: "EV_LINK_WHATSAPP"
+  of 64: "EV_GRUPO_ENTRAR_LINK"
   else: "#" & $k
 
 proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista acima)
@@ -376,6 +391,15 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 86: "CMD_MINHA_PRESENCA"
   of 87: "CMD_TITULO_VIDEO"
   of 88: "CMD_LIMPAR_TODAS"
+  of 89: "CMD_LINK_CHAMADA_CRIAR"
+  of 90: "CMD_LINK_CHAMADA_ENTRAR"
+  of 91: "CMD_CHAMADA_APROVAR"
+  of 92: "CMD_CHAMADA_MAO"
+  of 93: "CMD_LIGACAO_REMOVER"
+  of 94: "CMD_LINK_WHATSAPP"
+  of 95: "CMD_GRUPO_ENTRAR_LINK"
+  of 96: "CMD_PERFIL_LIGACAO"
+  of 97: "CMD_CHAMADA_MODERAR"
   of 99: "CMD_ENCERRAR"
   else: "#" & $k
 

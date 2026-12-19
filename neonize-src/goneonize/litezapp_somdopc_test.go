@@ -100,3 +100,33 @@ func TestSomPcLimiterNuncaSatura(t *testing.T) {
 		t.Fatalf("limiter não preservou sinal/ordem: %v", f)
 	}
 }
+
+// micQueDesmuta simula o desmudo no meio da captação de um quadro.
+type micQueDesmuta struct {
+	micFalso
+	mix        *mixSom
+	descartado bool
+}
+
+func (m *micQueDesmuta) ReadFrame() ([]float32, error) {
+	m.mix.micMudo.Store(false)
+	return m.micFalso.ReadFrame()
+}
+func (m *micQueDesmuta) DiscardCaptured() { m.descartado = true }
+
+func TestQuadroCaptadoNoMudoNaoSaiAoDesmutar(t *testing.T) {
+	mic := &micQueDesmuta{micFalso: micFalso{v: 0.3}}
+	m := newMixSom(mic)
+	mic.mix = m
+	m.micMudo.Store(true)
+	if f, _ := m.ReadFrame(); f[0] != 0 {
+		t.Fatalf("o quadro começado no mudo saiu: %v", f[0])
+	}
+	if f, _ := m.ReadFrame(); f[0] != 0.3 {
+		t.Fatalf("depois do mudo o microfone deveria sair: %v", f[0])
+	}
+	m.descartarCaptado()
+	if !mic.descartado {
+		t.Fatal("o pedido não chegou ao microfone")
+	}
+}

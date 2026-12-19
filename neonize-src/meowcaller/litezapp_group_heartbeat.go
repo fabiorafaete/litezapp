@@ -21,9 +21,23 @@ const groupHeartbeatInterval = 10 * time.Second
 // call with media, and stops with the call. 1:1 calls send none.
 func (e *engine) startGroupHeartbeat(callID string) {
 	// Source of truth: https://github.com/gabrielhhaber/WinZapp_Python/issues/1052
+	e.startGroupHeartbeatWhen(callID, true)
+}
+
+// KeepGroupCallAlive starts the group heartbeat before any media: the creator alone in a call link has no
+// relay yet, so media (and its heartbeat) never starts, and the server ended the call about 60 s later
+// (LiteZapp log, 2026-12-19 10:50:04 -> 10:51:04, reason group_call_ended). Safe to call more than once.
+func (c *Call) KeepGroupCallAlive() {
+	if c == nil || c.eng == nil {
+		return
+	}
+	c.eng.startGroupHeartbeatWhen(c.id, false)
+}
+
+func (e *engine) startGroupHeartbeatWhen(callID string, needMedia bool) {
 	e.mu.Lock()
 	m := e.calls[callID]
-	if m == nil || m.call == nil || !m.group || !m.started || m.heartbeatCancel != nil {
+	if m == nil || m.call == nil || !m.group || (needMedia && !m.started) || m.heartbeatCancel != nil {
 		e.mu.Unlock()
 		return
 	}

@@ -13,8 +13,8 @@
 ##   wppapi.nim        -> valida e executa os pedidos (ligar, atender, encerrar, microfone) e vigia a conexão
 ##   janelachamada.nim -> mostra a janela, fala, toca e registra os atalhos (Chamada, textos, atalhos)
 ##   chatview.nim      -> botões e atalhos para ligar (validarInicio, rótulos)
-import std/[strutils, algorithm, unicode]
-import i18n
+import std/[strutils, algorithm, unicode, tables]
+import i18n, nomecontato
 
 const
   SEP_CH* = '\x1f'   ## separador dos campos do evento (igual ao SEP_CAMPO do wppapi)
@@ -103,6 +103,10 @@ type
     aeReconexao        ## a conexão DESTA ponta caiu e está sendo refeita (conectou = false) ou voltou (true)
     aeVideoParticipante ## G3: vídeo em grupo fixado automaticamente no participante `peer` (1º IDR)
     aeAvisoCodec       ## QL1: servidor negociou codec diferente de MLow (use_mlow_codec_v1=false)
+    aeSalaEspera       ## chamada por link: quem aguarda aprovação (texto = "admin;jid,pn,estado;...")
+    aeMao              ## mão levantada (texto "1") ou abaixada ("0") de `peer` (você incluído)
+    aeLimite           ## o servidor informou quantas pessoas cabem na chamada (texto = número, você incluído)
+    aeModeracao        ## resposta do servidor a silenciar/remover `peer` (texto = "mute"/"remove"; conectou = aceito)
 
   EventoChamada* = object
     acao*: AcaoEv
@@ -288,6 +292,10 @@ template TEXTO_SEM_CAMERA*: string =
   t("Nenhuma câmera encontrada.", "No camera found.", "No se encontró ninguna cámara.")
 template TEXTO_CAMERA_FALHOU*: string =
   t("Não foi possível usar a câmera. Ela pode estar em uso por outro programa.", "Couldn't use the camera. It may be in use by another program.", "No se pudo usar la cámara. Puede que otro programa la esté usando.")
+template TEXTO_CAMERA_GRUPO_VOZ*: string =
+  t("Esta chamada em grupo é só de voz: a câmera não liga nela. Para vídeo, crie um link de chamada de vídeo.",
+    "This group call is voice only: the camera can't be turned on. For video, create a video call link.",
+    "Esta llamada grupal es solo de voz: la cámara no se puede encender. Para video, crea un enlace de videollamada.")
 template TEXTO_VIDEO_INDISPONIVEL*: string =
   t("Esta versão do programa não faz ligação de vídeo.", "This version of the program doesn't make video calls.", "Esta versión del programa no hace videollamadas.")
 
@@ -411,6 +419,10 @@ type
     conectouEm*: float      ## epochTime da conexão (0 = ainda não conectou)
     reconectando*: bool     ## a conexão desta ponta caiu e a DLL está refazendo (aeReconexao)
     reentrada*: bool        ## entrando de novo numa chamada em grupo em andamento (aba Ligações)
+    porLink*: bool          ## entrando pela chamada de um link de chamada (aba Ligações)
+    naEspera*: bool         ## entrou pelo link de outra pessoa e aguarda o criador aprovar (sala de espera)
+    limite*: int            ## pessoas que cabem na chamada, você incluído (connected-limit; 0 = LIMITE_CHAMADA_GRUPO)
+    minhaMao*: bool         ## você está com a mão levantada (Alt+H)
 
 proc nomeExibido*(c: Chamada): string =
   if c.grupo and c.quem.len > 0 and c.quem != c.nome: c.nome & t(", iniciada por ", ", started by ", ", iniciada por ") & c.quem
@@ -419,9 +431,15 @@ proc nomeExibido*(c: Chamada): string =
 proc podeAtender*(c: Chamada): bool = c.ativa and c.direcao == dirEntrada and c.fase == faseRecebendo
 proc podeMudo*(c: Chamada): bool =
   c.ativa and c.fase in {faseChamando, faseTocando, faseConectando, faseEmLigacao}
+proc grupoSoDeVoz*(c: Chamada): bool =
+  ## Chamada em grupo (ou de link) de voz: o servidor decide o tipo pela lista e não há passagem a vídeo
+  ## (meowcaller: "group call is not a video call").
+  (c.grupo or c.porLink) and not c.video
+
 proc podeCamera*(c: Chamada): bool =
-  ## Em ligação sempre (voz pode passar a vídeo); antes de atender, só na chamada de vídeo feita.
-  c.ativa and (c.fase in {faseConectando, faseEmLigacao} or
+  ## Em ligação sempre (voz de duas pessoas pode passar a vídeo); antes de atender, só na chamada de vídeo
+  ## feita. Nunca na chamada em grupo de voz.
+  c.ativa and not grupoSoDeVoz(c) and (c.fase in {faseConectando, faseEmLigacao} or
                (c.video and c.direcao == dirSaida and c.fase in {faseChamando, faseTocando}))
 proc temVideo*(c: Chamada): bool = c.ativa and (c.camera or c.cameraOutro)
 proc podeSomPc*(c: Chamada): bool =
@@ -446,9 +464,13 @@ template ROTULO_ADICIONAR_PARTICIPANTE*: string =
 template ROTULO_ADICIONAR_A_LIGACAO*: string =
   t("Adicionar à ligação", "Add to the call", "Añadir a la llamada")
 
-proc vagasNaChamada*(participantes, outrosSemLista: int): int =
+proc limiteDaChamada*(c: Chamada): int =
+  ## O limite informado pelo servidor ou, antes de ele chegar, o padrão.
+  if c.limite > 0: c.limite else: LIMITE_CHAMADA_GRUPO
+
+proc vagasNaChamada*(participantes, outrosSemLista: int, limite = LIMITE_CHAMADA_GRUPO): int =
   ## Quantos ainda cabem: o limite menos você, quem já está na lista e, na 1:1 sem lista, a outra pessoa.
-  max(0, LIMITE_CHAMADA_GRUPO - 1 - participantes - outrosSemLista)
+  max(0, limite - 1 - participantes - outrosSemLista)
 
 type
   EstadoParticipante* = enum epLigando, epConectado,
@@ -456,11 +478,15 @@ type
 
   ParticipanteChamada* = object
     id*, pn*: string          ## jid (lid) e telefone (pn), sem aparelho
+    perfil*: string           ## nome que a pessoa definiu (perfil, ou o digitado por quem entra pelo navegador)
+    convidado*: bool          ## entrou pelo navegador, sem conta do WhatsApp: sem conversa nem bloqueio
     estado*: EstadoParticipante
     mudo*: bool
     local*: bool              ## convidado por aqui e ainda não confirmado pela lista do servidor
     desde*: float             ## epochTime do convite (local)
     entrouEm*: float          ## epochTime em que conectou (ou voltou); 0 = já estava antes de haver lista
+    maoLevantada*: bool       ## está com a mão levantada
+    ordemMao*: int            ## ordem em que levantou (1 = primeiro); 0 = mão abaixada
 
   TipoMudanca* = enum
     mpEntrouLigando, mpEntrou, mpAtendeu, mpSaiu, mpRecusou, mpNaoAtendeu, mpReconectando, mpVoltou
@@ -507,31 +533,88 @@ proc acharParticipante*(v: seq[ParticipanteChamada], id: string; pn = ""): int =
     if mesmoParticipante(p, id, pn): return i
   -1
 
+proc marcarMao*(v: var seq[ParticipanteChamada], i: int, levantada: bool): bool =
+  ## Levanta ou abaixa a mão de v[i]. Quem levanta vai para o fim da fila das mãos (ordem de chegada); quem
+  ## abaixa sai dela e volta ao lugar de antes na lista. true = mudou.
+  if i < 0 or i >= v.len or v[i].maoLevantada == levantada: return false
+  v[i].maoLevantada = levantada
+  if levantada:
+    var maior = 0
+    for p in v: maior = max(maior, p.ordemMao)
+    v[i].ordemMao = maior + 1
+  else: v[i].ordemMao = 0
+  true
+
+var
+  perfisNaChamada: Table[string, string]   ## chaveJid -> nome que a pessoa definiu (informado pela DLL)
+  aoNovoPerfil*: proc(chave, nome: string) {.nimcall.}   ## nome novo ou mudado: guardar no banco (janelachamada)
+
+proc lembrarPerfil*(id, pn, perfil: string) =
+  ## Guarda o nome que a pessoa definiu (perfil, ou o digitado por quem entra pelo navegador): a aba Ligações e
+  ## o registro mostram o nome depois que a chamada acaba, e também depois de reabrir o programa.
+  let p = perfil.strip()
+  if p.len == 0: return
+  for j in [id, pn]:
+    let k = chaveJid(j)
+    if k.len == 0 or perfisNaChamada.getOrDefault(k) == p: continue
+    perfisNaChamada[k] = p
+    if aoNovoPerfil != nil: aoNovoPerfil(k, p)
+
+proc carregarPerfis*(pares: openArray[(string, string)]) =
+  ## Os nomes guardados no banco (abertura da aba Ligações); não volta a gravá-los.
+  for (k, nome) in pares:
+    if k.len > 0 and nome.len > 0 and not perfisNaChamada.hasKey(k): perfisNaChamada[k] = nome
+
+proc perfilConhecido*(id, pn: string): string =
+  for j in [id, pn]:
+    if j.len > 0: result = perfisNaChamada.getOrDefault(chaveJid(j))
+    if result.len > 0: return
+
+proc ordemExibicao*(v: openArray[ParticipanteChamada]): seq[int] =
+  ## Índices de `v` na ordem da lista: mãos levantadas no topo, por ordem de chegada; depois os demais, na
+  ## ordem de sempre da chamada.
+  var maos: seq[tuple[ordem, i: int]]
+  for i, p in v:
+    if p.maoLevantada: maos.add (p.ordemMao, i)
+  maos.sort()
+  for m in maos: result.add m.i
+  for i, p in v:
+    if not p.maoLevantada: result.add i
+
 proc aplicarListaParticipantes*(v: var seq[ParticipanteChamada], texto: string,
                                 souEu: proc(id, pn: string): bool, agora = 0.0): seq[MudancaParticipante] =
-  ## Junta a lista da DLL ("jid,pn,estado;...") à da janela e devolve o que mudou (para falar).
+  ## Junta a lista da DLL ("jid,pn,estado,mão,nome,convidado;...") à da janela e devolve o que mudou (para falar).
+  ## Mão, nome e convidado são opcionais (DLL antiga manda só os três primeiros).
   ## Convidados locais só saem pela lista depois de aparecerem nela (ou pelo tempo, na janela).
   var vistos: seq[int]
   for item in texto.split(';'):
     let f = item.split(',')
     if f.len < 3 or f[0].len == 0: continue
     let (id, pn, classe) = (f[0], f[1], classeEstado(f[2]))
+    let mao = f.len >= 4 and f[3] == "1"
+    let perfil = if f.len >= 5: f[4].strip() else: ""
+    let convidado = f.len >= 6 and f[5] == "1"
+    lembrarPerfil(id, pn, perfil)
     if souEu != nil and souEu(id, pn): continue
     let i = acharParticipante(v, id, pn)
     case classe
     of ceLigando, ceConectado:
       let est = if classe == ceConectado: epConectado else: epLigando
       if i < 0:
-        let novo = ParticipanteChamada(id: id, pn: pn, estado: est,
+        let novo = ParticipanteChamada(id: id, pn: pn, perfil: perfil, convidado: convidado, estado: est,
                                        entrouEm: (if est == epConectado: agora else: 0.0))
         v.add novo
         vistos.add v.high
+        if mao: discard marcarMao(v, v.high, true)
         result.add MudancaParticipante(tipo: (if est == epConectado: mpEntrou else: mpEntrouLigando), p: novo)
       else:
         vistos.add i
+        discard marcarMao(v, i, mao)
         v[i].local = false
         v[i].id = id
         if pn.len > 0: v[i].pn = pn
+        if perfil.len > 0: v[i].perfil = perfil
+        if convidado: v[i].convidado = true
         if est == epConectado and v[i].estado == epLigando:
           v[i].estado = epConectado
           v[i].entrouEm = agora
@@ -589,6 +672,12 @@ proc deveAnunciar*(pr: PresencaChamada, m: MudancaParticipante, fase: Fase): boo
   m.tipo != mpEntrou or (fase in {faseConectando, faseEmLigacao} and entrouAgora(pr, m.p))
 
 proc rotuloParticipante*(nome: string, p: ParticipanteChamada, vendoVideo = false): string =
+  if p.maoLevantada and p.estado == epConectado:
+    # "João com a mão levantada, microfone ativado" / "..., silenciado".
+    result = nome & t(" com a mão levantada, ", " with hand raised, ", " con la mano levantada, ") &
+             (if p.mudo: t("silenciado", "muted", "silenciado") else: t("microfone ativado", "microphone on", "micrófono activado"))
+    if vendoVideo: result.add t(", vendo vídeo", ", viewing video", ", viendo video")
+    return
   result = nome & " — " & (case p.estado
                            of epLigando: t("Ligando...", "Calling...", "Llamando...")
                            of epReconectando: TEXTO_RECONECTANDO
@@ -643,8 +732,141 @@ proc deveFalarMudo*(p: ParticipanteChamada, conectouEm, mudouEm, agora: float): 
   ## conectar (`conectouEm`), os aparelhos mandam o estado em que já estavam: a lista mostra, mas não é troca.
   p.estado == epConectado and conectouEm > 0 and agora - max(p.entrouEm, max(conectouEm, mudouEm)) >= ESPERA_MUDO_SEG
 
+# ---- Administrador da chamada: silenciar e remover alguém (como no WhatsApp) ----
+proc rotuloSilenciar*(nome: string): string = t("Silenciar ", "Mute ", "Silenciar a ") & nome
+proc rotuloRemover*(nome: string): string = t("Remover ", "Remove ", "Quitar a ") & nome
+
+proc perguntaRemover*(nome: string): string =
+  t("Remover " & nome & " da chamada?", "Remove " & nome & " from the call?", "¿Quitar a " & nome & " de la llamada?")
+
+proc textoModeracaoEnviada*(acao, nome: string): string =
+  ## Logo depois de escolher no menu; a confirmação do servidor vem depois.
+  if acao == "remove": t("Removendo ", "Removing ", "Quitando a ") & nome & "."
+  else: t("Pedido para silenciar ", "Asked to mute ", "Se pidió silenciar a ") & nome & "."
+
+proc textoModeracaoFalhou*(acao, nome: string): string =
+  ## Recusa do servidor (só o administrador da chamada pode) ou falha ao enviar. Sem nome: genérico.
+  let quem = if nome.len > 0: " " & nome else: ""
+  if acao == "remove":
+    t("Não foi possível remover" & quem & ". Só o administrador da chamada pode remover.",
+      "Couldn't remove" & quem & ". Only the call admin can remove people.",
+      "No se pudo quitar" & (if nome.len > 0: " a " & nome else: "") & ". Solo el administrador de la llamada puede quitar.")
+  else:
+    t("Não foi possível silenciar" & quem & ".", "Couldn't mute" & quem & ".",
+      "No se pudo silenciar" & (if nome.len > 0: " a " & nome else: "") & ".")
+
+proc textoRemovidoDaChamada*(nome: string): string =
+  nome & t(" foi removido da chamada.", " was removed from the call.", " fue quitado de la llamada.")
+
 proc textoMudoParticipante*(nome: string, mudo: bool): string =
   if mudo: nome & t(" silenciado.", " muted.", " silenciado.") else: nome & t(" ativou o microfone.", " turned the microphone on.", " activó el micrófono.")
+
+# ==============================================================================
+# Mão levantada (Alt+H) e chamada por link: sala de espera ("Aguardando aprovação")
+# ==============================================================================
+const
+  ROTULO_ATALHO_MAO* = "Alt H"                 ## na janela da ligação: levantar / abaixar a mão
+  ROTULO_ATALHO_APROVAR* = "Control A"         ## na lista "Aguardando aprovação": aprova quem está selecionado
+  ROTULO_ATALHO_APROVAR_TODOS* = "Control Shift A"
+  ROTULO_ATALHO_RECUSAR_ENTRADA* = "Control R"   ## na lista "Aguardando aprovação": recusa quem está selecionado (ou Delete)
+
+template ROTULO_AGUARDANDO*: string =
+  t("Aguardando aprovação", "Waiting for approval", "Esperando aprobación")
+
+proc textoMao*(nome: string, levantou: bool): string =
+  if levantou: nome & t(" levantou a mão.", " raised their hand.", " levantó la mano.")
+  else: nome & t(" abaixou a mão.", " lowered their hand.", " bajó la mano.")
+
+proc rotuloBotaoMao*(levantada: bool): string =
+  ## Botão da janela da chamada (antes de Encerrar): o que ele vai fazer.
+  if levantada: t("Abaixar a mão", "Lower hand", "Bajar la mano")
+  else: t("Levantar a mão", "Raise hand", "Levantar la mano")
+
+proc textoMinhaMao*(levantada: bool): string =
+  if levantada: t("Você levantou a mão.", "You raised your hand.", "Levantaste la mano.")
+  else: t("Você abaixou a mão.", "You lowered your hand.", "Bajaste la mano.")
+
+type PessoaEspera* = object
+  id*, pn*: string     ## jid (lid) e telefone de quem pediu para entrar
+  perfil*: string      ## nome que a pessoa definiu (quem vem pelo navegador digita um nome)
+
+proc saiuDaEspera(estado: string): bool =
+  ## Estados do servidor (meowcaller WaitingRoomUser.State) de quem já não espera: entrou, foi recusado ou saiu.
+  let e = estado.toLowerAscii()
+  ## Log de 19/12: depois de recusar, o servidor manda "waiting_room_terminated".
+  for p in ["admit", "approv", "accept", "connected", "den", "reject", "declin", "left", "leave", "remov", "cancel",
+            "terminat", "expir", "timeout"]:
+    if p in e: return true
+
+proc lerSalaEspera*(texto: string, admin, euNaEspera: var bool): seq[PessoaEspera] =
+  ## Evento "waiting" da DLL: "admin,espera;jid,pn,estado,nome;..." (nome opcional). `euNaEspera` = você aguarda o criador aprovar
+  ## (DLL antiga manda só "admin": fica false). Só quem ainda aguarda, sem repetir a mesma pessoa.
+  let partes = texto.split(';')
+  let flags = if partes.len > 0: partes[0].split(',') else: @[]
+  admin = flags.len > 0 and flags[0] == "1"
+  euNaEspera = flags.len > 1 and flags[1] == "1"
+  for item in partes[1 .. ^1]:
+    let f = item.split(',')
+    if f.len < 3 or f[0].len == 0 or saiuDaEspera(f[2]): continue
+    var repetido = false
+    for p in result:
+      if chaveJid(p.id) == chaveJid(f[0]): repetido = true
+    let perfil = if f.len > 3: f[3].strip() else: ""
+    lembrarPerfil(f[0], f[1], perfil)
+    if not repetido: result.add PessoaEspera(id: f[0], pn: f[1], perfil: perfil)
+
+proc lerSalaEspera*(texto: string, admin: var bool): seq[PessoaEspera] =
+  var euNaEspera = false
+  lerSalaEspera(texto, admin, euNaEspera)
+
+proc nomePeloPerfil*(perfil, pn: string): string =
+  ## Quem não está salvo, como o WhatsApp mostra: "~Ana +55 11 99999-9999"; sem telefone (lid, ou convidado
+  ## do navegador, que não tem conta), só "~Ana". Vazio = sem nome definido.
+  let fone = if pn.len > 0 and not pn.endsWith("@lid"): pn.split('@')[0] else: ""
+  remetenteGrupo(identidade("", perfil, fone))
+
+template TEXTO_AGUARDANDO_HOST*: string =
+  t("Aguardando o criador da chamada aprovar sua entrada.", "Waiting for the call creator to let you in.",
+    "Esperando que el creador de la llamada apruebe tu entrada.")
+
+template TEXTO_ENTRADA_APROVADA*: string =
+  t("Sua entrada foi aprovada. Entrando na chamada.", "You were let in. Joining the call.", "Tu entrada fue aprobada. Entrando en la llamada.")
+
+template TEXTO_ENTRADA_NAO_APROVADA*: string =
+  t("Sua entrada não foi aprovada, ou a chamada terminou.", "You weren't let in, or the call ended.",
+    "Tu entrada no fue aprobada, o la llamada terminó.")
+
+proc novasNaEspera*(antes, agora: openArray[PessoaEspera]): seq[PessoaEspera] =
+  ## Quem chegou à sala de espera desde a última lista (para o som e a fala).
+  for p in agora:
+    var ja = false
+    for a in antes:
+      if chaveJid(a.id) == chaveJid(p.id): ja = true
+    if not ja: result.add p
+
+proc textoPedidosEntrada*(novos: openArray[string], total: int): string =
+  ## Uma pessoa nova: "João pediu para entrar na chamada."; várias juntas: "3 pessoas aguardando aprovação."
+  if novos.len == 0: ""
+  elif novos.len == 1 and total <= 1: novos[0] & t(" pediu para entrar na chamada.", " asked to join the call.", " pidió entrar en la llamada.")
+  elif novos.len == 1: novos[0] & t(" pediu para entrar na chamada. ", " asked to join the call. ", " pidió entrar en la llamada. ") &
+                         $total & t(" pessoas aguardando aprovação.", " people waiting for approval.", " personas esperando aprobación.")
+  else: $total & t(" pessoas aguardando aprovação.", " people waiting for approval.", " personas esperando aprobación.")
+
+proc textoAprovacao*(nome: string, aprovou: bool): string =
+  if aprovou: nome & t(" aprovado para entrar.", " approved to join.", " aprobado para entrar.")
+  else: nome & t(" recusado.", " declined.", " rechazado.")
+
+proc textoAprovouTodos*(aprovados, ficaram: int): string =
+  ## Ctrl+Shift+A: aprova quantos couberem na chamada.
+  result = (if aprovados == 1: t("1 pessoa aprovada.", "1 person approved.", "1 persona aprobada.")
+            else: $aprovados & t(" pessoas aprovadas.", " people approved.", " personas aprobadas."))
+  if ficaram > 0:
+    result.add t(" A chamada está cheia: ", " The call is full: ", " La llamada está llena: ") & $ficaram &
+               (if ficaram == 1: t(" continua aguardando.", " is still waiting.", " sigue esperando.")
+                else: t(" continuam aguardando.", " are still waiting.", " siguen esperando."))
+
+template TEXTO_CHAMADA_CHEIA*: string =
+  t("A chamada está cheia. Ninguém mais pode entrar agora.", "The call is full. No one else can join right now.", "La llamada está llena. Nadie más puede entrar ahora.")
 
 proc listarNomes*(nomes: openArray[string]): string =
   ## "Ana", "Ana e Bia", "Ana, Bia e Caio".
@@ -856,6 +1078,25 @@ proc traduzirEventoNeonize*(n: EventoNeonizeCh, c: Chamada, agora: float): seq[E
     ev.video = true
     ev.camera = true
     result.add ev
+  of "waiting":
+    ev.acao = aeSalaEspera
+    ev.texto = n.detalhe
+    result.add ev
+  of "hand":
+    ev.acao = aeMao
+    ev.peer = n.peer
+    ev.texto = n.detalhe
+    result.add ev
+  of "moderation_ok", "moderation_failed":
+    ev.acao = aeModeracao
+    ev.peer = n.peer
+    ev.texto = n.detalhe
+    ev.conectou = n.nome == "moderation_ok"
+    result.add ev
+  of "limit":
+    ev.acao = aeLimite
+    ev.texto = n.detalhe
+    result.add ev
   of "codec_warn":
     ev.acao = aeAvisoCodec
     ev.texto = textoAvisoCodec(n.detalhe)
@@ -910,6 +1151,7 @@ proc pessoasDaChamadaAtiva*(lista: string): seq[tuple[id, pn: string]] =
   for item in lista.split(';'):
     let f = item.split(',')
     if f.len < 3 or f[0].len == 0: continue
+    if f.len >= 5: lembrarPerfil(f[0], f[1], f[4])   # o nome serve também a quem esperava ou saiu
     if classeEstado(f[2]) != ceConectado: continue
     var repetido = false
     for p in result:

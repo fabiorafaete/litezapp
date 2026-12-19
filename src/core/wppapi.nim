@@ -11,6 +11,7 @@ import registroligacoes                     # registro das ligações (aba Liga�
 import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from linkregras import extrairLinks
+import linkswhatsapp, convites
 from regras_player import InfoVideo, analisarVideo, limparTitulo
 from anexos import mimeParaEnvio, mimePorExt, tamanhoTexto, limiteDe, categoriaDe, tipoDeEnvio
 export registro
@@ -42,6 +43,7 @@ include "wpp_conversas_cmd.inc"
 include "wpp_grupos.inc"
 include "wpp_canais.inc"
 include "wpp_ligacoes.inc"
+include "wpp_convites.inc"
 include "wpp_status.inc"
 
 proc cmdSair(e: var Estado) =
@@ -229,6 +231,15 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_ADICIONAR: cmdChamadaAdicionar(e, s)
         of CMD_CHAMADA_ENTRAR: cmdChamadaEntrar(e, s)
         of CMD_LIGACOES_GRAVAR: cmdLigacoesGravar(s)
+        of CMD_LINK_CHAMADA_CRIAR: cmdLinkChamadaCriar(e, s)
+        of CMD_LINK_CHAMADA_ENTRAR: cmdLinkChamadaEntrar(e, s)
+        of CMD_CHAMADA_APROVAR: cmdChamadaAprovar(e, s)
+        of CMD_CHAMADA_MAO: cmdChamadaMao(e, s)
+        of CMD_LIGACAO_REMOVER: cmdLigacaoRemover(s)
+        of CMD_PERFIL_LIGACAO: cmdPerfilLigacao(s)
+        of CMD_CHAMADA_MODERAR: cmdChamadaModerar(s)
+        of CMD_LINK_WHATSAPP: cmdLinkWhatsApp(e, s)
+        of CMD_GRUPO_ENTRAR_LINK: cmdGrupoEntrarLink(e, s)
         of CMD_MINHA_PRESENCA: cmdMinhaPresenca(e, s)
         of CMD_SAIR: cmdSair(e)
         of CMD_ATUALIZAR:
