@@ -111,3 +111,79 @@ index 687ab80..4e8d528 100644
  		case waE2E.ProtocolMessage_MESSAGE_EDIT:
  			if msg.ProtocolMessage.EditedMessage != nil {
  				return types.EditAttributeMessageEdit
+diff --git a/upload.go b/upload.go
+index 9894fb6..9803831 100644
+--- a/upload.go
++++ b/upload.go
+@@ -21,6 +21,7 @@ import (
+ 	"net/url"
+ 	"os"
+ 	"strings"
++	"time"
+ 
+ 	"go.mau.fi/util/random"
+ 
+@@ -291,18 +292,52 @@ func (cli *Client) rawUpload(ctx context.Context, dataToUpload io.Reader, upload
+ 		req.Header.Set("User-Agent", userAgent)
+ 	}
+ 
+-	httpResp, err := cli.mediaHTTP.Do(req)
+-	if err != nil {
+-		err = fmt.Errorf("failed to execute request: %w", err)
+-	} else if httpResp.StatusCode != http.StatusOK {
+-		err = fmt.Errorf("upload failed with status code %d", httpResp.StatusCode)
+-	} else if err = json.NewDecoder(httpResp.Body).Decode(&resp); err != nil {
+-		err = fmt.Errorf("failed to parse upload response: %w", err)
+-	}
+-	if httpResp != nil {
+-		_ = httpResp.Body.Close()
++	// A seekable body lets us safely retry after a network-level failure (the request
++	// never reached the server, so nothing was double-applied there); a non-seekable
++	// reader may already be partially consumed, so it only gets the one attempt.
++	seeker, canRetry := dataToUpload.(io.Seeker)
++	const maxAttempts = 3
++	backoffs := [maxAttempts - 1]time.Duration{time.Second, 2500 * time.Millisecond}
++
++	for attempt := 0; ; attempt++ {
++		var httpResp *http.Response
++		httpResp, err = cli.mediaHTTP.Do(req)
++		if err != nil {
++			err = fmt.Errorf("failed to execute request: %w", err)
++		} else if httpResp.StatusCode != http.StatusOK {
++			err = fmt.Errorf("upload failed with status code %d", httpResp.StatusCode)
++			_ = httpResp.Body.Close()
++			return err
++		} else {
++			if err = json.NewDecoder(httpResp.Body).Decode(&resp); err != nil {
++				err = fmt.Errorf("failed to parse upload response: %w", err)
++			}
++			_ = httpResp.Body.Close()
++			return err
++		}
++
++		if !canRetry || attempt >= maxAttempts-1 {
++			return err
++		}
++		select {
++		case <-ctx.Done():
++			return err
++		case <-time.After(backoffs[attempt]):
++		}
++		if _, seekErr := seeker.Seek(0, io.SeekStart); seekErr != nil {
++			return err
++		}
++		req, err = http.NewRequestWithContext(ctx, http.MethodPost, uploadURL.String(), dataToUpload)
++		if err != nil {
++			return fmt.Errorf("failed to prepare request: %w", err)
++		}
++		req.ContentLength = int64(uploadSize)
++		req.Header.Set("Origin", cli.getMediaOrigin())
++		req.Header.Set("Referer", cli.getMediaOrigin()+"/")
++		if userAgent := cli.getUserAgent(); userAgent != "" {
++			req.Header.Set("User-Agent", userAgent)
++		}
+ 	}
+-	return err
+ }
+ 
+ // DeleteMedia deletes the media at the given direct path from WhatsApp servers.

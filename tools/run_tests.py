@@ -3,9 +3,12 @@
     python tools/run_tests.py              run everything
     python tools/run_tests.py status rede  run only tests whose name contains one of the words
 
+LITEZAPP_TEST_JOBS sets how many tests build and run at the same time (default: half of the processors).
+
 Each test runs with its own temporary LOCALAPPDATA and APPDATA, so it never touches real user data.
 Exit code 0 means every test passed.
 """
+import concurrent.futures
 import os
 import pathlib
 import subprocess
@@ -39,6 +42,12 @@ def run_test(source: pathlib.Path, cache: pathlib.Path) -> tuple[bool, str]:
         return run.returncode == 0, run.stdout + run.stderr
 
 
+def timed_test(source: pathlib.Path, cache: pathlib.Path) -> tuple[bool, str, float]:
+    start = time.time()
+    ok, output = run_test(source, cache)
+    return ok, output, time.time() - start
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     words = sys.argv[1:]
@@ -49,14 +58,17 @@ def main() -> int:
         return 2
     cache = pathlib.Path(tempfile.gettempdir()) / "litezapp_tests"
     cache.mkdir(exist_ok=True)
+    jobs = int(os.environ.get("LITEZAPP_TEST_JOBS") or max(1, (os.cpu_count() or 2) // 2))
     failed = []
-    for source in tests:
-        start = time.time()
-        ok, output = run_test(source, cache)
-        print(f"{'ok  ' if ok else 'FAIL'} {source.stem} ({time.time() - start:.0f} s)", flush=True)
-        if not ok:
-            failed.append(source.stem)
-            print(output[-4000:], flush=True)
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        running = {pool.submit(timed_test, source, cache): source for source in tests}
+        for done in concurrent.futures.as_completed(running):
+            name = running[done].stem
+            ok, output, seconds = done.result()
+            print(f"{'ok  ' if ok else 'FAIL'} {name} ({seconds:.0f} s)", flush=True)
+            if not ok:
+                failed.append(name)
+                print(output[-4000:], flush=True)
     print(f"\n{len(tests) - len(failed)} of {len(tests)} passed."
           + (f" Failed: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0

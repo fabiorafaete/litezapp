@@ -1,12 +1,18 @@
-"""Mudancas do LiteZapp nos arquivos oficiais. Nao faz commit, push nem altera a pasta atual.
+"""Track LiteZapp's changes to the official Neonize, meowcaller and whatsmeow files.
 
-  python litezapp_patches.py exportar                 regrava os .patch desta pasta
-  python litezapp_patches.py conferir                 oficial + .patch == arquivos atuais?
-  python litezapp_patches.py atualizar COMMIT PASTA   monta em PASTA (nova) o meowcaller de COMMIT com as nossas mudancas
+  python litezapp_patches.py check                 official code + .patch == current files?
+  python litezapp_patches.py export                rewrite the .patch files in this folder
+  python litezapp_patches.py update COMMIT FOLDER  build in FOLDER (new) the meowcaller of COMMIT with our changes
 
-Os arquivos litezapp_* sao so nossos: nao precisam de patch. Explicacao em ../README_LITEZAPP_DLL.md.
+The official code comes from the commits pinned in upstream.json, kept in a cache outside the repository. The history
+of this repository is never used as a base: it already contains our changes.
+Nothing here commits, pushes or changes the current folders, except `export`, which writes the .patch files.
+
+litezapp_* files are entirely ours and need no patch. See ../README_LITEZAPP_DLL.md.
 """
 import io
+import json
+import os
 import pathlib
 import re
 import shutil
@@ -15,161 +21,192 @@ import sys
 import tarfile
 import tempfile
 
-AQUI = pathlib.Path(__file__).resolve().parent
-MEOW = AQUI.parent
-NEONIZE = MEOW.parent
+HERE = pathlib.Path(__file__).resolve().parent
+MEOWCALLER = HERE.parent
+NEONIZE = MEOWCALLER.parent
+GONEONIZE = NEONIZE / "goneonize"
 WHATSMEOW = NEONIZE / "whatsmeow-lz"
-PROPRIOS = {"go.mod", "go.sum"}  # do LiteZapp: copiados, nunca mesclados
+UPSTREAM = json.loads((HERE / "upstream.json").read_text(encoding="utf-8"))
+OURS = {"go.mod", "go.sum"}  # LiteZapp keeps its own: copied, never merged
 
 
-def rodar(*cmd, cwd=None, codigos=(0,), entrada=None):
-    r = subprocess.run([str(c) for c in cmd], cwd=cwd, input=entrada, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if r.returncode not in codigos:
-        sys.exit(f"ERRO em {' '.join(map(str, cmd))}\n{r.stderr.decode(errors='replace')}")
-    return r
+def run(*cmd, cwd=None, codes=(0,), stdin=None):
+    result = subprocess.run([str(c) for c in cmd], cwd=cwd, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in codes:
+        sys.exit(f"ERROR in {' '.join(map(str, cmd))}\n{result.stderr.decode(errors='replace')}")
+    return result
 
 
 def git(*args, cwd, **kw):
-    return rodar("git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", *args, cwd=cwd, **kw).stdout
+    return run("git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", *args, cwd=cwd, **kw).stdout
 
 
-def extrair(repo, commit, destino, *caminhos):
-    with tarfile.open(fileobj=io.BytesIO(git("archive", commit, *caminhos, cwd=repo))) as t:
-        t.extractall(destino, filter="data")
+def cache_dir():
+    base = os.environ.get("LITEZAPP_UPSTREAM_CACHE")
+    path = pathlib.Path(base) if base else pathlib.Path(tempfile.gettempdir()) / "litezapp-upstream"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
-def trocar_imports(raiz):
-    """O meowcaller oficial usa o hypermeow; o goneonize usa o whatsmeow."""
-    for f in raiz.rglob("*.go"):
-        b = f.read_bytes()
-        n = b.replace(b"github.com/polymorfa/hypermeow", b"go.mau.fi/whatsmeow")
-        if n != b:
-            f.write_bytes(n)
+def official_repo(name, commit):
+    """Bare clone of the official repository, guaranteed to contain `commit`."""
+    url = UPSTREAM[name]["url"]
+    repo = cache_dir() / f"{name}.git"
+    if not repo.is_dir():
+        run("git", "clone", "--quiet", "--bare", url, repo)
+    known = run("git", "cat-file", "-e", f"{commit}^{{commit}}", cwd=repo, codes=range(0, 256)).returncode == 0
+    if not known:
+        git("fetch", "--quiet", url, "+refs/heads/*:refs/heads/*", "--tags", cwd=repo)
+    return repo
 
 
-def texto(p):
-    return p.read_bytes().replace(b"\r\n", b"\n")
+def extract(name, commit, target, *paths):
+    repo = official_repo(name, commit)
+    with tarfile.open(fileobj=io.BytesIO(git("archive", commit, *paths, cwd=repo))) as archive:
+        archive.extractall(target, filter="data")
 
 
-def base_whatsmeow(destino):
-    versao = re.search(r"go\.mau\.fi/whatsmeow (v\S+)", (NEONIZE / "goneonize/go.mod").read_text(encoding="utf8")).group(1)
-    cache = rodar("go", "env", "GOMODCACHE").stdout.decode().strip()
-    origem = pathlib.Path(cache) / "go.mau.fi" / f"whatsmeow@{versao}"
-    if not origem.is_dir():
-        sys.exit(f"whatsmeow {versao} nao esta no cache do Go ({origem})")
-    for f in origem.rglob("*"):
-        if f.is_file():
-            d = destino / f.relative_to(origem)
-            d.parent.mkdir(parents=True, exist_ok=True)
-            d.write_bytes(f.read_bytes())
+def replace_imports(root):
+    """The official meowcaller uses hypermeow; goneonize uses whatsmeow."""
+    for path in root.rglob("*.go"):
+        before = path.read_bytes()
+        after = before.replace(b"github.com/polymorfa/hypermeow", b"go.mau.fi/whatsmeow")
+        if after != before:
+            path.write_bytes(after)
 
 
-def partes(tmp):
-    """(nome do patch, pasta atual, base oficial) de cada biblioteca."""
-    m, n, w = (tmp / x for x in ("meow", "neonize", "whatsmeow"))
-    for p in (m, n, w):
-        p.mkdir()
-    extrair(MEOW, "HEAD", m)
-    trocar_imports(m)
-    extrair(NEONIZE, "HEAD", n, "goneonize")
-    base_whatsmeow(w)
-    return [("meowcaller", MEOW, m), ("goneonize", NEONIZE / "goneonize", n / "goneonize"), ("whatsmeow", WHATSMEOW, w)]
+def lf(path):
+    return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def diferentes(atual, base):
-    """Arquivos oficiais que mudaram; um oficial apagado aqui e erro."""
+def extract_whatsmeow(target):
+    go_mod = (GONEONIZE / "go.mod").read_text(encoding="utf-8")
+    version = re.search(r"go\.mau\.fi/whatsmeow (v\S+)", go_mod).group(1)
+    with tempfile.TemporaryDirectory() as outside:  # outside any module, so go.mod is never touched
+        info = json.loads(run("go", "mod", "download", "-json", f"go.mau.fi/whatsmeow@{version}", cwd=outside).stdout)
+    source = pathlib.Path(info["Dir"])
+    for path in source.rglob("*"):
+        if path.is_file():
+            copy = target / path.relative_to(source)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(path.read_bytes())
+
+
+def libraries(tmp):
+    """(patch name, current folder, official base) of each library."""
+    meow, neonize, whatsmeow = (tmp / n for n in ("meow", "neonize", "whatsmeow"))
+    for path in (meow, neonize, whatsmeow):
+        path.mkdir()
+    extract("meowcaller", UPSTREAM["meowcaller"]["commit"], meow)
+    replace_imports(meow)
+    extract("neonize", UPSTREAM["neonize"]["commit"], neonize, "goneonize")
+    extract_whatsmeow(whatsmeow)
+    return [("meowcaller", MEOWCALLER, meow), ("goneonize", GONEONIZE, neonize / "goneonize"),
+            ("whatsmeow", WHATSMEOW, whatsmeow)]
+
+
+def changed(current, base):
+    """Official files that differ; an official file missing here is an error."""
     out = []
-    for f in sorted(base.rglob("*")):
-        rel = f.relative_to(base)
-        if f.is_dir():
+    for path in sorted(base.rglob("*")):
+        if path.is_dir():
             continue
-        if not (atual / rel).is_file():
-            sys.exit(f"arquivo oficial ausente: {atual / rel}")
-        if texto(atual / rel) != texto(f):
+        rel = path.relative_to(base)
+        if not (current / rel).is_file():
+            sys.exit(f"official file missing: {current / rel}")
+        if lf(current / rel) != lf(path):
             out.append(rel)
     return out
 
 
-def gerar(tmp, nome, atual, base):
-    a, b = tmp / f"{nome}-d" / "a", tmp / f"{nome}-d" / "b"
-    for rel in diferentes(atual, base):
-        for raiz, origem in ((a, base), (b, atual)):
-            d = raiz / rel
-            d.parent.mkdir(parents=True, exist_ok=True)
-            d.write_bytes(texto(origem / rel))
+def make_patch(tmp, name, current, base):
+    a, b = tmp / f"{name}-d" / "a", tmp / f"{name}-d" / "b"
+    for rel in changed(current, base):
+        for root, source in ((a, base), (b, current)):
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(lf(source / rel))
     if not a.exists():
         return b""
-    return git("diff", "--no-index", "--no-prefix", "--no-color", "a", "b", cwd=a.parent, codigos=(0, 1))
+    return git("diff", "--no-index", "--no-prefix", "--no-color", "a", "b", cwd=a.parent, codes=(0, 1))
 
 
-def exportar(tmp):
-    for nome, atual, base in partes(tmp):
-        patch = gerar(tmp, nome, atual, base)
-        (AQUI / f"{nome}.patch").write_bytes(patch)
-        print(f"{nome}.patch: {patch.count(b'diff --git ')} arquivos")
+def export(tmp):
+    patches = {name: make_patch(tmp, name, current, base) for name, current, base in libraries(tmp)}
+    empty = [name for name, patch in patches.items() if not patch and (HERE / f"{name}.patch").stat().st_size]
+    if empty:  # every library has changes today: an empty result means a wrong base
+        sys.exit(f"ERROR: the new patch of {', '.join(empty)} is empty. Nothing was written.")
+    for name, patch in patches.items():
+        (HERE / f"{name}.patch").write_bytes(patch)
+        print(f"{name}.patch: {patch.count(b'diff --git ')} files")
 
 
-def conferir(tmp):
+def check(tmp):
     ok = True
-    for nome, atual, base in partes(tmp):
+    for name, current, base in libraries(tmp):
         git("init", "-q", cwd=base)
-        patch = (AQUI / f"{nome}.patch").read_bytes()
-        for f in base.rglob("*"):  # compara e aplica sempre com fim de linha LF
-            if f.is_file() and ".git" not in f.parts and b"\0" not in f.read_bytes()[:8000]:
-                f.write_bytes(texto(f))
+        patch = (HERE / f"{name}.patch").read_bytes()
+        for path in base.rglob("*"):  # always compare and apply with LF line endings
+            if path.is_file() and ".git" not in path.relative_to(base).parts and b"\0" not in path.read_bytes()[:8000]:
+                path.write_bytes(lf(path))
         if patch:
-            git("apply", "--whitespace=nowarn", "-p1", "-", cwd=base, entrada=patch)
+            git("apply", "--whitespace=nowarn", "-p1", "-", cwd=base, stdin=patch)
         shutil.rmtree(base / ".git", onexc=lambda fn, p, _: (pathlib.Path(p).chmod(0o700), fn(p)))
-        resto = diferentes(atual, base)
-        ok &= not resto
-        print(f"{nome}: " + ("OK" if not resto else "DIFERENTE, rode 'exportar': " + ", ".join(map(str, resto))))
+        rest = changed(current, base)
+        ok &= not rest
+        print(f"{name}: " + ("OK" if not rest else "DIFFERENT, run 'export': " + ", ".join(map(str, rest))))
     sys.exit(0 if ok else 1)
 
 
-def atualizar(tmp, commit, pasta):
-    novo = pathlib.Path(pasta).resolve()
-    if novo.exists():
-        sys.exit(f"{novo} ja existe; escolha uma pasta nova")
-    velho = tmp / "velho"
-    velho.mkdir()
-    extrair(MEOW, "HEAD", velho)
-    trocar_imports(velho)
-    novo.mkdir(parents=True)
-    extrair(MEOW, commit, novo)
-    trocar_imports(novo)
-    conflitos = []
-    for rel in diferentes(MEOW, velho):
-        destino = novo / rel
-        if rel.name in PROPRIOS:
-            shutil.copyfile(MEOW / rel, destino)
+def our_files(base):
+    """Tracked and new files of the current meowcaller that do not exist in the official base."""
+    listed = git("ls-files", "-co", "--exclude-standard", "-z", cwd=MEOWCALLER).decode().split("\0")
+    return [rel for rel in listed if rel and (MEOWCALLER / rel).is_file() and not (base / rel).exists()]
+
+
+def update(tmp, commit, folder):
+    new = pathlib.Path(folder).resolve()
+    if new.exists():
+        sys.exit(f"{new} already exists; choose a new folder")
+    old = tmp / "old"
+    old.mkdir()
+    extract("meowcaller", UPSTREAM["meowcaller"]["commit"], old)
+    replace_imports(old)
+    new.mkdir(parents=True)
+    extract("meowcaller", commit, new)
+    replace_imports(new)
+    conflicts = []
+    for rel in changed(MEOWCALLER, old):
+        target = new / rel
+        if rel.name in OURS:
+            shutil.copyfile(MEOWCALLER / rel, target)
             continue
-        if not destino.is_file():
-            conflitos.append(f"{rel} (nao existe mais no oficial)")
+        if not target.is_file():
+            conflicts.append(f"{rel} (no longer exists in the official code)")
             continue
-        nosso, antigo = tmp / "nosso", tmp / "antigo"
-        nosso.write_bytes(texto(MEOW / rel))
-        antigo.write_bytes(texto(velho / rel))
-        destino.write_bytes(texto(destino))
-        r = rodar("git", "merge-file", "-p", "-L", "litezapp", "-L", "base", "-L", "oficial novo", nosso, antigo, destino,
-                  codigos=range(0, 128))
-        destino.write_bytes(r.stdout)
-        if r.returncode:
-            conflitos.append(f"{rel} ({r.returncode} trechos)")
-    nossos = git("ls-files", "-o", "--exclude-standard", "-z", cwd=MEOW).decode().split("\0")
-    for rel in filter(None, nossos):
-        if (novo / rel).exists():
-            conflitos.append(f"{rel} (o oficial passou a ter um arquivo com este nome)")
+        mine, base = tmp / "mine", tmp / "base"
+        mine.write_bytes(lf(MEOWCALLER / rel))
+        base.write_bytes(lf(old / rel))
+        target.write_bytes(lf(target))
+        merged = run("git", "merge-file", "-p", "-L", "litezapp", "-L", "base", "-L", "new official", mine, base, target,
+                     codes=range(0, 128))
+        target.write_bytes(merged.stdout)
+        if merged.returncode:
+            conflicts.append(f"{rel} ({merged.returncode} conflicts)")
+    for rel in our_files(old):
+        if (new / rel).exists():
+            conflicts.append(f"{rel} (the official code now has a file with this name)")
             continue
-        (novo / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(MEOW / rel, novo / rel)
-    print(f"montado em {novo}")
-    print("CONFLITOS, procure por <<<<<<< :\n  " + "\n  ".join(conflitos) if conflitos else "sem conflitos")
+        (new / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(MEOWCALLER / rel, new / rel)
+    print(f"built in {new}")
+    print("CONFLICTS, search for <<<<<<< :\n  " + "\n  ".join(conflicts) if conflicts else "no conflicts")
 
 
 if __name__ == "__main__":
-    acao, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    acoes = {"exportar": (exportar, 0), "conferir": (conferir, 0), "atualizar": (atualizar, 2)}
-    if acao not in acoes or len(args) != acoes[acao][1]:
+    action, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    actions = {"export": (export, 0), "check": (check, 0), "update": (update, 2)}
+    if action not in actions or len(args) != actions[action][1]:
         sys.exit(__doc__)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
-        acoes[acao][0](pathlib.Path(t), *args)
+        actions[action][0](pathlib.Path(t), *args)

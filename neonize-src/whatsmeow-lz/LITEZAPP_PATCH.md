@@ -15,4 +15,7 @@ Mudanças (todas marcadas com "LiteZapp"):
 4. notification.go, `handleMexNotification`: repassa o aviso de que uma mensagem agendada saiu ou foi recusada, e a chave das
    que outras pessoas agendaram para cá (`litezapp_agendada.go` e `types/events/litezapp_agendada.go`, arquivos nossos).
 
+5. upload.go, `rawUpload`: até 3 tentativas quando a rede falha antes da resposta, só com corpo que dá para reler
+   (`io.Seeker`). Resposta de erro do servidor não é repetida.
+
 Ao atualizar o whatsmeow: copie a versão nova para cá e reaplique as partes marcadas com "LiteZapp".

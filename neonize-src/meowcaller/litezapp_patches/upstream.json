@@ -1,0 +1,10 @@
+{
+  "neonize": {
+    "url": "https://github.com/krypton-byte/neonize.git",
+    "commit": "7bf22fc42e6f0c7e73df6694811148cb98d4cb31"
+  },
+  "meowcaller": {
+    "url": "https://github.com/purpshell/meowcaller.git",
+    "commit": "59cb69003f2b08f104786cb2d36c94f59e792eaa"
+  }
+}
