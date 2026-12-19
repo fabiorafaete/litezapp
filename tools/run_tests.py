@@ -9,6 +9,7 @@ Each test runs with its own temporary LOCALAPPDATA and APPDATA, so it never touc
 Exit code 0 means every test passed.
 """
 import concurrent.futures
+import hashlib
 import os
 import pathlib
 import subprocess
@@ -56,7 +57,9 @@ def main() -> int:
     if not tests:
         print("No test matches.")
         return 2
-    cache = pathlib.Path(tempfile.gettempdir()) / "litezapp_tests"
+    # One folder per checkout: two worktrees testing at once would delete each other's object files.
+    checkout = hashlib.sha1(str(ROOT).lower().encode()).hexdigest()[:8]
+    cache = pathlib.Path(tempfile.gettempdir()) / f"litezapp_tests_{checkout}"
     cache.mkdir(exist_ok=True)
     jobs = int(os.environ.get("LITEZAPP_TEST_JOBS") or max(1, (os.cpu_count() or 2) // 2))
     failed = []
