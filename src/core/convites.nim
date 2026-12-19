@@ -122,7 +122,7 @@ proc linhasPreviaCanal*(p: PreviaCanal): seq[string] =
 proc textoFalhaComum(e: string): string =
   ## Falhas que não dependem do tipo de link. Vazio = não é uma delas.
   if "timeout" in e or "deadline" in e: t("O WhatsApp não respondeu. Verifique a internet.", "WhatsApp didn't respond. Check your internet connection.", "WhatsApp no respondió. Revisa tu conexión a internet.")
-  elif "não está conectado" in e or "not connected" in e or "nao inicializado" in e: t("O WhatsApp não está conectado.", "WhatsApp isn't connected.", "WhatsApp no está conectado.")
+  elif "não está conectado" in e or "not connected" in e or "nao inicializado" in e: t("O WhatsApp não está conectado.", "WhatsApp isn't connected.", "WhatsApp no está conectado.")   # i18n-ok: matches errors from the DLL and wpp_convites.inc (Portuguese)
   elif "dll" in e: t("Esta versão da DLL não abre links do WhatsApp. Atualize a DLL da pasta bin.", "This version of the DLL can't open WhatsApp links. Update the DLL in the bin folder.", "Esta versión de la DLL no abre enlaces de WhatsApp. Actualiza la DLL de la carpeta bin.")
   else: ""
 

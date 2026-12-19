@@ -9,7 +9,7 @@ proc tickLogin(e: var Estado) =
   if agora - e.iniciouEm > limite:
     e.modo = mOciosa
     fecharSessao(e)
-    enviarEvento(EV_ERRO, "Tempo limite esgotado para pareamento.")
+    enviarEvento(EV_ERRO, t("Tempo limite esgotado para pareamento.", "Pairing timed out.", "Se agotó el tiempo de la vinculación."))
     enviarEvento(EV_PRONTO)
     return
   if goRodando and neonizeConectado() and neonizeLogado():
@@ -43,7 +43,7 @@ proc vigiarHistoricoInicial(e: var Estado, agora: float) =
   try: escreverLog("Histórico do celular não chegou em " & $int(agora - e.histEsperaDesde) &
                    " s: reconectando para recebê-lo (tentativa " & $e.histReconexoes & ").")
   except Exception: discard
-  iniciarReconexao(e, false, "Aguardando as conversas do celular. Reconectando para recebê-las.")
+  iniciarReconexao(e, false, t("Aguardando as conversas do celular. Reconectando para recebê-las.", "Waiting for the chats from the phone. Reconnecting to receive them.", "Esperando los chats del teléfono. Reconectando para recibirlos."))
   e.reconForcar = true
 
 
@@ -54,7 +54,7 @@ proc tickConectado(e: var Estado) =
     let rede = redeAtual()
     let mudouRede = rede.len == 0 or (e.ipRede.len > 0 and rede != e.ipRede)
     if agora - e.ultimoCheck > 180.0 or mudouRede or not temInternet():
-      iniciarReconexao(e, false, "Retomando a conexão com o WhatsApp.")
+      iniciarReconexao(e, false, t("Retomando a conexão com o WhatsApp.", "Resuming the connection to WhatsApp.", "Retomando la conexión con WhatsApp."))
       e.reconForcar = true
       return
     if not goRodando or not neonizeConectado():

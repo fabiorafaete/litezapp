@@ -52,7 +52,7 @@ proc jsonStatus(it: StatusMetaInfo): JsonNode =
     except CatchableError: discard
   %* {"messageId": it.statusId, "chatId": it.authorJid, "contact": it.contato, "t": it.timestamp,
       "type": it.mediaType, "text": it.caption, "time": horaLocalCurta(it.timestamp), "media": it.media,
-      "visto": it.isViewed, "backgroundColor": it.corFundo, "textColor": it.corTexto, "fromMe": it.fromMe,
+      "visto": it.isViewed, "backgroundColor": it.corFundo, "textColor": it.corTexto, "fromMe": it.fromMe,   # i18n-ok: JSON key read by the UI
       "viewCount": it.viewCount, "myReaction": it.reacaoMinha, "reactions": reacoes}
 
 proc payloadStatusLocal(e: Estado): string =
@@ -98,7 +98,7 @@ proc registrarStatus(e: var Estado, id, autor: string, fromMe: bool, tsBruto: in
   let media = msg.kind != "chat"
   let it = StatusMetaInfo(
     statusId: id, authorJid: autor,
-    contato: (if fromMe: "Meu status" else: resolverNomeContatoMsg(e, autor, pushname)),
+    contato: (if fromMe: "Meu status" else: resolverNomeContatoMsg(e, autor, pushname)),   # i18n-ok: "Meu status" is stored in status_meta; the UI shows its own translation
     timestamp: ts, expiration: ts + DURACAO_STATUS_SEG,
     mediaType: tipoMidiaStatus(msg),
     caption: limparCaptionStatus(if media: msg.caption else: msg.text),
@@ -221,15 +221,15 @@ proc tratarVistoMeuStatus(e: var Estado, rc: PbReceipt) {.gcsafe.} =
 proc enviarReciboStatusServidor(e: var Estado, chatId, statusId: string, erroOut: var string): bool =
   erroOut = ""
   if chatId.len == 0 or statusId.len == 0:
-    erroOut = "Este Status não pode ser marcado como visto."
+    erroOut = t("Este Status não pode ser marcado como visto.", "This status can't be marked as viewed.", "Este estado no se puede marcar como visto.")
     return false
   if e.modo != mConectado:
-    erroOut = "Sem conexão com o WhatsApp."
+    erroOut = t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp.")
     return false
   let erro = neonizeMarkRead(JID_STATUS, chatId, @[statusId], getTime().toUnix())
   if erro.len > 0:
     escreverLog("STATUS: recibo de visto falhou (" & statusId & "): " & erro)
-    erroOut = "O WhatsApp não confirmou a visualização."
+    erroOut = t("O WhatsApp não confirmou a visualização.", "WhatsApp didn't confirm the view.", "WhatsApp no confirmó la visualización.")
     return false
   true
 
@@ -307,7 +307,7 @@ proc cmdListarStatus(e: var Estado) =
   except Exception: discard
   let corpo = payloadStatusLocal(e)
   if e.modo != mConectado and corpo.endsWith("[]}"):
-    enviarEvento(EV_STATUS_LISTA, "{\"status\":\"loading\",\"message\":\"Carregando status...\"}")
+    enviarEvento(EV_STATUS_LISTA, "{\"status\":\"loading\",\"message\":\"" & t("Carregando status...", "Loading status...", "Cargando estados...") & "\"}")
     return
   ultimoPayloadStatus = corpo
   syncInicialStatusFeito = e.modo == mConectado
@@ -319,7 +319,7 @@ proc enviarErroStatus(evento: int, mensagem: string) =
 proc cmdMarcarStatusVisto(e: var Estado, payload: string) =
   let camposStatus = payload.split(SEP_CAMPO, 1)
   if camposStatus.len < 2 or camposStatus[0].len == 0 or camposStatus[1].len == 0:
-    enviarErroStatus(EV_STATUS_VISTO, "Este Status não pode ser marcado como visto.")
+    enviarErroStatus(EV_STATUS_VISTO, t("Este Status não pode ser marcado como visto.", "This status can't be marked as viewed.", "Este estado no se puede marcar como visto."))
     return
   let chatId = camposStatus[0]
   let statusId = camposStatus[1]
@@ -357,18 +357,18 @@ proc baixarMidiaStatusWpp*(chatId, messageId, pastaCache: string, erroOut: var s
   ## Roda no thread de download do player (não usa o banco: a mensagem original está em arquivo).
   erroOut = ""
   if messageId.len == 0:
-    erroOut = "Este Status não tem uma mídia válida."
+    erroOut = t("Este Status não tem uma mídia válida.", "This status has no valid media.", "Este estado no tiene un archivo válido.")
     return ""
   let prefixo = nomeArquivoSeguro(messageId)
   let emCache = buscarCacheMidiaStatus(pastaCache, prefixo)
   if emCache.len > 0: return emCache
   let proto = lerProtoStatus(messageId)
   if proto.len == 0:
-    erroOut = "A mídia deste Status não está mais disponível."
+    erroOut = t("A mídia deste Status não está mais disponível.", "The media of this status is no longer available.", "El archivo de este estado ya no está disponible.")
     return ""
   try: createDir(pastaCache)
   except CatchableError:
-    erroOut = "Não consegui criar a pasta de cache para a mídia."
+    erroOut = t("Não consegui criar a pasta de cache para a mídia.", "Couldn't create the cache folder for the media.", "No se pudo crear la carpeta de caché para el archivo.")
     return ""
   let tmp = pastaCache / (prefixo & ".part")
   var erro = ""
@@ -377,7 +377,7 @@ proc baixarMidiaStatusWpp*(chatId, messageId, pastaCache: string, erroOut: var s
   if erro.len > 0:
     try: removeFile(tmp)
     except CatchableError: discard
-    erroOut = "Não foi possível baixar a mídia deste Status. Verifique a conexão."
+    erroOut = t("Não foi possível baixar a mídia deste Status. Verifique a conexão.", "Couldn't download the media of this status. Check your connection.", "No se pudo descargar el archivo de este estado. Revisa tu conexión.")
     return ""
   let em = decodificarE2EMessage(proto)
   let destino = pastaCache / (prefixo & extensaoDeMime(inferirMimeMidia(cabecalhoArquivo(tmp), em.mimetype, em.kind)))
@@ -385,7 +385,7 @@ proc baixarMidiaStatusWpp*(chatId, messageId, pastaCache: string, erroOut: var s
     if fileExists(destino): removeFile(destino)
     moveFile(tmp, destino)
   except CatchableError:
-    erroOut = "Não consegui guardar a mídia deste Status."
+    erroOut = t("Não consegui guardar a mídia deste Status.", "Couldn't save the media of this status.", "No se pudo guardar el archivo de este estado.")
     return ""
   destino
 
@@ -404,7 +404,7 @@ proc montarStatusMidia(caminho: string, legenda: string, erro: var string): stri
   let up = neonizeUploadArquivo(caminho, tipo, "")
   if up.erro.len > 0:
     escreverLog("STATUS: upload falhou: " & up.erro)
-    erro = "Não foi possível enviar o arquivo do Status."
+    erro = t("Não foi possível enviar o arquivo do Status.", "Couldn't send the status file.", "No se pudo enviar el archivo del estado.")
     return ""
   codificarMensagemMidia(up, tipo, val.mime, "", legenda, getTime().toUnix())
 
@@ -413,10 +413,10 @@ proc montarStatusVoz(caminho: string, erro: var string): string =
   var dados = ""
   try: dados = readFile(caminho)
   except CatchableError:
-    erro = "Erro ao ler o áudio gravado."
+    erro = t("Erro ao ler o áudio gravado.", "Couldn't read the recorded audio.", "No se pudo leer el audio grabado.")
     return ""
   if not ehOggOpus(dados):
-    erro = "O áudio gravado não está no formato ogg Opus."
+    erro = t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus.")
     return ""
   var segundos = 0
   var onda = ""
@@ -424,7 +424,7 @@ proc montarStatusVoz(caminho: string, erro: var string): string =
   let up = neonizeUpload(dados, NEONIZE_MIDIA_AUDIO)
   if up.erro.len > 0:
     escreverLog("STATUS: upload da voz falhou: " & up.erro)
-    erro = "Não foi possível enviar o áudio do Status."
+    erro = t("Não foi possível enviar o áudio do Status.", "Couldn't send the status audio.", "No se pudo enviar el audio del estado.")
     return ""
   codificarMensagemVoz(up, segundos, onda, getTime().toUnix(), argbDeHex(COR_FUNDO_VOZ_STATUS))
 
@@ -436,9 +436,9 @@ proc cmdPublicarStatus(e: var Estado, payload: string) =
   let tipo = j{"tipo"}.getStr()
   template falha(msg: string) =
     enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": tipo,
-      "message": msg & " Seu conteúdo continua aqui."}))
+      "message": msg & t(" Seu conteúdo continua aqui.", " Your content is still here.", " Tu contenido sigue aquí.")}))
     return
-  if e.modo != mConectado or not neonizeConectado(): falha("Sem conexão com o WhatsApp.")
+  if e.modo != mConectado or not neonizeConectado(): falha(t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."))
   var erro = ""
   let msgBytes =
     case tipo
@@ -449,13 +449,13 @@ proc cmdPublicarStatus(e: var Estado, payload: string) =
     of "voice": montarStatusVoz(j{"path"}.getStr(), erro)
     else: ""
   if msgBytes.len == 0:
-    falha(if erro.len > 0: erro else: "Conteúdo do Status inválido.")
+    falha(if erro.len > 0: erro else: t("Conteúdo do Status inválido.", "Invalid status content.", "Contenido del estado no válido."))
   let dest = destinatariosPrivacidade(j{"privacyMode"}.getStr(), strsJson(j{"contacts"}),
                                       strsJson(j{"selectedContacts"}))
   let ret = neonizeEnviarStatus(msgBytes, dest)
   if ret.erro.len > 0:
     escreverLog("STATUS: publicar falhou: " & ret.erro)
-    falha("Não foi possível publicar o Status.")
+    falha(t("Não foi possível publicar o Status.", "Couldn't post the status.", "No se pudo publicar el estado."))
   # Entra na lista como "Meu status" na hora (com a mensagem original, para tocar a mídia depois).
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let meu = if e.meuUser.len > 0: e.meuUser & "@c.us" else: "eu"
@@ -465,18 +465,18 @@ proc cmdPublicarStatus(e: var Estado, payload: string) =
   except Exception: discard
   statusSinalizar()
   enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": tipo, "statusId": ret.id,
-    "message": "Status publicado."}))
+    "message": t("Status publicado.", "Status posted.", "Estado publicado.")}))
 
 proc cmdRemoverStatus(e: var Estado, statusId: string) =
   let sid = statusId.strip()
   if sid.len == 0:
-    enviarEvento(EV_STATUS_REMOVIDO, $(%* {"status": "error", "statusId": "", "message": "Nenhum status selecionado."}))
+    enviarEvento(EV_STATUS_REMOVIDO, $(%* {"status": "error", "statusId": "", "message": t("Nenhum status selecionado.", "No status selected.", "Ningún estado seleccionado.")}))
     return
   if revogarMeuStatus(e, sid):
     removerStatusLocal(sid)
     ultimoPayloadStatus = ""
     statusSinalizar()
-    enviarEvento(EV_STATUS_REMOVIDO, $(%* {"status": "success", "statusId": sid, "message": "Status excluído."}))
+    enviarEvento(EV_STATUS_REMOVIDO, $(%* {"status": "success", "statusId": sid, "message": t("Status excluído.", "Status deleted.", "Estado eliminado.")}))
     return
   # Sem conexão ou falhou: sai da lista agora e a exclusão é refeita no tick até dar certo.
   try: enfileirarRemocaoStatusBanco(sid)
@@ -484,7 +484,7 @@ proc cmdRemoverStatus(e: var Estado, statusId: string) =
   ultimoPayloadStatus = ""
   statusSinalizar()   # a lista sai do banco já filtrada (remoções pendentes): reenvia agora, não no próximo ciclo
   enviarEvento(EV_STATUS_REMOVIDO, $(%* {"status": "success", "statusId": sid, "queued": true,
-    "message": "Status removido da lista. Será excluído do WhatsApp assim que conectar."}))
+    "message": t("Status removido da lista. Será excluído do WhatsApp assim que conectar.", "Status removed from the list. It will be deleted from WhatsApp as soon as you connect.", "Estado quitado de la lista. Se eliminará de WhatsApp en cuanto te conectes.")}))
 
 proc cmdVerVistosStatus(e: var Estado, statusId: string) =
   ## "Quem viu" de um Status meu: cada pessoa uma vez, com ❤️ quando também curtiu (mais recente primeiro).
@@ -515,7 +515,7 @@ proc responderAoStatus(e: var Estado, autor, statusId, texto: string): string =
 proc cmdResponderStatus(e: var Estado, payload: string) =
   let f = payload.split(SEP_CAMPO, 2)
   if f.len < 3 or f[1].len == 0 or f[2].strip().len == 0:
-    enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "error", "message": "Mensagem inválida para responder ao status."}))
+    enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "error", "message": t("Mensagem inválida para responder ao status.", "Invalid message to reply to the status.", "Mensaje no válido para responder al estado.")}))
     return
   let chatId = f[0].strip()
   let statusId = f[1].strip()
@@ -528,19 +528,19 @@ proc cmdResponderStatus(e: var Estado, payload: string) =
     try: removeFile(arq)
     except Exception: discard
     if r != reEnviada:
-      falha(if r == reOffline: "Sem conexão ativa com o WhatsApp." else: "Não foi possível enviar a mensagem de voz para este status.")
+      falha(if r == reOffline: t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp.") else: t("Não foi possível enviar a mensagem de voz para este status.", "Couldn't send the voice message to this status.", "No se pudo enviar el mensaje de voz a este estado."))
       return
     enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "success", "statusId": statusId, "chatId": chatId,
-      "message": "Mensagem de voz enviada."}))
+      "message": t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado.")}))
     return
   if e.modo != mConectado:
-    falha("Sem conexão ativa com o WhatsApp.")
+    falha(t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp."))
     return
   if responderAoStatus(e, chatId, statusId, bruto.strip()).len == 0:
-    falha("Não foi possível responder a este status.")
+    falha(t("Não foi possível responder a este status.", "Couldn't reply to this status.", "No se pudo responder a este estado."))
     return
   enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "success", "statusId": statusId, "chatId": chatId,
-    "message": "Resposta enviada."}))
+    "message": t("Resposta enviada.", "Reply sent.", "Respuesta enviada.")}))
 
 proc cmdReagirStatus(e: var Estado, payload: string) =
   ## Como no app oficial: a curtida (❤️) é uma reação ao próprio Status, que só o autor vê (na lista de quem
@@ -548,7 +548,7 @@ proc cmdReagirStatus(e: var Estado, payload: string) =
   ## de emojis) continuam indo no particular do autor citando o Status, como no app oficial.
   let f = payload.split(SEP_CAMPO, 5)
   if f.len < 3 or f[1].len == 0:
-    enviarEvento(EV_STATUS_REACAO, $(%* {"status": "error", "message": "Status inválido para reagir."}))
+    enviarEvento(EV_STATUS_REACAO, $(%* {"status": "error", "message": t("Status inválido para reagir.", "Invalid status to react to.", "Estado no válido para reaccionar.")}))
     return
   let chatId = f[0].strip()
   let statusId = f[1].strip()
@@ -558,16 +558,16 @@ proc cmdReagirStatus(e: var Estado, payload: string) =
     enviarEvento(EV_STATUS_REACAO, $(%* {"status": "error", "statusId": statusId, "chatId": chatId,
       "kind": kind, "fromMe": true, "message": msg}))
   if e.modo != mConectado:
-    falha("Sem conexão ativa com o WhatsApp.")
+    falha(t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp."))
     return
   if kind == "like":
     let erro = neonizeReagirStatus(normalizarJid(chatId), statusId, emoji)
     if erro.len > 0:
       escreverLog("STATUS: curtida falhou (" & statusId & "): " & erro)
-      falha(if emoji.len == 0: "Não foi possível tirar a curtida deste status." else: "Não foi possível curtir este status.")
+      falha(if emoji.len == 0: t("Não foi possível tirar a curtida deste status.", "Couldn't remove the like from this status.", "No se pudo quitar el me gusta de este estado.") else: t("Não foi possível curtir este status.", "Couldn't like this status.", "No se pudo dar me gusta a este estado."))
       return
   elif emoji.len > 0 and responderAoStatus(e, chatId, statusId, emoji).len == 0:
-    falha("Não foi possível reagir a este status.")
+    falha(t("Não foi possível reagir a este status.", "Couldn't react to this status.", "No se pudo reaccionar a este estado."))
     return
   if kind == "like":
     try: atualizarReacaoStatusBanco(statusId, emoji)

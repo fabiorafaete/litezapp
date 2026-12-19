@@ -52,8 +52,9 @@ proc avisarResumoOffline(e: var Estado) =
   if e.msgsOfflineSuprimidas <= 0: return
   let n = e.msgsOfflineSuprimidas
   e.msgsOfflineSuprimidas = 0
-  let qtd = if n == 1: "Mais 1 mensagem nova recebida" else: "Mais " & $n & " mensagens novas recebidas"
-  enviarEvento(EV_PROGRESSO, qtd & " enquanto o LiteZapp estava desconectado.")
+  let qtd = if n == 1: t("Mais 1 mensagem nova recebida", "1 more new message received", "1 mensaje nuevo más recibido")
+            else: t("Mais " & $n & " mensagens novas recebidas", $n & " more new messages received", $n & " mensajes nuevos más recibidos")
+  enviarEvento(EV_PROGRESSO, qtd & t(" enquanto o LiteZapp estava desconectado.", " while LiteZapp was disconnected.", " mientras LiteZapp estaba desconectado."))
 
 proc tipoReciboLeitura(e: Estado, played: bool = false): string =
   if played:
@@ -275,7 +276,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
   if e.syncPrimeira and e.modo == mConectado and hs.syncType in [0'i32, 2'i32, 3'i32, 5'i32]:
     let alvo = if hs.hasProgress and hs.progress > 0'u32: min(99, max(e.bootPctAtual + 1, int(hs.progress)))
                else: min(95, max(e.bootPctAtual + 8, 5))
-    bootProgresso(e.bootPctAtual, alvo, "Sincronizando conversas")
+    bootProgresso(e.bootPctAtual, alvo, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
     if hs.hasProgress and hs.progress >= 100'u32 and hs.syncType in [2'i32, 3'i32] and e.chatsHist.len > 0:
       concluirBootstrapNeonize(e, true)
       return
@@ -650,7 +651,7 @@ proc concluirReconexao(e: var Estado) =
   if inicial: entrarConectado(e)
   else:
     retomarConectado(e)
-    if avisou: enviarEvento(EV_STATUS, "Conexão com o WhatsApp restabelecida.")
+    if avisou: enviarEvento(EV_STATUS, t("Conexão com o WhatsApp restabelecida.", "Connection to WhatsApp restored.", "Conexión con WhatsApp restablecida."))
 
 proc saidaPronta(e: Estado): bool {.inline.} =
   ## Há mensagem minha na fila de envio esperando a vez (não um reenvio adiado).
@@ -671,7 +672,7 @@ proc processarEventosNeonize(e: var Estado) =
       if e.modo == mReconectando:
         limparMarcadorSessao()
         pararServidor(e)
-        let msg = if e.reconInicial: "" else: "Sua sessão do WhatsApp foi desconectada. Conecte novamente."
+        let msg = if e.reconInicial: "" else: t("Sua sessão do WhatsApp foi desconectada. Conecte novamente.", "Your WhatsApp session was disconnected. Connect again.", "Tu sesión de WhatsApp se desconectó. Vuelve a conectarte.")
         desistirReconexao(e, msg, false)
         return
       elif e.modo == mLogin and not e.viaFone and qrTexto.len > 0 and qrTexto != e.ultimaUrl:
@@ -718,10 +719,10 @@ proc processarEventosNeonize(e: var Estado) =
         limparMarcadorSessao()
         pararServidor(e)
         if e.modo == mReconectando:
-          desistirReconexao(e, "Sua sessão do WhatsApp foi desconectada. Conecte novamente.", false)
+          desistirReconexao(e, t("Sua sessão do WhatsApp foi desconectada. Conecte novamente.", "Your WhatsApp session was disconnected. Connect again.", "Tu sesión de WhatsApp se desconectó. Vuelve a conectarte."), false)
         elif e.modo in {mConectado, mLogin}:
           e.modo = mOciosa
-          enviarEvento(EV_DESCONECTADO, "Sua sessão do WhatsApp foi desconectada. Conecte novamente.")
+          enviarEvento(EV_DESCONECTADO, t("Sua sessão do WhatsApp foi desconectada. Conecte novamente.", "Your WhatsApp session was disconnected. Connect again.", "Tu sesión de WhatsApp se desconectó. Vuelve a conectarte."))
       of 12: # DisconnectedEv
         e.neonizeOnline = false
         e.esperaConnectedEv = false
@@ -847,8 +848,8 @@ proc processarEventosNeonize(e: var Estado) =
       e.neonizeOnline = false
       if e.modo == mLogin:
         e.modo = mOciosa
-        let msg = if ev.payload.len > 0: "Não foi possível conectar ao WhatsApp: " & ev.payload
-                  else: "Conexão encerrada antes de concluir o pareamento."
+        let msg = if ev.payload.len > 0: t("Não foi possível conectar ao WhatsApp: ", "Couldn't connect to WhatsApp: ", "No se pudo conectar a WhatsApp: ") & ev.payload
+                  else: t("Conexão encerrada antes de concluir o pareamento.", "The connection ended before pairing finished.", "La conexión se cerró antes de terminar la vinculación.")
         enviarEvento(EV_ERRO, msg)
         enviarEvento(EV_PRONTO)
       elif e.modo == mReconectando:
@@ -862,7 +863,7 @@ proc cmdIniciar(e: var Estado) =
     e.modo = mOciosa
     enviarEvento(EV_PRONTO)
     return
-  iniciarReconexao(e, true, "Iniciando a conexão com o WhatsApp. Aguarde.")
+  iniciarReconexao(e, true, t("Iniciando a conexão com o WhatsApp. Aguarde.", "Starting the connection to WhatsApp. Please wait.", "Iniciando la conexión con WhatsApp. Espera un momento."))
 
 proc sessaoViva(e: var Estado): bool =
   goRodando and neonizeConectado() and neonizeLogado()
@@ -900,7 +901,7 @@ proc tickReconectando(e: var Estado) =
   if e.reconInicial and agora - e.reconInicio > limite and not e.neonizeOnline and e.reconTent > 6 and
      not garantirServidor(e, CMD_INICIAR, ""):
     pararServidor(e)
-    enviarEvento(EV_ERRO, "O WhatsApp demorou demais para responder. Escolha como conectar para tentar de novo.")
+    enviarEvento(EV_ERRO, t("O WhatsApp demorou demais para responder. Escolha como conectar para tentar de novo.", "WhatsApp took too long to respond. Choose how to connect to try again.", "WhatsApp tardó demasiado en responder. Elige cómo conectarte para intentarlo de nuevo."))
     desistirReconexao(e, "", false)
     return
   if not e.reconAvisou and agora - e.reconInicio > 8.0:
@@ -914,7 +915,7 @@ proc tickReconectando(e: var Estado) =
     return
 
   if not garantirServidor(e, CMD_INICIAR, ""):
-    if e.falhaServidor == fsFatal: desistirReconexao(e, "Não foi possível iniciar o motor Neonize.", false)
+    if e.falhaServidor == fsFatal: desistirReconexao(e, t("Não foi possível iniciar o motor Neonize.", "Couldn't start the Neonize engine.", "No se pudo iniciar el motor Neonize."), false)
     elif e.falhaServidor == fsTransitoria: e.reconProx = agora + 3.0
     return
 
@@ -950,7 +951,7 @@ proc cmdQr(e: var Estado, forcar: bool) =
   e.ultimoStatus = "QRCODE"
 
 proc cmdFone(e: var Estado, fone: string) =
-  enviarEvento(EV_STATUS, "Solicitando código de pareamento...")
+  enviarEvento(EV_STATUS, t("Solicitando código de pareamento...", "Requesting the pairing code...", "Solicitando el código de vinculación..."))
   pararServidor(e)
   zerarFilaOffline(e)
   e.ultimaUrl = ""
@@ -982,7 +983,7 @@ proc cmdFone(e: var Estado, fone: string) =
           return
       of nekSaiu:
         e.modo = mOciosa
-        enviarEvento(EV_ERRO, "Conexão interrompida antes do pareamento.")
+        enviarEvento(EV_ERRO, t("Conexão interrompida antes do pareamento.", "The connection was interrupted before pairing.", "La conexión se interrumpió antes de la vinculación."))
         enviarEvento(EV_PRONTO)
         return
       else: discard
@@ -995,8 +996,8 @@ proc cmdFone(e: var Estado, fone: string) =
   else:
     pararServidor(e)
     e.modo = mOciosa
-    let msg = if ret.erro.len > 0: "Não foi possível gerar o código: " & ret.erro
-              else: "Não foi possível gerar o código de pareamento."
+    let msg = if ret.erro.len > 0: t("Não foi possível gerar o código: ", "Couldn't generate the code: ", "No se pudo generar el código: ") & ret.erro
+              else: t("Não foi possível gerar o código de pareamento.", "Couldn't generate the pairing code.", "No se pudo generar el código de vinculación.")
     enviarEvento(EV_ERRO, msg)
     enviarEvento(EV_PRONTO)
 

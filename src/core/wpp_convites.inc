@@ -11,7 +11,7 @@ proc cmdLinkWhatsApp(e: var Estado, payload: string) =
   let url = payload.strip()
   var erro, campos = ""
   let wa = lerLinkWhatsApp(url)
-  if e.modo != mConectado: erro = "não está conectado"
+  if e.modo != mConectado: erro = "não está conectado"   # i18n-ok: token matched by convites.nim, which shows the translated text
   else:
     case wa.tipo
     of lwGrupo:
@@ -25,7 +25,7 @@ proc cmdLinkWhatsApp(e: var Estado, payload: string) =
     of lwCanal:
       let info = neonizeCanalPeloConvite(wa.codigo)
       erro = info.erro
-      if erro.len == 0 and info.canal.id.len == 0: erro = "canal não encontrado"
+      if erro.len == 0 and info.canal.id.len == 0: erro = "canal não encontrado"   # i18n-ok: only logged; the UI shows a generic failure text
       let c = info.canal
       campos = [c.id, limpar(c.nome), limpar(c.descricao), $c.seguidores, (if c.verificado: "1" else: "0"),
                 $c.papel].join($SEP_CAMPO)
@@ -42,7 +42,7 @@ proc cmdGrupoEntrarLink(e: var Estado, payload: string) =
   let nome = if f.len > 1: f[1] else: ""
   let pedido = f.len > 2 and f[2] == "1"
   var jid, erro = ""
-  if e.modo != mConectado: erro = "não está conectado"
+  if e.modo != mConectado: erro = "não está conectado"   # i18n-ok: token matched by convites.nim, which shows the translated text
   else:
     let r = neonizeGroupLinkJoin(f[0])
     jid = r.jid

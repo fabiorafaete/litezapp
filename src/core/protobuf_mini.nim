@@ -1028,7 +1028,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
                 else: textoInterativo(sub)
         result.kind = "chat"
         if t.len > 0: result.text = t
-        elif result.text.len == 0: result.text = "Mensagem interativa"
+        elif result.text.len == 0: result.text = "Mensagem interativa"   # i18n-ok: canonical marker stored in the database
       else: pularCampo(buf, pos, wt)
     of 29, 39, 43, 48:
       if wt == 2:
@@ -1046,7 +1046,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         result.kind = "chat"
         if result.text.len == 0:
           result.text = case campo
-                        of 28: "Convite para grupo"
+                        of 28: "Convite para grupo"   # i18n-ok: canonical marker stored in the database
                         of 30: "Produto"
                         else: "Pedido"
         pularCampo(buf, pos, wt)

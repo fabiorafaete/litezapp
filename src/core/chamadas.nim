@@ -205,16 +205,16 @@ proc textoFalhaLigar*(detalhe: string): string =
   ## Motivo devolvido pela DLL ao ligar -> frase falada.
   let d = detalhe.toLowerAscii()
   if ehErroMicrofone(detalhe): TEXTO_ERRO_MICROFONE
-  elif "não faz ligações" in d: detalhe
+  elif "não faz ligações" in d or "doesn't support calls" in d or "no hace llamadas" in d: detalhe   # i18n-ok: matches SEM_LIGACAO_NA_DLL (neonize_ffi.nim) in the three languages
   elif "not on whatsapp" in d or "no devices" in d: t("Este contato não pode receber ligação.", "This contact can't receive calls.", "Este contacto no puede recibir llamadas.")
   elif "timeout" in d or "deadline" in d: t("A ligação não começou: o WhatsApp não respondeu. Verifique a internet.", "The call didn't start: WhatsApp didn't respond. Check your internet connection.", "La llamada no empezó: WhatsApp no respondió. Revisa tu conexión a internet.")
-  elif "not connected" in d or "nao inicializado" in d or "não conectado" in d: t("O WhatsApp não está conectado.", "WhatsApp isn't connected.", "WhatsApp no está conectado.")
+  elif "not connected" in d or "nao inicializado" in d or "não conectado" in d: t("O WhatsApp não está conectado.", "WhatsApp isn't connected.", "WhatsApp no está conectado.")   # i18n-ok: matches errors from the DLL (Portuguese)
   elif detalhe.len > 0: t("Não foi possível ligar. ", "Couldn't call. ", "No se pudo llamar. ") & detalhe
   else: t("Não foi possível ligar.", "Couldn't call.", "No se pudo llamar.")
 
 proc textoFalhaAtender*(detalhe: string): string =
   if ehErroMicrofone(detalhe): TEXTO_ERRO_MICROFONE
-  elif "nenhuma chamada" in detalhe.toLowerAscii(): t("A ligação não está mais disponível.", "The call is no longer available.", "La llamada ya no está disponible.")
+  elif "nenhuma chamada" in detalhe.toLowerAscii(): t("A ligação não está mais disponível.", "The call is no longer available.", "La llamada ya no está disponible.")   # i18n-ok: matches errors from the DLL (Portuguese)
   elif detalhe.len > 0: t("Não foi possível atender. ", "Couldn't answer. ", "No se pudo contestar. ") & detalhe
   else: t("Não foi possível atender a ligação.", "Couldn't answer the call.", "No se pudo contestar la llamada.")
 
