@@ -313,6 +313,10 @@ proc handlePlaybackKeys(key: StatusKey): bool =
     elif playerTemMidiaTemporal():
       discard buscarPlayerStatus(if key.wParam == VK_RIGHT.WPARAM: 5.0 else: -5.0)
     return true
+  if key.wParam == ord('T').WPARAM and not key.shift and not key.ctrl and not key.inText and not statusRespAberta and
+     videoWebNoStatus() and (key.focus == hwndCanvasStatus or key.focus == hwndListaStatus):
+    if not key.repeated: falarTempoVideoWebStatus()
+    return true
   if not key.shift and key.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM] and key.focus == hwndCanvasStatus:
     if playerTemMidiaTemporal() or videoWebNoStatus():
       discard ajustarVolumeComFala(if key.wParam == VK_UP.WPARAM: 5 else: -5)

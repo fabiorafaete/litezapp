@@ -239,6 +239,7 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_MAO: cmdChamadaMao(e, s)
         of CMD_LIGACAO_REMOVER: cmdLigacaoRemover(s)
         of CMD_PERFIL_LIGACAO: cmdPerfilLigacao(s)
+        of CMD_TRANCAR_CONVERSA: cmdTrancarConversa(e, s)
         of CMD_CHAMADA_MODERAR: cmdChamadaModerar(s)
         of CMD_LINK_WHATSAPP: cmdLinkWhatsApp(e, s)
         of CMD_GRUPO_ENTRAR_LINK: cmdGrupoEntrarLink(e, s)

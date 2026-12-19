@@ -10,6 +10,7 @@ import acessibilidade, i18n, videoweb, status_controls, status_data, status_host
 from audio import volumeReproducao
 from config import nil
 from linkregras import extrairLinks
+from mediaplayer import tempoTexto
 from regras_player import InfoVideo, analisarVideo
 
 proc videoDoStatusTexto(item: ItemStatusUi, info: var InfoVideo): bool =
@@ -69,3 +70,11 @@ proc saltarVideoWebStatus*(segundos: int) =
   saltarVideoWeb(segundos)
   falar(if segundos >= 0: t("Avançou ", "Skipped forward ", "Avanzaste ") & $segundos & t(" segundos.", " seconds.", " segundos.")
         else: t("Voltou ", "Went back ", "Retrocediste ") & $(-segundos) & t(" segundos.", " seconds.", " segundos."), false)
+
+proc falarTempoVideoWebStatus*() =
+  ## T no Status: mesma leitura da conversa ("1:05 de 3:20").
+  let p = posicaoVideoWeb()
+  if p.tempo < 0:
+    falar(t("Carregando vídeo.", "Loading video.", "Cargando video."))
+    return
+  falar(tempoTexto(p.tempo) & (if p.duracao > 0: t(" de ", " of ", " de ") & tempoTexto(p.duracao) else: ""))

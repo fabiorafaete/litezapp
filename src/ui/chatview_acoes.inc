@@ -152,7 +152,8 @@ proc infoDaConversa(idx: int): ConversaInfo =
                silenciadaAte: (if idx < chatSilAte.len: chatSilAte[idx] else: 0'i64),
                fixada: idx < chatFix.len and chatFix[idx], totalFixadas: totalFix,
                grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""),
-               salvoAgenda: salvoNaAgenda(chatIds[idx]))
+               salvoAgenda: salvoNaAgenda(chatIds[idx]),
+               trancada: idx < chatTrancada.len and chatTrancada[idx])
 
 type ConversaAberta = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
 
@@ -302,7 +303,8 @@ proc mostrarDadosDoContato(pai: HWND, info: ConversaInfo, idx: int, propria: boo
     of idcMidia: t("Mídia, links e docs", "Media, links and docs", "Multimedia, enlaces y docs")
     of idcTemporarias:
       t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
-    of idcTrancar: t("Trancar conversa", "Chat lock", "Bloqueo del chat")
+    of idcTrancar: (if info.trancada: t("Destrancar conversa", "Unlock chat", "Desbloquear chat")
+                    else: t("Trancar conversa", "Lock chat", "Bloquear chat"))
     of idcGruposComum:
       if not extra.carregada: t("Grupos em comum: carregando", "Groups in common: loading", "Grupos en común: cargando")
       elif extra.grupos.len == 0: t("Nenhum grupo em comum", "No groups in common", "Ningún grupo en común")

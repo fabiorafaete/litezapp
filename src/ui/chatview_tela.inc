@@ -30,6 +30,13 @@ proc conversaArquivada*(id: string): bool =
     if ixNorm >= 0 and ixNorm < chatArq.len: return chatArq[ixNorm]
   false
 
+proc conversaTrancada*(id: string): bool =
+  ## Mensagem nova de conversa trancada: o aviso não mostra quem nem o quê (como no WhatsApp).
+  if id.len == 0: return false
+  var ix = chatIds.find(id)
+  if ix < 0: ix = chatIds.find(normalizarIdContato(id))
+  ix >= 0 and ix < chatTrancada.len and chatTrancada[ix]
+
 proc semOpcaoLigacao(): bool =
   ## Sem "Chamada de voz/vídeo" no cabeçalho: avisos de comunidade, conversa consigo mesmo e robôs (Meta IA).
   comAvisos or chatAbertoProprio or ehRoboWhatsApp(chatAbertoId) or chatAbertoId.endsWith("@newsletter")

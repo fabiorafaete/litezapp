@@ -401,6 +401,52 @@ proc abrirTelaComunidade(idx: int)   # chatview_acoes.inc
 
 proc acionarLigacao(idLinha: string)   # mais abaixo, com a aba Ligações
 
+proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false)
+
+proc aoCodigoTrancadas*(payload: string) =
+  ## EV_CODIGO_TRANCADAS: o código secreto que a pessoa criou no WhatsApp (ou vazio, sem código).
+  codigoTrancadas = ""
+  if payload.len > 0:
+    try: codigoTrancadas = parseHexStr(payload)
+    except ValueError: discard
+
+proc codigoTrancadasConfere(): bool =
+  ## Sem código no WhatsApp: entra direto. Com código: pede, como o WhatsApp nos aparelhos conectados.
+  if codigoTrancadas.len == 0: return true
+  let sp = decodificarSenhaUsuario(codigoTrancadas)
+  var digitado = ""
+  if not pedirTextoCurto(hwndPai, t("Conversas trancadas", "Locked chats", "Chats bloqueados"),
+                         t("Código secreto", "Secret code", "Código secreto"), "", 64, digitado,
+                         rotuloOk = t("Abrir", "Open", "Abrir"), senha = true):
+    discard SetFocus(hwndListConv)
+    return false
+  discard SetFocus(hwndListConv)
+  if conferirSenhaUsuario(sp.transformador, sp.sal, sp.iteracoes, sp.dado, digitado): return true
+  falar(t("Código secreto incorreto.", "Incorrect secret code.", "Código secreto incorrecto."))
+  false
+
+proc entrarTrancadas() =
+  if not codigoTrancadasConfere(): return
+  modoTrancadas = true
+  aplicarFiltroConversas(irParaTopo = true)
+  let n = max(0, chatVisiveis.len - 1)
+  falar(t("Conversas trancadas, ", "Locked chats, ", "Chats bloqueados, ") & $n &
+        (if n == 1: t(" conversa. Esc volta.", " chat. Escape goes back.", " chat. Esc vuelve.")
+         else: t(" conversas. Esc volta.", " chats. Escape goes back.", " chats. Esc vuelve.")) &
+        (if codigoTrancadas.len == 0:
+           t(" Sem código secreto: para proteger, crie um no celular, em Conversas trancadas, Configurações, " &
+             "com o LiteZapp aberto.",
+             " No secret code: to protect them, create one on your phone, in Locked chats, Settings, " &
+             "with LiteZapp open.",
+             " Sin código secreto: para protegerlos, crea uno en el teléfono, en Chats bloqueados, Ajustes, " &
+             "con LiteZapp abierto.")
+         else: ""), false)
+
+proc sairTrancadas() =
+  modoTrancadas = false
+  aplicarFiltroConversas(irParaTopo = true)
+  falar(t("Conversas.", "Chats.", "Chats."), false)
+
 proc abrirConversaSelecionada*() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
@@ -415,6 +461,12 @@ proc abrirConversaSelecionada*() =
   if linha < 0 or linha >= chatVisiveis.len:
     return
   let idx = chatVisiveis[linha]
+  if idx == LINHA_TRANCADAS:
+    entrarTrancadas()
+    return
+  if idx == LINHA_SAIR_TRANCADAS:
+    sairTrancadas()
+    return
   if idx == LINHA_SEM_CONVERSA:
     if linha < listaConvIds.len: acionarLigacao(listaConvIds[linha])
     return
@@ -834,10 +886,26 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     carregarPerfis(lerPerfisLigacao())   # quem não está salvo nem tem conversa: o nome que a pessoa definiu
     ligacoesLidas = true
   ultimaAbaFiltro = aba
+  if aba != ABA_CONVERSAS or filtro != FILTRO_TODAS: modoTrancadas = false
+  var nTrancadas = 0
+  for i in 0 ..< min(chatIds.len, chatTrancada.len):
+    if chatTrancada[i]: inc nTrancadas
+  if nTrancadas == 0: modoTrancadas = false     # destrancou a última: volta sozinho à lista
   chatVisiveis.setLen(0)
   var novosIds, novasLinhas: seq[string]
+  # Linha de entrada (ou saída) das trancadas, sempre no topo da guia Conversas, como no WhatsApp.
+  if modoTrancadas: chatVisiveis.add LINHA_SAIR_TRANCADAS
+  elif aba == ABA_CONVERSAS and filtro == FILTRO_TODAS and q.len == 0 and nTrancadas > 0:
+    chatVisiveis.add LINHA_TRANCADAS
   for i in 0 ..< chatIds.len:
     if aba == ABA_LIGACOES: break
+    let tranc = i < chatTrancada.len and chatTrancada[i]
+    if modoTrancadas:                          # só as trancadas (arquivadas ou não); a pesquisa filtra entre elas
+      if not tranc: continue
+      if q.len > 0 and q notin chatNomesNorm[i] and chatIds[i] notin buscaIds: continue
+      chatVisiveis.add i
+      continue
+    if tranc: continue                         # trancada não aparece em nenhuma guia, filtro ou pesquisa
     let arq = i < chatArq.len and chatArq[i]
     if aba == ABA_ARQUIVADAS:
       if not arq: continue
@@ -849,7 +917,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     if q.len > 0 and q notin chatNomesNorm[i] and chatIds[i] notin buscaIds: continue
     chatVisiveis.add i
   buscaContatos.setLen(0)
-  if q.len > 0 and aba == ABA_CONVERSAS and filtro == FILTRO_TODAS:
+  if q.len > 0 and aba == ABA_CONVERSAS and filtro == FILTRO_TODAS and not modoTrancadas:
     # Contatos sem conversa não ficam na lista principal; só aparecem aqui, na pesquisa.
     var numerosComConversa = initHashSet[string]()
     for id in chatIds: numerosComConversa.incl id.split('@')[0]
@@ -869,6 +937,14 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     for _ in novosIds: chatVisiveis.add LINHA_SEM_CONVERSA
   for i in chatVisiveis:
     if i == LINHA_SEM_CONVERSA: break
+    if i == LINHA_TRANCADAS:
+      novosIds.add ID_LINHA_TRANCADAS
+      novasLinhas.add t("Conversas trancadas, ", "Locked chats, ", "Chats bloqueados, ") & $nTrancadas
+      continue
+    if i == LINHA_SAIR_TRANCADAS:
+      novosIds.add ID_LINHA_SAIR_TRANCADAS
+      novasLinhas.add t("Voltar para as conversas", "Back to chats", "Volver a los chats")
+      continue
     if i >= chatIds.len:
       let c = buscaContatos[i - chatIds.len]
       let nomeC = if c.nomeCompleto.len > 0: c.nomeCompleto else: c.digitos
@@ -878,7 +954,8 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     novosIds.add chatIds[i]
     novasLinhas.add chatLinhas[i]
 
-  var pos = 0                      # sem seleção anterior: cai na primeira conversa
+  # Sem seleção anterior: cai na primeira conversa, não na linha das trancadas.
+  var pos = if chatVisiveis.len > 1 and chatVisiveis[0] in [LINHA_TRANCADAS, LINHA_SAIR_TRANCADAS]: 1 else: 0
   if aba == ABA_LIGACOES:
     pos = novosIds.find(idLinhaSel)
     if pos < 0:                    # a linha saiu: fica a que ocupou o lugar dela
@@ -888,6 +965,10 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       if i >= 0 and i < chatIds.len and chatIds[i] == idSel:
         pos = r
         break
+    # A conversa trancada agora (ou destrancada) saiu daqui: fica a que ocupou o lugar dela.
+    if chatIds.find(idSel) >= 0 and idSel notin novosIds and chatVisiveis.len > 0:
+      let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+      pos = max(0, min(linhaAntes, chatVisiveis.len - 1))
     # A conversa selecionada foi apagada: fica na mesma linha (a seguinte sobe para ela), não volta ao topo.
     if chatIds.find(idSel) < 0 and chatVisiveis.len > 0:
       let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
@@ -1396,6 +1477,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   var novosUltimoAutor: seq[string]
   var novosUltimoT: seq[int64]
   var novosUltimaDuracao: seq[int]
+  var novosTrancada: seq[bool]
   for reg in payload.split(SEP_REG):
     if reg.len == 0: continue
     let f = reg.split(SEP_CAMPO)
@@ -1412,6 +1494,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
       except ValueError: discard
     let fix = f.len >= 6 and f[5] == "1"
     novosArq.add(f.len >= 4 and f[3] == "1")
+    novosTrancada.add(f.len >= 21 and f[20] == "1")
     novosSil.add sil
     novosFix.add fix
     novosFlags.add(if f.len >= 7: f[6] else: "")
@@ -1490,6 +1573,7 @@ proc preencherChats*(payload: string, doCache: bool = false) =
       atualizarTextoCabecalho()
   chatNaoLidas = novosNL
   chatArq = novosArq
+  chatTrancada = novosTrancada
   chatSilAte = novosSil
   chatFix = novosFix
   chatGrupoFlags = novosFlags

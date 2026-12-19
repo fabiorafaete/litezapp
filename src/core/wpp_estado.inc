@@ -72,6 +72,9 @@ type
     convFix: Table[string, bool]       ## escolhas feitas aqui: conversa -> fixada
     srvFixadas: HashSet[string]        ## fixadas segundo o servidor
     tempCarregado: bool
+    trancCarregado: bool
+    trancRecarregada: bool             ## nesta sessão já buscou travas e código secreto do zero (regular_low)
+    trancadas: HashSet[string]         ## conversas trancadas (vindas do celular na sincronização ou trancadas aqui)
     convTemp: Table[string, tuple[seg, ts: int64]] ## conversa individual -> mensagens temporárias (segundos; 0 = desativadas) e quando mudou
     srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" admin (pode adicionar membros), "2" membro comum
     srvCom: Table[string, string]      ## grupo -> "C|idComunidade" (avisos) ou "S|idComunidade" (subgrupo)

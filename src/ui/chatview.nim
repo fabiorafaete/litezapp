@@ -9,6 +9,8 @@ import status_data, status_host, status_webvideo, status_reply, status_player, s
 import linkswhatsapp
 from linkregras import contarLinks, rotuloLinks, rotuloLinksDoTexto, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
 import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
+from cripto import conferirSenhaUsuario
+from protobuf_mini import decodificarSenhaUsuario
 from config import nil
 from std/times import epochTime, now, DateTime
 from std/algorithm import sort
@@ -71,6 +73,10 @@ const
   WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
   WM_CARGA_HISTORICO* = WM_APP + 82 ## histórico local da conversa recém-aberta, fora do foco inicial
   LINHA_SEM_CONVERSA = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
+  LINHA_TRANCADAS = -2               # em chatVisiveis: "Conversas trancadas, N" (Enter entra nelas)
+  LINHA_SAIR_TRANCADAS = -3          # em chatVisiveis: "Voltar para as conversas" (dentro das trancadas)
+  ID_LINHA_TRANCADAS = "__trancadas__"
+  ID_LINHA_SAIR_TRANCADAS = "__sair_trancadas__"
   PREFIXO_ID_LIGACAO = "__ligacao__:"
 
 type
@@ -166,6 +172,9 @@ var
   chatUltimoAutor: seq[string]   ## em grupo, quem enviou a última mensagem (vazio se fui eu)
   chatUltimoT: seq[int64]        ## horário (segundos Unix) da última mensagem
   chatUltimaDuracao: seq[int]    ## duração em segundos da última mensagem (áudio/vídeo/voz); 0 se não for mídia com duração
+  chatTrancada: seq[bool]        ## conversa trancada: fora da lista, só em "Conversas trancadas"
+  modoTrancadas: bool            ## a guia Conversas mostra só as trancadas
+  codigoTrancadas: string        ## código secreto do WhatsApp (UserPassword em bytes); vazio = sem código
   chatNomesNorm: seq[string]     ## nomes sem acento/minúsculos, para a pesquisa
   chatTelefones: seq[string]     ## dígitos com DDI de chats 1:1 (inclui resolvidos de @lid)
   listaConvIds: seq[string]      ## o que está de fato na ListBox agora: permite atualizar sem esvaziá-la

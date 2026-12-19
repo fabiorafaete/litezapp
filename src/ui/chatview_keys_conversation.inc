@@ -153,7 +153,7 @@ proc closeOpenChat() =
   falar(if abaStatusAtiva(): t("Status.", "Status.", "Estados.") else: t("Conversas.", "Chats.", "Chats."))
 
 proc handleEscape(key: KeyPress): KeyOutcome =
-  ## Esc undoes one thing at a time: recording, message selection, transfer, reply or edit, open conversation.
+  ## Esc undoes one thing at a time: recording, message selection, locked chats, transfer, reply or edit, open conversation.
   if key.wParam == VK_ESCAPE:
     if estadoVoz != 0:
       let estavaGravando = estadoVoz == 1
@@ -163,6 +163,9 @@ proc handleEscape(key: KeyPress): KeyOutcome =
       return keyHandled
     if modoSel:
       alternarModoSel()
+      return keyHandled
+    if key.focus == hwndListConv and modoTrancadas:
+      sairTrancadas()
       return keyHandled
     if key.focus == hwndListMsg and progMidia.len > 0:
       # Esc on the message being sent or downloaded cancels the transfer (the partial file is deleted).
