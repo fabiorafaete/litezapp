@@ -75,7 +75,7 @@ proc cmdDesagendar(e: var Estado, payload: string) =
     if not goRodando or not neonizeConectado():
       enviarEvento(EV_ERRO, i18n.t("Sem conexão: não deu para cancelar no WhatsApp. Tente de novo conectado.",
                                    "Offline: could not cancel it on WhatsApp. Try again when connected.",
-                                   "Sin conexión: no se pudo cancelar en WhatsApp. Inténtelo conectado."))
+                                   "Sin conexión: no se pudo cancelar en WhatsApp. Inténtalo con conexión."))
       return
     let erro = neonizeDesagendarMensagem(resolverDestinoEnvio(e, ag.chatId), ag.msgId, ag.rkid)
     if erro.len > 0:

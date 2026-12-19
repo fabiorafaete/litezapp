@@ -4,7 +4,7 @@
 ## fora disso, só sai com o LiteZapp aberto e conectado na hora marcada (a tela avisa e pede confirmação).
 import winim/lean
 import std/[strutils, times]
-import acessibilidade, winutil, wppapi, i18n, banco, novostatus, msgstatus
+import acessibilidade, winutil, wppapi, i18n, banco, statusmodal, msgstatus
 
 const
   ID_AG_LBL_TEXTO  = 9701

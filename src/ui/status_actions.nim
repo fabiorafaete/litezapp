@@ -2,7 +2,7 @@
 ## posting and replying.
 import std/[json, strutils, tables]
 import winim/lean
-import acessibilidade, i18n, msgacoes, novostatus, statusplayer, wppapi
+import acessibilidade, i18n, msgacoes, novostatus, statusmodal, statusplayer, statusviewers, wppapi
 import status_controls, status_data, status_host, status_player, status_reply, status_sync
 from std/times import epochTime
 
