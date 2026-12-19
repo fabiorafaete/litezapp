@@ -684,7 +684,16 @@ proc irParaMsgRespondida(m: MsgUi) =
   if i < 0:
     falar(t("A mensagem respondida não está no histórico guardado neste computador.", "The replied message is not in the history stored on this computer.", "El mensaje respondido no está en el historial guardado en este ordenador."))
     return
+  # Sem o id, duas mensagens iguais da mesma pessoa não se distinguem: vai à mais próxima da resposta e avisa.
+  var iguais = 0
+  if base.len == 0:
+    for k in 0 .. i:
+      if ehEla(todasMsgs[k]): inc iguais
   focarMsgDoHistorico(i)
+  if iguais > 1:
+    falar(t("Há outras mensagens iguais a esta. A respondida pode ser outra.",
+            "There are other messages identical to this one. The replied one may be another.",
+            "Hay otros mensajes iguales a este. El respondido puede ser otro."), false)
 
 proc irParaMsgFixada(id: string) =
   ## Enter numa fixada: leva o foco para essa mensagem na lista de mensagens da conversa.
