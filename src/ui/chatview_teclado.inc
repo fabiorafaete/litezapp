@@ -35,6 +35,7 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   tryKey handleTabSwitch(key)
   tryKey handleHeaderShortcuts(key)
   tryKey handleMessageShortcuts(key)
+  tryKey handleCallMenuAltDown(key)
   if msg.message == WM_SYSKEYDOWN: return false
 
   # 3. Message list keys that come before everything else.

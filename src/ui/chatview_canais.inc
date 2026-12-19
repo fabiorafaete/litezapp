@@ -58,7 +58,7 @@ proc previaCanal(c: CanalUi): string =
 proc textoLinhaCanal(c: CanalUi): string =
   result = c.nome
   if c.verificado: result &= t(", verificado", ", verified", ", verificado")
-  result &= ", " & textoSeguidores(c.seguidores)
+  if c.seguidores > 0: result &= ", " & textoSeguidores(c.seguidores)   # 0: the server did not send the count
   if c.silenciado: result &= t(", silenciado", ", muted", ", silenciado")
   if c.papel == 4: result &= t(", você é o dono", ", you are the owner", ", eres el dueño")
   elif c.papel == 3: result &= t(", você é admin", ", you are an admin", ", eres admin")
@@ -258,7 +258,8 @@ proc abrirTelaCanal(ix: int) =
     let infos: seq[Informacao] = @[
       (rotulo: t("Nome do canal", "Channel name", "Nombre del canal"),
                    texto: c.nome & (if c.verificado: t(", verificado", ", verified", ", verificado") else: "")),
-      (rotulo: t("Seguidores", "Followers", "Seguidores"), texto: textoSeguidores(c.seguidores)),
+      (rotulo: t("Seguidores", "Followers", "Seguidores"), texto: (if c.seguidores > 0: textoSeguidores(c.seguidores)
+                                                                           else: t("Não informado", "Not available", "No disponible"))),
       (rotulo: t("Descrição do canal", "Channel description", "Descripción del canal"),
                    texto: (if c.descricao.strip().len > 0: c.descricao else: t("Sem descrição", "No description", "Sin descripción")))]
     dados.add (if seguindo: t("Deixar de seguir", "Unfollow", "Dejar de seguir") else: t("Seguir o canal", "Follow the channel", "Seguir el canal"))

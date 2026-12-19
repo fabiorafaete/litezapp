@@ -929,8 +929,11 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       # Sempre reafirma seleção, cursor de foco e rolagem. O Windows ajusta esses índices por conta própria
       # a cada LB_DELETESTRING/INSERTSTRING; comparar só o LB_GETCURSEL deixava o cursor de foco (que o
       # leitor de tela anuncia) e o topo da rolagem onde as exclusões os largaram, no fim da lista.
-      discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
-      discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
+      # Se os dois já estão na linha certa, não repete: o leitor de tela leria a mesma linha duas vezes.
+      if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int != pos or
+         SendMessageW(hwndListConv, LB_GETCARETINDEX, 0, 0).int != pos:
+        discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
+        discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
       if idSel.len == 0 and pos == 0:   # sem linha anterior a preservar: começa no topo da lista
         discard SendMessageW(hwndListConv, LB_SETTOPINDEX, 0, 0)
   finally:
