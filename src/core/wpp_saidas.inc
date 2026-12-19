@@ -19,8 +19,8 @@ proc enfileirarSaida(e: var Estado, cmd: int, payload: string) =
     case cmd
     of CMD_ENVIAR: (if f.len > 2: f[2] else: "")
     of CMD_RESPONDER: (if f.len > 3: f[3] else: "")
-    of CMD_ANEXO: (if f.len > 2: "Arquivo " & extractFilename(f[2]) & tamanhoDoArquivo(f[2]) else: "")
-    else: (if f.len > 2: "Mensagem de voz" else: "")
+    of CMD_ANEXO: (if f.len > 2: t("Arquivo ", "File ", "Archivo ") & extractFilename(f[2]) & tamanhoDoArquivo(f[2]) else: "")
+    else: (if f.len > 2: "Mensagem de voz" else: "")   # i18n-ok: marker shown and parsed as a voice message
   if rotulo.len == 0: return
   inc e.saidaSeq
   let s = Saida(chave: "local:" & $e.saidaSeq, chat: f[0], rotulo: limpar(rotulo), payload: payload, cmd: cmd)
@@ -49,9 +49,10 @@ proc casaComSaida(s: Saida, m: MsgInfo): bool =
   of CMD_ENVIAR, CMD_RESPONDER: s.chat & "|T|" & t == chaveSaida(s)
   of CMD_ANEXO:
     let leg = chaveSaida(s).split("|A|", 1)[1]
-    (t.startsWith("Imagem") or t.startsWith("Vídeo") or t.startsWith("Documento") or t.startsWith("Áudio")) and
+    (t.startsWith(CATEGORY_IMAGE) or t.startsWith(CATEGORY_VIDEO) or t.startsWith(CATEGORY_DOCUMENT) or
+     t.startsWith(CATEGORY_AUDIO)) and
       (leg.len == 0 or t.endsWith(": " & leg))
-  else: t.startsWith("Mensagem de voz") or t.startsWith("Áudio")
+  else: t.startsWith("Mensagem de voz") or t.startsWith(CATEGORY_AUDIO)   # i18n-ok: stored voice message marker
 
 proc jaFoiEnviada(e: var Estado, s: Saida): int =
   ## Conferência local depois de uma queda durante o envio.
@@ -99,7 +100,7 @@ proc tickSaidas(e: var Estado) {.gcsafe.} =
     # A tentativa anterior ficou sem resposta (queda): se a mensagem já saiu, só atualiza o estado.
     case jaFoiEnviada(e, s)
     of 1:
-      enviarEvento(EV_ENVIADO, "Mensagem enviada.")
+      enviarEvento(EV_ENVIADO, t("Mensagem enviada.", "Message sent.", "Mensaje enviado."))
       saidaConcluida(e, s, true)
       return
     of -1:
@@ -116,7 +117,9 @@ proc tickSaidas(e: var Estado) {.gcsafe.} =
     e.saidaProx = epochTime() + 3.0
   of reSemResposta:
     if jaFoiEnviada(e, e.saidas[0]) == 1: saidaConcluida(e, s, true)
-    elif not tentarDeNovoOuDesistir(e, s, "Falha ao enviar mensagem. O servidor demorou demais para responder."):
+    elif not tentarDeNovoOuDesistir(e, s, t("Falha ao enviar mensagem. O servidor demorou demais para responder.",
+                                              "Failed to send message. The server took too long to respond.",
+                                              "Error al enviar el mensaje. El servidor tardó demasiado en responder.")):
       saidaConcluida(e, s, false)
   of reFalhou:
     if not tentarDeNovoOuDesistir(e, s, ""):
@@ -129,12 +132,16 @@ proc cmdEditar(e: var Estado, payload: string) =
   if f.len < 3 or f[2].len == 0: return
   if offlineAgora(e): return
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, "Sem conexão com o WhatsApp. Não foi possível editar a mensagem.")
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível editar a mensagem.",
+                            "No connection to WhatsApp. Couldn't edit the message.",
+                            "Sin conexión con WhatsApp. No se pudo editar el mensaje."))
     return
   let r = neonizeEditMessage(resolverDestinoEnvio(e, f[0]), f[1], f[2])
   if r.erro.len > 0:
     escreverLog("EDITAR (" & f[1] & "): " & r.erro)
-    enviarEvento(EV_ERRO, "Falha ao editar. O WhatsApp só permite editar até 15 minutos depois do envio.")
+    enviarEvento(EV_ERRO, t("Falha ao editar. O WhatsApp só permite editar até 15 minutos depois do envio.",
+                            "Failed to edit. WhatsApp only allows editing up to 15 minutes after sending.",
+                            "Error al editar. WhatsApp solo permite editar hasta 15 minutos después del envío."))
     return
   aplicarEdicaoLocal(e, f[0], f[1], f[2])
-  enviarEvento(EV_ACAO_OK, "Mensagem editada.")
+  enviarEvento(EV_ACAO_OK, t("Mensagem editada.", "Message edited.", "Mensaje editado."))

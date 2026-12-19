@@ -71,8 +71,11 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
       e.ultimasHist.del(chatNorm)
     atualizarChats(e)
 
-  if falhas > 0: enviarEvento(EV_ERRO, "Falha ao apagar " & $falhas & " de " & $total & " mensagens.")
-  else: enviarEvento(EV_APAGADO, (if total == 1: "Mensagem apagada." else: $total & " mensagens apagadas."))
+  if falhas > 0: enviarEvento(EV_ERRO, t("Falha ao apagar ", "Failed to delete ", "Error al eliminar ") & $falhas &
+                            t(" de ", " of ", " de ") & $total & t(" mensagens.", " messages.", " mensajes."))
+  else:
+    enviarEvento(EV_APAGADO, (if total == 1: t("Mensagem apagada.", "Message deleted.", "Mensaje eliminado.")
+                              else: $total & t(" mensagens apagadas.", " messages deleted.", " mensajes eliminados.")))
   e.ultimoMsgs = 0
 
 # ---------------------------------------------------------------------------------------------
@@ -113,7 +116,7 @@ proc cmdReagir(e: var Estado, payload: string) =
           enviarEvento(EV_REACAO_MSG, chatId & SEP_CAMPO & msgId & SEP_CAMPO & m.reacoes)
         break
   let ret = if not euMesmo and sender.len == 0:
-              PbSendMessageRet(erro: "autor da mensagem desconhecido")
+              PbSendMessageRet(erro: "autor da mensagem desconhecido")   # i18n-ok: internal error, only goes to the log
             else: neonizeReactMessage(chatNorm, sender, msgId, emojiEnvio)
   if ret.erro.len > 0:
     escreverLog("REAGIR (" & msgId & "): " & ret.erro)
@@ -126,7 +129,7 @@ proc cmdReagir(e: var Estado, payload: string) =
           if e.chatId == chatId:
             enviarEvento(EV_REACAO_MSG, chatId & SEP_CAMPO & msgId & SEP_CAMPO & reacaoAnterior)
           break
-    enviarEvento(EV_ERRO, "Falha ao reagir.")
+    enviarEvento(EV_ERRO, t("Falha ao reagir.", "Failed to react.", "Error al reaccionar."))
   else:
     e.ultimoMsgs = 0
 
@@ -139,4 +142,6 @@ proc cmdResponder(e: var Estado, payload: string): ResEnvio =
   let msg = f[3]
   let mencoes = if f.len >= 5 and f[4].len > 0: parsearJidsCsv(f[4]) else: @[]
   let origem = if f.len >= 6: f[5] else: ""
-  enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes, "Falha ao responder.", "Resposta enviada.", origem)
+  enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes,
+                          t("Falha ao responder.", "Failed to reply.", "Error al responder."),
+                          t("Resposta enviada.", "Reply sent.", "Respuesta enviada."), origem)

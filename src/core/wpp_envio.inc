@@ -38,7 +38,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
       if m.id != quotedId: continue
       quotedTexto = m.texto
       citEu = m.euMesmo
-      citAutor = if m.euMesmo: "Você" else: m.remetente
+      citAutor = if m.euMesmo: "Você" else: m.remetente   # i18n-ok: stored in MsgInfo
       if m.tipo.len > 0: citTipo = m.tipo
       quotedParticipant =
         if m.euMesmo: (if e.meuUser.len > 0: e.meuUser & "@c.us" else: "")
@@ -49,7 +49,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
         # Nome pelo jid de quem foi citado (salvo > telefone real), não pelo nome gravado, que em mensagem
         # antiga pode ser o número mascarado ("+55∙∙∙∙∙∙∙∙92") ou só o nome público.
         let pelojid = if quotedParticipant.len > 0: resolverNomeContatoMsg(e, quotedParticipant, "") else: ""
-        citAutor = if pelojid.len > 0 and pelojid != NOME_LID_DESCONHECIDO and "número oculto" notin pelojid:
+        citAutor = if pelojid.len > 0 and pelojid != NOME_LID_DESCONHECIDO and "número oculto" notin pelojid:   # i18n-ok: compared with stored name
                      pelojid
                    else: nomeDoOculto(chatCitada, m.remetente)
       break
@@ -124,7 +124,9 @@ proc cmdEnviar(e: var Estado, payload: string): ResEnvio =
   let grupo = f[1] == "1"
   let msg = f[2]
   let mencoes = if f.len >= 4: parsearJidsCsv(f[3]) else: @[]
-  enviarMensagemNeonize(e, chatId, grupo, msg, "", mencoes, "Falha ao enviar mensagem.", "Mensagem enviada.")
+  enviarMensagemNeonize(e, chatId, grupo, msg, "", mencoes,
+                          t("Falha ao enviar mensagem.", "Failed to send message.", "Error al enviar el mensaje."),
+                          t("Mensagem enviada.", "Message sent.", "Mensaje enviado."))
 
 proc guardarCopiaEnviada(chatId, msgId, arq, cat: string) =
   ## Mídia que EU enviei: o servidor costuma não conseguir baixá-la de volta ("Salvar mídia" falhava).
@@ -132,9 +134,9 @@ proc guardarCopiaEnviada(chatId, msgId, arq, cat: string) =
   ## usar o arquivo daqui sem falar com o servidor.
   if msgId.len == 0: return
   let c = case cat
-    of "Imagem": cmImagem
-    of "Vídeo": cmVideo
-    of "Áudio": cmVoz
+    of CATEGORY_IMAGE: cmImagem
+    of CATEGORY_VIDEO: cmVideo
+    of CATEGORY_AUDIO: cmVoz
     else: cmDocumento
   try:
     let nome = nomeArquivoSeguro(msgId) & splitFile(arq).ext
@@ -156,24 +158,28 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
   let arq = f[2]
   let nome = extractFilename(arq)
   let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoryOf(arq)
-  let legenda = if f.len >= 5 and cat != "Áudio": f[4] else: ""
+  let legenda = if f.len >= 5 and cat != CATEGORY_AUDIO: f[4] else: ""
   var tam = 0'i64
   try: tam = getFileSize(arq)
   except Exception:
-    enviarEvento(EV_ERRO, "Erro ao ler o arquivo " & nome & ".")
+    enviarEvento(EV_ERRO, t("Erro ao ler o arquivo ", "Error reading the file ", "Error al leer el archivo ") & nome & ".")
     return reFalhou
   if tam <= 0 or tam > MAX_DOCUMENT_BYTES:
-    enviarEvento(EV_ERRO, nome & (if tam <= 0: " está vazio." else: " excede o limite de 2 gigabytes do WhatsApp."))
+    enviarEvento(EV_ERRO, nome & (if tam <= 0: t(" está vazio.", " is empty.", " está vacío.")
+                                else: t(" excede o limite de 2 gigabytes do WhatsApp.", " exceeds WhatsApp's 2 GB limit.",
+                                        " supera el límite de 2 gigabytes de WhatsApp.")))
     return reFalhou
   if not neonizeTransfPorArquivo():
-    enviarEvento(EV_ERRO, "Esta versão do Neonize não envia arquivos. Atualize a DLL da pasta bin.")
+    enviarEvento(EV_ERRO, t("Esta versão do Neonize não envia arquivos. Atualize a DLL da pasta bin.",
+                            "This version of Neonize can't send files. Update the DLL in the bin folder.",
+                            "Esta versión de Neonize no envía archivos. Actualiza la DLL de la carpeta bin."))
     return reFalhou
   if not goRodando or not neonizeConectado(): return reOffline
 
   let tipo = uploadKind(cat, tam)
-  let mime = if tipo == 3 and cat == "Documento": mimeForSending(arq, "Documento") else: mimeForSending(arq, cat)
-  enviarEvento(EV_PROGRESSO, "Enviando " & nome & ", " & formatFileSize(tam) &
-               (if tipo == 3 and cat != "Documento": ", como documento." else: "."))
+  let mime = if tipo == 3 and cat == CATEGORY_DOCUMENT: mimeForSending(arq, CATEGORY_DOCUMENT) else: mimeForSending(arq, cat)
+  enviarEvento(EV_PROGRESSO, t("Enviando ", "Sending ", "Enviando ") & nome & ", " & formatFileSize(tam) &
+               (if tipo == 3 and cat != CATEGORY_DOCUMENT: t(", como documento.", ", as a document.", ", como documento.") else: "."))
   let alvo = if e.saidas.len > 0: e.saidas[0].chave else: ""
   let tag = upIniciarTransferencia(false, alvo, tam)
   var up: PbUploadRet
@@ -181,11 +187,11 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
   finally: upEncerrarTransferencia()
   if up.erro.len > 0:
     if erroCancelado(up.erro):
-      enviarEvento(EV_ACAO_OK, "Envio de " & nome & " cancelado.")
+      enviarEvento(EV_ACAO_OK, t("Envio de " & nome & " cancelado.", "Sending " & nome & " was canceled.", "Envío de " & nome & " cancelado."))
       return reFalhou
     if not goRodando or not neonizeConectado() or not temInternet(): return reOffline
     escreverLog("ANEXO: upload falhou (" & nome & "): " & up.erro)
-    enviarEvento(EV_ERRO, "Falha ao enviar " & nome & ".")
+    enviarEvento(EV_ERRO, t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & ".")
     return reFalhou
 
   let chatNorm = normalizarJid(f[0])
@@ -194,16 +200,16 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
     escreverLog("ANEXO: envio falhou (" & nome & "): " & ret.erro)
-    enviarEvento(EV_ERRO, "Falha ao enviar " & nome & ".")
+    enviarEvento(EV_ERRO, t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & ".")
     return reFalhou
   if tam <= LIMITE_COPIA_LOCAL:
-    guardarCopiaEnviada(chatNorm, ret.id, arq, (if tipo == 3: "Documento" else: cat))
+    guardarCopiaEnviada(chatNorm, ret.id, arq, (if tipo == 3: CATEGORY_DOCUMENT else: cat))
   try:
     registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, mime: mime, proto: msgBytes)])
   except Exception: discard
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
-  registrarEnviada(e, chatNorm, mi, nome & " enviado.")
+  registrarEnviada(e, chatNorm, mi, nome & t(" enviado.", " sent.", " enviado."))
 
 proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   ## Duração e forma de onda (64 valores 0..100, como o WhatsApp mostra) a partir do próprio .ogg.
@@ -239,10 +245,10 @@ proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
   var dados: string
   try: dados = readFile(arq)
   except Exception:
-    enviarEvento(EV_ERRO, "Erro ao ler o áudio gravado.")
+    enviarEvento(EV_ERRO, t("Erro ao ler o áudio gravado.", "Error reading the recorded audio.", "Error al leer el audio grabado."))
     return reFalhou
   if not ehOggOpus(dados):
-    enviarEvento(EV_ERRO, "O áudio gravado não está no formato ogg Opus.")
+    enviarEvento(EV_ERRO, t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus."))
     return reFalhou
   var segundos = 0
   var onda = ""
@@ -251,7 +257,7 @@ proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
   if up.erro.len > 0:
     if not goRodando or not neonizeConectado() or not temInternet(): return reOffline
     escreverLog("VOZ: upload falhou: " & up.erro)
-    enviarEvento(EV_ERRO, "Falha ao enviar mensagem de voz. " & up.erro)
+    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & up.erro)
     return reFalhou
   let chatNorm = normalizarJid(chatId)
   let msgBytes = codificarMensagemVoz(up, segundos, onda, getTime().toUnix())
@@ -259,17 +265,17 @@ proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
     escreverLog("VOZ: envio falhou: " & ret.erro)
-    enviarEvento(EV_ERRO, "Falha ao enviar mensagem de voz. " & ret.erro)
+    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & ret.erro)
     return reFalhou
   # Cópia local (tocar sem baixar) e a mensagem com as chaves (baixar de novo se a cópia sumir).
-  guardarCopiaEnviada(chatNorm, ret.id, arq, "Áudio")
+  guardarCopiaEnviada(chatNorm, ret.id, arq, CATEGORY_AUDIO)
   try:
     registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm,
                                          mime: "audio/ogg; codecs=opus", proto: msgBytes)])
   except Exception: discard
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
-  registrarEnviada(e, chatNorm, mi, "Mensagem de voz enviada.")
+  registrarEnviada(e, chatNorm, mi, t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado."))
 
 proc cmdContatosEnviar(e: var Estado, payload: string) =
   ## payload: chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG). Vai numa mensagem só, com vCard.
@@ -384,28 +390,38 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
   nomeArqOut = ""
   erroOut = ""
   if midiaExpirada(e, msgId):
-    erroOut = "Esta mídia não está mais disponível para download no WhatsApp."
+    erroOut = t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
     return false
   if not pedidoUsuario and midiaEmEspera(e, msgId):
-    erroOut = "Não foi possível baixar esta mídia agora. Tente de novo em instantes."
+    erroOut = t("Não foi possível baixar esta mídia agora. Tente de novo em instantes.",
+                "Couldn't download this media right now. Try again in a moment.",
+                "No se pudo descargar este archivo ahora. Inténtalo de nuevo en unos instantes.")
     return false
   let indisponivel = try: metaLer(PREFIXO_MIDIA_INDISPONIVEL & msgId) == "1" except Exception: false
   if not pedidoUsuario and indisponivel:
     # 404/410 numa sessão anterior: o download automático não tenta mais (o pedido do usuário ainda tenta).
     e.midiaFalhou[msgId] = epochTime() + 1.0e9
-    erroOut = "Esta mídia não está mais disponível para download no WhatsApp."
+    erroOut = t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
     return false
 
   let mp = carregarMidiaProto(msgId)
   if not mp.achou:
     e.midiaFalhou[msgId] = epochTime()
-    erroOut = "Esta mídia ainda não foi sincronizada do celular ou não está disponível."
+    erroOut = t("Esta mídia ainda não foi sincronizada do celular ou não está disponível.",
+                "This media hasn't been synced from the phone yet or isn't available.",
+                "Este archivo aún no se ha sincronizado desde el teléfono o no está disponible.")
     return false
 
   if not midiaTemEndereco(mp.proto):
     # Sem url nem directPath: a DLL só diria "no url present". Desiste de vez, sem ir à rede nem ao log.
     e.midiaFalhou[msgId] = epochTime() + 1.0e9
-    erroOut = "Esta mídia não pode ser baixada: o WhatsApp não enviou o endereço dela. Peça para reenviarem."
+    erroOut = t("Esta mídia não pode ser baixada: o WhatsApp não enviou o endereço dela. Peça para reenviarem.",
+                "This media can't be downloaded: WhatsApp didn't send its address. Ask them to send it again.",
+                "Este archivo no se puede descargar: WhatsApp no envió su dirección. Pide que lo reenvíen.")
     return false
 
   chatOut = mp.chatId
@@ -414,10 +430,13 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
   let mimeSug = if mp.mime.len > 0: mp.mime else: emMeta.mimetype
 
   if e.modo != mConectado:
-    erroOut = "Sem conexão com o WhatsApp para baixar esta mídia."
+    erroOut = t("Sem conexão com o WhatsApp para baixar esta mídia.", "No connection to WhatsApp to download this media.",
+                "Sin conexión con WhatsApp para descargar este archivo.")
     return false
   if not neonizeTransfPorArquivo():
-    erroOut = "Esta versão do Neonize não baixa arquivos. Atualize a DLL da pasta bin."
+    erroOut = t("Esta versão do Neonize não baixa arquivos. Atualize a DLL da pasta bin.",
+                "This version of Neonize can't download files. Update the DLL in the bin folder.",
+                "Esta versión de Neonize no descarga archivos. Actualiza la DLL de la carpeta bin.")
     return false
 
   let tag = if pedidoUsuario: upIniciarTransferencia(true, msgId, int64(emMeta.fileLength))
@@ -427,13 +446,13 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
   finally:
     if pedidoUsuario: upEncerrarTransferencia()
   if erro.len == 0 and (not fileExists(tmp) or getFileSize(tmp) == 0):
-    erro = "arquivo vazio"
+    erro = "arquivo vazio"   # i18n-ok: internal error, only goes to the log
   if erro.len > 0:
     try:
       if fileExists(tmp): removeFile(tmp)
     except Exception: discard
     if erroCancelado(erro):
-      erroOut = "Download cancelado."
+      erroOut = t("Download cancelado.", "Download canceled.", "Descarga cancelada.")
       return false
     e.midiaFalhou[msgId] = if falhaMidiaDefinitiva(erro): epochTime() + 1.0e9 else: epochTime()
     if midiaSumiuDoServidor(erro):
@@ -443,8 +462,12 @@ proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
       midiaFalhaLogada.incl msgId
       try: escreverLog("DownloadMidia (" & msgId & "): " & erro)
       except Exception: discard
-    erroOut = if midiaExpirada(e, msgId): "Esta mídia não está mais disponível para download no WhatsApp."
-              else: "Não foi possível baixar esta mídia agora. Verifique a conexão e tente de novo."
+    erroOut = if midiaExpirada(e, msgId): t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
+              else: t("Não foi possível baixar esta mídia agora. Verifique a conexão e tente de novo.",
+                      "Couldn't download this media right now. Check your connection and try again.",
+                      "No se pudo descargar este archivo ahora. Comprueba tu conexión e inténtalo de nuevo.")
     return false
 
   mimeOut = inferirMimeMidia(cabecalhoArquivo(tmp), mimeSug, emMeta.kind)
@@ -473,7 +496,7 @@ proc baixarMidiaParaCache(e: var Estado, msgId: string,
   except Exception:
     try: removeFile(tmp)
     except Exception: discard
-    erroOut = "Não foi possível guardar a mídia no computador."
+    erroOut = t("Não foi possível guardar a mídia no computador.", "Couldn't save the media on this computer.", "No se pudo guardar el archivo en el equipo.")
     return ""
   result = nomePasta(cat) & "/" & arquivo
   let chatReg = if chatOut.len > 0: chatOut elif e.chatId.len > 0: e.chatId else: chatDeMsgId(msgId)

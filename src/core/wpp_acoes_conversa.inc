@@ -4,7 +4,7 @@
 proc cmdDenunciar(e: var Estado, payload: string) =
   let f = campos(payload, 2)
   if f.len < 2: return
-  acaoIndisponivel("Denunciar mensagem")   # Neonize: não exportado (NEONIZE_API_MAP seção 7)
+  acaoIndisponivel(t("Denunciar mensagem", "Report message", "Denunciar mensaje"))   # Neonize: não exportado (NEONIZE_API_MAP seção 7)
 
 proc pastaDownloads(): string = getHomeDir() / "Downloads"
 
@@ -43,10 +43,12 @@ proc cmdVisualizarMidia(e: var Estado, msgId: string) =
     var chatOut, mime, nomeArq, erro = ""
     let rel = baixarMidiaParaCache(e, id, chatOut, mime, nomeArq, erro, pedidoUsuario = true)
     if rel.len == 0:
-      enviarEvento(EV_ERRO, (if erro.len > 0: erro else: "Não foi possível baixar esta mídia para visualizar."))
+      enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia para visualizar.",
+                                                                 "Couldn't download this media to preview it.",
+                                                                 "No se pudo descargar este archivo para verlo.")))
       return
     if categoriaDoMime(mime) notin {cmImagem, cmVideo}:
-      enviarEvento(EV_ERRO, "A prévia está disponível para fotos e vídeos.")
+      enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y vídeos."))
       return
     caminho = caminhoAbsoluto(rel)
   enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": caminho}}))
@@ -78,7 +80,9 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
       var chatOut, mime, nomeOrig, erro = ""
       let tmp = destino & ".part"
       if not baixarMidiaPara(e, msgId, tmp, chatOut, mime, nomeOrig, erro, pedidoUsuario = true):
-        enviarEvento(EV_ERRO, (if erro.len > 0: erro else: "Não foi possível baixar esta mídia."))
+        enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia.",
+                                                                 "Couldn't download this media.",
+                                                                 "No se pudo descargar este archivo.")))
         return
       if semExtensao: destino.add "." & extensaoParaSalvar(mime, nomeOrig)
       if fileExists(destino): removeFile(destino)
@@ -87,17 +91,18 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
     try:
       if fileExists(destino & ".part"): removeFile(destino & ".part")
     except Exception: discard
-    enviarEvento(EV_ERRO, "Não foi possível salvar o arquivo na pasta " & nomeDaPasta(pasta) & ".")
+    enviarEvento(EV_ERRO, t("Não foi possível salvar o arquivo na pasta ", "Couldn't save the file in the folder ",
+                            "No se pudo guardar el archivo en la carpeta ") & nomeDaPasta(pasta) & ".")
     return
-  let rotulo = if pasta == pastaDownloads(): "Downloads" else: nomeDaPasta(pasta)
-  enviarEvento(EV_ACAO_OK, "Salvo na pasta " & rotulo & ": " & extractFilename(destino))
+  let rotulo = if pasta == pastaDownloads(): t("Downloads", "Downloads", "Descargas") else: nomeDaPasta(pasta)
+  enviarEvento(EV_ACAO_OK, t("Salvo na pasta ", "Saved in the folder ", "Guardado en la carpeta ") & rotulo & ": " & extractFilename(destino))
 
 proc meuNome(e: var Estado): string =
   if meuNomeWpp.len == 0:
     let (okMe, dev) = neonizeGetMe()
     if okMe and dev.pushName.len > 0:
       meuNomeWpp = dev.pushName
-  if meuNomeWpp.len > 0: meuNomeWpp else: "Eu"
+  if meuNomeWpp.len > 0: meuNomeWpp else: "Eu"   # i18n-ok: name sent inside forwarded content
 
 proc cmdEncaminhar(e: var Estado, payload: string) =
   let f = campos(payload, 3)
@@ -130,7 +135,9 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
             texto = m.texto
             break
         if texto.len == 0:
-          enviarEvento(EV_ERRO, "Não foi possível encaminhar: a mensagem não está guardada neste computador.")
+          enviarEvento(EV_ERRO, t("Não foi possível encaminhar: a mensagem não está guardada neste computador.",
+                                  "Couldn't forward: the message isn't stored on this computer.",
+                                  "No se pudo reenviar: el mensaje no está guardado en este equipo."))
           return
         pacotes.add codificarTextoEncaminhado(texto)
     else:
@@ -154,8 +161,15 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
       discard registrarEnviada(e, destNorm,
         pbMsgParaMsgInfo(e, destNorm, ret.id, "", true, ts, ACK_ENVIADA, "", em), "")
     if deuErro: inc falhas else: inc ok
-  if falhas > 0: enviarEvento(EV_ERRO, "Falha ao enviar para " & $falhas & " de " & $(ok + falhas) & " destinatários.")
-  else: enviarEvento(EV_ENVIADO, $total & (if total == 1: " mensagem enviada" else: " mensagens enviadas") & " para " & $ok & (if ok == 1: " destinatário." else: " destinatários."))
+  if falhas > 0:
+    enviarEvento(EV_ERRO, t("Falha ao enviar para ", "Failed to send to ", "Error al enviar a ") & $falhas &
+                 t(" de ", " of ", " de ") & $(ok + falhas) & t(" destinatários.", " recipients.", " destinatarios."))
+  else:
+    enviarEvento(EV_ENVIADO, $total & (if total == 1: t(" mensagem enviada", " message sent", " mensaje enviado")
+                                       else: t(" mensagens enviadas", " messages sent", " mensajes enviados")) &
+                 t(" para ", " to ", " a ") & $ok &
+                 (if ok == 1: t(" destinatário.", " recipient.", " destinatario.")
+                  else: t(" destinatários.", " recipients.", " destinatarios.")))
   e.ultimoMsgs = 0
 
 const META_LIDS_CONTATOS_REMOVIDOS = "contatos_lid_removidos"
@@ -511,7 +525,9 @@ proc cmdSalvarContato(e: var Estado, payload: string) {.gcsafe.} =
   let completo = if sobrenome.len > 0: nome & " " & sobrenome else: nome
   if e.modo != mConectado:
     emitirResultadoContato(false, modo, contatoAlvo, completo,
-      "Sem conexão com o WhatsApp. Conecte-se para sincronizar o contato.")
+      t("Sem conexão com o WhatsApp. Conecte-se para sincronizar o contato.",
+        "No connection to WhatsApp. Connect to sync the contact.",
+        "Sin conexión con WhatsApp. Conéctate para sincronizar el contacto."))
     return
   {.cast(gcsafe).}:
     let lid = if contatoAlvo.endsWith("@lid"): "" else: lidDoNumero(e, contatoAlvo)
@@ -521,7 +537,8 @@ proc cmdSalvarContato(e: var Estado, payload: string) {.gcsafe.} =
     if err.len > 0:
       escreverLog((if modo == "e": "CONTATO_EDITAR (" else: "CONTATO_ADICIONAR (") & contatoAlvo & "): " & err)
       emitirResultadoContato(false, modo, contatoAlvo, completo,
-        if modo == "e": "Não foi possível editar o contato." else: "Não foi possível adicionar o contato.")
+        if modo == "e": t("Não foi possível editar o contato.", "Couldn't edit the contact.", "No se pudo editar el contacto.")
+        else: t("Não foi possível adicionar o contato.", "Couldn't add the contact.", "No se pudo añadir el contacto."))
       return
     for j in [contatoAlvo, lid]:
       if j.len > 0:
