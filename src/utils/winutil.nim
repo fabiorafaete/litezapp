@@ -188,6 +188,18 @@ proc listaSubstituir*(hwnd: HWND, idx: int, s: string) =
   var w = utf8ToWchar(s)
   discard SendMessageW(hwnd, LB_INSERTSTRING, idx.WPARAM, cast[LPARAM](w[0].addr))
 
+proc replaceListRows*(list: HWND, rows: openArray[string], selected: int) =
+  ## Replaces every row of a list that may have the focus. The new rows go in at the top, the final row is selected
+  ## and only then the old ones leave from the end: the list is never empty and the selected index never becomes
+  ## invalid. Any other order makes screen readers say "unknown". `rows` must not be empty.
+  let oldCount = max(0, SendMessageW(list, LB_GETCOUNT, 0, 0).int)
+  for i, row in rows:
+    var w = utf8ToWchar(row)
+    discard SendMessageW(list, LB_INSERTSTRING, i.WPARAM, cast[LPARAM](w[0].addr))
+  discard SendMessageW(list, LB_SETCURSEL, selected.WPARAM, 0)
+  for _ in 0 ..< oldCount:
+    discard SendMessageW(list, LB_DELETESTRING, rows.len.WPARAM, 0)
+
 proc setFont*(hwnd: HWND, hf: HFONT) =
   discard SendMessageW(hwnd, WM_SETFONT, cast[WPARAM](hf), TRUE)
 

@@ -16,7 +16,7 @@ import versao as versaoApp
 import i18n
 
 const
-  DONO_REPO = "SEU_USUARIO"     ## TODO: preencher com o dono/organização do repositório no GitHub
+  DONO_REPO = "fabiorafaete"
   NOME_REPO = "litezapp"
   ARQ_VERSAO_PULADA = "atualizacao_versao_pulada.txt"
 

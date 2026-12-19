@@ -1350,7 +1350,7 @@ proc aoNegada(ev: EventoChamada) =
     liberarChamada()
     return
   let txtLower = ev.texto.toLowerAscii()
-  if encerrando or "nenhuma chamada" in txtLower or ev.texto == textoFalhaAtender("nenhuma chamada"):
+  if encerrando or "nenhuma chamada" in txtLower or ev.texto == textoFalhaAtender("nenhuma chamada"):   # i18n-ok: error text sent by the DLL
     fecharLigacaoLocal(if ev.texto.len > 0: ev.texto else: textoFimLocal())
     return
   if ev.texto.len > 0: falar(ev.texto)

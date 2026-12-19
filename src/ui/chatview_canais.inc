@@ -104,9 +104,7 @@ proc renderizarCanaisNaListaConv() =
   canaisVisiveis.add LINHA_SEGUIR_LINK
   discard SendMessageW(hwndListConv, WM_SETREDRAW, 0, 0)
   try:
-    discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
-    for l in linhas: listaAdicionar(hwndListConv, l)
-    discard SendMessageW(hwndListConv, LB_SETCURSEL, pos.WPARAM, 0)
+    replaceListRows(hwndListConv, linhas, pos)
     discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
   finally:
     discard SendMessageW(hwndListConv, WM_SETREDRAW, 1, 0)

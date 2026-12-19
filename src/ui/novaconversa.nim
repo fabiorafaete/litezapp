@@ -237,7 +237,6 @@ proc openForm(d: NewChatDialog, modoEdicao: bool, alvo: ItemContatoUi = ItemCont
   d.inForm = true
   d.editing = modoEdicao
   d.editedId = if modoEdicao: alvo.jid else: ""
-  d.toggleGroup(d.searchControls, false)
   d.toggleGroup(d.formControls, true)
 
   if modoEdicao:
@@ -256,6 +255,7 @@ proc openForm(d: NewChatDialog, modoEdicao: bool, alvo: ItemContatoUi = ItemCont
     setWinText(d.edLastName, "")
 
   discard SetFocus(d.edNumber)
+  d.toggleGroup(d.searchControls, false)   # after the focus left: a focused control being disabled is read as "unavailable"
   discard SendMessageW(d.edNumber, EM_SETSEL, getWinText(d.edNumber).len.WPARAM, getWinText(d.edNumber).len.LPARAM)
   if not leitorDeTelaAtivo():
     falar((if modoEdicao: t("Editar contato. ", "Edit contact. ", "Editar contacto. ")
@@ -266,11 +266,11 @@ proc closeFormRestoringFocus(d: NewChatDialog, jidSel: string = "") =
   d.inForm = false
   d.editing = false
   d.editedId = ""
-  d.toggleGroup(d.formControls, false)
   d.toggleGroup(d.searchControls, true)
   d.fillContactList(jidSel)
   let destino = if d.previousFocus == d.lstContacts and d.visible.len > 0: d.lstContacts else: d.edSearch
   discard SetFocus(destino)
+  d.toggleGroup(d.formControls, false)
   if not leitorDeTelaAtivo():
     if destino == d.lstContacts: d.announceListItem() else: falar(t("Pesquisar contatos", "Search contacts", "Buscar contactos"))
 
