@@ -63,7 +63,7 @@ proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
         if e.ultimasHist.hasKey(c.id):
           let u = e.ultimasHist[c.id]
           if not u.euMesmo and u.texto.len > 0:
-            prev = if ehGrupo(c.id) and u.autor.len > 0: u.autor & ": " & u.texto else: u.texto
+            prev = (if ehGrupo(c.id) and u.autor.len > 0: u.autor & ": " else: "") & displayPreview(u.texto)
         enviarEvento(EV_NOVA, limpar(c.id) & SEP_CAMPO & (if ehGrupo(c.id): "1" else: "0") & SEP_CAMPO &
                               limpar(c.nome) & SEP_CAMPO & limpar(prev))
     elif (not e.primeiraLista) and c.id != e.chatId and
