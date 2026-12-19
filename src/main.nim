@@ -4,7 +4,7 @@ import winim/lean
 import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, videoweb, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
 import setaslistas
-from janelachamada import ehJanelaDaChamada
+from janelachamada import ehJanelaDaChamada, traduzirTeclaChamada
 import atualizadorapp
 import dialogoatualizacao
 import tema
@@ -160,6 +160,13 @@ proc abrirLinkPendente() =
   linkPendente = ""
   abrirLinkExterno(link)
 
+proc darTeclasLogin() =
+  ## Telas de entrada: Alt+letra nos botões, sem repetir as letras da barra de menus. O chat tem as suas.
+  if telaAtual == tChat: return
+  var reservadas: set[char]
+  for c in t("MCJ", "MSH", "MAY"): reservadas.incl c
+  darTeclas(hwndMain, reservadas)
+
 proc mostrarTela(t: Tela, foco: HWND, fala: string = "") =
   telaAtual = t
   ultimoControleFocado = foco
@@ -177,6 +184,7 @@ proc mostrarTela(t: Tela, foco: HWND, fala: string = "") =
   var rc: RECT
   discard GetClientRect(hwndMain, rc.addr)
   visibilidade()
+  darTeclasLogin()
   doLayout(rc.right.int, rc.bottom.int)
   if menuPrincipalAberto or escondido:
     focoPendenteAposMenu = true
@@ -610,7 +618,7 @@ proc descricaoFoco(h: HWND): string =
     if idx >= 0: listaTexto(hwndListMsg, idx)
     else: t("Histórico de mensagens", "Message history", "Historial de mensajes")
   elif h == hwndListFix: descricaoFixadas()
-  elif h == hwndEditMsg: t("Escrever mensagem", "Write a message", "Escribir mensaje")
+  elif h == hwndEditMsg: rotuloCampoMsg()
   elif h == hwndEditBusca: rotuloBuscaAtual()
   elif h == hwndTabs: nomeAbaAtual()
   elif ehBotaoFiltro(h): nomeFiltroAtual()
@@ -887,6 +895,7 @@ proc aplicarTextosLogin() =
   setWinText(hwndBtnVoltar, t("Voltar", "Back", "Volver"))
   setWinText(hwndLblAviso, t("Termo de aceite", "Acceptance notice", "Término de aceptación"))
   setWinText(hwndBtnAceitar, t("Aceitar", "Accept", "Aceptar"))
+  darTeclasLogin()
   if hwndProg != 0:
     setWinText(hwndProg, t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"))
 
@@ -1048,7 +1057,7 @@ proc main() =
           # ativação da janela de atalhos sem fechá-la, deixando-a "morta" atrás da principal.
           if msg.message == WM_KEYDOWN and msg.wParam == VK_ESCAPE:
             fecharAjudaAtalhos()
-          elif IsDialogMessage(hwndMain, msg.addr) == 0:
+          elif not tratarTeclaAjuda(msg.addr) and IsDialogMessage(hwndMain, msg.addr) == 0:
             discard TranslateMessage(msg.addr)
             discard DispatchMessage(msg.addr)
           continue
@@ -1060,6 +1069,7 @@ proc main() =
           continue
 
         if ehJanelaDaChamada(msg.hwnd):          # a janela da chamada trata as próprias teclas
+          traduzirTeclaChamada(msg)
           discard TranslateMessage(msg.addr)
           discard DispatchMessage(msg.addr)
           continue

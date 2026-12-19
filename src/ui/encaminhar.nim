@@ -171,6 +171,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   let bCancel = criarControleDlg(hDlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
     275, 400, 255, 40, IDCANCEL, font)
   discard lbl1
+  definirNomeAcessivel(hLista, t("Destinatários", "Recipients", "Destinatarios"))
   discard bOk
 
   preencher()
@@ -180,6 +181,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   if not leitorDeTelaAtivo():
     falar(titulo & t(". Pesquisar.", ". Search.", ". Buscar."))
 
+  darTeclas(hDlg)
   var m: MSG
   try:
     while not fim and IsWindow(hDlg) != 0:
@@ -187,6 +189,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
       if got <= 0:
         if got == 0: PostQuitMessage(m.wParam.int32)
         break
+      traduzirTeclaAcesso(hDlg, m)
       let foco = GetFocus()
       let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
       let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0

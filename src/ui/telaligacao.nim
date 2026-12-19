@@ -34,6 +34,7 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
   let resumo = if d.resumo.len == 0: HWND(0)
                else: criarControleDlg(dlg, "EDIT", d.resumo, WS_TABSTOP or (ES_READONLY or ES_AUTOHSCROLL).DWORD,
                                       12, 56, larg, 22, 0, font)
+  definirNomeAcessivel(resumo, t("Resumo da ligação", "Call summary", "Resumen de la llamada"))
   # O rótulo vem logo antes da lista: é o nome que o leitor de tela dá a ela.
   let rotuloLista = criarControleDlg(dlg, "STATIC", d.nomeLista, 0, 12, 88, larg, 20, 0, font)
   let lista = criarControleDlg(dlg, "LISTBOX", d.nomeLista, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
@@ -75,6 +76,7 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
     if d.acoes.len == antes.acoes.len:
       for i, a in d.acoes:
         if a != antes.acoes[i]: setWinText(botoes[i], rotulo(a))
+      darTeclas(dlg)
     if resumo != 0 and d.resumo != antes.resumo:
       setWinText(resumo, d.resumo)
     if d.nomeLista != antes.nomeLista:

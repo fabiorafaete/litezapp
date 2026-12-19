@@ -166,6 +166,15 @@ proc reconstruirLista(inicio: int, selId: string, irParaFim: bool) =
           sel = linhaDaMsg(i)
           if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
+      if sel < 0:
+        # A mesma mensagem pode voltar com o id escrito de outro jeito (com ou sem _out, @lid ou @c.us).
+        let base = idBaseMsg(selId)
+        for i, m in msgsAtuais:
+          if m.id.len > 0 and idBaseMsg(m.id) == base:
+            sel = linhaDaMsg(i)
+            break
+      # Ela saiu da lista (apagada): fica na vizinha do mesmo lugar, em vez de pular para o fim.
+      if sel < 0 and not irParaFim and linhaSel >= 0 and linhaMsg.len > 0: sel = min(linhaSel, linhaMsg.len - 1)
     if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
     # Só mexe na seleção se ela realmente mudou: reafirmar o mesmo índice sem necessidade faz o leitor
     # de tela reler a linha em foco toda vez que a lista se refaz (ex.: recibo chegando em segundo plano).
@@ -222,7 +231,8 @@ proc msgsDoCorpo(corpo: string): seq[MsgUi] =
       reacoes: (if f.len >= 17: f[16] else: ""),
       tipo: (if f.len >= 18: f[17] else: ""),
       mime: (if f.len >= 19: f[18] else: ""),
-      remJid: (if f.len >= 20: f[19] else: "")
+      remJid: (if f.len >= 20: f[19] else: ""),
+      citId: (if f.len >= 21: f[20] else: "")
     )
 
 proc mesmaMsg(a, b: MsgUi): bool =
@@ -834,7 +844,7 @@ proc iniciarResposta(m: MsgUi) =
     tipo: (if msgEhVoz(m): "ptt" else: "chat"),
     eu: m.euMesmo
   )
-  setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & ": " & trechoMsg(m))
+  setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & escaparTecla(quem & ": " & trechoMsg(m)))
   discard SetFocus(hwndEditMsg)
   falar(t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
 
@@ -866,7 +876,7 @@ proc responderEmParticular(m: MsgUi) =
   alvoEnvioId = m.id
   alvoOrigemChat = grupo
   alvoCitMeta = meta
-  setWinText(hwndLblEdit, t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & quem & ": " & trechoMsg(m))
+  setWinText(hwndLblEdit, t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & escaparTecla(quem & ": " & trechoMsg(m)))
   discard SetFocus(hwndEditMsg)
   falar(t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & quem &
         t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
@@ -936,6 +946,7 @@ proc lerTextoCompleto(m: MsgUi) =
 proc conversarComContatoDaMsg(m: MsgUi): bool   # em chatview_acoes.inc
 proc adicionarContatoDaMsg(m: MsgUi)            # em chatview_acoes.inc
 proc contatosDaMsgSalvos(m: MsgUi): bool        # em chatview_acoes.inc
+proc irParaMsgRespondida(m: MsgUi)              # em chatview_acoes.inc
 
 proc tentarReenviarFalha(m: MsgUi) =
   ## "Tentar novamente": refaz o envio que falhou de vez (chave local, ack ACK_FALHA).
@@ -964,6 +975,9 @@ proc abrirMenuMensagem() =
   of amDados: mostrarDadosMsg(hwndPai, alvos[0], grupo, meusContatos, mapaNomesChatAberto)
   of amResponder: iniciarResposta(alvos[0])
   of amResponderPrivado: responderEmParticular(alvos[0])
+  of amIrRespondida:
+    discard SetFocus(hwndListMsg)
+    irParaMsgRespondida(alvos[0])
   of amAbrirConversa: discard abrirConversaDoAutor(alvos[0])
   of amAbrirLink: abrirLinkDaMensagem(alvos[0])
   of amConfirmarLinks:

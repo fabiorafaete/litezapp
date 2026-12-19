@@ -190,6 +190,7 @@ proc mostrarJanela(pai: HWND) =
     WS_TABSTOP or BS_PUSHBUTTON, 12, ch - 48, 160, 34, ID_ENQ_BTN_QUEM, font)
   let btnFechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_TABSTOP or BS_PUSHBUTTON, cw - 132, ch - 48, 120, 34, ID_ENQ_BTN_FECHAR, font)
+  definirNomeAcessivel(lstEnq, t("Opções da enquete", "Poll options", "Opciones de la encuesta"))
   preencherLista()
 
   discard EnableWindow(pai, FALSE)
@@ -205,7 +206,9 @@ proc mostrarJanela(pai: HWND) =
     discard SetFocus(btnQuem)
 
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       let repeticao = (msg.lParam and (1 shl 30)) != 0
@@ -319,6 +322,7 @@ proc criarEnquete*(pai: HWND, chatId: string, grupo: bool, nomeConversa: string)
       return
     discard ShowWindow(lblOp[visiveis], SW_SHOW)
     discard ShowWindow(edtOp[visiveis], SW_SHOW)
+    darTeclas(dlg)
     discard SetFocus(edtOp[visiveis])
     inc visiveis
     falar(t("Opção ", "Option ", "Opción ") & $visiveis, false)
@@ -348,7 +352,9 @@ proc criarEnquete*(pai: HWND, chatId: string, grupo: bool, nomeConversa: string)
     true
 
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       let repeticao = (msg.lParam and (1 shl 30)) != 0

@@ -251,7 +251,9 @@ proc confirmarSimNaoAcessivel*(pai: HWND, hFont: HFONT, titulo, texto, rotNao, r
   falar(texto & " " & rotNao, not leitorDeTelaAtivo())
 
   var msg: MSG
+  darTeclas(m.dlg)
   while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(m.dlg, msg)
     if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
       let rep = (msg.lParam and (1 shl 30)) != 0
       if (msg.wParam == VK_ESCAPE and not rep) or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
@@ -371,7 +373,9 @@ proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
   falar(txtCab, not leitorDeTelaAtivo())
 
   var msg: MSG
+  darTeclas(m.dlg)
   while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(m.dlg, msg)
     let f = GetFocus()
     if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
       let rep = (msg.lParam and (1 shl 30)) != 0
@@ -479,7 +483,8 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   let btnVozPub      = criarBotaoNs(dlg, t("Publicar", "Post", "Publicar"), 18, 160, 160, 36, ID_NS_BTN_PUB_V, font)
   let btnVozCanc     = criarBotaoNs(dlg, t("Cancelar", "Cancel", "Cancelar"), 190, 160, 160, 36, ID_NS_BTN_CANC_V, font)
 
-  let lblPrivTit     = criarControleDlg(dlg, "STATIC", t("Quem pode ver", "Who can view", "Quién puede ver"), SS_LEFT, 18, 12, cw - 36, 20, ID_NS_PRIV_TIT, font)
+  # Quadro das três caixas: o leitor de tela diz "Quem pode ver" ao entrar nelas.
+  let lblPrivTit     = criarControleDlg(dlg, "BUTTON", t("Quem pode ver", "Who can view", "Quién puede ver"), BS_GROUPBOX, 10, 12, cw - 20, 114, ID_NS_PRIV_TIT, font)
   let chkPrivCont    = mkCheck(dlg, t("Meus contatos", "My contacts", "Mis contactos"), 18, 36, cw - 36, 26, ID_NS_PRIV_CONT, true, font)
   let chkPrivExc     = mkCheck(dlg, t("Meus contatos, exceto...", "My contacts, except...", "Mis contactos, excepto..."), 18, 66, cw - 36, 26, ID_NS_PRIV_EXC, false, font)
   let chkPrivApenas  = mkCheck(dlg, t("Compartilhar apenas com...", "Share only with...", "Compartir solo con..."), 18, 96, cw - 36, 26, ID_NS_PRIV_APENAS, false, font)
@@ -488,6 +493,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   let lblPrivContag  = criarControleDlg(dlg, "STATIC", "", SS_LEFT, 18, 180, cw - 36, 18, ID_NS_PRIV_CONTAG, font)
   let lstPrivCont    = criarControleDlg(dlg, "LISTBOX", "", WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
     18, 200, cw - 36, ch - 256, ID_NS_PRIV_LISTA, font, WS_EX_CLIENTEDGE)
+  definirNomeAcessivel(lstPrivCont, t("Contatos", "Contacts", "Contactos"))
   let btnPrivOk      = criarBotaoNs(dlg, t("Concluído", "Done", "Listo"), 18, ch - 46, 160, 34, ID_NS_PRIV_OK, font)
   let checksPriv     = [chkPrivCont, chkPrivExc, chkPrivApenas]
 
@@ -630,6 +636,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
         discard SendMessageW(focar, EM_SETSEL, n.WPARAM, n.LPARAM)
     for h in todosControles:
       if h notin vis: mostrarCtrl(h, false)
+    darTeclas(dlg)
     if anuncio.len > 0:
       falar(anuncio, not leitorDeTelaAtivo())
 
@@ -971,7 +978,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     var pids: seq[uint32]
     var confirmou = false
     var msgApps: MSG
+    darTeclas(dlgApps)
     while IsWindow(dlgApps) != 0 and GetMessage(msgApps.addr, 0, 0, 0) > 0:
+      traduzirTeclaAcesso(dlgApps, msgApps)
       if nsDlgAudioPediuCancela: break
       if nsDlgAudioPediuOk:
         confirmou = true
@@ -1260,7 +1269,9 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   falar(t("Novo status, diálogo.", "New status, dialog.", "Nuevo estado, diálogo."), not leitorDeTelaAtivo())
 
   var msg: MSG
+  darTeclas(dlg)
   while not encerrarDlg and not fechouDlgX and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     if precisaRecarregarContatosNs:
       precisaRecarregarContatosNs = false
       contatosPrivTodos = filtrarContatosSalvos(contatosNsAtualizados)

@@ -151,7 +151,9 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
 
   var agendou = false
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       let repeticao = (msg.lParam and (1 shl 30)) != 0
@@ -267,7 +269,9 @@ proc listarAgendadas*(pai: HWND) =
     discard SetFocus(lst)
 
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       let repeticao = (msg.lParam and (1 shl 30)) != 0

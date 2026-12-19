@@ -14,6 +14,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     let ctrlChar = (GetKeyState(VK_CONTROL) and 0x8000) != 0
     if altChar and not ctrlChar and (msg.wParam == ord('r').WPARAM or msg.wParam == ord('R').WPARAM):
       return true
+    if altChar and not ctrlChar and (msg.wParam == ord('q').WPARAM or msg.wParam == ord('Q').WPARAM):
+      return true
     if altChar and not ctrlChar and (msg.wParam == ord('e').WPARAM or msg.wParam == ord('E').WPARAM):
       return true
     if not altChar and not ctrlChar and msg.wParam in ord('1').WPARAM .. ord('6').WPARAM:
@@ -57,6 +59,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     return true
 
   if msg.message notin [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]: return false
+  if foco == hwndListMsg and linhaMsg.len > 0:   # usou a lista: daqui em diante ela guarda o lugar
+    historicoVisitado = true
+    naoLidasAoEntrar = 0
 
   let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
   let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
@@ -95,6 +100,15 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       elif ehApagada(msgsAtuais[ix]) or msgsAtuais[ix].id.len == 0 or bloqueadoSomenteLeitura():
         falar(t("Não dá para responder esta mensagem.", "This message can't be replied to.", "No se puede responder este mensaje."))
       else: iniciarResposta(msgsAtuais[ix])
+    return true
+
+  # Alt+Shift+Q: vai para a mensagem que a selecionada responde.
+  if foco == hwndListMsg and altOn and shiftOn and not ctrlOn and msg.wParam == ord('Q').WPARAM:
+    if not repetidaTecla:
+      let ix = indiceMsgSelecionada()
+      if ix < 0 or ix >= msgsAtuais.len:
+        falar(t("Selecione uma mensagem primeiro.", "Select a message first.", "Selecciona un mensaje primero."))
+      else: irParaMsgRespondida(msgsAtuais[ix])
     return true
 
   # Ctrl+C: copia o texto da mensagem em foco (ou das marcadas, se houver seleção).
@@ -202,13 +216,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if ctrlOn and not altOn and not shiftOn and msg.wParam == ord('E').WPARAM and chamadaAtiva():
     if not repetidaTecla: alternarCameraLigacao()
     return true
-  # "1 mensagem não lida" / "N mensagens não lidas": Shift+Tab cai aqui. Seta para baixo entra no histórico.
-  if foco == hwndLblNaoLidas and chatAbertoId.len > 0 and not ctrlOn and not altOn:
-    if msg.wParam == VK_DOWN or msg.wParam == VK_RETURN:
-      if not repetidaTecla or msg.wParam == VK_DOWN: focarMensagensDesdeNaoLidas()
-      return true
-    if msg.wParam in [VK_UP.WPARAM, VK_LEFT.WPARAM, VK_RIGHT.WPARAM, VK_SPACE.WPARAM]:
-      return true
   # Cabeçalho da conversa (nome do contato): seta direita ou para baixo avança e seta esquerda ou para cima
   # volta, sem dar a volta e sem sair do controle: nome -> chamada de voz -> chamada de vídeo.
   # Enter no nome abre "Dados do contato"; numa opção de ligação, liga. Outras teclas (Esc, Tab...) seguem.
@@ -390,7 +397,6 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       chatAbertoId = ""
       chatAbertoProprio = false
       naoLidasAoEntrar = 0
-      atualizarTextoNaoLidas()
       limparFila()
       resetarHistorico()
       ultimoPayloadMsgs = ""
@@ -475,8 +481,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if pos >= 0:
       if shift:
         if pos == 0:
-          # No campo de escrever, Shift+Tab volta ao histórico, na mais antiga não lida.
-          focarMensagensDesdeNaoLidas()
+          # No campo de escrever, Shift+Tab volta ao histórico, na mensagem em que estava.
+          focarMensagens()
         else:
           discard SetFocus(cadeia[pos - 1])
       else:
@@ -510,15 +516,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         else: focarNomeDoContato()
         return true
       elif foco == hwndListMsg:
-        focarNaoLidas()
-        return true
-      elif foco == hwndLblNaoLidas:
         if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
         elif fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
         else: focarNomeDoContato()
         return true
       elif foco == hwndEditMsg or foco == hwndAvisoSoAdmin:
-        focarMensagensDesdeNaoLidas()
+        focarMensagens()
         return true
       elif foco == hwndBtnGravar:
         discard SetFocus(hwndBtnEnviar)
@@ -558,17 +561,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       elif foco == hwndLblMsg:
         if fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
         elif comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-        else: focarNaoLidas()
+        else: focarMensagens()
         return true
       elif foco == hwndListFix:
         if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-        else: focarNaoLidas()
+        else: focarMensagens()
         return true
       elif foco == hwndListCom:
-        focarNaoLidas()
-        return true
-      elif foco == hwndLblNaoLidas:
-        focarMensagensDesdeNaoLidas()
+        focarMensagens()
         return true
       elif foco == hwndListMsg:
         focarComposicao()
@@ -622,8 +622,12 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if tratarTeclaMidia(msg.wParam, foco, ctrlOn, shiftOn, altOn): return true
   if tratarTeclaVideoWeb(msg.wParam, foco, ctrlOn, shiftOn, altOn): return true
 
-  if foco == hwndListMsg and msg.wParam == ord('V').WPARAM:
-    falar(alternarVelocidade())
+  if foco == hwndListMsg and msg.wParam == ord('V').WPARAM and not ctrlOn and not altOn:
+    # V sobe e Shift+V desce; fica salva para os próximos áudios (menos na prévia da gravação).
+    let previa = tocando and msgIdTocandoAtual == "previa"
+    if not tocando: velocidadeAtual = config.velocidadeAudio().float32
+    falar(mudarVelocidade(if shiftOn: -1 else: 1))
+    if not previa: config.definirVelocidadeAudio(velocidadeAtual.float)
     return true
 
   if tocando and foco != hwndEditMsg and (msg.wParam == VK_RIGHT or msg.wParam == VK_LEFT) and

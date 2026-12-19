@@ -240,6 +240,18 @@ proc linhaDaMsg(i: int): int
 proc atualizarConversasComMeusContatos()
 proc fecharSeletorMencoes*(anunciar: bool = false)
 
+proc rotuloHistorico(): string = t("Histórico de mensagens", "Message history", "Historial de mensajes")
+proc rotuloCampoMsg*(): string = t("Digite uma mensagem", "Write a message", "Escribir mensaje")
+
+proc nomearCabecalho() =
+  ## Nome do campo com o contato ou grupo aberto, no alto da conversa (Enter abre os dados). Sem isto o leitor
+  ## de tela lia só o texto, sem dizer o que o campo é.
+  if hwndLblMsg == 0: return
+  definirNomeAcessivel(hwndLblMsg,
+    if chatAbertoId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
+    elif chatAbertoId.endsWith("@newsletter"): t("Dados do canal", "Channel info", "Datos del canal")
+    else: t("Dados do contato", "Contact info", "Datos del contacto"))
+
 proc listaAviso(texto: string) =
   ## Lista com um único item de texto (sem mensagem real por trás: linhaMsg fica vazio).
   discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
@@ -260,7 +272,7 @@ proc mover(h: HWND, x, y, w, hh: int) =
   discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblNaoLidas, hwndListMsg,
+  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndLblMsg, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblHist, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
   result.add ctlItens
   result.add ctlRemover
@@ -295,7 +307,7 @@ proc controlesPainelMsg(): seq[HWND] =
   if comAvisos:
     result.add hwndLblCom
     result.add hwndListCom
-  result.add hwndLblNaoLidas
+  result.add hwndLblHist
   result.add hwndListMsg
   if somenteLeituraCom():
     result.add hwndAvisoSoAdmin
@@ -413,15 +425,14 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_CRIAR_LINK), hInst, nil)
   hwndLblConv   = rotulo("Conversas")
   hwndListConv  = lista(ID_LIST_CONV)
-  hwndLblMsg    = CreateWindowExW(0, "EDIT", "Histórico de mensagens", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
+  hwndLblMsg    = CreateWindowExW(0, "EDIT", "", WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndLblFix    = rotulo("Mensagens fixadas")
   hwndListFix   = lista(ID_LIST_FIX)
   hwndLblCom    = rotulo("Grupos da comunidade")
   hwndListCom   = lista(ID_LIST_COM)
   hwndBtnMaisOpcoes = btn("Mais opções", ID_BTN_MAIS_OPCOES)
   hwndBtnLigar = btn("Ligar", ID_BTN_LIGAR)
-  hwndLblNaoLidas = CreateWindowExW(0, "EDIT", "",
-    WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
+  hwndLblHist   = rotulo(rotuloHistorico())   # logo antes da lista: é o nome dela no leitor de tela
   hwndListMsg   = lista(ID_LIST_MSG)
   # Listas nascem com uma linha "Carregando..." (vazias, o leitor de tela anunciaria "desconhecido").
   for h in [hwndListConv, hwndListMsg]:
@@ -438,7 +449,7 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     0, 0, 0, 0, pai, cast[HMENU](ID_LIST_MENCOES), GetModuleHandleW(nil), nil)
   hwndAvisoSoAdmin = CreateWindowExW(0, "EDIT", TEXTO_SO_ADMINS_ENVIAM,
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
-  hwndLblEdit   = rotulo("Escrever mensagem")
+  hwndLblEdit   = rotulo(rotuloCampoMsg())
   hwndEditMsg   = campo(ID_EDIT_MSG, (ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN).DWORD)
   
   hwndBtnReprod = btn("Reproduzir", ID_BTN_REPROD)
@@ -527,7 +538,7 @@ proc layoutChat*(w, h: int) =
     mover(hwndListCom, lw, topo, rw, altCom)
     topo += altCom
   if painelMsgAberto:
-    mover(hwndLblNaoLidas, lw, topo, rw, 22)
+    mover(hwndLblHist, lw, topo, rw, 22)
     topo += 22
   let altAviso = 36
   mover(hwndListMsg, lw, topo, rw, max(base - topo - (if somenteLeituraCom(): altAviso else: 140), 50))
@@ -669,38 +680,26 @@ proc focarComposicao() =
   if chatAbertoId.endsWith("@newsletter"): irParaUltimaMensagem()
   else: discard SetFocus(if somenteLeituraCom(): hwndAvisoSoAdmin else: hwndEditMsg)
 
-proc textoNaoLidasAbertas(): string =
-  ## Mesma frase da lista de conversas, para o Shift+Tab cair nela dentro de qualquer conversa.
-  let n = naoLidasAoEntrar
-  if n <= 0: t("Nenhuma mensagem não lida", "No unread messages", "Ningún mensaje no leído")
-  elif n == 1: t("1 mensagem não lida", "1 unread message", "1 mensaje no leído")
+proc textoNaoLidas*(n: int): string =
+  if n == 1: t("1 mensagem não lida", "1 unread message", "1 mensaje no leído")
   else: $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
 
-proc atualizarTextoNaoLidas() =
-  if hwndLblNaoLidas == 0: return
-  let s = textoNaoLidasAbertas()
-  if getWinText(hwndLblNaoLidas) != s: setWinText(hwndLblNaoLidas, s)
-
-proc focarNaoLidas() =
-  ## Shift+Tab dentro da conversa: o foco cai em "1 mensagem não lida" ou "N mensagens não lidas".
-  atualizarTextoNaoLidas()
-  discard SetFocus(hwndLblNaoLidas)
-
-proc focarMensagensDesdeNaoLidas() =
-  ## Seta para baixo (ou Tab) a partir das não lidas: entra no histórico.
-  ## Com não lidas, começa na mais antiga delas; sem nenhuma, na mais recente.
+proc focarMensagens() =
+  ## Entra na lista de mensagens (Shift+Tab do campo, Tab do cabeçalho). Na primeira vez em cada conversa, na
+  ## mais antiga não lida ou, sem nenhuma, na mais recente. Depois disso o foco volta sempre para a mensagem em
+  ## que o usuário estava (ex.: respondeu com Alt+R e voltou); Ctrl+End leva à mais recente.
   ## A seleção muda antes do foco, para a fala do foco ser a mensagem certa.
   let total = SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int
   if total > 0:
-    # Conta em mensagens, não em linhas: o botão de vídeo também é uma linha.
-    let sel = if naoLidasAoEntrar > 0 and linhaMsg.len > 0: linhaDaMsg(max(0, msgsAtuais.len - naoLidasAoEntrar))
-              else: total - 1
-    discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
-  # Como no WhatsApp: depois de chegar às não lidas, elas ficam lidas. A próxima volta (ex.: do campo de
-  # escrever) cai na mais recente, e não de novo na não lida antiga.
-  if naoLidasAoEntrar > 0:
-    naoLidasAoEntrar = 0
-    atualizarTextoNaoLidas()
+    var sel = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+    if not historicoVisitado or sel < 0:
+      # Conta em mensagens, não em linhas: o botão de vídeo também é uma linha.
+      sel = if naoLidasAoEntrar > 0 and linhaMsg.len > 0: linhaDaMsg(max(0, msgsAtuais.len - naoLidasAoEntrar))
+            else: total - 1
+      discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+    if linhaMsg.len > 0:       # com a lista ainda em "Carregando...", a entrada de verdade é a próxima
+      historicoVisitado = true
+      naoLidasAoEntrar = 0
   discard SetFocus(hwndListMsg)
 
 proc focarUltimaMensagem() =
@@ -962,7 +961,7 @@ proc sairModoEnvio(avisar: bool = true) =
   if not eraEdicao:
     alvoCitMeta = ("", "", "", false)
     alvoOrigemChat = ""
-  setWinText(hwndLblEdit, t("Escrever mensagem", "Write a message", "Escribir mensaje"))
+  setWinText(hwndLblEdit, rotuloCampoMsg())
   if eraEdicao:
     mencoesAtivas = rascunhoMencoesPreEdicao
     rascunhoMencoesPreEdicao.setLen(0)

@@ -95,14 +95,15 @@ proc editarPermissoesGrupo*(pai: HWND, perm: var PermissoesGrupoUI): bool =
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  discard criarControleDlg(dlg, "STATIC", t("Os membros podem:", "Members can:", "Los miembros pueden:"), 0, 12, 10, cw - 24, 20, 0, font)
+  # Quadros: o leitor de tela diz o nome deles ao entrar nas caixas.
+  discard criarControleDlg(dlg, "BUTTON", t("Os membros podem", "Members can", "Los miembros pueden"), BS_GROUPBOX, 6, 10, cw - 12, 108, 0, font)
   let chkEditar = mkCheck(dlg, t("Editar configurações do grupo", "Edit group settings", "Editar ajustes del grupo"), 12, 32, cw - 24, 26, ID_PERM_BASE,
                           perm.membrosEditamConfig, font)
   let chkEnviar = mkCheck(dlg, t("Enviar mensagens", "Send messages", "Enviar mensajes"), 12, 60, cw - 24, 26, ID_PERM_BASE + 1,
                           perm.membrosEnviamMensagens, font)
   let chkAdicionar = mkCheck(dlg, t("Adicionar outros membros", "Add other members", "Añadir otros miembros"), 12, 88, cw - 24, 26, ID_PERM_BASE + 2,
                              perm.membrosAdicionam, font)
-  discard criarControleDlg(dlg, "STATIC", t("Os admins podem:", "Admins can:", "Los admins pueden:"), 0, 12, 124, cw - 24, 20, 0, font)
+  discard criarControleDlg(dlg, "BUTTON", t("Os admins podem", "Admins can", "Los admins pueden"), BS_GROUPBOX, 6, 124, cw - 12, 56, 0, font)
   let chkAprovar = mkCheck(dlg, t("Aprovar novos membros", "Approve new members", "Aprobar nuevos miembros"), 12, 146, cw - 24, 26, ID_PERM_BASE + 3,
                            perm.aprovarNovos, font)
   let larg = (cw - 36) div 2
@@ -119,7 +120,8 @@ proc editarPermissoesGrupo*(pai: HWND, perm: var PermissoesGrupoUI): bool =
          "Añadir otros miembros y Aprobar nuevos miembros muestran el valor predeterminado; ") &
          t("só serão alterados se você mudar a caixa. ",
            "they change only if you change the box. ",
-           "solo cambian si modificas la casilla. ")) & t("Os membros podem:", "Members can:", "Los miembros pueden:"))
+           "solo cambian si modificas la casilla. ")) &
+        (if leitorDeTelaAtivo(): "" else: t("Os membros podem:", "Members can:", "Los miembros pueden:")))
 
   var salvar = false
   var lido: PermissoesGrupoUI        # lido antes de a janela ser destruída

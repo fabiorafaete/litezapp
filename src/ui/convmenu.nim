@@ -80,7 +80,7 @@ proc rotuloDuracao(d: DuracaoSilencio): string =
 proc adicionarCabecalho(hMenu: HMENU, texto: string) =
   ## Primeira linha do menu, só informativa (desabilitada), seguida de um separador. As setas
   ## começam nela, então o leitor de tela lê o nome da conversa antes das opções.
-  discard AppendMenuW(hMenu, MF_STRING or MF_GRAYED, 0, texto)
+  discard AppendMenuW(hMenu, MF_STRING or MF_GRAYED, 0, escaparTecla(texto))
   discard AppendMenuW(hMenu, MF_SEPARATOR, 0, nil)
 
 proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
@@ -114,7 +114,9 @@ proc rodarConfirmacao(pai, dlg, foco, btnOk, btnCancelar: HWND, fala = "",
   if fala.len > 0: falar(fala)
   proc confirma(): bool = podeConfirmar == nil or podeConfirmar()
   var msg: MSG
+  darTeclas(dlg)
   while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     let atual = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
       if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
@@ -178,6 +180,7 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
                     "? Todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
   let edTexto = criarControleDlg(dlg, "EDIT", texto,
     WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD, 12, 12, cw - 24, 70, ID_LIMP_TEXTO, font, WS_EX_CLIENTEDGE)
+  definirNomeAcessivel(edTexto, titulo)
   let chk = mkCheck(dlg, t("Apagar também as mídias desta conversa", "Also delete media from this chat", "Eliminar también los archivos de este chat"),
     12, 96, cw - 24, 26, ID_LIMP_CHK, false, font)
   let btnLimpar = criarControleDlg(dlg, "BUTTON", (if apagar: t("Apagar", "Delete", "Eliminar") else: t("Limpar", "Clear", "Vaciar")),

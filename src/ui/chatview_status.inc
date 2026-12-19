@@ -143,8 +143,12 @@ proc avancarStatus*()
 proc voltarStatus()
 proc alternarPausaStatus()
 
+proc darTeclasStatus() = darTeclas(hwndJanelaStatus, {'R', 'V'})
+  ## Alt+R e Alt+V já são Responder e mensagem de voz nesta janela (processarMensagemStatus).
+
 proc posicionarControlesStatus(hwnd: HWND) =
   if hwnd == 0: return
+  defer: darTeclasStatus()      # chamado sempre que um controle aparece ou some
   var rc: RECT
   discard GetClientRect(hwnd, rc.addr)
   let w = rc.right.int
@@ -927,6 +931,7 @@ proc atualizarBotoesPlayerStatus*() =
   if not temTerceiro and statusRespAberta:
     fecharBarraRespostaStatus(false)
   atualizarCaixaTextoStatus()
+  darTeclasStatus()
 
 proc atualizarTextoReproduzir() =
   ## Seleção da lista mudou: o botão único Reproduzir/Pausar acompanha.
@@ -1214,6 +1219,8 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
   hwndListaStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
+  definirNomeAcessivel(hwndBarraStatus, t("Carregando status", "Loading status", "Cargando estados"))
+  definirNomeAcessivel(hwndListaStatus, t("Contatos com status", "Contacts with status", "Contactos con estado"))
   hwndCanvasStatus = criarCanvasStatus(hwndJanelaStatus, inst, 314, 12, 560, 440, ID_STATUS_DETALHE)
   # Saída do vídeo de link (WebView2): filha do quadro, sem WS_TABSTOP; o player a desabilita, então nunca
   # recebe foco nem teclas. Oculta; só aparece enquanto o vídeo de link de um Status de texto toca.

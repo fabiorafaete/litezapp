@@ -29,6 +29,7 @@ type
     transcricao*: string
     reacoes*: string               ## pares `emoji:contagem:porMim(0|1)` separados por `|`
     remJid*, citJid*: string       ## jid de quem enviou / de quem foi citado: o nome é escolhido ao mostrar
+    citId*: string                 ## id da mensagem citada, como veio no contexto (só o hash): leva até ela
     mime*: string                  ## MIME do protobuf (só documento precisa: não vai na tabela mensagens, vem de midia_protos)
 
   StatusMetaInfo* = object

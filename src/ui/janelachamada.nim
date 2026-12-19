@@ -46,7 +46,8 @@ import chamadas, registroligacoes, wppapi, sons, acessibilidade, registro, video
 import convregras
 from neonize_ffi import neonizeAdicionarParticipanteDisponivel, neonizeEntrarEmChamadaDisponivel,
   neonizeLinkChamadaDisponivel, neonizeMaoLevantadaDisponivel
-from winutil import listaAdicionar, listaTexto, listaSubstituir, leitorDeTelaAtivo
+from winutil import listaAdicionar, listaTexto, listaSubstituir, leitorDeTelaAtivo, setWinText, darTeclas,
+  traduzirTeclaAcesso, escaparTecla
 from msgmenu import mostrarPopup
 from mencoes import pareceTelefone
 
@@ -195,7 +196,7 @@ proc rotuloAtalho(a: AcaoAtalho): string =
   if registrado[a] >= 0: ATALHOS_GLOBAIS[a][registrado[a]].rotulo else: ""
 
 proc textoJanela(w: HWND, t: string) =
-  if w != 0: discard SetWindowTextW(w, t)
+  if w != 0: setWinText(w, t)   # mantém a tecla de acesso dos botões
 
 proc visivel(w: HWND): bool = w != 0 and IsWindowVisible(w) != 0
 
@@ -400,7 +401,7 @@ proc rotularBotoesEspera() =
   ## "Aprovar Fulano" / "Recusar Fulano": o nome de quem está selecionado na lista (padrão do WhatsApp, um par
   ## de botões por pedido).
   let i = int(SendMessageW(hwndEspera, LB_GETCURSEL, 0, 0))
-  let nome = if i >= 0 and i < espera.len: " " & nomeEspera(espera[i]) else: ""
+  let nome = if i >= 0 and i < espera.len: " " & escaparTecla(nomeEspera(espera[i])) else: ""
   textoJanela(hwndBtnAprovar, t("Aprovar", "Approve", "Aprobar") & nome)
   textoJanela(hwndBtnRecusar, t("Recusar", "Decline", "Rechazar") & nome)
 
@@ -500,6 +501,8 @@ proc atualizarPalco() =
   else:
     discard mostrarPalcos(false, false)
 
+const TECLAS_DA_CHAMADA = {'H', 'A', 'R'}   ## Alt+H levanta a mão; Alt+A e Alt+R atendem e recusam
+
 proc atualizarTela() =
   if not janelaCriada: return
   var nomesGrupo: seq[string]
@@ -518,6 +521,7 @@ proc atualizarTela() =
   textoJanela(hwndInfo, textoInfo())
   atualizarPalco()
   posicionarBotoes()
+  darTeclas(hwndJan, TECLAS_DA_CHAMADA)
   textoJanela(hwndDica, textoDica())
   segundoMostrado = -1
   if GetActiveWindow() == hwndJan:
@@ -901,16 +905,16 @@ proc menuParticipante() =
   if videoNaChamada():
     let flags = if p.estado == epConectado and selecionarVideoParticipanteDisponivel(): UINT(MF_STRING)
                 else: UINT(MF_STRING or MF_GRAYED)
-    discard AppendMenuW(menu, flags, 1, rotuloVerVideoDe(nome))
+    discard AppendMenuW(menu, flags, 1, rotuloVerVideoDe(escaparTecla(nome)))
   if moderar:
-    discard AppendMenuW(menu, if p.mudo: UINT(MF_STRING or MF_GRAYED) else: UINT(MF_STRING), 4, rotuloSilenciar(nome))
-    discard AppendMenuW(menu, MF_STRING, 5, rotuloRemover(nome))
+    discard AppendMenuW(menu, if p.mudo: UINT(MF_STRING or MF_GRAYED) else: UINT(MF_STRING), 4, rotuloSilenciar(escaparTecla(nome)))
+    discard AppendMenuW(menu, MF_STRING, 5, rotuloRemover(escaparTecla(nome)))
   if not p.convidado:
     if abrirConversaLigacao != nil:
-      discard AppendMenuW(menu, MF_STRING, 2, t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & nome)
+      discard AppendMenuW(menu, MF_STRING, 2, t("Abrir conversa com ", "Open chat with ", "Abrir chat con ") & escaparTecla(nome))
     let contato = canonicoLigacao(contatoDoParticipante(p))
     discard AppendMenuW(menu, MF_STRING, 3, (if contatoBloqueado(contato): t("Desbloquear ", "Unblock ", "Desbloquear ")
-                                             else: t("Bloquear ", "Block ", "Bloquear ")) & nome)
+                                             else: t("Bloquear ", "Block ", "Bloquear ")) & escaparTecla(nome))
   case mostrarPopup(hwndJan, menu)
   of 1: acaoVerVideoParticipante(i)
   of 2: acaoAbrirConversa(i)
@@ -1852,6 +1856,9 @@ proc ehJanelaDaChamada*(h: HWND): bool =
   ## A janela da chamada ou um controle dela: o laço principal entrega as teclas direto a ela, sem passar pelos
   ## atalhos da conversa (Control R lá grava áudio; aqui recusa quem pediu para entrar).
   hwndJan != 0 and h != 0 and (h == hwndJan or IsChild(hwndJan, h) != 0)
+
+proc traduzirTeclaChamada*(msg: var MSG) = traduzirTeclaAcesso(hwndJan, msg)
+  ## Alt+letra dos botões da janela da chamada (Alt+H tem tratamento próprio).
 
 proc guardarPerfilNoBanco(chave, nome: string) {.nimcall.} =
   enviarComando(CMD_PERFIL_LIGACAO, chave & SEP_CH & nome)

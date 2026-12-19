@@ -104,6 +104,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
   let lstContatos = criarControleDlg(dlg, "LISTBOX", "",
     WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT,
     14, 92, cw - 28, ch - 146, ID_NC_LISTA, font, WS_EX_CLIENTEDGE)
+  definirNomeAcessivel(lstContatos, t("Contatos", "Contacts", "Contactos"))
   let btnNovoContato = criarControleDlg(dlg, "BUTTON", t("Novo contato", "New contact", "Nuevo contacto"),
     WS_TABSTOP or BS_PUSHBUTTON, 14, ch - 44, 160, 32, ID_NC_BTN_NOVO, font)
 
@@ -140,6 +141,7 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
     for h in hs:
       discard EnableWindow(h, en)
       discard ShowWindow(h, cmd)
+    darTeclas(dlg)
 
   alternarGrupo(controlesForm, false)
 
@@ -397,7 +399,9 @@ proc abrirNovaConversaDialogo*(pai: HWND, hFont: HFONT,
       discard SetTimer(dlg, TIMER_BUSCA_NC, ATRASO_ANUNCIO_BUSCA_MS, nil)
 
   var msg: MSG
+  darTeclas(dlg)
   while not encerrado and not fechouPeloX and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+    traduzirTeclaAcesso(dlg, msg)
     traduzirShiftF10(msg)
     if msg.message == WM_TIMER and msg.hwnd == dlg and msg.wParam == TIMER_BUSCA_NC:
       discard KillTimer(dlg, TIMER_BUSCA_NC)

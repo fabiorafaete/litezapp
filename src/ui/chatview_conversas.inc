@@ -221,7 +221,8 @@ proc abrirChat(id, nome: string) =
   block naoLidas:
     let ix = chatIds.find(id)
     naoLidasAoEntrar = if ix >= 0 and ix < chatNaoLidas.len: chatNaoLidas[ix] else: 0
-  atualizarTextoNaoLidas()
+  historicoVisitado = false
+  nomearCabecalho()
   chatAbertoPerfil = ""
   if not ehGrupoId(id):
     # Nome que veio de um grupo ("~Ana +55 11 99999-9999") ou de um membro: título e perfil separados.
@@ -606,6 +607,12 @@ proc enviarTexto*() =
       if mencoesCsv.len > 0: cmdPayload &= SEP_CAMPO & mencoesCsv
       enviarComando(CMD_ENVIAR, cmdPayload)
 
+  # Só voz ou arquivo: vão sem a citação, então o "Respondendo a..." não pode sobrar para a próxima mensagem.
+  if modoEnvio == meResponder:
+    sairModoEnvio(false)
+    falar(t("Enviado sem citar a mensagem: só respostas de texto levam a citação.",
+            "Sent without quoting the message: only text replies carry the quote.",
+            "Enviado sin citar el mensaje: solo las respuestas de texto llevan la cita."), false)
   mencoesAtivas.setLen(0)
   rascunhos.del(chatAbertoId)
   rascunhosMencoes.del(chatAbertoId)
@@ -1116,10 +1123,13 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
   result = semNumeroOculto(result)   # nome ou autor que é número mascarado ("+55∙∙∙92") vira texto legível
 
 proc prepararLeituraNaoLidas*() =
-  ## Atalho que traz a janela: o leitor ouve só "N mensagens não lidas".
-  ## Seta para baixo entra no histórico, a partir da mais antiga não lida.
-  if chatAbertoId.len > 0 and hwndLblNaoLidas != 0:
-    focarNaoLidas()
+  ## Atalho que traz a janela. Com uma conversa aberta que tem não lidas, fala quantas são e entra nela na mais
+  ## antiga; sem não lidas, o foco continua onde estava. Sem conversa aberta, vai à primeira com não lidas.
+  if chatAbertoId.len > 0:
+    if naoLidasAoEntrar > 0:
+      falar(textoNaoLidas(naoLidasAoEntrar), false)
+      historicoVisitado = false
+      focarMensagens()
     return
   if hwndListConv == 0: return
   var sel = -1
