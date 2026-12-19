@@ -178,7 +178,7 @@ suite "nomes de quem entra pelo link":
     check e.len == 2 and e[0].perfil == "Carla" and e[1].perfil == ""
 
   test "padrão do WhatsApp para quem não está salvo":
-    check nomePeloPerfil("Ana", "5511988887777@s.whatsapp.net") == "~Ana +55 11 98888-7777"
+    check nomePeloPerfil("Ana", "5511988887777@s.whatsapp.net") == "~Ana"   # o número só aparece sem perfil
     check nomePeloPerfil("Visitante", "") == "~Visitante"
     check nomePeloPerfil("Visitante", "999@lid") == "~Visitante"
     check nomePeloPerfil("", "") == ""

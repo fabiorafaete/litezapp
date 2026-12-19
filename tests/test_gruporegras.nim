@@ -62,7 +62,7 @@ suite "membros":
 
   test "textos lidos pelo leitor de tela":
     check textoMembro(membro(voce = true, admin = true)) == "Você, Admin do grupo"
-    check textoMembro(membro(push = "Bia", num = "5593900000002")) == "~Bia +55 93 90000-0002"
+    check textoMembro(membro(push = "Bia", num = "5593900000002")) == "~Bia"   # o número só aparece sem perfil
     check textoMembro(membro("Ana", admin = true, etiqueta = "Tesoureira")) == "Ana, Tesoureira, Admin do grupo"
     check textoEtiquetaVoce(membro(voce = true)) == "Adicionar etiqueta de membro"
     check textoContagemMembros(1) == "1 membro"
