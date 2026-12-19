@@ -132,6 +132,7 @@ var
   api {.threadvar.}: ApiSql
   db {.threadvar.}: PDb
   hashesChat {.threadvar.}: Table[string, Hash]
+  loteAberto {.threadvar.}: bool   ## há uma transação de lote aberta nesta conexão (abrirLoteBanco)
 
 # ---------------------------------------------------------------- baixo nível
 
@@ -232,10 +233,31 @@ proc b(x: bool): int64 = (if x: 1'i64 else: 0'i64)
 
 template emTransacao*(corpo: untyped) =
   ## BEGIN IMMEDIATE ... COMMIT; qualquer exceção desfaz tudo (ROLLBACK) e é repassada.
-  execSql("BEGIN IMMEDIATE")
+  ## Dentro de um lote (abrirLoteBanco) vira um SAVEPOINT: a falha desfaz só esta parte, não o lote.
+  let emLote = loteAberto
+  execSql(if emLote: "SAVEPOINT parte" else: "BEGIN IMMEDIATE")
   try:
     corpo
-    execSql("COMMIT")
+    execSql(if emLote: "RELEASE parte" else: "COMMIT")
+  except Exception:
+    try: execSql(if emLote: "ROLLBACK TO parte; RELEASE parte" else: "ROLLBACK")
+    except Exception: discard
+    raise
+
+proc loteBancoAberto*(): bool = loteAberto
+
+proc abrirLoteBanco*() =
+  ## Várias gravações seguidas numa transação só (mensagens acumuladas ao reabrir o app). Deve durar pouco:
+  ## os outros gravadores esperam, e a tela só enxerga o que foi gravado depois de fecharLoteBanco.
+  if loteAberto: return
+  execSql("BEGIN IMMEDIATE")
+  loteAberto = true
+
+proc fecharLoteBanco*() =
+  ## Grava o lote aberto neste thread. Sem lote, não faz nada.
+  if not loteAberto: return
+  loteAberto = false
+  try: execSql("COMMIT")
   except Exception:
     try: execSql("ROLLBACK")
     except Exception: discard
@@ -255,6 +277,8 @@ proc cabecalhoEhTextoPlano(arq: string): bool =
     result = false
 
 proc fecharBanco*() =
+  try: fecharLoteBanco()
+  except Exception: discard
   if db != nil and api.lib != nil and api.cFechar != nil:
     discard api.cFechar(db)
   db = nil
@@ -667,12 +691,18 @@ proc mesclarDadosExistentes(chatId: string, msgs: seq[MsgInfo]): seq[MsgInfo] =
   ## chat: a transcrição e o "~perfil" de quem enviou e de quem foi citado (ver manterPerfil).
   result = msgs
   var salvas = initTable[string, tuple[transcricao, remetente, citAutor: string]]()
+  # Poucas mensagens (o caso das que chegam ao vivo): busca cada uma pelo id, sem percorrer a conversa inteira.
+  let porId = msgs.len <= 50
   let st = preparar("SELECT id, transcricao, remetente, cit_autor FROM mensagens WHERE chat_id = ? AND " &
+                    (if porId: "id = ? AND " else: "") &
                     "(transcricao <> '' OR instr(remetente, '~') > 0 OR instr(cit_autor, '~') > 0)")
   try:
-    liga(st, 1, chatId)
-    while passo(st) == SQLITE_ROW:
-      salvas[col(st, 0)] = (col(st, 1), col(st, 2), col(st, 3))
+    for i in 0 ..< (if porId: msgs.len else: 1):
+      liga(st, 1, chatId)
+      if porId: liga(st, 2, msgs[i].id)
+      while passo(st) == SQLITE_ROW:
+        salvas[col(st, 0)] = (col(st, 1), col(st, 2), col(st, 3))
+      discard api.cReset(st)
   finally:
     fim(st)
   if salvas.len == 0: return

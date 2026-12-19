@@ -406,7 +406,14 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
 proc definirJanela*(h: HWND) =
   hwndDestino = cast[int](h)
 
+proc gravarLoteAberto() =
+  ## Mensagens acumuladas são gravadas em lotes (processarEventosNeonize): o lote vai para o banco antes de
+  ## avisar a tela, que lê por outra conexão, e antes de usar a rede.
+  try: fecharLoteBanco()
+  except Exception: registrarExcecao("Lote de mensagens: falha ao gravar")
+
 proc enviarEvento*(kind: int, s: string = "") =
+  gravarLoteAberto()
   registrarEvento("evento " & nomeEvento(kind) & " (" & $s.len & " bytes)")
   acquire(lockFilas)
   try:

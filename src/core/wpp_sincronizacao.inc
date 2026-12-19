@@ -11,6 +11,7 @@ proc zerarFilaOffline(e: var Estado) =
   ## porque esse evento pode chegar antes de o estado virar "conectado".
   e.offlineSyncConcluido = false
   e.offlineDesde = epochTime()
+  e.offlineUltima = 0.0
   e.avisosOffline = 0
   e.msgsOfflineSuprimidas = 0
 

@@ -157,7 +157,7 @@ proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.g
   if nm.msg.kind == "reaction":
     tratarCurtidaStatusRecebida(e, nm, autor)
     return
-  if not nm.info.source.isFromMe and aprenderPerfil(e, autor, nm.info.pushname): atualizarPerfisNaTela(e)
+  if not nm.info.source.isFromMe and aprenderPerfil(e, autor, nm.info.pushname): agendarPerfisNaTela(e)
   discard registrarStatus(e, nm.info.id.strip(), autor, nm.info.source.isFromMe, nm.info.timestamp,
                           nm.info.pushname, nm.msg, nm.rawE2E, false, true)
 

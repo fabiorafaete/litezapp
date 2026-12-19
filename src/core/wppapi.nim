@@ -87,6 +87,8 @@ proc cmdSair(e: var Estado) =
   except Exception: discard
   e.agendaAtualizadaEm = 0
   e.agendaRecarregarEm = 0.0
+  e.perfisTelaEm = 0.0
+  e.perfisNovos.clear()
   e.grupoParticipantes.clear()
   e.grupoSouAdmin.clear()
   e.grupoPartConsulta.clear()

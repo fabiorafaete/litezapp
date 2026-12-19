@@ -334,6 +334,7 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
   if not forcar and e.agendaAtualizadaEm > 0.0 and agora - e.agendaAtualizadaEm < 300.0:
     return
   e.agendaRecarregarEm = 0.0   # esta releitura já cobre a que estava marcada
+  e.perfisTelaEm = 0.0         # e também leva os perfis novos para a tela
   let ignorarLids = carregarLidsContatosRemovidos()
   var novos = initTable[string, RegistroContato]()
   var foneToLid = initTable[string, string]()
@@ -438,7 +439,8 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
     enviarEvento(EV_CONTATOS_SALVOS, regsContatos.join($SEP_REG))
   try: buscarNomesComerciais(e)
   except Exception: discard
-  atualizarNomesParticipantes(e)
+  atualizarNomesParticipantes(e, initHashSet[string]())
+  e.perfisNovos.clear()
   if e.modo == mConectado:
     # A conversa aberta (ex.: grupo) foi para a tela antes de os nomes chegarem (PUSH_NAME, agenda):
     # vai de novo com os nomes de agora. Só reenvia quando algum remetente mudou.
@@ -626,15 +628,17 @@ proc renovarParticipante(e: var Estado, p: var ParticipanteGrupo): bool {.gcsafe
   registrarParticipanteNoMapa(nomesJidsGlobal, p)
   true
 
-proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.} =
+proc atualizarNomesParticipantes(e: var Estado, apenas: HashSet[string]) {.gcsafe.} =
   ## A agenda foi relida (PushName, contatos ou nome comercial que chegaram depois): os participantes já
   ## guardados ganham o que se sabe agora. Sem isso, ficavam só com o número até o grupo ser consultado de novo.
   ## No grupo aberto, todos (perfil trocado, contato salvo, telefone descoberto), e a tela recebe a lista nova. Nos
   ## outros, só quem está sem nome: o resto se renova ao ir para a tela (emitirParticipantesGrupo).
+  ## `apenas`: só estas pessoas (perfil novo); vazio = todas.
   for gId, parts in e.grupoParticipantes.mpairs:
     var mudou = false
     for p in parts.mitems:
       if gId != e.chatId and (p.nome.len > 0 or p.pushname.len > 0): continue
+      if apenas.len > 0 and normalizarJid(p.jid) notin apenas: continue
       if renovarParticipante(e, p): mudou = true
     if mudou and gId == e.chatId:
       emitirParticipantesGrupo(e, gId)
@@ -642,8 +646,13 @@ proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.} =
 proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.} =
   ## Chegaram nomes de perfil que o app ainda não conhecia (mensagens do histórico ou ao vivo): os participantes
   ## sem nome e a conversa aberta passam a mostrá-los já, sem esperar a próxima releitura da agenda.
-  if e.modo != mConectado: return
-  atualizarNomesParticipantes(e)
+  e.perfisTelaEm = 0.0
+  var pessoas = initHashSet[string]()
+  for j in e.perfisNovos:
+    for outro in jidsDaPessoa(j): pessoas.incl outro   # no grupo, a pessoa pode estar pelo telefone ou pelo @lid
+  e.perfisNovos.clear()
+  if e.modo != mConectado or pessoas.len == 0: return
+  atualizarNomesParticipantes(e, pessoas)
   reemitirChatComOculto(e)
   statusSinalizar()   # a lista de Status refaz os nomes (só vai à tela se algum mudou)
 

@@ -466,6 +466,7 @@ proc aprenderPerfil(e: var Estado, jid, nome: string): bool =
   if jid.len == 0 or n.len == 0 or ehGrupo(jid): return false
   let valido = ehNomePerfil(n)
   result = valido and e.histPushnames.getOrDefault(jid, "") != n
+  if result: e.perfisNovos.incl normalizarJid(jid)
   e.histPushnames[jid] = n
   if valido: adicionarMapaNomes(nomesJidsGlobal, jid, n)
 
@@ -1362,6 +1363,7 @@ proc migrarAliasesLid(e: Estado, chatId: string) {.gcsafe.} =
 proc solicitarHistoricoChat(e: Estado, chatId, msgId: string, fromMe: bool,
                             ts: int64, count: int = 100): PbSendMessageRet {.gcsafe.} =
   ## Pede histórico incremental ao dispositivo principal via Neonize e registra apenas erros.
+  gravarLoteAberto()
   result = neonizeRequestHistorySync(chatId, msgId, fromMe, ts, count)
   if result.erro.len > 0:
     try: escreverLog("RequestHistorySync (" & chatId & "): " & result.erro)

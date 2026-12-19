@@ -126,15 +126,19 @@ type
     chatsFlushEm: float
     offlineSyncConcluido: bool
     agendaRecarregarEm: float         ## releitura da agenda marcada (eventos em rajada viram uma só); 0 = nenhuma
+    perfisTelaEm: float               ## nomes de perfil novos a levar para a tela (um por mensagem viram uma vez só); 0 = nenhum
+    perfisNovos: HashSet[string]      ## jids com nome de perfil novo ainda não levado para a tela
     histInicialRecebido: bool         ## o celular já mandou o histórico principal (INITIAL_BOOTSTRAP, RECENT ou FULL)
     histEsperaDesde: float            ## início da espera por esse histórico na sincronização inicial (0 = não espera)
     histReconexoes: int               ## reconexões já feitas para receber o histórico que ficou no servidor
     histAnunciar: bool                ## fala o progresso do histórico (só na primeira sincronização)
     trayEstado: int                   ## 0 desconectado, 1 sincronizando, 2 conectado (último enviado)
     offlineDesde: float              ## início da conexão atual: mensagens que chegam até o OfflineSyncCompleted são as acumuladas
+    offlineUltima: float             ## quando chegou a última mensagem acumulada desta conexão
     avisosOffline: int               ## avisos (som/fala) já dados para mensagens acumuladas nesta conexão
     msgsOfflineSuprimidas: int       ## mensagens acumuladas que entraram sem aviso individual (resumo no fim)
     neonizeOnline: bool
+    esperaConnectedEv: bool          ## já entrou como conectado, mas o ConnectedEv desta conexão ainda está na fila
     confirmacaoLeitura: bool
     privacidadeCarregada: bool
     msgRemetentes: Table[string, string]

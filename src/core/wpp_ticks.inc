@@ -77,8 +77,12 @@ proc tickConectado(e: var Estado) =
   tickSaidas(e)
   tickAgendadas(e)
 
-  if e.agendaRecarregarEm > 0.0 and agora >= e.agendaRecarregarEm:
-    atualizarAgendaContatos(e, forcar = true)   # zera agendaRecarregarEm
+  # Com mensagens acumuladas ainda chegando, estas duas releituras (mais de 1 s cada) esperam o fim delas.
+  if e.syncPrimeira or not emRajadaOffline(e):
+    if e.agendaRecarregarEm > 0.0 and agora >= e.agendaRecarregarEm:
+      atualizarAgendaContatos(e, forcar = true)   # zera agendaRecarregarEm e perfisTelaEm
+    if e.perfisTelaEm > 0.0 and agora >= e.perfisTelaEm:
+      atualizarPerfisNaTela(e)                    # zera perfisTelaEm
 
   if e.msgsOfflineSuprimidas > 0 and not emRajadaOffline(e):
     avisarResumoOffline(e)

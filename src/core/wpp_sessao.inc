@@ -20,20 +20,32 @@ var
   histRespostaEm {.threadvar.}: Table[string, float]  ## quando o celular respondeu (HistorySync ON_DEMAND) para a conversa
   histPushEm {.threadvar.}: float                     ## último bloco de histórico enviado pelo celular por conta própria
 
+proc emRajadaOffline(e: Estado): bool {.gcsafe.}
+
 proc marcarChatsDirty(e: var Estado, imediato: bool = false) =
   ## Agrupa várias mudanças numa única atualização da lista. O prazo não é adiado a cada nova
-  ## mensagem: numa rajada (mensagens acumuladas ao reabrir o app), a lista sai no máximo em 0,2 s.
+  ## mensagem: numa rajada (mensagens acumuladas ao reabrir o app), a lista sai no máximo em 0,2 s
+  ## (2 s enquanto elas chegam).
   if imediato:
     e.chatsDirty = false
     atualizarChats(e)
   elif not e.chatsDirty:
     e.chatsDirty = true
-    e.chatsFlushEm = epochTime() + 0.2
+    # Montar a lista custa caro: a cada 0,2 s, tomava mais tempo que gravar as mensagens acumuladas.
+    e.chatsFlushEm = epochTime() + (if emRajadaOffline(e): 2.0 else: 0.2)
 
 proc emRajadaOffline(e: Estado): bool =
   ## Mensagens acumuladas (app fechado, PC desligado, sem rede) chegando juntas logo após conectar,
-  ## antes do OfflineSyncCompleted. Limite de 90 s caso esse evento não chegue.
-  not e.offlineSyncConcluido and e.offlineDesde > 0 and epochTime() - e.offlineDesde < 90.0
+  ## antes do OfflineSyncCompleted. Caso esse evento não chegue, termina 30 s depois da última
+  ## mensagem acumulada, ou 90 s depois de conectar se não veio nenhuma.
+  if e.offlineSyncConcluido or e.offlineDesde <= 0: return false
+  if e.offlineUltima > 0: epochTime() - e.offlineUltima < 30.0
+  else: epochTime() - e.offlineDesde < 90.0
+
+proc anotarAcumulada(e: var Estado, tMsg: int64): bool =
+  ## true se a mensagem foi enviada antes desta conexão e chegou na entrega das acumuladas.
+  result = not e.offlineSyncConcluido and tMsg > 0 and normalizarTempoSeg(tMsg) < int64(e.offlineDesde)
+  if result: e.offlineUltima = epochTime()
 
 proc avisarResumoOffline(e: var Estado) =
   ## Fala um resumo único das mensagens acumuladas que entraram sem aviso individual.
@@ -249,7 +261,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
   if protosBatch.len > 0:
     try: registrarMidiaProtos(protosBatch)
     except Exception: registrarExcecao("HistorySync: falha ao gravar protos de mídia")
-  if perfisNovos: atualizarPerfisNaTela(e)
+  if perfisNovos: agendarPerfisNaTela(e)
 
   if chatAbertaMudou and e.chatId.len > 0:
     let todasOpen = carregarMsgs(e.chatId)
@@ -316,6 +328,7 @@ proc guardarAgendadaTrancada(e: var Estado, rkid, payload: string) {.gcsafe.}
 proc tratarMensagemNeonize(e: var Estado, payload: string) =
   let nm = decodificarNeonizeMessage(payload)
   let src = nm.info.source
+  let acumulada = anotarAcumulada(e, nm.info.timestamp)
   registrarAltJid(e, src.sender, src.senderAlt)
   registrarAltJid(e, src.chat, src.recipientAlt)
 
@@ -356,7 +369,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if pushLimpo.len > 0 and not src.isFromMe:
     var perfilNovo = aprenderPerfil(e, senderCanon, pushLimpo)
     if rawSenderCanon != senderCanon and aprenderPerfil(e, rawSenderCanon, pushLimpo): perfilNovo = true
-    if perfilNovo: atualizarPerfisNaTela(e)   # perfil que chegou agora: participantes e conversa aberta
+    if perfilNovo: agendarPerfisNaTela(e)     # perfil que chegou agora: participantes e conversa aberta
 
   if nm.msg.kind == "agendada":            # só aparece na hora marcada, quando a chave chega
     if not src.isFromMe: guardarAgendadaTrancada(e, nm.msg.targetId, payload)
@@ -526,7 +539,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
                      tituloPrivado(resolverNomeContatoMsg(e, chatCanon, nm.info.pushname))
     let previa = formatarNotificacaoMsg(chatCanon, mi, e.meusIds)
     var avisar = true
-    if emRajadaOffline(e):
+    if acumulada:   # a que foi enviada agora avisa normalmente, mesmo com a fila ainda chegando
       if e.avisosOffline >= 3:
         avisar = false
         inc e.msgsOfflineSuprimidas
@@ -642,7 +655,10 @@ proc saidaPronta(e: Estado): bool {.inline.} =
 proc processarEventosNeonize(e: var Estado) =
   ## Drena os eventos, mas cede a vez a um comando pendente (abrir conversa) ou a uma mensagem na fila de
   ## envio a cada 50 ms: uma rajada de histórico não atrasa envio nem recebimento, e nenhum evento é perdido.
+  ## Mensagens e recibos acumulados são gravados em lotes de até 0,1 s, uma transação por lote.
   var ev: NeonizeEvent
+  var loteEm = 0.0
+  defer: gravarLoteAberto()
   let tIni = epochTime()
   while (epochTime() - tIni < 0.05 or not (haComandoPendente() or saidaPronta(e))) and popNeonizeEvent(ev):
     case ev.kind
@@ -666,6 +682,12 @@ proc processarEventosNeonize(e: var Estado) =
       discard
     of nekEvent:
       registrarEvento("WhatsApp evento " & $ev.eventId & " (" & $ev.payload.len & " bytes)")
+      if ev.eventId notin [17, 18] or epochTime() - loteEm > 0.1: gravarLoteAberto()
+      if ev.eventId in [17, 18] and e.modo == mConectado and emRajadaOffline(e) and not loteBancoAberto():
+        try:
+          abrirLoteBanco()
+          loteEm = epochTime()
+        except Exception: discard   # sem lote, cada mensagem é gravada sozinha, como sempre
       case ev.eventId
       of 2:  # PairStatusEv
         let ps = decodificarPairStatus(ev.payload)
@@ -681,11 +703,12 @@ proc processarEventosNeonize(e: var Estado) =
           entrarConectado(e)
         elif e.modo == mReconectando:
           concluirReconexao(e)
-        elif e.modo == mConectado:
+        elif e.modo == mConectado and not e.esperaConnectedEv:   # senão, agenda e grupos acabaram de ser lidos
           garantirMeusIdsWpp(e)
           atualizarAgendaContatos(e, forcar = true)
           atualizarGruposNeonize(e, forcar = true)
           atualizarChats(e)
+        e.esperaConnectedEv = false
       of 6:  # LoggedOutEv
         e.neonizeOnline = false
         limparMarcadorSessao()
@@ -697,6 +720,7 @@ proc processarEventosNeonize(e: var Estado) =
           enviarEvento(EV_DESCONECTADO, "Sua sessão do WhatsApp foi desconectada. Conecte novamente.")
       of 12: # DisconnectedEv
         e.neonizeOnline = false
+        e.esperaConnectedEv = false
         if e.modo == mConectado and not neonizeConectado():
           iniciarReconexao(e)
       of 13: # HistorySyncEv
@@ -738,8 +762,10 @@ proc processarEventosNeonize(e: var Estado) =
             atualizarChats(e)
       of 30: # BlocklistEv: bloqueou/desbloqueou no celular
         atualizarBloqueados(e)
-      of 56, 58, 59: # AppStateSyncCompleteEv, ContactSyncEv, PushNameEv
+      of 56, 58: # AppStateSyncCompleteEv, ContactSyncEv
         if e.modo == mConectado: agendarReleituraAgenda(e)
+      of 59: # PushNameEv: a mensagem que o trouxe já leva o nome à tela (agendarPerfisNaTela); a agenda vem depois
+        if e.modo == mConectado: agendarReleituraAgenda(e, 30.0)
       of 46, 47, 48, 49: # ChatArchiveEv, ChatPinEv, ChatMuteEv, ChatMarkAsReadEv
         let st = decodificarChatEstadoEv(ev.payload)
         var chatCanon = normalizarJid(jidParaString(st.jid))

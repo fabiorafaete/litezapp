@@ -9,7 +9,7 @@ proc temInternet(): bool =
   wininetConectado(addr f, 0) != 0
 
 proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.}
-proc atualizarNomesParticipantes(e: var Estado) {.gcsafe.}
+proc atualizarNomesParticipantes(e: var Estado, apenas: HashSet[string]) {.gcsafe.}
 proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.}
 proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.}
 proc resetarSyncStatus() {.gcsafe.}
@@ -24,7 +24,13 @@ proc atualizarPrivacidadeLeitura(e: var Estado, forcar: bool = false) =
 proc agendarReleituraAgenda(e: var Estado, atraso = 2.0) =
   ## Eventos que chegam em rajada (AppStateSyncComplete por coleção, ContactSync, um PushName por mensagem):
   ## uma releitura só da agenda, logo depois (tickConectado), em vez de reler os contatos a cada evento.
-  if e.agendaRecarregarEm == 0.0: e.agendaRecarregarEm = epochTime() + atraso
+  let quando = epochTime() + atraso
+  if e.agendaRecarregarEm == 0.0 or quando < e.agendaRecarregarEm: e.agendaRecarregarEm = quando
+
+proc agendarPerfisNaTela(e: var Estado, atraso = 1.0) =
+  ## Nome de perfil novo (e.perfisNovos): vai para a tela uma vez só, logo depois (tickConectado), em vez de a
+  ## cada mensagem que traz um nome. Percorrer todos os grupos é caro em contas com muitos.
+  if e.perfisTelaEm == 0.0: e.perfisTelaEm = epochTime() + atraso
 
 proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   if not e.syncPrimeira: return
@@ -46,6 +52,7 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   else: atualizarChats(e)
 
 proc entrarConectado(e: var Estado) =
+  e.esperaConnectedEv = true
   esquecerMemoriaChat()
   resetarSyncStatus()
   reiniciarEtapaMidia()
@@ -93,6 +100,7 @@ proc entrarConectado(e: var Estado) =
     atualizarChats(e)
 
 proc retomarConectado(e: var Estado) =
+  e.esperaConnectedEv = true
   resetarSyncStatus()
   reiniciarEtapaMidia()
   ultimaRetomadaEm = epochTime()
