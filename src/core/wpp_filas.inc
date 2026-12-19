@@ -100,6 +100,7 @@ const
   CMD_GRUPO_ENTRAR_LINK* = 95   ## código do convite SEP_CAMPO nome do grupo: entra (ou pede); volta em EV_GRUPO_ENTRAR_LINK
   CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações
   CMD_CHAMADA_MODERAR* = 97     ## id da ligação SEP_CAMPO jid SEP_CAMPO "mute" ou "remove" (administrador da chamada)
+  CMD_TRANCAR_CONVERSA* = 98    ## id da conversa SEP_CAMPO 1 (trancar) / 0 (destrancar): aqui e no WhatsApp (patch "lock")
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -160,6 +161,7 @@ const
   EV_LINK_CHAMADA*     = 62 ## link oficial (vazio = falhou) SEP_CAMPO erro já em texto falado
   EV_LINK_WHATSAPP*    = 63 ## link SEP_GRUPO erro SEP_GRUPO campos da prévia (SEP_CAMPO; ver cmdLinkWhatsApp)
   EV_VOZ_RECEBIDA*     = 65 ## msgId SEP_CAMPO chatId SEP_CAMPO grupo(1/0): mensagem de voz de outra pessoa, chegou agora
+  EV_CODIGO_TRANCADAS* = 66 ## UserPassword do código secreto das trancadas, em hexadecimal (vazio = sem código)
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
   SEP_REG*   = '\x1e'
@@ -304,6 +306,7 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 63: "EV_LINK_WHATSAPP"
   of 64: "EV_GRUPO_ENTRAR_LINK"
   of 65: "EV_VOZ_RECEBIDA"
+  of 66: "EV_CODIGO_TRANCADAS"
   else: "#" & $k
 
 proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista acima)
@@ -402,6 +405,7 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 95: "CMD_GRUPO_ENTRAR_LINK"
   of 96: "CMD_PERFIL_LIGACAO"
   of 97: "CMD_CHAMADA_MODERAR"
+  of 98: "CMD_TRANCAR_CONVERSA"
   of 99: "CMD_ENCERRAR"
   else: "#" & $k
 

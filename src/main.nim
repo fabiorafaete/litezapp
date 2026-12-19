@@ -594,17 +594,24 @@ proc tratarEvento(k: int, s: string) =
       let emUso = janelaAtiva()
       if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, emUso):
         tocarSom(if f[1] == "1": sGrupo else: sMensagem)
-        # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
-        # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
-        # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
-        # sempre acontece quando ela não foi mostrada, desligada ou não.
-        if emUso:
-          falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+        if conversaTrancada(f[0]):
+          let aviso = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
+                        "Nuevo mensaje en un chat bloqueado.")
+          if emUso or not (config.mostrarNotificacaoMensagem() and mostrarAviso("LiteZapp", aviso)):
+            falar(aviso, false)
         else:
-          let mostrou = config.mostrarNotificacaoMensagem() and
-                        mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
-          if not mostrou:
+          # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
+          # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
+          # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
+          # sempre acontece quando ela não foi mostrada, desligada ou não.
+          if emUso:
             falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+          else:
+            let mostrou = config.mostrarNotificacaoMensagem() and
+                          mostrarAviso(f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
+            if not mostrou:
+              falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+  of EV_CODIGO_TRANCADAS: aoCodigoTrancadas(s)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard

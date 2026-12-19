@@ -73,6 +73,14 @@ proc saltarVideoWebStatus(segundos: int) =
   falar(if segundos >= 0: t("Avançou ", "Skipped forward ", "Avanzaste ") & $segundos & t(" segundos.", " seconds.", " segundos.")
         else: t("Voltou ", "Went back ", "Retrocediste ") & $(-segundos) & t(" segundos.", " seconds.", " segundos."), false)
 
+proc falarTempoVideoWebStatus() =
+  ## T no Status: mesma leitura da conversa ("1:05 de 3:20").
+  let p = posicaoVideoWeb()
+  if p.tempo < 0:
+    falar(t("Carregando vídeo.", "Loading video.", "Cargando video."))
+    return
+  falar(tempoTexto(p.tempo) & (if p.duracao > 0: t(" de ", " of ", " de ") & tempoTexto(p.duracao) else: ""))
+
 proc aoEventoVideoWebStatus() =
   ## WM_VIDEO_WEB na janela de Status: o vídeo começou, terminou ou falhou (ou a página trouxe o título).
   let titulo = tomarTituloDaPagina()

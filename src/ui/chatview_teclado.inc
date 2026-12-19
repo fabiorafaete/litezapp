@@ -351,6 +351,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if modoSel:
       alternarModoSel()
       return true
+    if foco == hwndListConv and modoTrancadas:
+      sairTrancadas()
+      return true
     if foco == hwndListMsg and progMidia.len > 0:
       # Esc na mensagem que está enviando/baixando cancela a transferência (o arquivo parcial é apagado).
       let idx = indiceMsgSelecionada()

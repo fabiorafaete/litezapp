@@ -39,6 +39,8 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   of acAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of acSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
   of acTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
+  of acTrancar: (if info.trancada: t("Destrancar conversa", "Unlock chat", "Desbloquear chat")
+                 else: t("Trancar conversa", "Lock chat", "Bloquear chat"))
   of acNenhuma: ""
 
 proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
@@ -101,6 +103,7 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   if not info.arquivada: result.add acFixar
   result.add acSilenciar
   if mostraTranscreverSozinha(info): result.add acTranscreverSozinha
+  result.add acTrancar
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 

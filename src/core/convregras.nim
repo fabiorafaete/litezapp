@@ -22,6 +22,7 @@ type
     totalFixadas*: int        ## quantas conversas estão fixadas agora (o limite é 3, como no WhatsApp)
     grupoFlags*: string       ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
     salvoAgenda*: int8 = -1   ## -1 = usar heurística de nome, 0 = não salvo na agenda, 1 = salvo
+    trancada*: bool           ## fica só em "Conversas trancadas"
 
   EfeitoConv* = object        ## o que mudou, para a tela atualizar na hora (o WPP confirma logo depois)
     mudouArq*: bool
@@ -41,6 +42,7 @@ type
     acBloquear, acAdicionarContato, acLimparConversa, acApagarConversa, acArquivar, acFixar, acSilenciar
     acAdicionarMembros, acSairGrupo      ## só em grupo
     acTranscreverSozinha                 ## marca a conversa: mensagem de voz transcrita sem pedir (aba Transcrições)
+    acTrancar                            ## tranca/destranca neste computador (vai para "Conversas trancadas")
 
   DuracaoSilencio* = enum     ## só vale para acSilenciar; dsNenhuma = ativar as notificações de novo
     dsNenhuma, ds8Horas, ds1Semana, dsSempre
@@ -230,6 +232,10 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
       falar(t("As mensagens de voz desta conversa não serão mais transcritas automaticamente.",
         "Voice messages in this chat will no longer be transcribed automatically.",
         "Los mensajes de voz de este chat ya no se transcribirán automáticamente."))
+  of acTrancar:
+    let trancar = not info.trancada
+    # A confirmação falada vem do WPP (EV_ACAO_OK): diz se chegou ao WhatsApp ou ficou só aqui.
+    enviarComando(CMD_TRANCAR_CONVERSA, info.id & SEP_CAMPO & (if trancar: "1" else: "0"))
   of acNenhuma: discard
 
 # ---------------------------------------------------------------------------------------------
@@ -279,7 +285,7 @@ proc itensDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato
 
 const
   DADOS_INFORMACAO* = {idcNome, idcNumero, idcRecado}   ## só para ler; o resto são ações (botões)
-  DADOS_SEM_IMPLEMENTACAO* = {idcMidia, idcTrancar, idcFavoritos, idcDenunciar}
+  DADOS_SEM_IMPLEMENTACAO* = {idcMidia, idcFavoritos, idcDenunciar}
     ## Ficam fora da tela até existirem de verdade. Ao implementar, tirar daqui e de executarDadosContatoPendente.
 
 proc itensNaTelaDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato] =
@@ -313,7 +319,7 @@ proc executarDadosContatoPendente*(item: ItemDadosContato, info: ConversaInfo) =
   ## Itens de "Dados do contato" sem implementação ainda. Ao implementar, trocar o aviso pela rotina real.
   case item
   of idcMidia: avisarIndisponivel(t("Mídia, links e docs", "Media, links and docs", "Medios, enlaces y docs"))
-  of idcTrancar: avisarIndisponivel(t("Trancar conversa", "Lock chat", "Bloquear chat"))
+  of idcTrancar: discard executarAcaoConversa(0.HWND, acTrancar, info, dsNenhuma, false)
   of idcFavoritos:
     avisarIndisponivel(if contatoFavorito(info.id):
       t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos")

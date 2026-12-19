@@ -151,6 +151,7 @@ const
     51'u8,  # ChatDeleteEv
     52'u8,  # MessageDeleteForMeEv
     54'u8,  # ChatClearEv
+    55'u8,  # AppStateEv (trancar/destrancar conversa no celular: índice "lock")
     56'u8,  # AppStateSyncCompleteEv
     58'u8,  # ContactSyncEv
     59'u8,  # PushNameEv
@@ -206,6 +207,7 @@ var
   fnUpload: FnUpload
   fnBuildReaction: FnBuildReaction
   fnSendAppState: FnSendAppState
+  fnRecarregarAppState: FnStrStr   ## RecarregarAppStateComEventos (litezapp_trancadas.go); nil em DLL antiga
   fnSendPeerMessage: FnGetBytesPayload
   fnBuildEdit: FnBuildEdit
   fnSubscribePresence: FnSendAppState
@@ -474,6 +476,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnUpload = cast[FnUpload](winGetProcAddress(dllHandle, cstring("Upload")))
   fnBuildReaction = cast[FnBuildReaction](winGetProcAddress(dllHandle, cstring("BuildReaction")))
   fnSendAppState = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SendAppState")))
+  fnRecarregarAppState = cast[FnStrStr](winGetProcAddress(dllHandle, cstring("RecarregarAppStateComEventos")))
   fnSendPeerMessage = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("SendPeerMessage")))
   fnBuildEdit = cast[FnBuildEdit](winGetProcAddress(dllHandle, cstring("BuildEdit")))
   fnSubscribePresence = cast[FnSendAppState](winGetProcAddress(dllHandle, cstring("SubscribePresence")))
@@ -1096,6 +1099,13 @@ proc neonizeReactMessage*(chatJid, senderJid, msgId, emoji: string): PbSendMessa
   if built.msgBytes.len == 0:
     return PbSendMessageRet(erro: "Mensagem de reação vazia.")
   neonizeSendRawMessage(chatJid, built.msgBytes)
+
+proc neonizeRecarregarAppStateDisponivel*(): bool = dllHandle != nil and fnRecarregarAppState != nil
+
+proc neonizeRecarregarAppState*(colecao: string): string =
+  ## Busca de novo, do zero, a coleção do app state (ex.: "regular_low") e emite um AppState (55) por item.
+  if not neonizeRecarregarAppStateDisponivel(): return "RecarregarAppStateComEventos indisponível na DLL."
+  lerCStrEFree(fnRecarregarAppState(cstring(GO_UUID), cstring(colecao)))
 
 proc neonizeSendAppState*(patchBytes: string): string =
   if dllHandle == nil or fnSendAppState == nil:

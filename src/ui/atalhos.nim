@@ -54,6 +54,7 @@ Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou víd
 Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
 Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
+Conversas trancadas — Trancar conversa, no menu da conversa (tecla Aplicação) ou em Dados do contato, tira a conversa da lista. Ela fica na linha Conversas trancadas, no topo da guia Conversas: Enter entra, Esc volta.
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
 Ctrl+Shift+E — Abre o seletor de emojis na conversa.
 Shift+Tab nas mensagens — Vai para a comunidade, as fixadas ou o nome do contato ou do grupo.
@@ -110,6 +111,7 @@ Ctrl+Shift+E — Abre o seletor de emojis no Texto do status ou na Legenda.
 Enter / Ctrl+Enter — Publica o status (Shift+Enter insere nova linha no texto).
 R ou Enter (na visualização de status) — Abre a barra para responder ao status.
 L — Repete a leitura do status atual.
+T (status de texto com vídeo de link tocando) — Lê o tempo do vídeo.
 1 a 8 ou Alt+R (na visualização de status) — Reage rapidamente ao status.
 Alt+V (no Meu status) — Mostra quem visualizou e reagiu.
 Esc — Fecha o diálogo ou volta na navegação de Status (todas as opções também têm botões acessíveis).
@@ -162,6 +164,7 @@ Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or 
 Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio message that is playing.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
 Application key on a chat in the list — The first option is Contact info or Group info.
+Locked chats — Lock chat, in the chat menu (Applications key) or in Contact info, takes the chat out of the list. It goes to the Locked chats line, at the top of the Chats tab: Enter goes in, Escape goes back.
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
 Ctrl+Shift+E — Opens the emoji picker in the chat.
 Shift+Tab in messages — Goes to the community, the pinned messages, or the contact or group name.
@@ -218,6 +221,7 @@ Ctrl+Shift+E — Opens the emoji picker in the status Text or Caption.
 Enter / Ctrl+Enter — Posts the status (Shift+Enter inserts a new line in the text).
 R or Enter (while viewing a status) — Opens the bar to reply to the status.
 L — Repeats the reading of the current status.
+T (text status with a link video playing) — Reads the video time.
 1 to 8 or Alt+R (while viewing a status) — Reacts quickly to the status.
 Alt+V (on My status) — Shows who viewed and reacted.
 Esc — Closes the dialog or goes back in Status navigation (every option also has an accessible button).
@@ -270,6 +274,7 @@ Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el aud
 Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del mensaje de audio en reproducción.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
+Chats bloqueados — Bloquear chat, en el menú del chat (tecla Aplicación) o en Datos del contacto, saca el chat de la lista. Queda en la línea Chats bloqueados, arriba de la pestaña Chats: Enter entra, Esc vuelve.
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
 Ctrl+Shift+E — Abre el selector de emojis en el chat.
 Shift+Tab en los mensajes — Va a la comunidad, los fijados o el nombre del contacto o del grupo.
@@ -326,6 +331,7 @@ Ctrl+Shift+E — Abre el selector de emojis en el Texto del estado o en la Leyen
 Enter / Ctrl+Enter — Publica el estado (Shift+Enter inserta una línea nueva en el texto).
 R o Enter (al ver un estado) — Abre la barra para responder al estado.
 L — Repite la lectura del estado actual.
+T (estado de texto con video de enlace reproduciéndose) — Lee el tiempo del video.
 1 a 8 o Alt+R (al ver un estado) — Reacciona rápido al estado.
 Alt+V (en Mi estado) — Muestra quién lo vio y reaccionó.
 Esc — Cierra el diálogo o vuelve en la navegación de Estados (todas las opciones también tienen botones accesibles).

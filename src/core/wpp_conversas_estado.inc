@@ -73,6 +73,47 @@ proc conciliarSilencio(e: var Estado) =
     for id in confirmadas: e.convSil.del id
     salvarEstadoConv(e)
 
+# ---------------------------------------------------------------------------------------------
+# Conversas trancadas: as que o celular informou trancadas na sincronização e as trancadas aqui.
+# Trancar aqui vai ao WhatsApp (patch "lock"); a trava feita no celular chega pelo evento AppState (55).
+# ---------------------------------------------------------------------------------------------
+
+const META_TRANCADAS = "conv_trancadas"
+const META_CODIGO_TRANCADAS = "codigo_trancadas"   ## código secreto do WhatsApp (UserPassword, em hexadecimal)
+
+proc guardarCodigoTrancadas(e: var Estado, codigo: string) =
+  ## Chega pelo AppState "setting_chatLock" quando a pessoa cria, muda ou tira o código no celular.
+  let hex = toHex(codigo)
+  try: metaGravar(META_CODIGO_TRANCADAS, hex)
+  except Exception: registrarExcecao("Erro ao gravar o código das conversas trancadas")
+  enviarEvento(EV_CODIGO_TRANCADAS, hex)
+
+proc garantirTrancadas(e: var Estado) =
+  if e.trancCarregado: return
+  e.trancCarregado = true
+  try: enviarEvento(EV_CODIGO_TRANCADAS, metaLer(META_CODIGO_TRANCADAS))
+  except Exception: registrarExcecao("Erro ao ler o código das conversas trancadas")
+  try:
+    for linha in metaLer(META_TRANCADAS).splitLines():
+      if linha.len > 0: e.trancadas.incl linha
+  except Exception:
+    registrarExcecao("Erro ao ler as conversas trancadas")
+
+proc trancadaEf(e: var Estado, id: string): bool =
+  garantirTrancadas(e)
+  id in e.trancadas
+
+proc definirTrancada(e: var Estado, id: string, trancar: bool): bool =
+  ## true quando mudou (e grava).
+  garantirTrancadas(e)
+  if id.len == 0 or (id in e.trancadas) == trancar: return false
+  if trancar: e.trancadas.incl id else: e.trancadas.excl id
+  var linhas: seq[string]
+  for x in e.trancadas: linhas.add x
+  try: metaGravar(META_TRANCADAS, linhas.join("\n"))
+  except Exception: registrarExcecao("Erro ao gravar as conversas trancadas")
+  true
+
 proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
   ## Um registro por conversa: id, nome, não lidas, arquivada (1/0), silenciada até (0, -1 ou segundos Unix),
   ## fixada (1/0) e, só em grupo, a situação no grupo (0 = não participa, 1 = pode adicionar membros,
@@ -80,7 +121,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
   ## comunidade. O grupo-pai da comunidade não vai (ver comOculta). As fixadas vão para o topo da lista.
   ## Depois: prévia da última mensagem e se foi enviada por mim (1/0), como no WhatsApp. O campo 17 vai vazio (era o
   ## perfil, que hoje já está no nome): as listas salvas no disco contam com a posição dos seguintes.
-  ## Por último: horário (segundos Unix) e duração em segundos (áudio/vídeo/voz) da última mensagem.
+  ## Depois: horário (segundos Unix) e duração em segundos (áudio/vídeo/voz) da última mensagem.
+  ## Por último: trancada (1/0).
   var fixas, demais: seq[string]
   for c in chats:
     if c.id in e.comOculta: continue
@@ -106,7 +148,8 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
               (if ehMeuContato(e, c.id): "1" else: "") & SEP_CAMPO &
               limpar(c.ultimaMsg) & SEP_CAMPO & (if c.ultimaDeMim: "1" else: "0") & SEP_CAMPO &
               $c.ultimoAck & SEP_CAMPO & limpar(c.ultimoAutor) & SEP_CAMPO & limpar(foneChat) & SEP_CAMPO &
-              SEP_CAMPO & $c.t & SEP_CAMPO & $c.ultimaDuracao
+              SEP_CAMPO & $c.t & SEP_CAMPO & $c.ultimaDuracao & SEP_CAMPO &
+              (if trancadaEf(e, c.id): "1" else: "0")
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 
@@ -118,6 +161,40 @@ proc reenviarListaChats(e: var Estado) =
     e.listaSalva = p
     salvarListaChats(p)
   enviarEvento(EV_CHATS, p)
+
+proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] {.gcsafe.}
+
+proc cmdTrancarConversa(e: var Estado, payload: string) =
+  ## Vale aqui na hora e vai ao WhatsApp pelo patch "lock": o celular e os outros aparelhos também trancam.
+  ## Se o envio falhar, a conversa continua trancada (ou destrancada) neste computador.
+  let f = payload.split(SEP_CAMPO)
+  if f.len < 2 or f[0].len == 0: return
+  let trancar = f[1] == "1"
+  if definirTrancada(e, f[0], trancar): reenviarListaChats(e)
+  var noWhatsapp = false
+  if e.modo == mConectado:
+    let jids = jidsAppStateConversa(e, f[0])
+    let err = neonizeSendAppState(codificarPatchTrancar(jids.patch, trancar, int64(epochTime() * 1000.0)))
+    noWhatsapp = err.len == 0
+    if not noWhatsapp: escreverLog("TRANCAR (" & jids.patch & "): " & err)
+  let aviso =
+    if trancar and noWhatsapp:
+      t("Conversa trancada. Ela fica em Conversas trancadas, no topo da lista.",
+        "Chat locked. It is now in Locked chats, at the top of the list.",
+        "Chat bloqueado. Ahora está en Chats bloqueados, arriba de la lista.")
+    elif trancar:
+      t("Conversa trancada só neste computador. Ela fica em Conversas trancadas, no topo da lista.",
+        "Chat locked on this computer only. It is now in Locked chats, at the top of the list.",
+        "Chat bloqueado solo en este equipo. Ahora está en Chats bloqueados, arriba de la lista.")
+    elif noWhatsapp:
+      t("Conversa destrancada. Ela volta para a lista de conversas.",
+        "Chat unlocked. It goes back to the chat list.",
+        "Chat desbloqueado. Vuelve a la lista de chats.")
+    else:
+      t("Conversa destrancada só neste computador. Ela volta para a lista de conversas.",
+        "Chat unlocked on this computer only. It goes back to the chat list.",
+        "Chat desbloqueado solo en este equipo. Vuelve a la lista de chats.")
+  enviarEvento(EV_ACAO_OK, aviso)
 
 # ---------------------------------------------------------------------------------------------
 # Mensagens temporárias de conversa individual (grupo usa gruposMeta.ephemeralTimer)

@@ -33,7 +33,7 @@ const
 # ---------------------------------------------------------------------------------------------
 
 proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, texto: var string,
-                      multilinha = false, rotuloOk = ""): bool =
+                      multilinha = false, rotuloOk = "", senha = false): bool =
   ## Rótulo, campo (com limite de caracteres), Salvar e Cancelar. Enter no campo salva; Esc cancela.
   ## `multilinha` (descrição do grupo): Enter quebra a linha e Tab vai para Salvar.
   ## `rotuloOk`: outro nome para o botão Salvar (ex.: "Abrir"); vazio = Salvar.
@@ -46,6 +46,7 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
   let font = fontePadraoDialogo()
   discard criarControleDlg(dlg, "STATIC", rotulo, 0, 12, 12, cw - 24, 20, 0, font)
   let estilo = if multilinha: WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_WANTRETURN or ES_AUTOVSCROLL).DWORD
+               elif senha: WS_TABSTOP or (ES_AUTOHSCROLL or ES_PASSWORD).DWORD   # o leitor não lê o que se digita
                else: WS_TABSTOP or ES_AUTOHSCROLL.DWORD
   let ed = criarControleDlg(dlg, "EDIT", (if multilinha: inicial.replace("\r\n", "\n").replace("\n", "\r\n") else: inicial),
                             estilo, 12, 36, cw - 24, altCampo, ID_TXT_EDIT, font, WS_EX_CLIENTEDGE)

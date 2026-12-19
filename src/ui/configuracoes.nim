@@ -104,7 +104,7 @@ const
   ID_CB_TRANS_QUALID   = 802   ## no computador; ocupa o mesmo lugar da chave (só um aparece)
   ID_BTN_TRANS_CHAVE   = 803   ## online
   ID_CB_TRANS_IDIOMA   = 804
-  ID_CB_TRANS_AUTO     = 805   ## mensagem de voz que chega é transcrita sozinha: não, individuais, grupos ou as duas
+  ID_CHK_TRANS_AUTO    = 805   ## toda mensagem de voz que chega é transcrita sozinha (as marcadas valem de qualquer jeito)
   # Controles da aba Sobre
   ID_BTN_VERIFICAR_AGORA = 600
   ID_BTN_DEV_BASE        = 610   ## + índice em DESENVOLVEDORES
@@ -167,9 +167,8 @@ var
   # Controles da aba Transcrições
   hwndChkTranscrever, hwndCbTransMotor, hwndCbTransQualid, hwndBtnTransChave, hwndCbTransIdioma: HWND
   hwndLblTransMotor, hwndLblTransQualid, hwndLblTransIdioma: HWND
-  hwndLblTransAuto, hwndCbTransAuto: HWND
+  hwndChkTransAuto: HWND
   qualidadePendente = false   ## qualidade trocada e o download ainda não pedido (pede ao sair da caixa)
-  autoAoEntrar = -1           ## "Transcrever automaticamente" quando o foco entrou na caixa (o aviso compara com ela)
 
 type
   GrupoCfg = enum   ## quadros das abas: o leitor de tela diz o nome do quadro ao entrar nos controles dele
@@ -331,10 +330,9 @@ proc aplicarTextosConfiguracoes() =
     encherCombo(hwndCbTransQualid, nomesQualidadeTranscricao(), indiceQualidadeTranscricao())
     encherCombo(hwndCbTransIdioma, nomesIdiomaTranscricao(), indiceIdiomaTranscricao())
     setWinText(hwndBtnTransChave, textoTranscricaoChave())
-    setWinText(hwndLblTransAuto, t("Transcrever automaticamente todas as mensagens de voz",
+    setWinText(hwndChkTransAuto, t("Transcrever automaticamente todas as mensagens de voz",
       "Automatically transcribe all voice messages",
       "Transcribir automáticamente todos los mensajes de voz"))
-    encherCombo(hwndCbTransAuto, nomesTranscreverSozinho(), indiceTranscreverSozinho())
   if hwndLblVersao != 0: setWinText(hwndLblVersao, t("LiteZapp versão ", "LiteZapp version ", "LiteZapp versión ") & VERSAO_APP)
   if hwndLblSobre != 0: setWinText(hwndLblSobre, textoSobre())
   let btnVer = GetDlgItem(hwndCfg, ID_BTN_VERIFICAR_AGORA)
@@ -364,7 +362,7 @@ proc mostrarBotoesTranscricao(abaVisivel: bool) =
   let ligada = abaVisivel and transcricaoLigada()
   let vis: int32 = if ligada: SW_SHOW else: SW_HIDE
   for h in [hwndGrupo[gcTranscricao], hwndLblTransMotor, hwndCbTransMotor, hwndLblTransIdioma, hwndCbTransIdioma,
-            hwndLblTransAuto, hwndCbTransAuto]:
+            hwndChkTransAuto]:
     discard ShowWindow(h, vis)
   let online = transcricaoOnline()
   let noPc: int32 = if ligada and not online: SW_SHOW else: SW_HIDE
@@ -722,7 +720,7 @@ proc atualizarAbaTranscricao() =
   encherCombo(hwndCbTransQualid, nomesQualidadeTranscricao(), indiceQualidadeTranscricao())
   encherCombo(hwndCbTransIdioma, nomesIdiomaTranscricao(), indiceIdiomaTranscricao())
   setWinText(hwndBtnTransChave, textoTranscricaoChave())
-  encherCombo(hwndCbTransAuto, nomesTranscreverSozinho(), indiceTranscreverSozinho())
+  marcarCheckbox(hwndChkTransAuto, transcreverTodasSozinho())
   let aba = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
   mostrarBotoesTranscricao(aba == ABA_TRANSCRICAO)
 
@@ -734,36 +732,26 @@ proc baixarQualidadePendente() =
   let aviso = baixarModeloTranscricao()
   if aviso.len > 0: falar(aviso, false)
 
-proc confirmarAutoPesado() =
-  ## Escolheu transcrever todas as mensagens de voz (de um tipo ou de todas as conversas): avisa que pesa.
-  ## Sai quando o foco deixa a caixa (ou no OK), para as setas andarem pela lista sem um aviso a cada item.
-  if autoAoEntrar < 0: return
-  let antes = autoAoEntrar
-  autoAoEntrar = -1
-  let agora = indiceTranscreverSozinho()
-  if agora == antes or not transcreverSozinhoPesado(agora): return
-  if MessageBoxW(hwndCfg,
-      t("Transcrever todas as mensagens de voz deixa o computador mais pesado: cada áudio que chegar ocupa o " &
-        "processador enquanto é transcrito, e grupos movimentados mandam muitos áudios. Com um serviço online, " &
-        "cada áudio também gasta da sua cota.\n\n" &
-        "Para só algumas conversas, deixe Desativado e marque cada uma no menu dela " &
-        "(tecla Aplicação, \"Transcrever áudios automaticamente\").\n\nContinuar mesmo assim?",
-        "Transcribing every voice message makes the computer heavier: each incoming audio keeps the processor " &
-        "busy while it is transcribed, and busy groups send many audios. With an online service, each audio " &
-        "also uses your quota.\n\n" &
-        "For just some chats, leave it Off and mark each one in its menu " &
-        "(Applications key, \"Transcribe voice messages automatically\").\n\nContinue anyway?",
-        "Transcribir todos los mensajes de voz hace más pesado el equipo: cada audio que llega ocupa el " &
-        "procesador mientras se transcribe, y los grupos con mucho movimiento mandan muchos audios. Con un " &
-        "servicio en línea, cada audio también gasta de tu cuota.\n\n" &
-        "Para solo algunos chats, déjalo Desactivado y marca cada uno en su menú " &
-        "(tecla Aplicación, \"Transcribir audios automáticamente\").\n\n¿Continuar de todos modos?"),
-      t("Transcrição automática", "Automatic transcription", "Transcripción automática"),
-      MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) != IDYES:
-    definirTranscreverSozinho(antes)
-    encherCombo(hwndCbTransAuto, nomesTranscreverSozinho(), antes)
-    falar(t("Mantida a opção anterior: ", "Previous option kept: ", "Se mantuvo la opción anterior: ") &
-          nomesTranscreverSozinho()[antes], false)
+proc confirmarTranscreverTodas(): bool =
+  ## Marcou "Transcrever automaticamente todas as mensagens de voz": avisa que pesa. true = manter marcada.
+  MessageBoxW(hwndCfg,
+    t("Transcrever todas as mensagens de voz deixa o computador mais pesado: cada áudio que chegar ocupa o " &
+      "processador enquanto é transcrito, e grupos movimentados mandam muitos áudios. Com um serviço online, " &
+      "cada áudio também gasta da sua cota.\n\n" &
+      "Para só algumas conversas, deixe esta caixa desmarcada e marque cada conversa no menu dela " &
+      "(tecla Aplicação, \"Transcrever áudios automaticamente\").\n\nContinuar mesmo assim?",
+      "Transcribing every voice message makes the computer heavier: each incoming audio keeps the processor " &
+      "busy while it is transcribed, and busy groups send many audios. With an online service, each audio " &
+      "also uses your quota.\n\n" &
+      "For just some chats, leave this box unchecked and mark each chat in its menu " &
+      "(Applications key, \"Transcribe voice messages automatically\").\n\nContinue anyway?",
+      "Transcribir todos los mensajes de voz hace más pesado el equipo: cada audio que llega ocupa el " &
+      "procesador mientras se transcribe, y los grupos con mucho movimiento mandan muchos audios. Con un " &
+      "servicio en línea, cada audio también gasta de tu cuota.\n\n" &
+      "Para solo algunos chats, deja esta casilla sin marcar y marca cada chat en su menú " &
+      "(tecla Aplicación, \"Transcribir audios automáticamente\").\n\n¿Continuar de todos modos?"),
+    t("Transcrição automática", "Automatic transcription", "Transcripción automática"),
+    MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES
 
 proc tratarComandoTranscricao(id, code: int) =
   case id
@@ -785,13 +773,16 @@ proc tratarComandoTranscricao(id, code: int) =
   of ID_CB_TRANS_IDIOMA:
     if code == CBN_SELCHANGE:
       definirIdiomaTranscricao(SendMessageW(hwndCbTransIdioma, CB_GETCURSEL, 0, 0).int)
-  of ID_CB_TRANS_AUTO:
-    if code == CBN_SETFOCUS:
-      if autoAoEntrar < 0: autoAoEntrar = indiceTranscreverSozinho()
-    elif code == CBN_SELCHANGE:
-      definirTranscreverSozinho(SendMessageW(hwndCbTransAuto, CB_GETCURSEL, 0, 0).int)
-    elif code == CBN_KILLFOCUS:
-      confirmarAutoPesado()
+  of ID_CHK_TRANS_AUTO:
+    if code == BN_CLICKED:
+      var marcada = checkboxMarcado(hwndChkTransAuto)
+      if marcada and not confirmarTranscreverTodas():
+        marcada = false
+        marcarCheckbox(hwndChkTransAuto, false)
+        discard SetFocus(hwndChkTransAuto)
+        # Com leitor, a volta do foco já diz "não marcado"; sem ele, a voz do app avisa.
+        if not leitorDeTelaAtivo(): falar(t("Desmarcada.", "Unchecked.", "Desmarcada."), false)
+      definirTranscreverTodasSozinho(marcada)
   of ID_BTN_TRANS_CHAVE:
     if code == BN_CLICKED:
       pedirChaveTranscricao(hwndCfg)
@@ -932,7 +923,6 @@ proc restaurarSnapshot(s: SnapshotConfig) =
   recarregarControlesSons()
   recarregarControlesDispositivos()
   qualidadePendente = false
-  autoAoEntrar = -1
   desfazerTranscricao()
   atualizarAbaTranscricao()
 
@@ -941,7 +931,6 @@ proc tratarComandoRodape(id, code: int) =
   of ID_BTN_OK:
     if code == BN_CLICKED:
       baixarQualidadePendente()
-      confirmarAutoPesado()
       discard PostMessageW(hwndCfg, WM_CLOSE, 0, 0)
   of ID_BTN_CANCELAR, IDCANCEL:   # IDCANCEL: o Esc, que o IsDialogMessage transforma nisto
     if code == BN_CLICKED:
@@ -1159,7 +1148,7 @@ proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let y0 = Y_CONTEUDO
   let larg = LARGURA - 48
   hwndChkTranscrever = checkbox(hInst, pai, "Transcrever mensagens de voz", ID_CHK_TRANSCREVER, 16, y0, 440)
-  discard grupo(hInst, pai, gcTranscricao, 8, y0 + 30, LARGURA_QUADRO, 252)   # até a caixa "Transcrever automaticamente"
+  discard grupo(hInst, pai, gcTranscricao, 8, y0 + 30, LARGURA_QUADRO, 228)   # até a caixa "Transcrever automaticamente"
   hwndLblTransMotor = rotulo(hInst, pai, "Onde transcrever", 16, y0 + 50, larg, 20)
   iniciarGrupo(hwndLblTransMotor)
   hwndCbTransMotor = comboboxLista(hInst, pai, ID_CB_TRANS_MOTOR, 16, y0 + 72, larg, newSeq[string]())
@@ -1169,8 +1158,8 @@ proc criarAbaTranscricao(hInst: HINSTANCE, pai: HWND): seq[HWND] =
     16, (y0 + 122).int32, larg.int32, 30, pai, cast[HMENU](ID_BTN_TRANS_CHAVE), hInst, nil)
   hwndLblTransIdioma = rotulo(hInst, pai, "Idioma da maioria das mensagens que você recebe", 16, y0 + 164, larg, 20)
   hwndCbTransIdioma = comboboxLista(hInst, pai, ID_CB_TRANS_IDIOMA, 16, y0 + 186, larg, newSeq[string]())
-  hwndLblTransAuto = rotulo(hInst, pai, "Transcrever automaticamente todas as mensagens de voz", 16, y0 + 222, larg, 20)
-  hwndCbTransAuto = comboboxLista(hInst, pai, ID_CB_TRANS_AUTO, 16, y0 + 244, larg, newSeq[string]())
+  hwndChkTransAuto = checkbox(hInst, pai, "Transcrever automaticamente todas as mensagens de voz",
+    ID_CHK_TRANS_AUTO, 16, y0 + 224, larg)
   # Só a caixa "Transcrever" fica em `paginas`: as escolhas dependem dela (mostrarBotoesTranscricao).
   result = @[hwndChkTranscrever]
 
@@ -1302,7 +1291,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnCancelar, hFont)
   setFont(hwndCbArquivoSel, hFont)   ## fora de `paginas` (fica escondido até "Alterar som" abrir)
   for h in [hwndGrupo[gcTranscricao], hwndLblTransMotor, hwndCbTransMotor, hwndLblTransQualid, hwndCbTransQualid, hwndBtnTransChave,
-            hwndLblTransIdioma, hwndCbTransIdioma, hwndLblTransAuto, hwndCbTransAuto]: setFont(h, hFont)
+            hwndLblTransIdioma, hwndCbTransIdioma, hwndChkTransAuto]: setFont(h, hFont)
   atualizarAbaTranscricao()
   recarregarControlesGeral()
   recarregarControlesSons()
