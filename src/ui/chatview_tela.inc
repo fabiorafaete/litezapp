@@ -259,9 +259,6 @@ proc resetarHistorico() =
   aguardandoMais = false
   modoCarga = 0
 
-proc mover(h: HWND, x, y, w, hh: int) =
-  discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
-
 proc controlesChat*(): seq[HWND] =
   result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndBtnDados, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblHist, hwndListMsg,
              hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]

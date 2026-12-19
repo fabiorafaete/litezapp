@@ -257,9 +257,7 @@ proc handleRefresh(key: KeyPress): KeyOutcome =
   ## F5: refreshes the list of the current tab.
   if key.wParam == VK_F5:
     if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
-      if not carregandoStatus:
-        carregandoStatus = true
-        enviarComando(CMD_LISTAR_STATUS)
+      requestStatusList()
       falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))
       return keyHandled
     if abaCanaisAtiva():

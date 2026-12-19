@@ -1328,9 +1328,7 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
   if indiceGuia() == ABA_STATUS:
     ultimaAbaFiltro = ABA_STATUS
     ultimoErroStatusLista = ""
-    if not statusSincronizadoUmaVez and not carregandoStatus:
-      carregandoStatus = true
-      enviarComando(CMD_LISTAR_STATUS)
+    if not statusSincronizadoUmaVez: requestStatusList()
     renderizarStatusNaListaConv()
     anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
     return
@@ -1340,6 +1338,16 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
     pedirAnuncioLista(anunciarSempre, comGuia = true)
   else:
     anunciarGuia(nomeAbaAtual(), textoContagemConversas(), anunciarSempre)
+
+proc abrirNovoStatus*() =
+  ## Abre o diálogo modal acessível "Novo status".
+  if hwndPai == 0: return
+  enviarComando(CMD_LISTAR_CONTATOS)
+  abrirNovoStatusDialogo(hwndPai, hFonteChat, contatosSalvosLista, proc(tipo: string) =
+    if hwndTabs != 0 and not abaStatusAtiva():
+      discard SendMessageW(hwndTabs, TABM_DEF_SEL, ABA_STATUS.WPARAM, 0)
+    aplicarSelecaoAba(anunciarSempre = false)
+  )
 
 proc aplicarSelecaoFiltro(anunciarSempre: bool) =
   ## Filtros só existem na guia Conversas. Anuncia só a contagem do filtro marcado.

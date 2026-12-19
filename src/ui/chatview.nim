@@ -2,9 +2,10 @@
 import winim/lean
 import std/[strutils, os, tables, sets, json, sequtils]
 import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, message_kinds, anexos, sons, janelachamada
-import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, contatos, novaconversa, novostatus
+import convmenu, convregras, emojiview, mencoes, transcricao, contatos, novaconversa, novostatus
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete, agendar
+import status_data, status_host, status_webvideo, status_reply, status_player, status_sync, status_window
 import linkswhatsapp
 from linkregras import contarLinks, rotuloLinks, rotuloLinksDoTexto, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
 import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
@@ -16,10 +17,9 @@ from chamadas import TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
 import registroligacoes, telaligacao, criarlinkchamada, linkwhatsapp, convites
 from neonize_ffi import neonizeConvitesDisponivel
 from telefones import formatarFoneLimpo
-from registro import registrarExcecao
 import i18n
-from dados import dirDados, StatusMetaInfo, alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
-from banco import lerTranscricaoBanco, lerTitulosVideo, lerPerfisLigacao, DURACAO_STATUS_SEG
+from dados import alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
+from banco import lerTranscricaoBanco, lerTitulosVideo, lerPerfisLigacao
 export msgacoes
 export WM_MIDIA_CHAT, WM_VIDEO_WEB, WM_TITULO_VIDEO
 
@@ -82,49 +82,6 @@ type
     cchTextMax: int32
     iImage: int32
     lParam: LPARAM
-  ItemStatusUi = object
-    contato, chatId, tipo, texto, horario, messageId: string
-    t: int64    ## quando o Status foi postado (epoch, segundos) - ordena a lista do mais novo pro mais antigo
-    media: bool
-    visto: bool    ## já reproduzido/aberto (confirmado ao WhatsApp)
-    fromMe: bool   ## status publicado por mim
-    viewCount: int ## total de visualizações conhecidas (meu status)
-    curtidasCount: int ## total de curtidas ❤️ recebidas (meu status)
-    reacaoMinha: string ## curtida ❤️ enviada por mim neste status
-    corFundo, corTexto: uint32
-  GrupoStatusUi = object
-    contato: string
-    visto: bool    ## true só quando TODOS os status dela já foram vistos
-    fromMe: bool   ## grupo "Meu status" (sempre no topo)
-    indices: seq[int]
-
-proc naoVistosDoGrupo(g: GrupoStatusUi, itens: seq[ItemStatusUi]): int =
-  for ix in g.indices:
-    if ix >= 0 and ix < itens.len and not itens[ix].visto:
-      inc result
-
-proc textoLinhaGrupoStatus(g: GrupoStatusUi, itens: seq[ItemStatusUi]): string =
-  if g.fromMe:
-    let n = g.indices.len
-    var maxViews = 0
-    var maxCurt = 0
-    for ix in g.indices:
-      if ix >= 0 and ix < itens.len:
-        if itens[ix].viewCount > maxViews: maxViews = itens[ix].viewCount
-        if itens[ix].curtidasCount > maxCurt: maxCurt = itens[ix].curtidasCount
-    let hora = if n > 0 and g.indices[^1] >= 0 and g.indices[^1] < itens.len: itens[g.indices[^1]].horario else: ""
-    result = t("Meu status — ", "My status — ", "Mi estado — ") & (if n == 1: t("1 atualização", "1 update", "1 actualización") else: $n & t(" atualizações", " updates", " actualizaciones"))
-    if hora.len > 0: result &= " — " & hora
-    if maxViews == 1: result &= t(" — 1 visualização", " — 1 view", " — 1 visualización")
-    elif maxViews > 1: result &= " — " & $maxViews & t(" visualizações", " views", " visualizaciones")
-    if maxCurt == 1: result &= t(" — ❤️ 1 curtida", " — ❤️ 1 like", " — ❤️ 1 me gusta")
-    elif maxCurt > 1: result &= " — ❤️ " & $maxCurt & t(" curtidas", " likes", " me gusta")
-    return
-  let naoVistos = naoVistosDoGrupo(g, itens)
-  if naoVistos > 0:
-    g.contato & " — " & $naoVistos & (if naoVistos == 1: t(" não lida", " unread", " no leída") else: t(" não lidas", " unread", " no leídas"))
-  else:
-    g.contato & " — " & $g.indices.len & (if g.indices.len == 1: t(" lida", " read", " leída") else: t(" lidas", " read", " leídas"))
 
 var
   hwndPai: HWND
@@ -252,15 +209,25 @@ proc pedirTitulosQueFaltam()
 proc esquecerTitulosVideo()
 proc pararVideoDeLink()
 proc atualizarBotoesVideo(msgId = "", url = "")
-# chatview_status_videoweb.inc: vídeo de link num Status de texto (toca sozinho, como um Status de vídeo)
-proc videoWebNoStatus(): bool
-proc posicionarPainelVideoStatus()
-proc definirVolumeVideoWebStatus(vol: int)
-proc pararVideoWebStatus()
-proc iniciarVideoWebStatus(item: ItemStatusUi)
-proc alternarPausaVideoWebStatus()
-proc saltarVideoWebStatus(segundos: int)
-proc aoEventoVideoWebStatus()
+proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
+proc notifyWinEvent(event: DWORD, hwnd: HWND, idObject, idChild: int32)
+  {.stdcall, dynlib: "user32", importc: "NotifyWinEvent".}
+let EVENT_OBJECT_FOCUS = DWORD(0x8005)
+let EVENT_OBJECT_NAMECHANGE = DWORD(0x800C)
+const OBJID_CLIENT = -4'i32
+
+proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
+
+proc abaStatusAtiva*(): bool
+proc abaLigacoesAtiva*(): bool
+proc abrirConversaDaLigacao(id, nome: string) {.nimcall.}
+proc abrirLinkWhatsAppNaTela(url: string): bool {.nimcall.}
+proc naGuiaConversas*(): bool
+proc indiceFiltro*(): int
+proc ehConversaPropria*(id: string): bool
+proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string
+proc descartarVoz*(avisar: bool = true, moverFoco: bool = true)
+
 proc nomesGuias*(): array[N_GUIAS, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
@@ -275,7 +242,6 @@ proc nomesFiltros*(): array[N_FILTROS, string] =
    t("Grupos", "Groups", "Grupos")]
 
 # Partes da tela (na ordem em que o código depende uma da outra):
-include "chatview_status.inc"
 include "chatview_tela.inc"
 include "chatview_canais.inc"
 include "chatview_audio.inc"
@@ -283,7 +249,6 @@ include "chatview_conversas.inc"
 include "chatview_mensagens.inc"
 include "chatview_midia.inc"
 include "chatview_videoweb.inc"
-include "chatview_status_videoweb.inc"
 include "chatview_acoes.inc"
 include "chatview_keys_common.inc"
 include "chatview_keys_messages.inc"
@@ -355,3 +320,30 @@ proc aplicarTextosChat*() =
   atualizarBotoesVideo()
 
 aoMudarIdioma(aplicarTextosChat)
+
+# What the Status screen asks the chat screen for (status_host.nim).
+chatScreen = ChatScreenHooks(
+  mainWindow: proc (): HWND {.nimcall.} = hwndPai,
+  font: proc (): HFONT {.nimcall.} = hFonteChat,
+  isOwnChat: ehConversaPropria,
+  chatTitle: proc (chatId: string): string {.nimcall.} =
+    let idx = chatIds.find(chatId)
+    if idx >= 0 and idx < chatNomes.len: chatNomes[idx] else: "",
+  savedName: proc (chatId: string): string {.nimcall.} = buscarEmMapaPorId(mapaNomesSalvos, chatId),
+  tabActive: abaStatusAtiva,
+  selectTab: proc () {.nimcall.} =
+    if hwndTabs != 0: discard SendMessageW(hwndTabs, TABM_DEF_SEL, ABA_STATUS.WPARAM, 0),
+  refreshTab: renderizarStatusNaListaConv,
+  focusTabRow: proc (row: int) {.nimcall.} =
+    if hwndListConv != 0:
+      discard SendMessageW(hwndListConv, LB_SETCURSEL, row.WPARAM, 0)
+      discard SendMessageW(hwndListConv, LB_SETCARETINDEX, row.WPARAM, 0)
+      discard SetFocus(hwndListConv),
+  countText: textoContagemStatus,
+  windowClosed: voltarDaAbaStatus,
+  discardChatRecording: proc () {.nimcall.} =
+    if estadoVoz != 0: descartarVoz(false, false),
+  stopChatMedia: pararMidiaChat,
+  stopChatLinkVideo: pararVideoDeLink,
+  forgetPendingAudio: proc () {.nimcall.} = msgIdAguardandoDownload = "",
+  saveVideoTitle: guardarTituloVideo)

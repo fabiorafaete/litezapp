@@ -188,6 +188,9 @@ proc listaSubstituir*(hwnd: HWND, idx: int, s: string) =
   var w = utf8ToWchar(s)
   discard SendMessageW(hwnd, LB_INSERTSTRING, idx.WPARAM, cast[LPARAM](w[0].addr))
 
+proc mover*(h: HWND, x, y, w, hh: int) =
+  discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
+
 proc setFont*(hwnd: HWND, hf: HFONT) =
   discard SendMessageW(hwnd, WM_SETFONT, cast[WPARAM](hf), TRUE)
 

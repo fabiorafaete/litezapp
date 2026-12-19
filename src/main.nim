@@ -17,6 +17,8 @@ from linkwhatsapp import aoLinkWhatsApp
 import i18n
 import emojis
 import message_events, startup
+import status_actions, status_player, status_reply, status_sync, status_window
+from status_controls import statusJanelaAberta
 
 const
   ID_BTN_NUMERO  = 101
@@ -65,9 +67,6 @@ var
   fechamentoConfirmado = false ## usuário já confirmou encerrar
   menuPrincipalAberto = false  ## menu nativo (Alt / menu do sistema) aberto no momento
   focoPendenteAposMenu = false ## troca de tela ocorreu com menu aberto: restaura foco ao fechar o menu
-
-proc mover(h: HWND, x, y, w, hh: int) =
-  discard MoveWindow(h, x.int32, y.int32, max(w, 1).int32, max(hh, 1).int32, TRUE)
 
 proc doLayout(w, h: int) =
   case telaAtual
