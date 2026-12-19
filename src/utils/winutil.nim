@@ -200,6 +200,22 @@ proc replaceListRows*(list: HWND, rows: openArray[string], selected: int) =
   for _ in 0 ..< oldCount:
     discard SendMessageW(list, LB_DELETESTRING, rows.len.WPARAM, 0)
 
+proc nextTabIndex*(count, current: int, backwards: bool): int =
+  ## Position Tab (or Shift+Tab) goes to among `count` controls. It goes around: after the last comes the first.
+  ## An unknown `current` (-1) starts at the first one, or at the last going backwards. -1 when there is none.
+  if count <= 0: -1
+  elif current < 0: (if backwards: count - 1 else: 0)
+  elif backwards: (current + count - 1) mod count
+  else: (current + 1) mod count
+
+proc nextTabStop*(order: openArray[HWND], focus: HWND, backwards: bool): HWND =
+  ## Control that gets the focus on Tab, among those in `order` that are visible and enabled. 0 when there is none.
+  var stops: seq[HWND]
+  for h in order:
+    if h == focus or (h != 0 and IsWindowVisible(h) != 0 and IsWindowEnabled(h) != 0): stops.add h
+  let i = nextTabIndex(stops.len, stops.find(focus), backwards)
+  if i >= 0: stops[i] else: 0
+
 proc setFont*(hwnd: HWND, hf: HFONT) =
   discard SendMessageW(hwnd, WM_SETFONT, cast[WPARAM](hf), TRUE)
 

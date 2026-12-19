@@ -122,136 +122,37 @@ proc handleSearchAndTabNumbers(key: KeyPress): KeyOutcome =
       return keyHandled
   keyNotMine
 
-proc focusPreviousControl(key: KeyPress): KeyOutcome =
-  ## Shift+Tab from the controls outside the message bar.
-  for i in 0 ..< ctlItens.len:
-    if key.focus == ctlItens[i]:
-      if i == 0: discard SetFocus(hwndBtnGravar)
-      else: discard SetFocus(ctlRemover[i - 1])
-      return keyHandled
-    if key.focus == ctlRemover[i]:
-      discard SetFocus(ctlItens[i])
-      return keyHandled
-  if key.focus == hwndBtnMaisOpcoes:   # first control of the conversation panel
-    return keyHandled
-  elif key.focus == hwndBtnLigar:
-    discard SetFocus(hwndBtnMaisOpcoes)
-    return keyHandled
-  elif key.focus == hwndBtnDados:
-    discard SetFocus(hwndBtnLigar)
-    return keyHandled
-  elif key.focus == hwndListFix:
-    focarNomeDoContato()
-    return keyHandled
-  elif key.focus == hwndListCom:
-    if fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
-    else: focarNomeDoContato()
-    return keyHandled
-  elif key.focus == hwndListMsg:
-    if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-    elif fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
-    else: focarNomeDoContato()
-    return keyHandled
-  elif key.focus == hwndEditMsg or key.focus == hwndAvisoSoAdmin:
-    focarMensagens()
-    return keyHandled
-  elif key.focus == hwndBtnGravar:
-    discard SetFocus(hwndBtnEnviar)
-    return keyHandled
-  elif key.focus == hwndBtnEnviar:
-    discard SetFocus(hwndBtnAnexar)
-    return keyHandled
-  elif key.focus == hwndBtnAnexar:
-    discard SetFocus(hwndBtnEmojis)
-    return keyHandled
-  elif key.focus == hwndBtnEmojis:
-    discard SetFocus(hwndEditMsg)
-    return keyHandled
-  elif key.focus == hwndBtnReprod:
-    discard SetFocus(hwndBtnAnexar)
-    return keyHandled
-  keyNotMine
+proc conversationTabOrder(): seq[HWND] =
+  ## Every Tab stop of the open conversation, from the top to the attachments.
+  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndBtnDados]
+  if fixadasVisiveis(): result.add hwndListFix
+  if comAvisos: result.add hwndListCom
+  result.add hwndListMsg
+  if chatAbertoId.endsWith("@newsletter"): return   # channels are read-only: nothing below the messages
+  if somenteLeituraCom():
+    result.add hwndAvisoSoAdmin
+    return
+  result.add hwndEditMsg
+  result.add botoesBarra()
+  for i in 0 ..< min(ctlItens.len, ctlRemover.len):
+    result.add ctlItens[i]
+    result.add ctlRemover[i]
 
-proc focusNextControl(key: KeyPress): KeyOutcome =
-  ## Tab from the controls outside the message bar.
-  for i in 0 ..< ctlItens.len:
-    if key.focus == ctlItens[i]:
-      discard SetFocus(ctlRemover[i])
-      return keyHandled
-    if key.focus == ctlRemover[i]:
-      if i + 1 < ctlItens.len:
-        discard SetFocus(ctlItens[i + 1])
-      else:
-        return keyHandled
-      return keyHandled
-  if key.focus == hwndBtnGravar and ctlItens.len > 0:
-    discard SetFocus(ctlItens[0])
-    return keyHandled
-  if key.focus == hwndBtnMaisOpcoes:
-    discard SetFocus(hwndBtnLigar)
-    return keyHandled
-  if key.focus == hwndBtnLigar:
-    focarNomeDoContato()
-    return keyHandled
-  elif key.focus == hwndBtnDados:
-    if fixadasVisiveis() and IsWindowVisible(hwndListFix) != 0: focarListaFixadas()
-    elif comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-    else: focarMensagens()
-    return keyHandled
-  elif key.focus == hwndListFix:
-    if comAvisos and IsWindowVisible(hwndListCom) != 0: focarListaCom()
-    else: focarMensagens()
-    return keyHandled
-  elif key.focus == hwndListCom:
-    focarMensagens()
-    return keyHandled
-  elif key.focus == hwndListMsg:
-    focarComposicao()
-    return keyHandled
-  elif key.focus == hwndAvisoSoAdmin:   # last control of the conversation when only admins can send
-    return keyHandled
-  elif key.focus == hwndEditMsg:
-    discard SetFocus(hwndBtnEmojis)
-    return keyHandled
-  elif key.focus == hwndBtnEmojis:
-    discard SetFocus(hwndBtnAnexar)
-    return keyHandled
-  elif key.focus == hwndBtnAnexar:
-    discard SetFocus(hwndBtnEnviar)
-    return keyHandled
-  elif key.focus == hwndBtnEnviar:
-    discard SetFocus(hwndBtnGravar)
-    return keyHandled
-  elif key.focus == hwndBtnGravar or key.focus == hwndBtnReprod:
-    return keyHandled
-  keyNotMine
+proc focusConversationControl(h: HWND) =
+  ## The lists choose their row before they get the focus.
+  if h == hwndListFix: focarListaFixadas()
+  elif h == hwndListCom: focarListaCom()
+  elif h == hwndListMsg: focarMensagens()
+  else: discard SetFocus(h)
 
 proc handleTabOrder(key: KeyPress): KeyOutcome =
-  ## Tab and Shift+Tab: first the message bar and the attachments, then the other controls of the conversation.
-  if key.wParam == VK_TAB and not key.ctrl and not key.alt:
-    let shift = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-    var cadeia: seq[HWND] = @[hwndEditMsg]
-    cadeia.add botoesBarra()
-    for i in 0 ..< min(ctlItens.len, ctlRemover.len):
-      cadeia.add ctlItens[i]
-      cadeia.add ctlRemover[i]
-    let pos = cadeia.find(key.focus)
-    if pos >= 0:
-      if shift:
-        if pos == 0:
-          # In the message field, Shift+Tab goes back to the history, on the message where it was.
-          focarMensagens()
-        else:
-          discard SetFocus(cadeia[pos - 1])
-      else:
-        if pos == cadeia.len - 1:
-          return keyHandled
-        else:
-          discard SetFocus(cadeia[pos + 1])
-      return keyHandled
-    if shift: return focusPreviousControl(key)
-    return focusNextControl(key)
-  keyNotMine
+  ## Tab and Shift+Tab inside the open conversation. They go around: after the last control comes the first.
+  if key.wParam != VK_TAB or key.ctrl or key.alt: return keyNotMine
+  let order = conversationTabOrder()
+  if key.focus notin order: return keyNotMine
+  let target = nextTabStop(order, key.focus, backwards = key.shift)
+  if target != key.focus: focusConversationControl(target)
+  keyHandled
 
 proc handleRefresh(key: KeyPress): KeyOutcome =
   ## F5: refreshes the list of the current tab.

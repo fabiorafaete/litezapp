@@ -158,12 +158,10 @@ proc mostrarLinkWhatsApp*(pai: HWND, link: LinkWhatsApp, nomeDe: proc (id, pn: s
       if not teclaNova(m): return rtConsumida
       return acionar(foco)
     of VK_TAB:                       # o botão principal entra na ordem quando os dados chegam
-      let o = ordem()
-      let atual = o.find(foco)
-      let i = atual + (if GetKeyState(VK_SHIFT) < 0: -1 else: 1)
-      if atual >= 0 and i in 0 .. o.high:
-        discard SetFocus(o[i])
-        falarFoco(o[i])
+      let target = nextTabStop(ordem(), foco, backwards = GetKeyState(VK_SHIFT) < 0)
+      if target != 0 and target != foco:
+        discard SetFocus(target)
+        falarFoco(target)
       return rtConsumida
     else: return rtSeguir)
   urlEsperada = ""

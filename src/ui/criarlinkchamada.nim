@@ -168,11 +168,10 @@ proc mostrarCriarLinkChamada*(pai: HWND): EscolhaLink =
       if r == rtFechar and foco == entrar: escolha.entrar = true
       return r
     of VK_TAB:                       # a ordem muda depois de gerar: calculada na hora
-      let o = ordem()
-      let i = o.find(foco) + (if GetKeyState(VK_SHIFT) < 0: -1 else: 1)
-      if o.find(foco) >= 0 and i in 0 .. o.high:
-        discard SetFocus(o[i])
-        falarFoco(o[i])
+      let target = nextTabStop(ordem(), foco, backwards = GetKeyState(VK_SHIFT) < 0)
+      if target != 0 and target != foco:
+        discard SetFocus(target)
+        falarFoco(target)
       return rtConsumida
     of VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT:
       if foco in [voz, video]:
