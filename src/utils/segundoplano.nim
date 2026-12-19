@@ -8,6 +8,8 @@ import registro, i18n
 const
   WM_BANDEJA*         = WM_APP + 100   ## o ícone da bandeja manda esta mensagem para a janela principal
   WM_ABRIR_INSTANCIA* = WM_APP + 101   ## outra cópia do programa pede para esta reaparecer
+  WM_ABRIR_LINK*      = WM_APP + 110   ## abrir o link do WhatsApp guardado (linha de comando ou outra cópia)
+  COPIA_LINK*         = 0x4C5A4C4B     ## WM_COPYDATA.dwData: o texto é um link do WhatsApp (UTF-8)
 
   CLASSE_JANELA = "ZapAcessivelClass"  ## a mesma registrada na main.nim
   NOME_MUTEX    = "Local\\LiteZapp.InstanciaUnica"
@@ -262,7 +264,15 @@ proc semEstrangulamentoEmSegundoPlano*() =
   var st = EstadoEstrangulamento(versao: 1, mascara: VELOCIDADE or RESOLUCAO_TIMER, estado: 0)   # 0 = desligado
   discard f(GetCurrentProcess(), PROCESS_POWER_THROTTLING, addr st, DWORD(sizeof(st)))
 
-proc instanciaUnica*(esperandoAntigaEncerrar = false): bool =
+proc entregarLinkAOutraCopia(h: HWND, link: string): bool =
+  ## Manda o link à cópia que já roda (WM_COPYDATA, até 3 s). Ela reaparece e abre o link.
+  var cds = COPYDATASTRUCT(dwData: ULONG_PTR(COPIA_LINK), cbData: DWORD(link.len),
+                           lpData: (if link.len > 0: cast[PVOID](link[0].unsafeAddr) else: nil))
+  var res: DWORD_PTR
+  discard AllowSetForegroundWindow(ASFW_ANY)   # deixa a outra cópia vir para a frente
+  SendMessageTimeoutW(h, WM_COPYDATA, 0, cast[LPARAM](addr cds), SMTO_ABORTIFHUNG, 3000, addr res) != 0 and res == 1
+
+proc instanciaUnica*(esperandoAntigaEncerrar = false, link = ""): bool =
   ## Chamar no começo do programa. false = já existe outra cópia rodando (talvez escondida na bandeja):
   ## ela foi chamada para reaparecer e esta deve encerrar.
   ## `esperandoAntigaEncerrar=true` (relançada por atualizadorapp/instalador.nim com "--pos-atualizacao"):
@@ -270,13 +280,15 @@ proc instanciaUnica*(esperandoAntigaEncerrar = false): bool =
   ## iniciou bem, para poder reverter se não iniciar) — não trata a janela dela como "outra cópia",
   ## só espera o mutex liberar (a antiga fecha assim que esta confirma), mantendo a proteção de
   ## instância única para o resto da vida desta cópia.
+  ## `link`: link do WhatsApp recebido na linha de comando (protocolo "whatsapp:"); vai para a cópia que já roda.
   mutexInstancia = CreateMutexW(nil, FALSE, NOME_MUTEX)
   if mutexInstancia == 0: return true                        # sem mutex não dá para saber: segue
   if GetLastError() != ERROR_ALREADY_EXISTS: return true
   if not esperandoAntigaEncerrar:
     let h = FindWindowW(CLASSE_JANELA, nil)
     if h != 0:
-      discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
+      if link.len == 0 or not entregarLinkAOutraCopia(h, link):
+        discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
       return false
   # Existe a outra cópia mas sem janela (ou é a antiga, de propósito, durante uma atualização):
   # espera ela terminar; se não terminar, segue como antes.

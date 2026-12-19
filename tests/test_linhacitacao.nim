@@ -75,7 +75,7 @@ suite "lista de mencionados":
       m2, eu) == "João mencionou Você, Maria e Bia, e respondeu a Caio: oi. Mensagem respondida: e aí"
 
 suite "quem enviou no grupo":
-  test "só o nome de perfil":
+  test "com nome de perfil, só ~Nome (o número só aparece sem perfil)":
     check remetenteGrupo("+1 206-681-3928 ~Davi") == "~Davi"
     check remetenteGrupo("+55 93 99209-1234 ~Ana Paula") == "~Ana Paula"
   test "outros nomes ficam como estão":

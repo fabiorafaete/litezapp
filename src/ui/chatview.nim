@@ -5,19 +5,21 @@ import acessibilidade, winutil, wppapi, audio, msgstatus, msgacoes, msgmenu, ane
 import convmenu, convregras, emojiview, mencoes, transcricao, statusplayer, contatos, novaconversa, novostatus
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete, agendar
-from linkregras import contarLinks, rotuloLinks, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
+import linkswhatsapp
+from linkregras import contarLinks, rotuloLinks, rotuloLinksDoTexto, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
 import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
 from config import nil
 from std/times import epochTime, now, DateTime
 from std/algorithm import sort
 from chamadas import ROTULO_ITEM_VOZ, ROTULO_ITEM_VIDEO, TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
-  TEXTO_LIGACAO_TERMINOU, pessoasDaChamadaAtiva, nomesCurtos, listarNomes, resumirNomes
-import registroligacoes, telaligacao
+  TEXTO_LIGACAO_TERMINOU, pessoasDaChamadaAtiva, nomesCurtos, listarNomes, resumirNomes, carregarPerfis
+import registroligacoes, telaligacao, criarlinkchamada, linkwhatsapp, convites
+from neonize_ffi import neonizeConvitesDisponivel
 from telefones import formatarFoneLimpo
 from registro import registrarExcecao
 import i18n
 from dados import dirDados, StatusMetaInfo, alternarReacaoMsg, formatarReacoesMsg, minhaReacaoNaMsg
-from banco import lerTranscricaoBanco, lerTitulosVideo, DURACAO_STATUS_SEG
+from banco import lerTranscricaoBanco, lerTitulosVideo, lerPerfisLigacao, DURACAO_STATUS_SEG
 export msgacoes
 export WM_MIDIA_CHAT, WM_VIDEO_WEB, WM_TITULO_VIDEO
 
@@ -39,6 +41,7 @@ const
   ID_TAB_CONV        = 232   # guias: Conversas / Arquivadas / Status / Comunidades / Ligações / Canais
   ID_BTN_OPCOES_LISTA = 233  # botão "Mais opções das conversas"
   ID_BTN_NOVO_STATUS  = 234  # botão "Novo status" (exibido apenas na guia Status)
+  ID_BTN_CRIAR_LINK   = 240  # botão "Criar link de chamada" (exibido apenas na guia Ligações)
   ID_RAD_TODAS        = 235   # filtro Todas (botão de opção)
   ID_RAD_NAO_LIDAS    = 236
   ID_RAD_GRUPOS       = 237
@@ -182,6 +185,7 @@ var
   hwndRadTodas*, hwndRadNaoLidas*, hwndRadGrupos*: HWND   ## filtros da guia Conversas (um marcado)
   hwndBtnOpcoesLista*: HWND
   hwndBtnNovoStatus*: HWND   ## só na guia Status, entre as guias e a lista
+  hwndBtnCriarLink*: HWND    ## só na guia Ligações, entre as guias e a lista
   estadoVoz* = 0          ## 0 = normal, 1 = gravando, 2 = gravação pronta (ouvir, descartar ou enviar)
   arqVoz = ""             ## arquivo da gravação aguardando envio
   rascunhoPreEdicao = ""  ## texto do campo antes de entrar em modo de edição de mensagem
@@ -299,6 +303,7 @@ proc aplicarTextosChat*() =
   if hwndRadNaoLidas != 0: setWinText(hwndRadNaoLidas, filtros[1])
   if hwndRadGrupos != 0: setWinText(hwndRadGrupos, filtros[2])
   if hwndBtnNovoStatus != 0: setWinText(hwndBtnNovoStatus, t("Novo status", "New status", "Nuevo estado"))
+  if hwndBtnCriarLink != 0: setWinText(hwndBtnCriarLink, ROTULO_CRIAR_LINK)
   if hwndLblConv != 0: setWinText(hwndLblConv, nomeAbaAtual())
   definirRotuloBusca(rotuloBuscaAtual())
   if hwndBtnOpcoesLista != 0: setWinText(hwndBtnOpcoesLista, t("Mais opções", "More options", "Más opciones"))

@@ -18,8 +18,9 @@
 ## execução com dynlib: o módulo não depende de quais partes do winim estão importadas.
 
 import std/[strutils, sets, os, dynlib, osproc, algorithm]
-import i18n
+import i18n, linkswhatsapp
 import winim/lean   # usado apenas pelo tipo HWND
+export linkswhatsapp   # quem trata links de mensagem também reconhece os do WhatsApp
 
 const
   ESQUEMA_PADRAO* = "https"                  ## esquema assumido quando o texto traz "www.site.com" ou "site.com"
@@ -350,6 +351,27 @@ proc rotuloLinks*(n: int): string =
   if n <= 0: ""
   elif n == 1: t("[Abrir link]", "[Open link]", "[Abrir enlace]")
   else: t("[Abrir link: ", "[Open link: ", "[Abrir enlace: ") & $n & t(" links]", " links]", " enlaces]")
+
+# ---------------------------------------------------------------------------------------------
+# Links do próprio WhatsApp (regra em linkswhatsapp.nim): o rótulo da mensagem, como o cartão do WhatsApp
+# ---------------------------------------------------------------------------------------------
+
+proc rotuloLinkWhatsApp*(tipo: TipoLinkWhatsApp): string =
+  ## Como o cartão do WhatsApp: o que Enter faz na mensagem com o link.
+  case tipo
+  of lwGrupo: t("[Convite para grupo do WhatsApp: Enter para ver]", "[WhatsApp group invite: press Enter to view]", "[Invitación a grupo de WhatsApp: Enter para ver]")
+  of lwChamada: t("[Link de chamada do WhatsApp: Enter para entrar]", "[WhatsApp call link: press Enter to join]", "[Enlace de llamada de WhatsApp: Enter para entrar]")
+  of lwCanal: t("[Canal do WhatsApp: Enter para ver]", "[WhatsApp channel: press Enter to view]", "[Canal de WhatsApp: Enter para ver]")
+  of lwNenhum: ""
+
+proc rotuloLinksDoTexto*(texto: string, n: int): string =
+  ## Sufixo da mensagem: com um só link e ele do WhatsApp, diz o que é; senão, rotuloLinks.
+  if n == 1:
+    let links = extrairLinks(texto)
+    if links.len == 1:
+      let wa = lerLinkWhatsApp(links[0].url)
+      if wa.tipo != lwNenhum: return rotuloLinkWhatsApp(wa.tipo)
+  rotuloLinks(n)
 
 # ---------------------------------------------------------------------------------------------
 # Windows: texto UTF-16 e APIs carregadas em tempo de execução

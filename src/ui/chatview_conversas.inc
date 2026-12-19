@@ -341,6 +341,9 @@ proc naGuiaConversas*(): bool =
 proc abaStatusAtiva*(): bool =
   indiceGuia() == ABA_STATUS
 
+proc abaLigacoesAtiva*(): bool =
+  indiceGuia() == ABA_LIGACOES
+
 proc rotuloBuscaAtual*(): string =
   case indiceGuia()
   of ABA_STATUS: t("Pesquisar nos status", "Search status", "Buscar en estados")
@@ -791,6 +794,7 @@ proc nomeDaLigacao(r: RegistroLigacao): string =
   resumirNomes(nomesCurtos(pessoas))
 
 proc linhaDaLigacao(r: RegistroLigacao, agora: DateTime): string =
+  if ehLink(r): return textoLinhaLink(r, agora)
   semNumeroOculto(textoRegistro(r, nomeDaLigacao(r), agora))
 
 proc acharLigacao(idLinha: string, r: var RegistroLigacao): bool =
@@ -801,7 +805,8 @@ proc acharLigacao(idLinha: string, r: var RegistroLigacao): bool =
       return true
 
 proc linhasDeLigacao(q: string): tuple[ids, linhas: seq[string]] =
-  ## Aba Ligações: as em grupo em andamento no topo, como no WhatsApp, e depois o registro. `q` = pesquisa.
+  ## Aba Ligações: as em grupo em andamento no topo, como no WhatsApp, depois os links de chamada criados aqui
+  ## (sempre no topo, o mais novo primeiro) e então o registro. `q` = pesquisa.
   ## O id da linha é o da ligação nos dois casos: quando ela termina, a seleção continua nela.
   template por(id, texto: string) =
     if q.len == 0 or q in normalizarBusca(texto):
@@ -813,7 +818,9 @@ proc linhasDeLigacao(q: string): tuple[ids, linhas: seq[string]] =
     por(PREFIXO_ID_LIGACAO & a.id, textoLinhaAtiva(nomesDaLigacaoAtiva(a), a.video))
   let agora = now()
   for r in ligacoesGuardadas:
-    if r.id notin ativas: por(PREFIXO_ID_LIGACAO & r.id, linhaDaLigacao(r, agora))
+    if ehLink(r): por(PREFIXO_ID_LIGACAO & r.id, linhaDaLigacao(r, agora))
+  for r in ligacoesGuardadas:
+    if r.id notin ativas and not ehLink(r): por(PREFIXO_ID_LIGACAO & r.id, linhaDaLigacao(r, agora))
 
 proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
@@ -847,6 +854,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
 
   if aba == ABA_LIGACOES and not ligacoesLidas:
     ligacoesGuardadas = ligacoesLocal()
+    carregarPerfis(lerPerfisLigacao())   # quem não está salvo nem tem conversa: o nome que a pessoa definiu
     ligacoesLidas = true
   ultimaAbaFiltro = aba
   chatVisiveis.setLen(0)
@@ -907,6 +915,13 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     if chatIds.find(idSel) < 0 and chatVisiveis.len > 0:
       let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
       pos = max(0, min(linhaAntes, chatVisiveis.len - 1))
+
+  # Nada mudou (mesmas linhas, mesma seleção): sair sem tocar em LB_SETCURSEL/SETCARETINDEX. Refazê-los
+  # sem necessidade (ex.: evento de outra conversa chegando em segundo plano) faz o leitor de tela reler
+  # a linha em foco repetidamente, mesmo parado nela.
+  if novosIds == listaConvIds and novasLinhas == listaConvLinhas and
+     SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int == pos:
+    return
 
   # A ListBox NUNCA fica vazia no meio da atualização: com a lista vazia e em foco, o leitor de tela
   # fala "desconhecido". Mesma ordem de conversas: troca só as linhas que mudaram. Ordem diferente:
@@ -973,7 +988,12 @@ proc detalheDaLigacao(id: string, d: var DetalheLigacao): bool =
 
 proc acionarLigacao(idLinha: string) =
   ## Enter na aba Ligações: abre os detalhes; o botão escolhido entra na ligação ou liga de novo.
+  ## No link de chamada, entra direto na chamada dele como host.
   let id = idLinha[PREFIXO_ID_LIGACAO.len .. ^1]
+  var link: RegistroLigacao
+  if acharLigacao(idLinha, link) and ehLink(link):
+    entrarNoLinkChamada(link.link, link.video, ord(link.aprovacao))
+    return
   var d: DetalheLigacao
   if not detalheDaLigacao(id, d):
     falar(TEXTO_LIGACAO_TERMINOU)
@@ -994,6 +1014,49 @@ proc acionarLigacao(idLinha: string) =
     if alvo.len == 0: falar(t("Não foi possível identificar com quem foi esta ligação.", "Could not tell who this call was with.",
                                     "No fue posible identificar con quién fue esta llamada."))
     else: solicitarLigacao(alvo, nomeDaLigacao(r), (if acao == alLigarNovamente: r.video else: acao == alVideo))
+
+proc abrirCriarLink*() =
+  ## Botão "Criar link de chamada" (guia Ligações).
+  if hwndPai == 0: return
+  let escolha = mostrarCriarLinkChamada(hwndPai)
+  if escolha.entrar and escolha.link.len > 0:
+    entrarNoLinkChamada(escolha.link, escolha.video, ord(escolha.aprovacao))
+  elif hwndBtnCriarLink != 0 and IsWindowVisible(hwndBtnCriarLink) != 0:
+    discard SetFocus(hwndBtnCriarLink)
+
+proc menuDoLink(idLinha: string): bool =
+  ## Aplicações numa linha de link de chamada: Entrar na chamada, Copiar link, Remover do registro.
+  ## false = a linha não é de link (segue o menu normal).
+  var r: RegistroLigacao
+  if not acharLigacao(idLinha, r) or not ehLink(r): return false
+  result = true
+  let menu = CreatePopupMenu()
+  if menu == 0: return
+  discard AppendMenuW(menu, MF_STRING, 1, t("Entrar na chamada", "Join call", "Entrar en la llamada"))
+  discard AppendMenuW(menu, MF_STRING, 2, t("Copiar link\tCtrl+C", "Copy link\tCtrl+C", "Copiar enlace\tCtrl+C"))
+  discard AppendMenuW(menu, MF_STRING, 3, t("Remover do registro", "Remove from history", "Quitar del registro"))
+  case mostrarPopup(hwndPai, menu)
+  of 1: entrarNoLinkChamada(r.link, r.video, ord(r.aprovacao))
+  of 2: copiarLink(hwndPai, r.link)
+  of 3:
+    enviarComando(CMD_LIGACAO_REMOVER, r.id)
+    falar(t("Link removido do registro.", "Link removed from history.", "Enlace quitado del registro."))
+  else: discard
+
+proc abrirConversaDaLigacao(id, nome: string) {.nimcall.} =
+  ## "Abrir conversa com..." no menu de um participante da ligação: a conversa particular, salva ou não.
+  if id.len == 0 or hwndPai == 0: return
+  let num = id.split('@')[0]
+  var alvo = id
+  var titulo = nome
+  for i in 0 ..< chatIds.len:
+    if chatIds[i] == id or chatIds[i].split('@')[0] == num:
+      alvo = chatIds[i]
+      if i < chatNomes.len: titulo = chatNomes[i]
+      break
+  discard SetForegroundWindow(hwndPai)
+  abrirChat(alvo, titulo)
+  falar(t("Conversa com ", "Chat with ", "Chat con ") & titulo & ".")
 
 proc redesenharAbaLigacoes() {.nimcall.} =
   ## Uma ligação em grupo ficou ativa, mudou de participantes ou acabou: a aba Ligações (se aberta) se refaz.
@@ -1025,7 +1088,11 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
                       ultimaMsg: string = "", ultimaDeMim: bool = false, ultimoAck: int = ACK_DESCONHECIDO,
                       ultimoAutor: string = "", grupo: bool = false, ultimoT: int64 = 0,
                       ultimaDuracao: int = 0): string =
-  result = nome & com
+  result = nome
+  if fixada: result &= t(" — fixada", " — pinned", " — fijada")
+  if n == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
+  elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
+  result &= com
   if ultimaMsg.len > 0:
     if ultimaDeMim:
       let status = textoStatus(false, ultimoAck, "", grupo)
@@ -1045,9 +1112,6 @@ proc linhaDaConversa(nome: string, n: int, silAte: int64, fixada: bool, com: str
       else:
         result &= ": " & ultimaMsg
       if rodape.len > 0: result &= " — " & rodape
-  if fixada: result &= t(" — fixada", " — pinned", " — fijada")
-  if n == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
-  elif n > 1: result &= " — " & $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
   if silAte == -1 or silAte > int64(epochTime()): result &= t(" — silenciada", " — muted", " — silenciada")
   result = semNumeroOculto(result)   # nome ou autor que é número mascarado ("+55∙∙∙92") vira texto legível
 

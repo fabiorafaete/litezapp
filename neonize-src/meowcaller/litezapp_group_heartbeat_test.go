@@ -182,3 +182,31 @@ func TestMlowPayloadTypesDecodeAlike(t *testing.T) {
 		t.Fatalf("decoded to silence: energy %g", energy)
 	}
 }
+
+func TestKeepGroupCallAliveWithoutMedia(t *testing.T) {
+	e, call, sent := heartbeatEngine(true, false) // alone in a call link: no relay, no media
+	e.startGroupHeartbeat("CID")
+	time.Sleep(20 * time.Millisecond)
+	if n := len(sent()); n != 0 {
+		t.Fatalf("the media path must still wait for media, sent %d", n)
+	}
+	call.KeepGroupCallAlive()
+	call.KeepGroupCallAlive() // twice: still one heartbeat
+	time.Sleep(20 * time.Millisecond)
+	if n := len(sent()); n == 0 {
+		t.Fatal("KeepGroupCallAlive must send heartbeats without media")
+	}
+	e.mu.Lock()
+	e.calls["CID"].heartbeatCancel()
+	e.mu.Unlock()
+
+	direto, chamada, enviados := heartbeatEngine(false, false)
+	chamada.KeepGroupCallAlive()
+	time.Sleep(20 * time.Millisecond)
+	if n := len(enviados()); n != 0 {
+		t.Fatalf("1:1 calls send no group heartbeat, sent %d", n)
+	}
+	_ = direto
+	var nada *Call
+	nada.KeepGroupCallAlive()
+}

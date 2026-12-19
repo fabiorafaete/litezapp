@@ -187,3 +187,37 @@ func TestSpeakerLatencyCeilingShrinksToTargetAtQuietestSpot(t *testing.T) { // L
 		t.Fatal("expected speakerSink to record latency ceiling cuts")
 	}
 }
+
+func TestDiscardCapturedDropsWhatWasRecordedWhileMuted(t *testing.T) { // LiteZapp
+	mic, spk, d := dispositivosSemHw()
+	defer mic.Close()
+	defer spk.Close()
+	bloco := make([]int16, 160)
+	for range 500 { // 5 s muted: the ring fills up and nobody reads it
+		for i := range bloco {
+			bloco[i] = 9000
+		}
+		injetarEntradaTeste(d, bloco)
+	}
+	mic.DiscardCaptured()
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		for i := range bloco {
+			bloco[i] = 100
+		}
+		for range 2 * meowcaller.FrameSamples / len(bloco) {
+			injetarEntradaTeste(d, bloco)
+		}
+	}()
+	for range 2 {
+		f, err := mic.ReadFrame()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, v := range f {
+			if v > 0.01 {
+				t.Fatalf("sample %d recorded while muted was sent: %v", i, v)
+			}
+		}
+	}
+}

@@ -3,7 +3,7 @@
 ## As ligações chegam de dois lugares, com o mesmo id: da janela da ligação (as feitas e recebidas aqui) e do
 ## celular (evento "calllog" da DLL). Quem junta as duas versões é o banco (gravarLigacoesBanco).
 import std/[strutils, times]
-import chamadas, i18n
+import chamadas, linkswhatsapp, i18n
 
 type
   ResultadoLigacao* = enum
@@ -22,17 +22,22 @@ type
     feita*, video*, grupo*: bool
     resultado*: ResultadoLigacao
     daqui*: bool            ## ligação vista pela janela do LiteZapp (falso: veio do celular)
+    link*: string           ## link de chamada criado aqui (https://call.whatsapp.com/...); vazio nas ligações
+    aprovacao*: bool        ## link: quem entra espera na sala de espera até ser aprovado
 
-const CAMPOS = 12
+const
+  CAMPOS = 14
+  CAMPOS_ANTIGOS = 12       ## antes do link de chamada
+  PREFIXO_ID_LINK* = "link_" ## id do registro de um link: "link_" & token (o token é único no WhatsApp)
 
 proc codificar*(r: RegistroLigacao): string =
   proc bit(b: bool): string = (if b: "1" else: "0")
   [r.id, r.peer, r.grupoId, r.criador, r.pessoas.join(","), $r.t, $r.duracaoSeg, bit(r.feita), bit(r.video),
-   bit(r.grupo), $ord(r.resultado), bit(r.daqui)].join($SEP_CH)
+   bit(r.grupo), $ord(r.resultado), bit(r.daqui), r.link, bit(r.aprovacao)].join($SEP_CH)
 
 proc decodificar*(s: string, r: var RegistroLigacao): bool =
   let f = s.split(SEP_CH)
-  if f.len != CAMPOS or f[0].len == 0: return false
+  if f.len notin [CAMPOS, CAMPOS_ANTIGOS] or f[0].len == 0: return false
   try:
     let res = parseInt(f[10])
     if res notin ord(low(ResultadoLigacao)) .. ord(high(ResultadoLigacao)): return false
@@ -40,6 +45,9 @@ proc decodificar*(s: string, r: var RegistroLigacao): bool =
                         pessoas: (if f[4].len > 0: f[4].split(',') else: @[]), t: parseBiggestInt(f[5]),
                         duracaoSeg: parseInt(f[6]), feita: f[7] == "1", video: f[8] == "1", grupo: f[9] == "1",
                         resultado: ResultadoLigacao(res), daqui: f[11] == "1")
+    if f.len == CAMPOS:
+      r.link = if f[12].len > 0: linkOficial(f[12]) else: ""   # o de ".../audio/" guardado antes vira o oficial
+      r.aprovacao = f[13] == "1"
     result = true
   except ValueError: discard
 
@@ -106,6 +114,22 @@ proc textoRegistro*(r: RegistroLigacao, nome: string, agora: DateTime): string =
   let hoje = t("hoje às ", "today at ", "hoy a las ")
   nome & " — " & textoTipo(r.video) & " • " & textoStatus(r) & " • " &
     (if quando.startsWith(hoje): quando[hoje.len .. ^1] else: quando)
+
+# ---------------------------------------------------------------------------------------------
+# Link de chamada (aba Ligações: "Criar link de chamada")
+# ---------------------------------------------------------------------------------------------
+proc ehLink*(r: RegistroLigacao): bool = r.link.len > 0
+
+proc registroDoLink*(url: string, video, aprovacao: bool, t: int64): RegistroLigacao =
+  ## O registro guardado assim que o link é criado, com a URL oficial. "" no id se não for link de chamada.
+  let wa = lerLinkWhatsApp(url)
+  if wa.tipo != lwChamada: return
+  RegistroLigacao(id: PREFIXO_ID_LINK & wa.codigo, t: t, feita: true, video: video, grupo: true,
+                  resultado: rlAtendida, daqui: true, link: wa.url, aprovacao: aprovacao)
+
+proc textoLinhaLink*(r: RegistroLigacao, agora: DateTime): string =
+  ## "Link de chamada (Voz) — hoje às 14:30".
+  t("Link de chamada (", "Call link (", "Enlace de llamada (") & textoTipo(r.video) & ") — " & textoQuando(r.t, agora)
 
 proc alvoParaLigarDeNovo*(r: RegistroLigacao): string =
   ## O grupo do WhatsApp ou, na ligação em grupo feita só com contatos, as mesmas pessoas ("a,b,c").

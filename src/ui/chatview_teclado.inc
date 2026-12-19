@@ -97,6 +97,14 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       else: iniciarResposta(msgsAtuais[ix])
     return true
 
+  # Ctrl+C: copia o texto da mensagem em foco (ou das marcadas, se houver seleção).
+  if foco == hwndListMsg and ctrlOn and not altOn and not shiftOn and msg.wParam == ord('C').WPARAM:
+    if not repetidaTecla:
+      let ms = alvosMsgs()
+      if ms.len > 0: discard copiarMsgs(hwndPai, ms)
+      else: falar(t("Selecione uma mensagem para copiar.", "Select a message to copy.", "Selecciona un mensaje para copiar."))
+    return true
+
   # Ctrl+Shift+R: menu de reações da mensagem selecionada.
   if foco == hwndListMsg and ctrlOn and shiftOn and not altOn and msg.wParam == ord('R').WPARAM:
     if not repetidaTecla:
@@ -248,18 +256,18 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
     if naGuiaConversas() and IsWindowEnabled(hwndRadTodas) != 0:
       focarFiltroMarcado()
       if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
-    elif abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-      discard SetFocus(hwndBtnNovoStatus)
-      if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
+    elif botaoDaAba() != 0:
+      discard SetFocus(botaoDaAba())
+      falarBotaoDaAba()
     else:
       discard SetFocus(hwndListConv)
     return true
   # --- pesquisa ---
   if foco == hwndEditBusca and not altOn and not ctrlOn:
     if msg.wParam == VK_DOWN:          # desce direto aos resultados
-      if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-        discard SetFocus(hwndBtnNovoStatus)
-        if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
+      if botaoDaAba() != 0:
+        discard SetFocus(botaoDaAba())
+        falarBotaoDaAba()
         return true
       if listaConvIds.len > 0 or statusGruposVisiveis.len > 0 or abaCanaisAtiva():
         discard SetFocus(hwndListConv)
@@ -280,8 +288,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
       else:
         discard SetFocus(hwndListConv)
       return true
-  # --- botão Novo status (guia Status) ---
-  if foco == hwndBtnNovoStatus and not ctrlOn and not altOn and not shiftOn:
+  # --- botão da guia: Novo status (Status) ou Criar link de chamada (Ligações) ---
+  if foco != 0 and foco == botaoDaAba() and not ctrlOn and not altOn and not shiftOn:
     if msg.wParam == VK_UP:
       discard SetFocus(hwndEditBusca)
       falar(rotuloBuscaAtual() & ".")
@@ -293,7 +301,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
         discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
       return true
     if msg.wParam == VK_RETURN or msg.wParam == VK_SPACE:
-      if not repetidaTecla: abrirNovoStatus()
+      if not repetidaTecla:
+        if foco == hwndBtnCriarLink: abrirCriarLink() else: abrirNovoStatus()
       return true
   # --- opções das conversas: botão (Enter, Espaço ou seta para baixo) e tecla Aplicação na lista ---
   if foco == hwndBtnOpcoesLista and not ctrlOn and not altOn and not shiftOn and
@@ -303,13 +312,20 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   if foco == hwndListConv and msg.wParam == VK_APPS and not ctrlOn and not altOn:
     if not repetidaTecla: abrirMenuConversa()
     return true
+  # Ctrl+C num link de chamada da aba Ligações: copia o link (o mesmo "Copiar link" do menu).
+  if foco == hwndListConv and msg.wParam == ord('C') and ctrlOn and not altOn and not shiftOn and abaLigacoesAtiva():
+    let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+    var r: RegistroLigacao
+    if linha >= 0 and linha < listaConvIds.len and acharLigacao(listaConvIds[linha], r) and ehLink(r):
+      if not repetidaTecla: copiarLink(hwndPai, r.link)
+      return true
   # Seta para cima na primeira linha -> pesquisa (ou botão Novo status na guia Status). Segurar a tecla para no topo.
   if foco == hwndListConv and msg.wParam == VK_UP and not ctrlOn and not altOn and not shiftOn and
      SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
     if repetidaTecla: return true
-    if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0:
-      discard SetFocus(hwndBtnNovoStatus)
-      if not leitorDeTelaAtivo(): falar(t("Novo status, botão.", "New status, button.", "Nuevo estado, botón."))
+    if botaoDaAba() != 0:
+      discard SetFocus(botaoDaAba())
+      falarBotaoDaAba()
     else:
       discard SetFocus(hwndEditBusca)
       falar(rotuloBuscaAtual() & ".")
@@ -760,6 +776,9 @@ proc tratarComandoChat*(id, code: int): bool =
     return true
   of ID_BTN_NOVO_STATUS:
     abrirNovoStatus()
+    return true
+  of ID_BTN_CRIAR_LINK:
+    abrirCriarLink()
     return true
   of ID_RAD_TODAS, ID_RAD_NAO_LIDAS, ID_RAD_GRUPOS:
     if code == BN_CLICKED: aplicarSelecaoFiltro(anunciarSempre = false)

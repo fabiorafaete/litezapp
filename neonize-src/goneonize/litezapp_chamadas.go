@@ -56,7 +56,9 @@ type managedCall struct {
 	videoSsrcId map[uint32]string // SSRC -> JID sem aparelho (libera palco se o participante sair)
 	videoTempo  relogioVideo      // tempo real entre os quadros da câmera
 	closed      bool
-	cleanupOnce sync.Once // LiteZapp: limpeza idempotente de sessão em todo encerramento
+	cleanupOnce sync.Once    // LiteZapp: limpeza idempotente de sessão em todo encerramento
+	limite      atomic.Int32 // LiteZapp: último connected-limit avisado ao Nim (evento "limit")
+	maoPedida   atomic.Int32 // LiteZapp: o último pedido da sua mão daqui (0 = nenhum, 1 = abaixar, 2 = levantar)
 }
 
 // videoRelay entrega o H.264 recebido ao SetVideoCallback numa goroutine própria, para o
@@ -612,6 +614,7 @@ func wireCallListeners(mc *managedCall) {
 				}
 			}
 		}
+		emitirLimite(mc) // LiteZapp: limite de pessoas informado pelo servidor (litezapp_linkchamada.go)
 		emitCallEvent(mc.uuid, "group", callID, peer, c.IsVideo(), c.IsMuted(), rosterTexto(mc.uuid, s))
 	})
 
@@ -646,6 +649,8 @@ func wireCallListeners(mc *managedCall) {
 		emitCallEvent(mc.uuid, "ended", callID, p, video, false, reason)
 	})
 
+	wireLinkListeners(mc) // LiteZapp: sala de espera e mão levantada (litezapp_linkchamada.go)
+
 	if !mc.inbound {
 		wireCodecWarning(mc)
 	}
@@ -670,7 +675,12 @@ func registerCallClient(uuid string, wa *whatsmeow.Client) {
 		return
 	}
 	registrarHistoricoLigacoes(uuid, wa)
+	registrarNomesDaChamada(wa)
 	cc := meowcaller.NewClient(wa, meowcaller.WithLogger(logChamada())) // LiteZapp: log/chamada_*.txt
+	if err := espiarNosDeChamada(wa); err != nil { // depois da meowcaller: os nomes da lista e da sala de espera
+		lg := logChamada()
+		lg.Error().Err(err).Msg("LiteZapp: nomes da chamada indisponíveis")
+	}
 	cc.OnIncomingCall(func(c *meowcaller.Call) {
 		if c == nil {
 			return
@@ -933,15 +943,10 @@ func CallSetMute(id *C.char, callID *C.char, muted C.bool) (ret *C.char) {
 	return nil
 }
 
-// rosterTexto: "jid,pn,estado;..." (JIDs sem aparelho), sem o próprio usuário. Os campos não têm "," nem ";".
+// rosterTexto: "jid,pn,estado[,1];..." (JIDs sem aparelho), sem o próprio usuário. Os campos não têm "," nem ";".
+// O 4º campo, "1", só aparece com a mão levantada.
 func rosterTexto(uuid string, s meowcaller.GroupCallState) string {
-	var euLID, euPN string
-	if cli := clientFor(uuid); cli != nil && cli.Store != nil {
-		euLID = cli.Store.GetLID().ToNonAD().String()
-		if cli.Store.ID != nil {
-			euPN = cli.Store.ID.ToNonAD().String()
-		}
-	}
+	euLID, euPN := meusJids(uuid)
 	partes := make([]string, 0, len(s.Participants))
 	limpar := strings.NewReplacer(",", " ", ";", " ")
 	for _, p := range s.Participants {
@@ -956,10 +961,14 @@ func rosterTexto(uuid string, s meowcaller.GroupCallState) string {
 				pn = alt.ToNonAD().String()
 			}
 		}
-		if (euLID != "" && (jid == euLID || pn == euLID)) || (euPN != "" && (jid == euPN || pn == euPN)) {
+		if ehEu(euLID, euPN, jid, pn) {
 			continue
 		}
-		partes = append(partes, jid+","+pn+","+limpar.Replace(p.State))
+		// jid,pn,estado,mão,nome que a pessoa definiu (perfil ou o digitado no navegador),convidado (sem conta)
+		pnJID, _ := types.ParseJID(pn) // o da lista ou o da agenda de LIDs
+		nome := nomeProprioDe(uuid, p.JID, pnJID)
+		partes = append(partes, jid+","+pn+","+limpar.Replace(p.State)+","+boolFlag(p.HandRaised)+","+nome+","+
+			boolFlag(ehConvidado(p.JID, pnJID)))
 	}
 	return strings.Join(partes, ";")
 }
@@ -982,8 +991,8 @@ func CallAddParticipant(id *C.char, callID *C.char, target *C.char) (ret *C.char
 	if alvo == "" {
 		return C.CString("ERR: destinatario invalido")
 	}
-	// LiteZapp: limite oficial da chamada em grupo (32 pessoas, contando você), também na DLL.
-	if st, ok := mc.call.GroupState(); ok && len(st.Participants) >= limiteChamadaGrupo {
+	// LiteZapp: limite da chamada em grupo (o do servidor; sem ele, 32 pessoas, contando você), também na DLL.
+	if st, ok := mc.call.GroupState(); ok && len(st.Participants) >= limiteDaChamada(mc.call) {
 		return C.CString("ERR: call is full")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

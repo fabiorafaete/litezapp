@@ -12,7 +12,7 @@ proc textos(): seq[string] =
     ROTULO_LISTA_SOM_PC, TEXTO_SOM_PC_PARADO, TEXTO_SOM_PC_PAROU, TEXTO_SOM_PC_FALHOU, TEXTO_SOM_PC_SEM_AUDIO,
     TEXTO_SOM_PC_GERAL, TEXTO_LIGACAO_TERMINOU, textoFalhaLigar(""), textoFalhaLigar("timeout"),
     textoFalhaAtender("nenhuma chamada"), textoFalhaEntrar(""), textoFalhaAdicionar("X", ""),
-    textoFalhaAdicionar("X", "call is full"), textoPessoasNaChamada(1), textoPessoasNaChamada(3),
+    textoFalhaAdicionar("X", "call is full"),
     tituloChamadaGrupo(["X", "Y"]), resumirNomes(["X", "Y", "Z"]), textoAvisoCodec(""), textoAvisoCodec("opus")]
   for grupo in [false, true]:
     for video in [false, true]:

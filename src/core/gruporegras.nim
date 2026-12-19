@@ -274,8 +274,8 @@ proc acoesMembro*(ui: GrupoPerfilUI, p: ParticipanteGrupoUI): seq[AcaoMembro] =
 # ---------------------------------------------------------------------------------------------
 
 proc nomeDoMembro*(p: ParticipanteGrupoUI): string =
-  ## "Você"; nome salvo; ou, para quem não está salvo, como o remetente no grupo: "~NomePúblico número"
-  ## (nomecontato.nim). Os dígitos de um @lid não são telefone: nunca aparecem.
+  ## "Você"; nome salvo; ou, para quem não está salvo, como o remetente no grupo: "~NomePúblico", ou só
+  ## o número quando não há perfil (nomecontato.nim). Os dígitos de um @lid não são telefone: nunca aparecem.
   if p.ehVoce: return t("Você", "You", "Tú")
   let ehLid = p.jid.endsWith("@lid")
   let push = if ehNumeroOculto(p.nomePush): "" else: p.nomePush

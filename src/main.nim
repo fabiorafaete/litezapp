@@ -4,12 +4,17 @@ import winim/lean
 import std/[strutils, os]
 import acessibilidade, winutil, qrview, wppapi, chatview, convregras, statusplayer, videoweb, audio, menuprincipal, segundoplano, sons, atalhos, configview, configuracoes, modelo_transcricao, transcricao, grupoacoes
 import setaslistas
+from janelachamada import ehJanelaDaChamada
 import atualizadorapp
 import dialogoatualizacao
 import tema
 from somdopc import pararSomPc
 import config
 import registro
+import protocolowhatsapp
+import linkswhatsapp
+from criarlinkchamada import aoLinkChamada
+from linkwhatsapp import aoLinkWhatsApp
 import i18n
 import emojis
 
@@ -138,6 +143,22 @@ proc controlePadraoDaTela(): HWND =
     if chatAbertoId.len > 0: hwndEditMsg
     else: focoInicialConversas()
   of tAviso: hwndEditAviso
+
+var linkPendente = ""   ## link do WhatsApp que abriu o programa (linha de comando ou outra cópia), ainda não aberto
+
+proc linkDaLinhaDeComando(): string =
+  ## "LiteZapp.exe whatsapp://chat/?code=..." (o Windows chama assim pelo protocolo) ou um link https do WhatsApp.
+  for i in 1 .. paramCount():
+    let p = paramStr(i).strip()
+    if p.toLowerAscii().startsWith("whatsapp:") or lerLinkWhatsApp(p).tipo != lwNenhum: return p
+  ""
+
+proc abrirLinkPendente() =
+  ## Só com a lista de conversas na tela e o WhatsApp conectado: a tela do link precisa do servidor.
+  if linkPendente.len == 0 or telaAtual != tChat or offlineCache: return
+  let link = linkPendente
+  linkPendente = ""
+  abrirLinkExterno(link)
 
 proc mostrarTela(t: Tela, foco: HWND, fala: string = "") =
   telaAtual = t
@@ -409,6 +430,7 @@ proc tratarEvento(k: int, s: string) =
     limparQr()
     offlineCache = false
     iniciarSincronizacaoStatusAoConectar()
+    if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
     if telaAtual != tChat:
       chatsPrimeiraCarga = true
       aguardandoConversas = true
@@ -431,6 +453,7 @@ proc tratarEvento(k: int, s: string) =
     if escondido: reaparecer()        # sessão perdida em segundo plano: traz a janela para entrar de novo
   of EV_CHATS:
     preencherChats(s)
+    if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
     # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
     if aguardandoConversas or telaAtual in {tCarregando, tSync}:
       aguardandoConversas = false
@@ -443,6 +466,9 @@ proc tratarEvento(k: int, s: string) =
         mostrarTela(tChat, focoInicialConversas())
   of EV_BUSCA: aoResultadoBusca(s)
   of EV_LIGACOES: aoMudarRegistroLigacoes()
+  of EV_LINK_CHAMADA: aoLinkChamada(s)
+  of EV_LINK_WHATSAPP: aoLinkWhatsApp(s)
+  of EV_GRUPO_ENTRAR_LINK: aoGrupoEntrarLink(s)
   of EV_PROGRESSO:
     if telaAtual in {tLogin, tQr, tNumero}: return   # sobra da sessão que acabou
     # Só a fila de mídias automáticas troca o título. O histórico de conversas não.
@@ -593,9 +619,14 @@ proc descricaoFoco(h: HWND): string =
   elif h == hwndEditCod: t("Código: ", "Code: ", "Código: ") & soletrar(getWinText(h))
   else: getWinText(h)
 
+proc daJanelaPrincipal(h: HWND): bool =
+  ## Controle da janela principal. A janela da chamada roda nesta mesma thread: o foco nela não pode ser
+  ## lembrado aqui, senão voltar à janela principal devolveria o foco à chamada (e prenderia o usuário nela).
+  h != 0 and h != hwndMain and IsChild(hwndMain, h) != 0
+
 proc restaurarFocoGlobal() =
   var alvo = ultimoControleFocado
-  if alvo == 0 or IsWindow(alvo) == 0 or IsWindowVisible(alvo) == 0 or IsWindowEnabled(alvo) == 0:
+  if not daJanelaPrincipal(alvo) or IsWindowVisible(alvo) == 0 or IsWindowEnabled(alvo) == 0:
     alvo = controlePadraoDaTela()
   ultimoFoco = 0
   if alvo != 0:
@@ -616,7 +647,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       let estado = (wParam and 0xFFFF).int
       if estado == WA_INACTIVE:
         let f = GetFocus()
-        if f != 0 and f != hwndMain:
+        if daJanelaPrincipal(f):
           ultimoControleFocado = f
         ultimoFoco = 0
       elif menuPrincipalAberto:
@@ -716,6 +747,19 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     of WM_ABRIR_INSTANCIA:
       reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
+      return 0
+    of WM_COPYDATA:
+      # Outra cópia aberta por um link "whatsapp:" (site do convite, outro programa) manda o link para esta.
+      let cds = cast[ptr COPYDATASTRUCT](lParam)
+      if cds != nil and cds.dwData == ULONG_PTR(COPIA_LINK) and cds.cbData > 0 and cds.cbData < 4096:
+        var link = newString(cds.cbData.int)
+        copyMem(link[0].addr, cds.lpData, cds.cbData.int)
+        linkPendente = link
+        reaparecer()
+        discard PostMessageW(hwnd, WM_ABRIR_LINK, 0, 0)   # abre depois de responder à outra cópia
+        return 1
+    of WM_ABRIR_LINK:
+      abrirLinkPendente()
       return 0
     of WM_HOTKEY:
       if atalhoMostrarDisparado(wParam.int):
@@ -898,7 +942,10 @@ proc main() =
     ## (esperando a confirmação de que esta iniciou bem, para poder reverter se não iniciar). As
     ## duas coexistem de propósito por alguns segundos, então não trata como "outra cópia rodando".
     let lancadoPosAtualizacao = (paramCount() >= 1 and paramStr(1) == "--pos-atualizacao")
-    if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao): ExitProcess(0)
+    linkPendente = linkDaLinhaDeComando()
+    if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao, link = linkPendente): ExitProcess(0)
+    let protocolo = registrarProtocoloWhatsApp()
+    if protocolo.len > 0: escreverLog("LINKS whatsapp: " & protocolo)
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()
     carregarConfig()
@@ -973,7 +1020,7 @@ proc main() =
         let foco = GetFocus()
         if foco != 0 and foco != hwndMain and
            not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:
-          ultimoControleFocado = foco
+          if daJanelaPrincipal(foco): ultimoControleFocado = foco
           if foco != ultimoFoco:
             ultimoFoco = foco
             if not leitorDeTelaAtivo():
@@ -1010,6 +1057,11 @@ proc main() =
           if not processarMensagemStatus(msg.addr):
             discard TranslateMessage(msg.addr)
             discard DispatchMessage(msg.addr)
+          continue
+
+        if ehJanelaDaChamada(msg.hwnd):          # a janela da chamada trata as próprias teclas
+          discard TranslateMessage(msg.addr)
+          discard DispatchMessage(msg.addr)
           continue
 
         if telaAtual == tChat and tratarTeclaChat(msg, foco):

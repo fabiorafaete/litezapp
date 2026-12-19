@@ -120,12 +120,52 @@ suite "lista de participantes":
     discard lista("invited", faseRecebendo)
     check lista("connected", faseRecebendo).len == 0
 
-  test "contagem de pessoas":
-    let v = @[ParticipanteChamada(estado: epConectado), ParticipanteChamada(estado: epLigando),
-              ParticipanteChamada(estado: epReconectando)]
-    check pessoasNaChamada(v) == 3
-    check textoPessoasNaChamada(1) == "1 pessoa na ligação."
-    check textoPessoasNaChamada(3) == "3 pessoas na ligação."
+  test "ligação feita: quem entra antes de 'atendeu' espera a fala que interrompe; recusa é dita na hora":
+    var c = Chamada(ativa: true, direcao: dirSaida, grupo: true, fase: faseConectando)
+    check anuncioEspera(c, mpAtendeu) and anuncioEspera(c, mpEntrou)
+    check not anuncioEspera(c, mpRecusou) and not anuncioEspera(c, mpNaoAtendeu)
+    c.fase = faseEmLigacao
+    for t in TipoMudanca: check not anuncioEspera(c, t)
+    c = Chamada(ativa: true, direcao: dirEntrada, fase: faseConectando)
+    for t in TipoMudanca: check anuncioEspera(c, t)
+
+  test "microfone: calado logo depois de alguém entrar, sair ou voltar; falado quando a pessoa troca depois":
+    var v: seq[ParticipanteChamada]
+    let (ana, bia) = ("1@lid,,connected", "2@lid,,connected")
+    discard aplicarListaParticipantes(v, ana, ninguem, 100.0)
+    let m = aplicarListaParticipantes(v, ana & ";" & bia, ninguem, 200.0)
+    check m.len == 1 and m[0].tipo == mpEntrou
+    v[1].mudo = true                                        # estado inicial da Bia, num evento separado
+    check rotuloParticipante("Bia", v[1]) == "Bia — Silenciado"
+    check not deveFalarMudo(v[1], 100.0, 200.0, 200.5)      # Bia acabou de entrar
+    check not deveFalarMudo(v[0], 100.0, 200.0, 200.5)      # nem o da Ana, para não cobrir o anúncio
+    check deveFalarMudo(v[1], 100.0, 200.0, 210.0)          # Bia já estava e trocou
+    check not deveFalarMudo(v[0], 100.0, 300.0, 300.5)      # alguém acabou de sair
+    check not deveFalarMudo(v[0], 0.0, 0.0, 300.0)          # você ainda não conectou
+    check not deveFalarMudo(v[0], 299.0, 0.0, 300.0)        # você acabou de entrar
+    discard aplicarListaParticipantes(v, ana & ";2@lid,,ringing", ninguem, 400.0)
+    check not deveFalarMudo(v[1], 100.0, 200.0, 410.0)      # reconectando
+    discard aplicarListaParticipantes(v, ana & ";" & bia, ninguem, 420.0)
+    check not deveFalarMudo(v[1], 100.0, 200.0, 421.0) and deveFalarMudo(v[1], 100.0, 200.0, 430.0)
+
+  test "quem sai silenciado some da lista e volta como novo":
+    var v: seq[ParticipanteChamada]
+    var pr: PresencaChamada
+    let (ana, bia) = ("1@lid,55@s.whatsapp.net,connected", "2@lid,66@s.whatsapp.net,connected")
+    discard aplicarListaParticipantes(v, ana & ";" & bia, ninguem, 100.0)
+    atualizarPresenca(pr, v)
+    for saida in [ana, ana & ";2@lid,66@s.whatsapp.net,invited", ana & ";2@lid,66@s.whatsapp.net,left"]:
+      v[acharParticipante(v, "2@lid")].mudo = true
+      let s = aplicarListaParticipantes(v, saida, ninguem, 200.0)
+      check s.len == 1 and s[0].tipo == mpSaiu
+      check v.len == 1 and acharParticipante(v, "2@lid", "66@s.whatsapp.net") < 0
+      atualizarPresenca(pr, v)
+      let e = aplicarListaParticipantes(v, ana & ";" & bia, ninguem, 300.0)
+      check e.len == 1 and e[0].tipo == mpEntrou and deveAnunciar(pr, e[0], faseEmLigacao)
+      check v.len == 2 and not v[1].mudo and v[1].entrouEm == 300.0
+      atualizarPresenca(pr, v)
+
+  test "vagas na ligação":
     check vagasNaChamada(31, 0) == 0 and vagasNaChamada(1, 0) == 30 and vagasNaChamada(0, 1) == 30
 
 suite "chamada ativa (aba Ligações)":

@@ -29,7 +29,7 @@ suite "contato salvo: só o nome da agenda, em todo lugar":
     check secundario(salvo) == ""
 
 suite "não salvo, com PushName":
-  test "mensagem em grupo: só ~Nome":
+  test "mensagem em grupo: só ~Nome (o número só aparece sem perfil)":
     check remetenteGrupo(comPerfil) == "~Aninha"
   test "prévia do grupo: só ~Nome":
     check autorPreviaGrupo(comPerfil) == "~Aninha"
@@ -78,7 +78,9 @@ suite "nome que vem do backend ou do banco":
     for id in [salvo, comPerfil, semPerfil, soPerfil]:
       let r = identidade(id.salvo, id.perfil, id.fone)
       check lerNome(nomeComposto(r)).nomeComposto == nomeComposto(r)
-      if id.salvo.len == 0: check lerNome(remetenteGrupo(r)).perfil == r.perfil
+      if id.salvo.len == 0:   # no grupo, com perfil, o número não aparece: volta só o que foi mostrado
+        let lido = lerNome(remetenteGrupo(r))
+        check lido.perfil == r.perfil and (r.perfil.len > 0 or lido.fone == r.fone)
   test "nomes comuns com til ou sinal de mais ficam como estão":
     check remetenteGrupo("Clube ~ da Leitura") == "Clube ~ da Leitura"
     check tituloPrivado("C++ Brasil") == "C++ Brasil"
@@ -88,7 +90,7 @@ suite "nome de perfil: qualquer texto que a pessoa escolheu":
   test "pontuação também é nome de perfil (o WhatsApp mostra ~.)":
     for p in [".", "...", "( )", "-", "Ana", "~Ana", "João 2"]:
       check ehNomePerfil(p)
-    check remetenteGrupo(identidade("", ".", "559390000022")) == "~."
+    check remetenteGrupo(identidade("", ".", "5511999999999")) == "~."
     check autorPreviaGrupo("+55 93 9152-2655 ~.") == "~."
     check secundarioCabecalho("+55 93 9152-2655", ".") == "~."
   test "não é nome de perfil: telefone, mascarado, nome já montado com o número, vazio":
