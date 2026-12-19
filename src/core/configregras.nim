@@ -1,7 +1,7 @@
 ## Regras e persistência das preferências da tela de Configurações do LiteZapp.
 ## Módulo puro (sem Win32): armazena apenas estado e serialização atômica em disco.
 import std/[os, strutils]
-import dados
+import dados, i18n
 
 type
   ModoTranscricao* = enum
@@ -29,17 +29,17 @@ type
 
 const
   IDIOMAS_TRANSCRICAO*: array[16, IdiomaTranscricao] = [
-    IdiomaTranscricao(nome: "Português", codigo: "pt"),
+    IdiomaTranscricao(nome: "Português", codigo: "pt"),   # i18n-ok: idiomas aparecem no nome nativo
     IdiomaTranscricao(nome: "English", codigo: "en"),
     IdiomaTranscricao(nome: "Español", codigo: "es"),
-    IdiomaTranscricao(nome: "Français", codigo: "fr"),
+    IdiomaTranscricao(nome: "Français", codigo: "fr"),   # i18n-ok: nome nativo
     IdiomaTranscricao(nome: "Deutsch", codigo: "de"),
     IdiomaTranscricao(nome: "Italiano", codigo: "it"),
     IdiomaTranscricao(nome: "Nederlands", codigo: "nl"),
     IdiomaTranscricao(nome: "Polski", codigo: "pl"),
     IdiomaTranscricao(nome: "Русский", codigo: "ru"),
     IdiomaTranscricao(nome: "Українська", codigo: "uk"),
-    IdiomaTranscricao(nome: "Türkçe", codigo: "tr"),
+    IdiomaTranscricao(nome: "Türkçe", codigo: "tr"),   # i18n-ok: nome nativo
     IdiomaTranscricao(nome: "العربية", codigo: "ar"),
     IdiomaTranscricao(nome: "हिन्दी", codigo: "hi"),
     IdiomaTranscricao(nome: "日本語", codigo: "ja"),
@@ -48,24 +48,26 @@ const
   ]
 
   ## Índice - 1 = posição em MODELOS_TRANSCRICAO (modelo_transcricao.nim); "nenhuma" não baixa nada.
+  ## O nome falado vem de nomeQualidadeTranscricao (traduzido); aqui só o código gravado no arquivo.
   QUALIDADES_TRANSCRICAO*: array[3, IdiomaTranscricao] = [
-    IdiomaTranscricao(nome: "Nenhuma", codigo: "nenhuma"),
-    IdiomaTranscricao(nome: "Média — leve", codigo: "media"),
-    IdiomaTranscricao(nome: "Alta — pesada", codigo: "alta")
+    IdiomaTranscricao(codigo: "nenhuma"),
+    IdiomaTranscricao(codigo: "media"),
+    IdiomaTranscricao(codigo: "alta")
   ]
 
 const
+  ## O nome falado vem de nomeMotorTranscricao (traduzido); aqui só o código gravado no arquivo.
   MOTORES_TRANSCRICAO*: array[4, IdiomaTranscricao] = [
-    IdiomaTranscricao(nome: "No computador (Whisper, sem internet)", codigo: "local"),
-    IdiomaTranscricao(nome: "Gemini (Google, online)", codigo: "gemini"),
-    IdiomaTranscricao(nome: "OpenAI (online)", codigo: "openai"),
-    IdiomaTranscricao(nome: "Grok (xAI, online)", codigo: "grok")
+    IdiomaTranscricao(codigo: "local"),
+    IdiomaTranscricao(codigo: "gemini"),
+    IdiomaTranscricao(codigo: "openai"),
+    IdiomaTranscricao(codigo: "grok")
   ]
 
 const
   ## "Transcrever automaticamente as mensagens de voz de todas as conversas" (aba Transcrições), na ordem da caixa.
   ## As conversas marcadas no menu da conversa transcrevem sozinhas em qualquer caso.
-  AUTO_TRANSCRICAO* = ["nao", "todas"]
+  AUTO_TRANSCRICAO* = ["nao", "todas"]   # i18n-ok: valores gravados no arquivo
 
 var
   caminhoConfigPersonalizado*: string = ""   ## usado por testes automatizados
@@ -79,7 +81,7 @@ proc configPadrao*(): ConfigLiteZapp =
     transcricaoIdioma: "pt",
     transcricaoQualidade: "nenhuma",
     transcricaoMotor: "local",
-    transcricaoAuto: "nao",
+    transcricaoAuto: "nao",   # i18n-ok: valores gravados no arquivo
     notifMensagens: ConfigNotifGrupo(sons: true, alertas: true, previas: true),
     notifGrupos: ConfigNotifGrupo(sons: true, alertas: true, previas: true)
   )
@@ -122,21 +124,36 @@ proc indiceMotorPorCodigo*(codigo: string): int =
 proc motorOnline*(codigo: string): bool =
   indiceMotorPorCodigo(codigo) > 0
 
+proc nomeMotorTranscricao*(i: int): string =
+  ## Nome do motor na caixa de escolha, na ordem de MOTORES_TRANSCRICAO.
+  case i
+  of 0: t("No computador (Whisper, sem internet)", "On this computer (Whisper, offline)", "En el ordenador (Whisper, sin internet)")
+  of 1: t("Gemini (Google, online)", "Gemini (Google, online)", "Gemini (Google, en línea)")
+  of 2: t("OpenAI (online)", "OpenAI (online)", "OpenAI (en línea)")
+  else: t("Grok (xAI, online)", "Grok (xAI, online)", "Grok (xAI, en línea)")
+
+proc nomeQualidadeTranscricao*(i: int): string =
+  ## Nome da qualidade na caixa de escolha, na ordem de QUALIDADES_TRANSCRICAO.
+  case i
+  of 0: t("Nenhuma", "None", "Ninguna")
+  of 1: t("Média — leve", "Medium — light", "Media — ligera")
+  else: t("Alta — pesada", "High — heavy", "Alta — pesada")
+
 proc nomeMotorCurto*(codigo: string): string =
-  MOTORES_TRANSCRICAO[indiceMotorPorCodigo(codigo)].nome.split(" (")[0]
+  nomeMotorTranscricao(indiceMotorPorCodigo(codigo)).split(" (")[0]
 
 proc nomeQualidadeCurto*(codigo: string): string =
-  QUALIDADES_TRANSCRICAO[indiceQualidadePorCodigo(codigo)].nome.split(" — ")[0]
+  nomeQualidadeTranscricao(indiceQualidadePorCodigo(codigo)).split(" — ")[0]
 
 proc rotuloModoTranscricao*(modo: ModoTranscricao): string =
   case modo
-  of mtNunca: "Nunca"
-  of mtManualmente: "Manualmente"
+  of mtNunca: t("Nunca", "Never", "Nunca")
+  of mtManualmente: t("Manualmente", "Manually", "Manualmente")
 
 proc resumoTranscricao*(cfg: ConfigLiteZapp): string =
   result = rotuloModoTranscricao(cfg.transcricaoModo) & " · " & nomeIdiomaPorCodigo(cfg.transcricaoIdioma) & " · "
   if motorOnline(cfg.transcricaoMotor): result.add nomeMotorCurto(cfg.transcricaoMotor)
-  else: result.add "Qualidade " & nomeQualidadeCurto(cfg.transcricaoQualidade).toLowerAscii()
+  else: result.add t("Qualidade ", "Quality ", "Calidad ") & nomeQualidadeCurto(cfg.transcricaoQualidade).toLowerAscii()
 
 proc indiceAutoTranscricao*(codigo: string): int =
   let c = codigo.strip().toLowerAscii()
@@ -162,7 +179,7 @@ proc transcreveSozinha*(cfg: ConfigLiteZapp, chatId: string, grupo: bool): bool 
 proc parseBoolCfg(val: string, padrao: bool): bool =
   let v = val.strip().toLowerAscii()
   if v in ["1", "true", "sim", "on", "ativo"]: return true
-  if v in ["0", "false", "nao", "não", "off", "inativo"]: return false
+  if v in ["0", "false", "nao", "não", "off", "inativo"]: return false   # i18n-ok: valores aceitos no arquivo
   padrao
 
 proc parseModoCfg(val: string): ModoTranscricao =
@@ -196,16 +213,16 @@ proc carregarConfigApp*(forcarDisco = false): ConfigLiteZapp =
       of "transcricao.motor":
         configCache.transcricaoMotor = MOTORES_TRANSCRICAO[indiceMotorPorCodigo(v)].codigo
       of "transcricao.auto": configCache.transcricaoAuto = AUTO_TRANSCRICAO[indiceAutoTranscricao(v)]
-      of "transcricao.auto.conversas":
+      of "transcricao.auto.conversas":   # i18n-ok: chave do arquivo
         configCache.transcreverConversas = @[]
         for id in v.split(','):
           if id.strip().len > 0: configCache.transcreverConversas.add id.strip()
-      of "notif.mensagens.sons": configCache.notifMensagens.sons = parseBoolCfg(v, true)
-      of "notif.mensagens.alertas": configCache.notifMensagens.alertas = parseBoolCfg(v, true)
-      of "notif.mensagens.previas": configCache.notifMensagens.previas = parseBoolCfg(v, true)
-      of "notif.grupos.sons": configCache.notifGrupos.sons = parseBoolCfg(v, true)
-      of "notif.grupos.alertas": configCache.notifGrupos.alertas = parseBoolCfg(v, true)
-      of "notif.grupos.previas": configCache.notifGrupos.previas = parseBoolCfg(v, true)
+      of "notif.mensagens.sons": configCache.notifMensagens.sons = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
+      of "notif.mensagens.alertas": configCache.notifMensagens.alertas = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
+      of "notif.mensagens.previas": configCache.notifMensagens.previas = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
+      of "notif.grupos.sons": configCache.notifGrupos.sons = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
+      of "notif.grupos.alertas": configCache.notifGrupos.alertas = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
+      of "notif.grupos.previas": configCache.notifGrupos.previas = parseBoolCfg(v, true)   # i18n-ok: chave do arquivo
       else: discard
   except Exception:
     configCache = configPadrao()
@@ -238,13 +255,13 @@ proc salvarConfigApp*(cfg: ConfigLiteZapp): bool =
       "transcricao.qualidade=" & normalizada.transcricaoQualidade & "\n" &
       "transcricao.motor=" & normalizada.transcricaoMotor & "\n" &
       "transcricao.auto=" & AUTO_TRANSCRICAO[indiceAutoTranscricao(normalizada.transcricaoAuto)] & "\n" &
-      "transcricao.auto.conversas=" & normalizada.transcreverConversas.join(",") & "\n" &
-      "notif.mensagens.sons=" & bStr(normalizada.notifMensagens.sons) & "\n" &
-      "notif.mensagens.alertas=" & bStr(normalizada.notifMensagens.alertas) & "\n" &
-      "notif.mensagens.previas=" & bStr(normalizada.notifMensagens.previas) & "\n" &
-      "notif.grupos.sons=" & bStr(normalizada.notifGrupos.sons) & "\n" &
-      "notif.grupos.alertas=" & bStr(normalizada.notifGrupos.alertas) & "\n" &
-      "notif.grupos.previas=" & bStr(normalizada.notifGrupos.previas) & "\n"
+      "transcricao.auto.conversas=" & normalizada.transcreverConversas.join(",") & "\n" &   # i18n-ok: chave do arquivo
+      "notif.mensagens.sons=" & bStr(normalizada.notifMensagens.sons) & "\n" &   # i18n-ok: chave do arquivo
+      "notif.mensagens.alertas=" & bStr(normalizada.notifMensagens.alertas) & "\n" &   # i18n-ok: chave do arquivo
+      "notif.mensagens.previas=" & bStr(normalizada.notifMensagens.previas) & "\n" &   # i18n-ok: chave do arquivo
+      "notif.grupos.sons=" & bStr(normalizada.notifGrupos.sons) & "\n" &   # i18n-ok: chave do arquivo
+      "notif.grupos.alertas=" & bStr(normalizada.notifGrupos.alertas) & "\n" &   # i18n-ok: chave do arquivo
+      "notif.grupos.previas=" & bStr(normalizada.notifGrupos.previas) & "\n"   # i18n-ok: chave do arquivo
     writeFile(tmp, conteudo)
     moveFile(tmp, arq)
     true

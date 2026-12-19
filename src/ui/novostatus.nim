@@ -1103,12 +1103,12 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
   proc ciclarCorOuFonte(ehCor: bool, delta: int) =
     if ehCor:
       corIdx = ciclarIndice(corIdx, delta, CORES_FUNDO_STATUS.len)
-      let r = t("Cor de fundo, ", "Background color, ", "Color de fondo, ") & CORES_FUNDO_STATUS[corIdx].nome
+      let r = t("Cor de fundo, ", "Background color, ", "Color de fondo, ") & statusColorName(corIdx)
       setWinText(btnTxtCor, r)
       falar(r & ".")
     else:
       fonteIdx = ciclarIndice(fonteIdx, delta, FONTES_STATUS.len)
-      let r = t("Fonte, ", "Font, ", "Fuente, ") & FONTES_STATUS[fonteIdx].nome
+      let r = t("Fonte, ", "Font, ", "Fuente, ") & statusFontName(fonteIdx)
       setWinText(btnTxtFonte, r)
       falar(r & ".")
 

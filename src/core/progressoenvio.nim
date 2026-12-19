@@ -1,6 +1,8 @@
 ## progressoenvio.nim - Regra do progresso de envio/download de mídia: texto na tela e tempo restante.
 ## Módulo puro (sem eventos, sem threads): quem controla estado e travas é o wppapi.nim.
 
+import i18n
+
 const
   EST_MAX_AMOSTRAS = 48
   EST_JANELA_SEG = 15.0        ## só as leituras dos últimos 15 s entram no ritmo
@@ -66,25 +68,27 @@ proc textoEta*(seg: float): string =
   let m = (s mod 3600) div 60
   let sec = s mod 60
   var partes: seq[string]
-  if h > 0: partes.add unidade(h, "hora", "horas")
-  if m > 0: partes.add unidade(m, "minuto", "minutos")
-  if sec > 0: partes.add unidade(sec, "segundo", "segundos")
+  if h > 0: partes.add unidade(h, t("hora", "hour", "hora"), t("horas", "hours", "horas"))
+  if m > 0: partes.add unidade(m, t("minuto", "minute", "minuto"), t("minutos", "minutes", "minutos"))
+  if sec > 0: partes.add unidade(sec, t("segundo", "second", "segundo"), t("segundos", "seconds", "segundos"))
   let primeiro = if h > 0: h elif m > 0: m else: sec
-  result = if primeiro == 1: "falta " else: "faltam "
+  result = if primeiro == 1: t("falta ", "", "falta ") else: t("faltam ", "", "faltan ")
+  let e = t(" e ", " and ", " y ")
   case partes.len
   of 1: result.add partes[0]
-  of 2: result.add partes[0] & " e " & partes[1]
-  else: result.add partes[0] & ", " & partes[1] & " e " & partes[2]
+  of 2: result.add partes[0] & e & partes[1]
+  else: result.add partes[0] & ", " & partes[1] & e & partes[2]
+  result.add t("", " left", "")
 
 proc textoMB(b: int64): string =
   if b < 1024 * 1024: return $max(1'i64, (b + 512) div 1024) & " KB"
   let dec = (b * 10 + 512 * 1024) div (1024 * 1024)
-  $(dec div 10) & "," & $(dec mod 10) & " MB"
+  $(dec div 10) & t(",", ".", ",") & $(dec mod 10) & " MB"
 
 proc textoProgresso*(baixando: bool, pct: int, eta: string, feito: int64 = -1, total: int64 = 0): string =
-  ## "Baixando: 45% (12,4 MB de 27,5 MB), faltam 10 segundos" — o mesmo texto no envio e no download.
-  result = (if baixando: "Baixando: " else: "Enviando: ") & $max(0, min(100, pct)) & "%"
+  ## "Baixando: 45% (12,4 MB de 27,5 MB), faltam 10 segundos" (English: "Downloading: 45% (12.4 MB of 27.5 MB), 10 seconds left") — o mesmo texto no envio e no download.
+  result = (if baixando: t("Baixando: ", "Downloading: ", "Descargando: ") else: t("Enviando: ", "Sending: ", "Enviando: ")) & $max(0, min(100, pct)) & "%"
   if feito >= 0 and total > 0:
-    result.add " (" & textoMB(min(feito, total)) & " de " & textoMB(total) & ")"
-  else: result.add " concluído"
+    result.add " (" & textoMB(min(feito, total)) & t(" de ", " of ", " de ") & textoMB(total) & ")"
+  else: result.add t(" concluído", " complete", " completado")
   if eta.len > 0: result.add ", " & eta

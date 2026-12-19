@@ -57,8 +57,8 @@ type
 
 const
   regras: array[Som, RegraSom] = [
-    sMensagem: RegraSom(chave: "mensagem", padrao: "new-message-3", trocavel: true, cooldown: 0.8),
-    sGrupo:    RegraSom(chave: "grupo",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),
+    sMensagem: RegraSom(chave: "mensagem", padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
+    sGrupo:    RegraSom(chave: "grupo",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
     sLigacao:  RegraSom(chave: "ligacao",  padrao: "k5b.ogg",       trocavel: true, cooldown: 0.0),
     sEnviada:        RegraSom(chave: "enviada",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
     sGravacaoInicio: RegraSom(chave: "gravacao_inicio", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
@@ -66,7 +66,7 @@ const
     sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true),
     sChamando:       RegraSom(chave: "chamando",        padrao: "ringback_tone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
     sChamadaFim:     RegraSom(chave: "chamada_fim",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
-    sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),
+    sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),   # i18n-ok: chave do sons.cfg
     sConversasProntas: RegraSom(chave: "conversas_prontas", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true),
     sProximoAudio:   RegraSom(chave: "proximo_audio",   padrao: "ptt_middle_fast.m4a", trocavel: false, cooldown: 0.0, nativo: true),
     sFimAudios:      RegraSom(chave: "fim_audios",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true),
@@ -232,7 +232,7 @@ proc salvarConfigSons*() =
   ## Grava o sons.cfg. Nunca levanta erro: falha só vai para o log.
   try:
     createDir(pastaSons())
-    var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"
+    var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"   # i18n-ok: cabeçalho do arquivo sons.cfg
     t.add "volume=" & $volumeGeral & "\n"
     t.add "volume_ligacao=" & $volLigacao & "\n"
     for s in Som:

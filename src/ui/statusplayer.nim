@@ -722,7 +722,10 @@ proc definirErroCanvas(msg: string) =
     falar(textoErro)
 
 proc playerAguardandoConexao*(): bool =
-  modoAtual == mcsErro and "carregando status" in textoErro.toLowerAscii()
+  if modoAtual != mcsErro: return false
+  let baixo = textoErro.toLowerAscii()
+  # i18n-ok: compara o texto que o core manda (hoje em português) e a versão traduzida
+  "carregando status" in baixo or "loading status" in baixo or "cargando estados" in baixo   # i18n-ok: comparação
 
 proc emDownloadAgora(messageId: string): bool =
   if messageId.len == 0: return false

@@ -381,10 +381,10 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
       LBS_NOINTEGRALHEIGHT or WS_TABSTOP, 0, 0, 0, 0, pai, cast[HMENU](id), hInst, nil)
 
   # ordem de criação = ordem do Tab: Mais opções -> pesquisa -> guias -> filtros -> lista
-  hwndBtnOpcoesLista = btn("Mais opções", ID_BTN_OPCOES_LISTA)
-  hwndLblBusca  = rotulo("Pesquisar conversas")
+  hwndBtnOpcoesLista = btn(t("Mais opções", "More options", "Más opciones"), ID_BTN_OPCOES_LISTA)
+  hwndLblBusca  = rotulo(t("Pesquisar conversas", "Search chats", "Buscar chats"))
   hwndEditBusca = campo(ID_EDIT_BUSCA, ES_AUTOHSCROLL.DWORD)
-  definirNomeAcessivel(hwndEditBusca, "Pesquisar conversas")
+  definirNomeAcessivel(hwndEditBusca, t("Pesquisar conversas", "Search chats", "Buscar chats"))
   initCommonControls()
   hwndTabs = CreateWindowExW(0, "SysTabControl32", t("Guias", "Tabs", "Pestañas"), WS_CHILD or WS_TABSTOP,
     0, 0, 0, 0, pai, cast[HMENU](ID_TAB_CONV), hInst, nil)
@@ -395,35 +395,35 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     item.pszText = cast[pointer](w[0].addr)
     discard SendMessageW(hwndTabs, TABM_INSERIR, i.WPARAM, cast[LPARAM](item.addr))
   # Quadro sem Tab: o leitor anuncia "Filtros" ao entrar nos botões de opção.
-  hwndQuadroFiltros = CreateWindowW("BUTTON", "Filtros",
+  hwndQuadroFiltros = CreateWindowW("BUTTON", t("Filtros", "Filters", "Filtros"),
     WS_CHILD or BS_GROUPBOX, 0, 0, 0, 0, pai, 0, hInst, nil)
   # WS_GROUP no primeiro fecha o grupo nas setas. Só ele começa com Tab; o Windows move o Tab para o marcado.
-  hwndRadTodas = CreateWindowW("BUTTON", "Todas",
+  hwndRadTodas = CreateWindowW("BUTTON", t("Todas", "All", "Todas"),
     WS_CHILD or WS_GROUP or WS_TABSTOP or BS_AUTORADIOBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_RAD_TODAS), hInst, nil)
-  hwndRadNaoLidas = CreateWindowW("BUTTON", "Não lidas",
+  hwndRadNaoLidas = CreateWindowW("BUTTON", t("Não lidas", "Unread", "No leídas"),
     WS_CHILD or BS_AUTORADIOBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_RAD_NAO_LIDAS), hInst, nil)
-  hwndRadGrupos = CreateWindowW("BUTTON", "Grupos",
+  hwndRadGrupos = CreateWindowW("BUTTON", t("Grupos", "Groups", "Grupos"),
     WS_CHILD or BS_AUTORADIOBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_RAD_GRUPOS), hInst, nil)
   discard SendMessageW(hwndRadTodas, BM_SETCHECK, BST_CHECKED.WPARAM, 0)
-  hwndBtnNovoStatus = CreateWindowW("BUTTON", "Novo status",
+  hwndBtnNovoStatus = CreateWindowW("BUTTON", t("Novo status", "New status", "Nuevo estado"),
     WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_NOVO_STATUS), hInst, nil)
   hwndBtnCriarLink = CreateWindowW("BUTTON", ROTULO_CRIAR_LINK,
     WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_CRIAR_LINK), hInst, nil)
-  hwndLblConv   = rotulo("Conversas")
+  hwndLblConv   = rotulo(t("Conversas", "Chats", "Chats"))
   hwndListConv  = lista(ID_LIST_CONV)
   hwndBtnDados = CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON or BS_LEFT,
     0, 0, 0, 0, pai, cast[HMENU](ID_BTN_DADOS), hInst, nil)   # texto e dica: atualizarTextoCabecalho
-  hwndLblFix    = rotulo("Mensagens fixadas")
+  hwndLblFix    = rotulo(t("Mensagens fixadas", "Pinned messages", "Mensajes fijados"))
   hwndListFix   = lista(ID_LIST_FIX)
-  hwndLblCom    = rotulo("Grupos da comunidade")
+  hwndLblCom    = rotulo(t("Grupos da comunidade", "Community groups", "Grupos de la comunidad"))
   hwndListCom   = lista(ID_LIST_COM)
-  hwndBtnMaisOpcoes = btn("Mais opções", ID_BTN_MAIS_OPCOES)
-  hwndBtnLigar = btn("Ligar", ID_BTN_LIGAR)
+  hwndBtnMaisOpcoes = btn(t("Mais opções", "More options", "Más opciones"), ID_BTN_MAIS_OPCOES)
+  hwndBtnLigar = btn(t("Ligar", "Call", "Llamar"), ID_BTN_LIGAR)
   hwndLblHist   = rotulo(rotuloHistorico())   # logo antes da lista: é o nome dela no leitor de tela
   hwndListMsg   = lista(ID_LIST_MSG)
   # Listas nascem com uma linha "Carregando..." (vazias, o leitor de tela anunciaria "desconhecido").
@@ -444,14 +444,14 @@ proc criarControlesChat*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndLblEdit   = rotulo(rotuloCampoMsg())
   hwndEditMsg   = campo(ID_EDIT_MSG, (ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN).DWORD)
   
-  hwndBtnReprod = btn("Reproduzir", ID_BTN_REPROD)
-  hwndBtnEmojis = btn("Emojis", ID_BTN_EMOJIS)
-  hwndBtnAnexar = btn("Anexar", ID_BTN_ANEXAR)
-  hwndBtnEnviar = btn("Enviar", ID_BTN_ENVIAR)
-  hwndBtnGravar = btn("Mensagem de voz", ID_BTN_GRAVAR)
-  hwndBtnAudioPc = btn("Gravar áudio do sistema", ID_BTN_AUDIO_PC)
-  definirNomeAcessivel(hwndBtnAudioPc, "Gravar áudio do sistema, recolhido")
-  hwndBtnDescartar = btn("Descartar", ID_BTN_DESCARTAR)
+  hwndBtnReprod = btn(t("Reproduzir", "Play", "Reproducir"), ID_BTN_REPROD)
+  hwndBtnEmojis = btn(t("Emojis", "Emojis", "Emojis"), ID_BTN_EMOJIS)
+  hwndBtnAnexar = btn(t("Anexar", "Attach file", "Adjuntar"), ID_BTN_ANEXAR)
+  hwndBtnEnviar = btn(t("Enviar", "Send", "Enviar"), ID_BTN_ENVIAR)
+  hwndBtnGravar = btn(t("Mensagem de voz", "Voice message", "Mensaje de voz"), ID_BTN_GRAVAR)
+  hwndBtnAudioPc = btn(t("Gravar áudio do sistema", "Record system audio", "Grabar audio del sistema"), ID_BTN_AUDIO_PC)
+  definirNomeAcessivel(hwndBtnAudioPc, rotuloAudioSistema(false))
+  hwndBtnDescartar = btn(t("Descartar", "Discard", "Descartar"), ID_BTN_DESCARTAR)
 
   for h in controlesChat():
     if h != 0: setFont(h, hFont)

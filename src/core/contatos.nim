@@ -1,6 +1,6 @@
 ## Regras puras e normalização de contatos (validação de número, nome/sobrenome e JIDs).
 import std/[strutils, sets, algorithm]
-import mencoes
+import mencoes, i18n
 
 type
   ItemContatoUi* = object
@@ -21,28 +21,28 @@ proc limparCampoContato*(s: string): string =
 proc normalizarNumeroContato*(raw: string): tuple[ok: bool, jid, digitos, erro: string] =
   let txt = raw.strip()
   if txt.len == 0:
-    return (false, "", "", "Informe o número com código do país e DDD (ex.: +5511999999999).")
+    return (false, "", "", t("Informe o número com código do país e DDD (ex.: +5511999999999).", "Enter the number with country code and area code (e.g. +5511999999999).", "Escribe el número con código de país y de área (p. ej. +5511999999999)."))
   if '@' in txt:
     let low = txt.toLowerAscii()
     let arroba = low.find('@')
     var sufixo = low[arroba .. ^1]
     if sufixo == "@s.whatsapp.net": sufixo = "@c.us"
     if sufixo notin ["@c.us", "@lid"]:
-      return (false, "", "", "Identificador de contato inválido.")
+      return (false, "", "", t("Identificador de contato inválido.", "Invalid contact identifier.", "Identificador de contacto no válido."))
     var dig = ""
     for ch in txt[0 ..< arroba]:
       if ch in Digits: dig.add ch
     if dig.len < 8 or dig.len > 20:
-      return (false, "", "", "Número de contato inválido.")
+      return (false, "", "", t("Número de contato inválido.", "Invalid contact number.", "Número de contacto no válido."))
     return (true, dig & sufixo, (if sufixo == "@c.us": dig else: ""), "")
 
   var dig = ""
   for ch in txt:
     if ch in Digits: dig.add ch
     elif ch notin {'+', ' ', '-', '(', ')', '.'}:
-      return (false, "", "", "Use apenas números, espaços, parênteses, traço ou '+' no início.")
+      return (false, "", "", t("Use apenas números, espaços, parênteses, traço ou '+' no início.", "Use only digits, spaces, parentheses, hyphens or a '+' at the start.", "Usa solo números, espacios, paréntesis, guion o '+' al principio."))
   if dig.len < 8 or dig.len > 15:
-    return (false, "", "", "Informe o número com código do país e DDD (entre 8 e 15 dígitos).")
+    return (false, "", "", t("Informe o número com código do país e DDD (entre 8 e 15 dígitos).", "Enter the number with country code and area code (8 to 15 digits).", "Escribe el número con código de país y de área (entre 8 y 15 dígitos)."))
   (true, dig & "@c.us", dig, "")
 
 proc validarCamposContato*(numeroRaw, nomeRaw, sobrenomeRaw: string): tuple[
@@ -53,7 +53,7 @@ proc validarCamposContato*(numeroRaw, nomeRaw, sobrenomeRaw: string): tuple[
   let nome = limparCampoContato(nomeRaw)
   let sobrenome = limparCampoContato(sobrenomeRaw)
   if nome.len == 0:
-    return (false, "", "", "", "", "", "Informe o nome do contato.", "nome")
+    return (false, "", "", "", "", "", t("Informe o nome do contato.", "Enter the contact name.", "Escribe el nombre del contacto."), "nome")
   let completo = if sobrenome.len > 0: nome & " " & sobrenome else: nome
   (true, num.jid, num.digitos, nome, sobrenome, completo, "", "")
 
@@ -130,9 +130,9 @@ proc ddiPadraoDeIds*(ids: HashSet[string], fallback: string = "+55"): string =
   fallback
 
 proc textoContagemContatos*(n: int): string =
-  if n == 0: "Nenhum contato."
-  elif n == 1: "1 contato."
-  else: $n & " contatos."
+  if n == 0: t("Nenhum contato.", "No contacts.", "Ningún contacto.")
+  elif n == 1: t("1 contato.", "1 contact.", "1 contacto.")
+  else: $n & t(" contatos.", " contacts.", " contactos.")
 
 type ContatoPreparado* = object
   item*: ItemContatoUi
