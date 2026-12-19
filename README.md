@@ -1,30 +1,52 @@
-# litezapp
+# LiteZapp
 
-Cliente desktop nativo, leve e acessível para WhatsApp, utilizando **Neonize** para a conexão.
+[Português](README.pt-BR.md)
 
-## Estrutura
+A native, lightweight and accessible WhatsApp client for Windows, designed for screen readers (NVDA, JAWS) and full
+keyboard use. The connection uses [Neonize](https://github.com/krypton-byte/neonize). The interface is available in
+Portuguese, English and Spanish.
 
-- `src/` — código do app (`main.nim`, `core/`, `ui/`, `updater/`, `utils/`); `src/updater/atualizadorapp/` — versão do app (`versao.nim`) e autoatualização (download, verificação minisign, instalação).
-- `tests/` — testes.
-- `docs/atualizacoes.md` — como configurar e publicar uma nova versão.
-- `.github/workflows/release.yml` — publica a release quando uma tag `vX.Y.Z` é enviada.
+LiteZapp is an independent project, not affiliated with WhatsApp or Meta.
 
-Arquivos binários (`*.exe`, `*.dll`, `*.a`) **não são versionados**, exceto `src/utils/libopus.a`, necessária para compilar.
+## Layout
 
-## Bibliotecas (DLLs)
+- `src/`: app code (`main.nim`, `core/`, `ui/`, `updater/`, `utils/`).
+- `tests/`: automated tests.
+- `tools/`: development scripts.
+- `neonize-src/`: modified copies of Neonize, meowcaller and whatsmeow, used to build the connection DLL.
+- `docs/updates.md`: how to publish a release.
 
-As DLLs necessárias para rodar o app ficam num pacote separado, na release `bin-dlls`:
+## Build
 
-- Download: [litezapp-bin.zip](https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/litezapp-bin.zip)
-- Página da release: <https://github.com/fabiorafaete/litezapp/releases/tag/bin-dlls>
+You need [Nim](https://nim-lang.org) 2.4.2 or newer, with the 64-bit MinGW-w64 GCC.
 
-Extraia todas as DLLs do zip na pasta `bin/` ao lado do executável do liteZapp (o app também procura na própria pasta do executável).
+```
+nimble install -d
+nim c src/main.nim
+```
 
-Conteúdo: Neonize (`neonize-windows-amd64.dll`), SQLCipher (`sqlcipher.dll`), OpenSSL (`libcrypto-1_1-x64.dll`, `libssl-1_1-x64.dll`), NVDA Controller Client (32 e 64 bits), libmpv (`libmpv-2.dll`), WebView2 (`WebView2Loader.dll`, vídeos de link na conversa) e Whisper/ggml (`whisper.dll`, `ggml*.dll`).
+Binaries are not kept in the repository, except `src/utils/libopus.a`. Download the DLLs from
+[litezapp-bin.zip](https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/litezapp-bin.zip) and extract
+all of them into `bin/`, next to the executable.
 
-## Publicar uma nova versão
+## Test
 
-1. Atualize `VERSAO_APP` em `src/updater/atualizadorapp/versao.nim` (ex.: `"1.2.0"`).
-2. Crie e envie a tag correspondente: `git tag v1.2.0 && git push origin v1.2.0`.
+```
+python tools/run_tests.py
+```
 
-Detalhes em `docs/atualizacoes.md`.
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+LiteZapp is free software, distributed under the [GNU General Public License](LICENSE), version 3 or, at your option,
+any later version (`GPL-3.0-or-later`). It comes with no warranty.
+
+Third-party components keep their own licenses, including:
+
+- Neonize: [Apache 2.0](neonize-src/LICENSE)
+- meowcaller: [MIT](neonize-src/meowcaller/LICENSE)
+- whatsmeow: [MPL 2.0](neonize-src/whatsmeow-lz/LICENSE)
+- libsignal (`go.mau.fi/libsignal`, included in the Neonize DLL): GPLv3

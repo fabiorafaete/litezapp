@@ -1,54 +1,74 @@
 # AGENTS.md
 
-Regras obrigatórias para qualquer alteração feita neste repositório por um agente de IA.
+Mandatory rules for any change made to this repository by an AI agent.
 
-## 1. Git: sincronizar antes de enviar
+## 1. Git: sync before you push
 
-- Antes de qualquer `push`, atualize a branch com a `main`:
+- Before any `push`, bring the branch up to date with `main`:
   ```
   git fetch origin
   git merge origin/main
   ```
-  (ou `git rebase origin/main`, se a branch for só local e ainda não publicada)
-- Resolva **todos** os conflitos antes de enviar. Nunca use `git push --force` para "empurrar por cima" de conflitos.
-- Nunca descarte mudanças do usuário sem confirmar antes (`git status` primeiro, sempre).
-- No resumo final da tarefa, diga explicitamente:
-  - se houve merge/rebase com a `main`,
-  - quais arquivos tiveram conflito,
-  - como cada conflito foi resolvido.
-- Nunca use `--no-verify`, `--no-gpg-sign` ou pule hooks sem o usuário pedir explicitamente.
+  (or `git rebase origin/main` if the branch is local only and was never published)
+- Resolve **every** conflict before pushing. Never use `git push --force` to push over conflicts.
+- Never discard the user's changes without confirming first (always start with `git status`).
+- In the final summary of the task, state explicitly:
+  - whether there was a merge or rebase with `main`,
+  - which files had conflicts,
+  - how each conflict was resolved.
+- Never use `--no-verify` or `--no-gpg-sign`, and never skip hooks, unless the user explicitly asks.
 
-## 2. Acessibilidade é obrigatória
+## 2. Accessibility is mandatory
 
-Este é um cliente **acessível** (NVDA/JAWS/leitores de tela). Toda tela, componente, controle, texto ou saída nova deve:
+This is an **accessible** client (NVDA, JAWS and other screen readers). Every new screen, component, control, text or output must:
 
-- Ter nome/rótulo/descrição claros (nunca um controle "mudo" para o leitor de tela).
-- Ter ordem de foco (tab order) lógica e navegação por teclado completa — nada que só funcione com mouse.
-- Nunca depender só de cor ou posição visual para passar informação (ex.: "mensagem em vermelho" também precisa de um texto/estado lido pelo leitor de tela).
-- Anunciar mudanças de estado relevantes (nova mensagem, status de envio, erro) chamando `falar()` de `core/acessibilidade.nim` (já usada em `ui/chatview.nim`, `ui/convmenu.nim`, `ui/msgmenu.nim` etc.) — não criar um novo mecanismo de fala paralelo.
-- Ser testado mentalmente (ou de fato) com leitor de tela em mente antes de considerar a tarefa concluída: "um usuário cego conseguiria usar isso só com teclado e áudio?"
+- Have a clear name, label or description (never a control the screen reader cannot identify).
+- Have a logical focus (tab) order and full keyboard navigation. Nothing may work with the mouse only.
+- Never rely only on color or visual position to convey information (a "message in red" also needs a text or state the screen reader can read).
+- Announce relevant state changes (new message, sending status, error) by calling `falar()` from `core/acessibilidade.nim`. Do not create a parallel speech mechanism.
+- Be checked, mentally or for real, with a screen reader in mind before the task is considered done: "could a blind person use this with only keyboard and audio?"
 
-Qualquer PR/commit que adicione UI sem esse cuidado é considerado incompleto.
+Any PR or commit that adds UI without this care is considered incomplete.
 
-## 3. Tradução é obrigatória
+## 3. Translation is mandatory
 
-O LiteZapp é em português, inglês e espanhol. Todo texto novo, ou alterado, precisa sair nos três:
+The LiteZapp interface is in Portuguese, English and Spanish. Every new or changed text must ship in all three:
 
-- Use `t("português", "english", "español")` de `core/i18n.nim` em tudo que o usuário vê ou ouve: rótulos, botões, menus, mensagens do `falar()`, avisos, erros, títulos de janela, nomes de sons nas Configurações e a lista de atalhos (`ui/atalhos.nim`).
-- Nunca deixe texto fixo só em português numa tela ou fala nova.
-- Ao mudar um texto que já existe, mude as três versões juntas.
-- Texto só de log (`escreverLog`, `registrarEvento`) não precisa de tradução.
+- Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`ui/atalhos.nim`).
+- Never leave text in a single language in a new screen or announcement.
+- When you change an existing text, change the three versions together.
+- Log-only text (`escreverLog`, `registrarEvento`) does not need translation.
 
-## 4. Seguir o padrão existente do projeto
+## 4. Code language: English, migrated gradually
 
-Antes de criar algo novo, olhe como já é feito aqui:
+- Write new code in English: file names, identifiers, comments, tests, documentation and commit messages.
+- Existing Portuguese code is renamed only when its area is being refactored or fixed. Do not mass-rename untouched areas: it conflicts with everyone else's work.
+- Keep renames in commits separate from behavior changes, so both are easy to review.
+- Inside an old file you are only patching, call the existing Portuguese names as they are.
+- Never translate persisted or external names: database tables and columns, `config.cfg` and `sons.cfg` keys, file names in the user's data folder, window class names, DLL exports and WhatsApp protocol fields. Renaming them breaks existing installations.
 
-- **Estrutura**: `src/` = código do app; `src/updater/atualizadorapp/` = versão e atualização; `tests/` = testes; conexão com o WhatsApp via Neonize.
-- **Nomenclatura**: nomes de arquivos, funções e variáveis em português, no mesmo estilo dos arquivos vizinhos (ex.: `wpp_*.inc` para protocolo WhatsApp, `acessibilidade.nim` para a camada de acessibilidade).
-- **Nim**: siga o estilo de indentação, convenções de nome (camelCase para procs/vars, conforme já usado) e a forma como módulos são importados/incluídos (`.inc` vs `.nim`) já presente no arquivo mais próximo do que você está editando.
-- Não invente abstração nova, dependência nova ou padrão novo se já existe um jeito estabelecido de fazer a mesma coisa no repositório.
+## 5. One responsibility per module
 
-## 5. Como escrever/manter este arquivo
+- `src/core` holds rules, data and the WhatsApp connection. It must not import from `src/ui`.
+- `src/ui` holds windows, dialogs and keyboard handling. `src/utils` holds generic helpers.
+- `src/updater/atualizadorapp` holds the app version and self-update. `tests` holds the tests.
+- Prefer a real module (`.nim` with explicit imports and exports) to a new `.inc` file. `.inc` files share every variable of the including module.
+- Keep state in the module that owns it. Expose procs instead of exporting variables when possible.
+- Put decisions that do not need a window in a rules module, with tests.
+- Split long procs by responsibility when you work on them.
+- Do not add a new abstraction, dependency or pattern when the repository already has a way to do the same thing.
 
-- Este arquivo é em português, com frases curtas e tópicos diretos.
-- Ao atualizar, mantenha o mesmo tom: direto, sem rodeios, fácil de escanear.
+## 6. Build and test
+
+```
+nim c src/main.nim
+python tools/run_tests.py
+```
+
+- Run both before you finish. Report failures as they are.
+- `neonize-src/` holds modified copies of Neonize, meowcaller and whatsmeow. Read `neonize-src/meowcaller/README_LITEZAPP_DLL.md` before changing it.
+
+## 7. Writing and maintaining this file
+
+- This file is in English, with short sentences and direct topics.
+- Keep the same tone when updating it: direct and easy to scan.
