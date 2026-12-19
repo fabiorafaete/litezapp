@@ -65,6 +65,8 @@ var
   hwndLblRespStatus, hwndEditRespStatus, hwndBtnRespEmojisStatus, hwndBtnRespVozStatus,
     hwndBtnRespReprodStatus, hwndBtnRespEnviarStatus, hwndBtnRespCancelarStatus: HWND
   hwndLblVolumeStatus, hwndTrackVolumeStatus: HWND
+  hwndPainelVideoStatus: HWND   ## vídeo de link de um Status de texto: filho do quadro, oculto fora do vídeo
+  videoWebStatusUrl = ""         ## endereço do vídeo de link aberto no Status ("" = nenhum)
   statusRespAberta = false
   statusPausadoParaResposta = false
   statusVozEstado = 0          ## 0 = normal, 1 = gravando resposta, 2 = gravação pronta
@@ -155,6 +157,7 @@ proc posicionarControlesStatus(hwnd: HWND) =
   let altTexto = if comTexto: 100 else: 0
   let hCanvas = max(90, h - 192 - altTexto - altResp)
   mover(hwndCanvasStatus, xDet, 44, wDet, hCanvas)
+  posicionarPainelVideoStatus()
   var yPos = 44 + hCanvas + 6
   if comTexto:
     mover(hwndLblTextoStatus, xDet, yPos, wDet, 18)
@@ -279,6 +282,7 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
         let pos = SendMessageW(hwndTrackVolumeStatus, TBM_GETPOS_STATUS, 0, 0).int
         let v = definirVolumeReproducao(pos)
         mpvDefinirVolume(v)
+        if videoWebNoStatus(): definirVolumeVideoWebStatus(v)
         falar(t("Volume ", "Volume ", "Volumen ") & $v & "%")
         return 0
     of WM_VKEYTOITEM:
@@ -299,11 +303,16 @@ proc wndProcStatus(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESU
          IsWindowVisible(hwndListaStatus) != 0:
         discard SetFocus(hwndListaStatus)
       return 0
+    of WM_VIDEO_WEB:
+      aoEventoVideoWebStatus()
+      return 0
     of WM_CLOSE:
       discard DestroyWindow(hwnd)
       return 0
     of WM_DESTROY:
       descartarVozStatus(atualizarUi = false)
+      pararVideoWebStatus()
+      hwndPainelVideoStatus = 0
       pararMidiaStatus()
       destruirMpv()
       limparCacheStatus()
@@ -355,6 +364,7 @@ proc ehGrupoId(id: string): bool = id.endsWith("@g.us")
 proc definirVolumeStatus(vol: int): int =
   let v = definirVolumeReproducao(vol)
   mpvDefinirVolume(v)
+  if videoWebNoStatus(): definirVolumeVideoWebStatus(v)
   if hwndTrackVolumeStatus != 0:
     discard SendMessageW(hwndTrackVolumeStatus, TBM_SETPOS_STATUS, 1, v.LPARAM)
   v
@@ -458,12 +468,21 @@ proc descartarVozStatus(atualizarUi: bool = true) =
 proc retomarPlaybackPosResposta() =
   if statusPausadoParaResposta:
     statusPausadoParaResposta = false
-    if playerPodePausar() and playerStatusPausado():
+    if videoWebNoStatus():
+      if estadoVideoWeb() == vwPausado:
+        alternarVideoWeb()
+        atualizarBotoesPlayerStatus()
+    elif playerPodePausar() and playerStatusPausado():
       discard definirPausaPlayerStatus(false, anunciar = false)
       atualizarBotoesPlayerStatus()
 
 proc pausarPlaybackParaResposta() =
-  if playerPodePausar() and not playerStatusPausado() and
+  if videoWebNoStatus():
+    if estadoVideoWeb() == vwTocando:
+      alternarVideoWeb()
+      statusPausadoParaResposta = true
+      atualizarBotoesPlayerStatus()
+  elif playerPodePausar() and not playerStatusPausado() and
      definirPausaPlayerStatus(true, anunciar = false):
     statusPausadoParaResposta = true
     atualizarBotoesPlayerStatus()
@@ -808,12 +827,14 @@ proc processarMensagemStatus*(msg: ptr MSG): bool =
         return true
     if not altOn:
       if msg.wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM] and
-         (foco == hwndCanvasStatus or (playerTemMidiaTemporal() and foco == hwndListaStatus)):
-        if playerTemMidiaTemporal():
+         (foco == hwndCanvasStatus or ((playerTemMidiaTemporal() or videoWebNoStatus()) and foco == hwndListaStatus)):
+        if videoWebNoStatus():
+          saltarVideoWebStatus(if msg.wParam == VK_RIGHT.WPARAM: 5 else: -5)
+        elif playerTemMidiaTemporal():
           discard buscarPlayerStatus(if msg.wParam == VK_RIGHT.WPARAM: 5.0 else: -5.0)
         return true
       if not shiftOn and msg.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM] and foco == hwndCanvasStatus:
-        if playerTemMidiaTemporal():
+        if playerTemMidiaTemporal() or videoWebNoStatus():
           discard ajustarVolumeComFala(if msg.wParam == VK_UP.WPARAM: 5 else: -5)
         return true
       if msg.wParam == VK_RETURN and not shiftOn and not ctrlOn and not altOn and not rep and
@@ -879,7 +900,10 @@ proc atualizarCaixaTextoStatus() =
 proc atualizarBotoesPlayerStatus*() =
   # Os botões permanecem sempre habilitados para continuarem alcançáveis por Tab/setas.
   if hwndBtnStatusPausar != 0:
-    let rot = if playerPodePausar() and not playerStatusPausado(): t("Pausar", "Pause", "Pausar")
+    let tocandoAgora =
+      if videoWebNoStatus(): estadoVideoWeb() in {vwCarregando, vwTocando}
+      else: playerPodePausar() and not playerStatusPausado()
+    let rot = if tocandoAgora: t("Pausar", "Pause", "Pausar")
               else: t("Reproduzir", "Play", "Reproducir")
     setWinText(hwndBtnStatusPausar, rot)
   let meu = meuStatusAtivo()
@@ -907,6 +931,7 @@ proc atualizarTextoReproduzir() =
 
 proc atualizarDetalheStatus() =
   let grupoIx = SendMessageW(hwndListaStatus, LB_GETCURSEL_STATUS, 0, 0).int
+  if grupoIx != statusGrupoAtual or gruposStatus.len == 0: pararVideoWebStatus()   # o resumo toma o quadro
   atualizarTextoReproduzir()
   if gruposStatus.len == 0:
     exibirResumoStatus(t("Nenhum status disponível.", "No status available.", "Ningún estado disponible."))
@@ -1018,6 +1043,7 @@ proc tocarStatusAtual(prefixoFala = "") =
       buscarCacheStatusWpp(item.messageId, pastaCacheStatus())
     else: ""
   fecharBarraRespostaStatus(false, retomarPlayback = false)
+  pararVideoWebStatus()
   pararMidiaChat()   # um som por vez: a mensagem de áudio/vídeo da conversa para ao abrir um Status
   iniciarItemStatus(
     ItemPlayerStatus(
@@ -1045,6 +1071,7 @@ proc tocarStatusAtual(prefixoFala = "") =
     focoMudou,
     caminhoCache
   )
+  iniciarVideoWebStatus(item)   # Status de texto com link de vídeo: toca sozinho
   atualizarBotoesPlayerStatus()
 
 proc podarStatusExpiradosMemoria(): bool {.discardable.} =
@@ -1095,6 +1122,7 @@ proc abrirStatusDoGrupo(grupoIx: int) =
   tocarStatusAtual()
 
 proc fimDosStatus() =
+  pararVideoWebStatus()
   pararMidiaStatus()
   falar(t("Fim dos status.", "End of status.", "Fin de los estados."))
   fecharJanelaStatus()
@@ -1147,6 +1175,8 @@ proc alternarPausaStatus() =
     abrirStatusDoGrupo(sel)
   elif statusGrupoAtual < 0:
     falar(t("Selecione um contato na lista de Status.", "Select a contact in the Status list.", "Selecciona un contacto de la lista de Estados."))
+  elif videoWebNoStatus():
+    alternarPausaVideoWebStatus()
   elif not alternarPausaPlayerStatus():
     falar(t("Este status não pode ser pausado.", "This status can't be paused.", "Este estado no se puede pausar."))
   atualizarBotoesPlayerStatus()
@@ -1182,6 +1212,11 @@ proc mostrarJanelaStatus(pai: HWND, focarLista = true) =
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or LBS_WANTKEYBOARDINPUT,
     12, 12, 290, 540, hwndJanelaStatus, cast[HMENU](ID_STATUS_LISTA), inst, nil)
   hwndCanvasStatus = criarCanvasStatus(hwndJanelaStatus, inst, 314, 12, 560, 440, ID_STATUS_DETALHE)
+  # Saída do vídeo de link (WebView2): filha do quadro, sem WS_TABSTOP; o player a desabilita, então nunca
+  # recebe foco nem teclas. Oculta; só aparece enquanto o vídeo de link de um Status de texto toca.
+  if hwndCanvasStatus != 0:
+    hwndPainelVideoStatus = CreateWindowExW(0, "STATIC", "",
+      WS_CHILD or WS_CLIPSIBLINGS or WS_CLIPCHILDREN or SS_BLACKRECT, 0, 34, 1, 1, hwndCanvasStatus, 0, inst, nil)
   hwndLblTextoStatus = CreateWindowExW(0, "STATIC", t("Texto do status", "Status text", "Texto del estado"),
     WS_CHILD or SS_LEFT, 314, 356, 560, 18, hwndJanelaStatus, 0, inst, nil)
   hwndEditTextoStatus = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",

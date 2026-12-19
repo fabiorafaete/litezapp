@@ -248,6 +248,15 @@ proc pedirTitulosQueFaltam()
 proc esquecerTitulosVideo()
 proc pararVideoDeLink()
 proc atualizarBotoesVideo(msgId = "", url = "")
+# chatview_status_videoweb.inc: vídeo de link num Status de texto (toca sozinho, como um Status de vídeo)
+proc videoWebNoStatus(): bool
+proc posicionarPainelVideoStatus()
+proc definirVolumeVideoWebStatus(vol: int)
+proc pararVideoWebStatus()
+proc iniciarVideoWebStatus(item: ItemStatusUi)
+proc alternarPausaVideoWebStatus()
+proc saltarVideoWebStatus(segundos: int)
+proc aoEventoVideoWebStatus()
 proc nomesGuias*(): array[N_GUIAS, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
@@ -270,6 +279,7 @@ include "chatview_conversas.inc"
 include "chatview_mensagens.inc"
 include "chatview_midia.inc"
 include "chatview_videoweb.inc"
+include "chatview_status_videoweb.inc"
 include "chatview_acoes.inc"
 include "chatview_teclado.inc"
 

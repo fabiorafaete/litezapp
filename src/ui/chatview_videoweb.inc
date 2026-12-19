@@ -114,6 +114,8 @@ proc reproduzirVideoDeLink(m: MsgUi, v: InfoVideo) =
     return                       # ainda carregando: um segundo Enter não desfaz o primeiro
   # Uma fonte de som por vez: o outro vídeo, a mensagem de áudio e a voz param antes.
   pararMidiaChat()
+  pararVideoWebStatus()          # o player é um só: o vídeo de link de um Status também para
+  atualizarBotoesPlayerStatus()
   msgIdAguardandoDownload = ""
   filaAudios.setLen(0)
   indiceFilaAtual = -1
@@ -158,7 +160,7 @@ proc aoEventoVideoWeb*() =
 proc tratarTeclaVideoWeb(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
   ## Mesmos atalhos da mensagem de áudio/vídeo, só enquanto há vídeo de link aberto.
   ## Nos campos de texto, Shift/Ctrl+setas continuam selecionando e movendo o cursor.
-  if not videoWebAtivo() or altOn or foco == hwndEditMsg or foco == hwndEditBusca: return false
+  if not videoWebAtivo() or videoWebUrl.len == 0 or altOn or foco == hwndEditMsg or foco == hwndEditBusca: return false
   if shiftOn and wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM]:
     let passo = if ctrlOn: 30 else: 5
     saltarVideoWeb(if wParam == VK_RIGHT: passo else: -passo)
@@ -177,6 +179,8 @@ proc aplicarVideoNaConversa() =
   ## A opção mudou em Configurações: os botões aparecem ou somem já na conversa aberta.
   if not config.videoNaConversa():
     pararVideoDeLink()
+    pararVideoWebStatus()        # a mesma chave vale para o vídeo de link dos Status
+    atualizarBotoesPlayerStatus()
     esquecerPedidosTitulo()
   if msgsAtuais.len == 0: return
   let i = indiceMsgSelecionada()
