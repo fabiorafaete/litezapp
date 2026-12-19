@@ -18,6 +18,13 @@ proc traduzirShiftF10*(msg: var MSG) =
   msg.message = (if desce: WM_KEYDOWN else: WM_KEYUP).UINT
   msg.wParam = VK_APPS.WPARAM
 
+proc nextModalMessage*(msg: var MSG): bool =
+  ## Next message for the loop of a modal window; false ends the loop. A quit request (WM_QUIT) is posted again:
+  ## the main loop must also receive it, or the process keeps running with no window.
+  let got = GetMessageW(msg.addr, 0, 0, 0)
+  if got == 0: PostQuitMessage(msg.wParam.int32)
+  got > 0
+
 proc utf8ToWchar*(s: string): seq[WCHAR] =
   if s.len == 0: return @[WCHAR(0)]
   let n = MultiByteToWideChar(CP_UTF8, 0, s[0].unsafeAddr, s.len.cint, nil, 0)

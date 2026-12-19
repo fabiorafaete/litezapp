@@ -104,7 +104,7 @@ proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): 
   discard SetFocus(hwndBtnAtualizar)
 
   var msg: MSG
-  while GetMessageW(msg.addr, 0, 0, 0) != 0:
+  while nextModalMessage(msg):
     if hwndDlg == 0 or IsDialogMessage(hwndDlg, msg.addr) == 0:
       discard TranslateMessage(msg.addr)
       discard DispatchMessageW(msg.addr)

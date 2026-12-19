@@ -185,10 +185,7 @@ proc escolherDestinos*(pai: HWND, hFont: HFONT, chatIds, chatNomes: seq[string],
   var m: MSG
   try:
     while not fim and IsWindow(hDlg) != 0:
-      let got = GetMessage(m.addr, 0, 0, 0)
-      if got <= 0:
-        if got == 0: PostQuitMessage(m.wParam.int32)
-        break
+      if not nextModalMessage(m): break
       traduzirTeclaAcesso(hDlg, m)
       let foco = GetFocus()
       let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0

@@ -41,10 +41,7 @@ proc rodarModal*(pai, dlg: HWND, ordem: seq[HWND], tratar: proc (m: MSG, foco: H
   darTeclas(dlg)
   var msg: MSG
   while IsWindow(dlg) != 0:
-    let r = GetMessageW(msg.addr, 0, 0, 0)
-    if r <= 0:
-      if r == 0: PostQuitMessage(msg.wParam.int32)   # devolve o pedido de saída ao laço principal
-      break
+    if not nextModalMessage(msg): break
     traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     case tratar(msg, foco)

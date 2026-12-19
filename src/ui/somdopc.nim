@@ -193,10 +193,7 @@ proc escolherFonte(pai: HWND): tuple[ok: bool, fonte: FonteSomPc] =
   var m: MSG
   try:
     while not fim and IsWindow(hDlg) != 0:
-      let got = GetMessageW(addr m, 0, 0, 0)
-      if got <= 0:
-        if got == 0: PostQuitMessage(int32(m.wParam))
-        break
+      if not nextModalMessage(m): break
       traduzirTeclaAcesso(hDlg, m)
       # Enter compartilha (no Cancelar, cancela) e Esc cancela, de qualquer controle. Tecla segurada não repete.
       if m.message == WM_KEYDOWN and m.wParam in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM]:

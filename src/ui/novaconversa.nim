@@ -475,7 +475,7 @@ proc reloadIfRequested(d: NewChatDialog) =
 proc runLoop(d: NewChatDialog) =
   var msg: MSG
   darTeclas(d.dlg)
-  while not d.finished and not fechouPeloX and IsWindow(d.dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while not d.finished and not fechouPeloX and IsWindow(d.dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(d.dlg, msg)
     traduzirShiftF10(msg)
     if msg.message == WM_TIMER and msg.hwnd == d.dlg and msg.wParam == TIMER_BUSCA_NC:

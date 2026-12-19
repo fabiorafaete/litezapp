@@ -1331,7 +1331,7 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
   discard SetFocus(hwndTabs)
 
   var msg: MSG
-  while GetMessageW(msg.addr, 0, 0, 0) != 0:
+  while nextModalMessage(msg):
     if consumirTeclaAtalho(msg): continue
     if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and
        (GetKeyState(VK_CONTROL) and 0x8000) != 0 and (GetKeyState(VK_MENU) and 0x8000) == 0 and

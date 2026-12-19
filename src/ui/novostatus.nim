@@ -252,7 +252,7 @@ proc confirmarSimNaoAcessivel*(pai: HWND, hFont: HFONT, titulo, texto, rotNao, r
 
   var msg: MSG
   darTeclas(m.dlg)
-  while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(m.dlg, msg)
     if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
       let rep = (msg.lParam and (1 shl 30)) != 0
@@ -374,7 +374,7 @@ proc abrirVisualizadoresStatusDialogo*(pai: HWND, hFont: HFONT,
 
   var msg: MSG
   darTeclas(m.dlg)
-  while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while not fechou and not fechouDlgX and IsWindow(m.dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(m.dlg, msg)
     let f = GetFocus()
     if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
@@ -889,7 +889,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
       enviarComando(CMD_PUBLICAR_STATUS, $payload)
 
       var mWait: MSG
-      while not pubFinalizada and not fechouDlgX and IsWindow(dlg) != 0 and GetMessage(mWait.addr, 0, 0, 0) > 0:
+      while not pubFinalizada and not fechouDlgX and IsWindow(dlg) != 0 and nextModalMessage(mWait):
         discard TranslateMessage(mWait.addr)
         discard DispatchMessage(mWait.addr)
 
@@ -979,7 +979,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
     var confirmou = false
     var msgApps: MSG
     darTeclas(dlgApps)
-    while IsWindow(dlgApps) != 0 and GetMessage(msgApps.addr, 0, 0, 0) > 0:
+    while IsWindow(dlgApps) != 0 and nextModalMessage(msgApps):
       traduzirTeclaAcesso(dlgApps, msgApps)
       if nsDlgAudioPediuCancela: break
       if nsDlgAudioPediuOk:
@@ -1270,7 +1270,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   var msg: MSG
   darTeclas(dlg)
-  while not encerrarDlg and not fechouDlgX and IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while not encerrarDlg and not fechouDlgX and IsWindow(dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(dlg, msg)
     if precisaRecarregarContatosNs:
       precisaRecarregarContatosNs = false

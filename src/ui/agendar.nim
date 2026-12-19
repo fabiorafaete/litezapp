@@ -152,7 +152,7 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
   var agendou = false
   var msg: MSG
   darTeclas(dlg)
-  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while IsWindow(dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
@@ -270,7 +270,7 @@ proc listarAgendadas*(pai: HWND) =
 
   var msg: MSG
   darTeclas(dlg)
-  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while IsWindow(dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:

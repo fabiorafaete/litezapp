@@ -319,10 +319,7 @@ proc abrirSeletorEmojis*(pai: HWND, hFont: HFONT, aoInserir: proc(simbolo: strin
   var m: MSG
   try:
     while not fim:
-      let got = GetMessage(m.addr, 0, 0, 0)
-      if got <= 0:
-        if got == 0: PostQuitMessage(m.wParam.int32)
-        break
+      if not nextModalMessage(m): break
       traduzirTeclaAcesso(hDlg, m)
       let foco = GetFocus()
       if m.message == WM_CHAR:

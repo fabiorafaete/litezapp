@@ -425,7 +425,7 @@ proc escolherAplicativosAudio() =
   var confirmou = false
   var msg: MSG
   darTeclas(dlg)
-  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while IsWindow(dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(dlg, msg)
     if dlgAudioPediuCancela: break
     if dlgAudioPediuOk:

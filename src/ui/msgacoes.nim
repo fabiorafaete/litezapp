@@ -465,7 +465,7 @@ proc escolherDuracaoFixar*(pai: HWND): DuracaoFixar =
   var res = dfNenhuma
   var msg: MSG
   darTeclas(dlg)
-  while IsWindow(dlg) != 0 and GetMessage(msg.addr, 0, 0, 0) > 0:
+  while IsWindow(dlg) != 0 and nextModalMessage(msg):
     traduzirTeclaAcesso(dlg, msg)
     let foco = GetFocus()
     if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
