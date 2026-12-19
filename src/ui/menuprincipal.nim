@@ -55,19 +55,19 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   let barra = CreateMenu()
 
   hSubMenu = CreatePopupMenu()
-  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), "&Nova conversa\tCtrl+N")
-  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), "&Desconectar deste dispositivo")
-  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), "&Fechar\tAlt+F4")
-  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), "&Menu")
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), t("&Nova conversa\tCtrl+N", "&New chat\tCtrl+N", "&Nueva conversación\tCtrl+N"))
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), t("&Desconectar deste dispositivo", "&Disconnect this device", "&Desconectar este dispositivo"))
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), t("&Fechar\tAlt+F4", "&Close\tAlt+F4", "&Cerrar\tAlt+F4"))
+  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), t("&Menu", "&Menu", "&Menú"))
 
   hSubConfig = CreatePopupMenu()
-  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), "Configurações do &aplicativo\tCtrl+,")
-  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), "&Configurações")
+  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
+  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), t("&Configurações", "&Settings", "&Ajustes"))
 
   hSubAjuda = CreatePopupMenu()
-  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), "&Atalhos\tF1")
-  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), "&Verificar atualizações")
-  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubAjuda), "A&juda")
+  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
+  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
+  discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubAjuda), t("A&juda", "&Help", "A&yuda"))
 
   discard SetMenu(hwnd, barra)
   aplicarTextosMenu()

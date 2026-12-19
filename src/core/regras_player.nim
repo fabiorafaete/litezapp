@@ -895,10 +895,10 @@ const
   MaxTitulo = 120
   TitulosGenericos = ["instagram", "tiktok", "tiktok - make your day", "facebook", "facebook watch", "watch",
                       "log in or sign up to view", "log into facebook", "entrar no facebook", "youtube", "- youtube",
-                      "twitch", "x", "twitter", "vimeo", "dailymotion", "streamable", "kwai",
-                      "make everyone shine", "login • instagram", "video", "vídeo", "reel", "reels"]
+                      "twitch", "x", "twitter", "vimeo", "dailymotion", "streamable", "kwai",   # i18n-ok: títulos de sites
+                      "make everyone shine", "login • instagram", "video", "vídeo", "reel", "reels"]   # i18n-ok: títulos de sites
   SufixosSite = [" - YouTube", " | Facebook", " on Vimeo", " - Twitch", " | Streamable", " | TikTok",
-                 " - Vídeo Dailymotion", " - video Dailymotion"]
+                 " - Vídeo Dailymotion", " - video Dailymotion"]   # i18n-ok: sufixos de sites
 
 proc consultaTitulo*(info: InfoVideo): tuple[fonte: FonteTitulo, url: string] =
   ## Endereço mais leve que informa o título: oEmbed quando o serviço tem, senão o começo da página.
