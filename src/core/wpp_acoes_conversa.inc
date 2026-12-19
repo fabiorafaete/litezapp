@@ -48,7 +48,7 @@ proc cmdVisualizarMidia(e: var Estado, msgId: string) =
                                                                  "No se pudo descargar este archivo para verlo.")))
       return
     if categoriaDoMime(mime) notin {cmImagem, cmVideo}:
-      enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y vídeos."))
+      enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y videos."))
       return
     caminho = caminhoAbsoluto(rel)
   enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": caminho}}))
