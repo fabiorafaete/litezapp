@@ -155,14 +155,14 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
   if f.len < 3: return reFalhou
   let arq = f[2]
   let nome = extractFilename(arq)
-  let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoriaDe(arq)
+  let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoryOf(arq)
   let legenda = if f.len >= 5 and cat != "Áudio": f[4] else: ""
   var tam = 0'i64
   try: tam = getFileSize(arq)
   except Exception:
     enviarEvento(EV_ERRO, "Erro ao ler o arquivo " & nome & ".")
     return reFalhou
-  if tam <= 0 or tam > limiteDe(cat):
+  if tam <= 0 or tam > MAX_DOCUMENT_BYTES:
     enviarEvento(EV_ERRO, nome & (if tam <= 0: " está vazio." else: " excede o limite de 2 gigabytes do WhatsApp."))
     return reFalhou
   if not neonizeTransfPorArquivo():
@@ -170,9 +170,9 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
     return reFalhou
   if not goRodando or not neonizeConectado(): return reOffline
 
-  let tipo = tipoDeEnvio(cat, tam)
-  let mime = if tipo == 3 and cat == "Documento": mimeParaEnvio(arq, "Documento") else: mimeParaEnvio(arq, cat)
-  enviarEvento(EV_PROGRESSO, "Enviando " & nome & ", " & tamanhoTexto(tam) &
+  let tipo = uploadKind(cat, tam)
+  let mime = if tipo == 3 and cat == "Documento": mimeForSending(arq, "Documento") else: mimeForSending(arq, cat)
+  enviarEvento(EV_PROGRESSO, "Enviando " & nome & ", " & formatFileSize(tam) &
                (if tipo == 3 and cat != "Documento": ", como documento." else: "."))
   let alvo = if e.saidas.len > 0: e.saidas[0].chave else: ""
   let tag = upIniciarTransferencia(false, alvo, tam)

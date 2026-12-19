@@ -10,7 +10,7 @@ proc tamanhoDoArquivo(caminho: string): string =
   ## " (2,4 MB)" para o rótulo do envio; vazio se não deu para ler o tamanho.
   try:
     let tam = getFileSize(caminho)
-    if tam > 0: result = " (" & tamanhoTexto(tam) & ")"
+    if tam > 0: result = " (" & formatFileSize(tam) & ")"
   except Exception: discard
 
 proc enfileirarSaida(e: var Estado, cmd: int, payload: string) =

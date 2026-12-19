@@ -642,7 +642,7 @@ proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
 
   proc detalhesMidiaTexto(): string =
     let nome = extractFilename(midiaCaminho)
-    let tamTxt = tamanhoTexto(midiaVal.tamanho)
+    let tamTxt = formatFileSize(midiaVal.tamanho)
     if midiaVal.tipo == tmsVideo:
       t("Detalhes da mídia: ", "Media details: ", "Detalles del archivo: ") & nome & t(", vídeo ", ", video ", ", video ") & midiaVal.formato & ", " &
         formatarDuracaoFalada(midiaVal.duracaoSeg) & ", " & tamTxt

@@ -21,7 +21,7 @@ import versao
 import configview
 from convmenu import EscolhaLimparTodas, perguntarLimparTodas
 from convregras import limparTodasConversas
-from anexos import tamanhoTexto
+from attachment_rules import formatFileSize
 
 const
   CLASSE = "LitZapConfiguracoesClass"
@@ -681,7 +681,7 @@ proc perguntarELimparTodas() =
   ## Age na hora, como "Limpar mídia baixada": o Cancelar das Configurações não desfaz.
   let tamanho = midia.tamanhoMidiaBaixada()
   var escolha: EscolhaLimparTodas
-  if perguntarLimparTodas(hwndCfg, (if tamanho > 0: tamanhoTexto(tamanho) else: ""), escolha):
+  if perguntarLimparTodas(hwndCfg, (if tamanho > 0: formatFileSize(tamanho) else: ""), escolha):
     limparTodasConversas(escolha.noWhatsapp, escolha.apagarConversas, escolha.apagarMidias)
 
 proc tratarComandoMidia(id, code: int) =

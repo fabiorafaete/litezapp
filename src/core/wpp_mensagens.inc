@@ -332,7 +332,7 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
   of "document":
     var s = "Documento"
     if em.filename.strip().len > 0: s.add " " & em.filename.strip()
-    if em.fileLength > 0'u64: s.add " (" & tamanhoTexto(int64(em.fileLength)) & ")"
+    if em.fileLength > 0'u64: s.add " (" & formatFileSize(int64(em.fileLength)) & ")"
     s & leg
   of "sticker": "Figurinha"
   of "location": "Localização"

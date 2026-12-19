@@ -27,7 +27,7 @@ def run_test(source: pathlib.Path, cache: pathlib.Path) -> tuple[bool, str]:
     with tempfile.TemporaryDirectory(prefix="litezapp_test_", ignore_cleanup_errors=True) as data:
         executable = cache / f"{source.stem}.exe"
         build = subprocess.run(
-            ["nim", "c", "--app:console", "--hints:off", "--warnings:off",
+            ["nim", "c", "--app:console", "--hints:off", "--warnings:off", "-d:reuseResources",
              f"--nimcache:{cache / source.stem}", f"-o:{executable}", str(source)],
             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if build.returncode != 0:

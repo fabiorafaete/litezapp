@@ -29,7 +29,9 @@ switch("out", "LiteZapp.exe")   # nome do executável = nome do aplicativo
 switch("define", "noRes")
 let manifestoRc = utils / "manifesto_app.rc"
 let manifestoRes = utils / "manifesto_app.res"
-exec("windres -O coff -o \"" & manifestoRes & "\" \"" & manifestoRc & "\"")
+# tools/run_tests.py compila em paralelo e passa -d:reuseResources: um teste não reescreve o .res do outro.
+if not defined(reuseResources) or not fileExists(manifestoRes):
+  exec("windres -O coff -o \"" & manifestoRes & "\" \"" & manifestoRc & "\"")
 switch("passL", "-specs=\"" & (utils / "sem_manifesto_padrao.specs") & "\" \"" & manifestoRes & "\"")
 
 # 5) Release: executável pequeno e estável. `nim c -d:release src/main.nim` já aplica tudo isto.

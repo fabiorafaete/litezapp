@@ -4,14 +4,12 @@ import winim/lean
 import winim/inc/commdlg
 import winim/inc/shellapi
 import std/[os, strutils]
-import registro, i18n, teclasacesso
+import registro, i18n, teclasacesso, attachment_rules
+export attachment_rules
 
 const
-  CATEGORIAS* = ["Documento", "Imagem", "Vídeo", "Áudio"]
+  CATEGORIAS* = [CATEGORY_DOCUMENT, CATEGORY_IMAGE, CATEGORY_VIDEO, CATEGORY_AUDIO]
   MAX_FILA* = 10
-  LIMITE_BYTES* = 100 * 1024 * 1024       ## vídeo e áudio como mídia (acima disso vão como documento)
-  LIMITE_IMAGEM_BYTES* = 16'i64 * 1024 * 1024   ## imagem como foto (acima disso vai como documento)
-  LIMITE_DOC_BYTES* = 2'i64 * 1024 * 1024 * 1024   ## documentos: 2 GB (limite oficial do WhatsApp)
   ID_REMOVER_BASE* = 500        ## botões Remover: 500 + índice na fila
   ALTURA_LINHA = 30
   LARG_REMOVER = 190
@@ -26,97 +24,6 @@ var
   fila*: seq[Anexo]
   ctlItens*, ctlRemover*: seq[HWND]   ## controles dinâmicos: "Arquivo N: ..." e "Remover"
 
-# ---------- tipos de arquivo ----------
-
-proc categoriaDe*(caminho: string): string =
-  ## Categoria conforme o protocolo do WhatsApp: só formatos nativos viram Imagem/Vídeo/Áudio;
-  ## todo o resto (qualquer extensão) vai como Documento, sem perder o arquivo original.
-  case caminho.splitFile().ext.toLowerAscii()
-  of ".jpg", ".jpeg", ".png", ".webp": "Imagem"
-  of ".mp4", ".mov", ".3gp", ".m4v": "Vídeo"
-  of ".mp3", ".ogg", ".opus", ".m4a", ".aac", ".amr": "Áudio"
-  else: "Documento"
-
-proc mimePorExt*(caminho: string): string =
-  case caminho.splitFile().ext.toLowerAscii()
-  of ".jpg", ".jpeg": "image/jpeg"
-  of ".png": "image/png"
-  of ".gif": "image/gif"
-  of ".webp": "image/webp"
-  of ".bmp": "image/bmp"
-  of ".heic": "image/heic"
-  of ".heif": "image/heif"
-  of ".tif", ".tiff": "image/tiff"
-  of ".ico": "image/x-icon"
-  of ".svg": "image/svg+xml"
-  of ".mp4", ".m4v": "video/mp4"
-  of ".mov": "video/quicktime"
-  of ".3gp": "video/3gpp"
-  of ".mkv": "video/x-matroska"
-  of ".avi": "video/x-msvideo"
-  of ".webm": "video/webm"
-  of ".mp3": "audio/mpeg"
-  of ".ogg", ".opus": "audio/ogg"
-  of ".m4a": "audio/mp4"
-  of ".aac": "audio/aac"
-  of ".amr": "audio/amr"
-  of ".wav": "audio/wav"
-  of ".flac": "audio/flac"
-  of ".wma": "audio/x-ms-wma"
-  of ".mpeg", ".mpg": "video/mpeg"
-  of ".wmv": "video/x-ms-wmv"
-  of ".flv": "video/x-flv"
-  of ".pdf": "application/pdf"
-  of ".doc": "application/msword"
-  of ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-  of ".xls": "application/vnd.ms-excel"
-  of ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-  of ".ppt": "application/vnd.ms-powerpoint"
-  of ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-  of ".odt": "application/vnd.oasis.opendocument.text"
-  of ".ods": "application/vnd.oasis.opendocument.spreadsheet"
-  of ".rtf": "application/rtf"
-  of ".txt", ".log": "text/plain"
-  of ".csv": "text/csv"
-  of ".json": "application/json"
-  of ".xml": "application/xml"
-  of ".html", ".htm": "text/html"
-  of ".zip": "application/zip"
-  of ".rar": "application/vnd.rar"
-  of ".7z": "application/x-7z-compressed"
-  of ".gz": "application/gzip"
-  of ".tar": "application/x-tar"
-  of ".epub": "application/epub+zip"
-  of ".apk": "application/vnd.android.package-archive"
-  of ".md": "text/markdown"
-  of ".vcf": "text/vcard"
-  else: "application/octet-stream"
-
-proc mimeParaEnvio*(caminho, categoria: string): string =
-  ## O envio escolhe o tipo da mensagem pelo MIME. Para "Documento", mídia
-  ## (imagem/vídeo/áudio) recebe MIME genérico para chegar como documento, sem compressão.
-  result = mimePorExt(caminho)
-  if categoria == "Documento" and
-     (result.startsWith("image/") or result.startsWith("video/") or result.startsWith("audio/")):
-    result = "application/octet-stream"
-
-proc limiteDe*(categoria: string): int64 =
-  ## Qualquer categoria aceita até 2 GB: o que passa do limite da mídia vai como documento (ver tipoDeEnvio).
-  LIMITE_DOC_BYTES.int64
-
-proc tipoDeEnvio*(categoria: string, tam: int64): int =
-  ## Como o arquivo vai para o WhatsApp: 0 foto, 1 vídeo, 2 áudio, 3 documento (o índice do Upload da DLL).
-  case categoria
-  of "Imagem": (if tam <= LIMITE_IMAGEM_BYTES: 0 else: 3)
-  of "Vídeo": (if tam <= LIMITE_BYTES: 1 else: 3)
-  of "Áudio": (if tam <= LIMITE_BYTES: 2 else: 3)
-  else: 3
-
-proc tamanhoTexto*(b: int64): string =
-  if b < 1024: return $b & " bytes"
-  if b < 1024 * 1024: return $((b + 512) div 1024) & " KB"
-  formatFloat(b.float / (1024.0 * 1024.0), ffDecimal, 1).replace('.', ',') & " MB"
-
 # ---------- fila ----------
 
 proc adicionarAnexo*(caminho: string, categoria: string = ""): string =
@@ -129,7 +36,7 @@ proc adicionarAnexo*(caminho: string, categoria: string = ""): string =
   for a in fila:
     if cmpIgnoreCase(a.caminho, caminho) == 0:
       return t("Este arquivo já está na fila.", "This file is already in the queue.", "Este archivo ya está en la cola.")
-  let catFinal = if categoria.len > 0: categoria else: categoriaDe(caminho)
+  let catFinal = if categoria.len > 0: categoria else: categoryOf(caminho)
   var tam = 0'i64
   try:
     tam = getFileSize(caminho)
@@ -137,11 +44,9 @@ proc adicionarAnexo*(caminho: string, categoria: string = ""): string =
     return t("Não consegui ler ", "Could not read ", "No pude leer ") & extractFilename(caminho) & "."
   if tam == 0:
     return extractFilename(caminho) & t(" está vazio.", " is empty.", " está vacío.")
-  if tam > limiteDe(catFinal):
-    let lim = limiteDe(catFinal)
+  if tam > MAX_DOCUMENT_BYTES:
     return extractFilename(caminho) & t(" excede o limite de ", " is over the limit of ", " supera el límite de ") &
-      (if lim >= 1024 * 1024 * 1024: $(lim div (1024 * 1024 * 1024)) & t(" gigabytes.", " gigabytes.", " gigabytes.")
-       else: $(lim div (1024 * 1024)) & t(" megabytes.", " megabytes.", " megabytes."))
+      $(MAX_DOCUMENT_BYTES div (1024 * 1024 * 1024)) & " gigabytes."
   fila.add Anexo(caminho: caminho, nome: extractFilename(caminho), categoria: catFinal, tamanho: tam)
   ""
 
@@ -167,12 +72,7 @@ proc reconstruirControles*(pai: HWND, hFont: HFONT, visivel: bool) =
   let hInst = GetModuleHandle(nil)
   let vis = if visivel: WS_VISIBLE.DWORD else: 0.DWORD
   for i, a in fila:
-    let catVis = case a.categoria
-      of "Imagem": t("Imagem", "Image", "Imagen")
-      of "Vídeo": t("Vídeo", "Video", "Video")
-      of "Áudio": t("Áudio", "Audio", "Audio")
-      else: t("Documento", "Document", "Documento")
-    let item = CreateWindowExW(0, "EDIT", t("Arquivo ", "File ", "Archivo ") & $(i + 1) & ": " & a.nome & " (" & catVis & ", " & tamanhoTexto(a.tamanho) & ")",
+    let item = CreateWindowExW(0, "EDIT", t("Arquivo ", "File ", "Archivo ") & $(i + 1) & ": " & a.nome & " (" & categoryLabel(a.categoria) & ", " & formatFileSize(a.tamanho) & ")",
       WS_CHILD or vis or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
     let rem = CreateWindowExW(0, "BUTTON", t("Remover ", "Remove ", "Quitar ") & escaparTecla(a.nome),
       WS_CHILD or vis or WS_TABSTOP or BS_PUSHBUTTON, 0, 0, 0, 0, pai,
