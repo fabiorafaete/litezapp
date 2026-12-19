@@ -3,7 +3,7 @@
 ## portanto usam apenas heap Win32 (`HeapAlloc`) + `CRITICAL_SECTION` sem tocar no coletor ORC.
 
 import std/[os, strutils, json]
-import protobuf_mini
+import protobuf_mini, i18n
 
 type
   BytesReturn* {.bycopy.} = object
@@ -439,17 +439,17 @@ proc carregarDllNeonize*(erro: var string): bool =
   initFilaCs()
   let caminho = acharDllNeonize()
   if caminho.len == 0:
-    erro = "DLL neonize-windows-amd64.dll não encontrada na pasta bin."
+    erro = t("DLL neonize-windows-amd64.dll não encontrada na pasta bin.", "The neonize-windows-amd64.dll file wasn't found in the bin folder.", "No se encontró el archivo neonize-windows-amd64.dll en la carpeta bin.")
     return false
   dllHandle = winLoadLibEx(newWideCString(caminho), nil, LOAD_WITH_ALTERED_SEARCH_PATH)
   if dllHandle == nil:
-    erro = "Falha ao carregar neonize-windows-amd64.dll."
+    erro = t("Falha ao carregar neonize-windows-amd64.dll.", "Couldn't load neonize-windows-amd64.dll.", "No se pudo cargar neonize-windows-amd64.dll.")
     return false
 
   template pega(dest: untyped, T: typedesc, nome: string) =
     let p = winGetProcAddress(dllHandle, cstring(nome))
     if p == nil:
-      erro = "Símbolo ausente na DLL Neonize: " & nome
+      erro = t("Símbolo ausente na DLL Neonize: ", "Missing symbol in the Neonize DLL: ", "Falta un símbolo en la DLL de Neonize: ") & nome
       return false
     dest = cast[T](p)
 
@@ -582,7 +582,11 @@ proc lerCStrEFree(p: pointer): string =
   $cast[cstring](p)
 
 # ---- Ligações (a mídia, microfone e alto-falante em modo compartilhado do WASAPI, fica toda na DLL) ----
-const SEM_LIGACAO_NA_DLL = "Esta versão do Neonize não faz ligações. Atualize a DLL da pasta bin."
+template SEM_LIGACAO_NA_DLL: string =
+  ## chamadas.nim recognizes this text by the markers "não faz ligações", "doesn't support calls" and "no hace llamadas".
+  t("Esta versão do Neonize não faz ligações. Atualize a DLL da pasta bin.",
+    "This version of Neonize doesn't support calls. Update the DLL in the bin folder.",
+    "Esta versión de Neonize no hace llamadas. Actualiza la DLL de la carpeta bin.")
 
 proc erroDaDll(r: string): string =
   ## As funções de ligação devolvem NULL (ok) ou "ERR: motivo".
@@ -628,8 +632,8 @@ proc neonizeCallStart*(alvo: string, video: bool): tuple[id, erro: string] =
   if dllHandle == nil or fnCallStart == nil: return ("", SEM_LIGACAO_NA_DLL)
   let r = pedirCallEmMta(pcStart, alvo, video)
   let erro = erroDaDll(r)
-  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: "falha"))
-  if r.strip().len == 0: return ("", "a ligação não começou")
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: t("falha", "failed", "falló")))
+  if r.strip().len == 0: return ("", t("a ligação não começou", "the call didn't start", "la llamada no empezó"))
   (r.strip(), "")
 
 proc neonizeCallAnswer*(callId: string): string =
@@ -652,7 +656,7 @@ proc neonizeVideoDisponivel*(): bool = fnCallSendVideo != nil and fnCallSetVideo
 
 proc neonizeCallVideo*(callId: string, op: OpVideo): string =
   ## Sinalização do vídeo (sem dispositivo de som: não precisa da thread MTA).
-  if dllHandle == nil or not neonizeVideoDisponivel(): return "Esta versão do Neonize não faz vídeo."
+  if dllHandle == nil or not neonizeVideoDisponivel(): return t("Esta versão do Neonize não faz vídeo.", "This version of Neonize doesn't support video.", "Esta versión de Neonize no admite video.")
   let id = cstring(GO_UUID)
   let r = case op
     of ovIniciar: fnCallStartVideo(id, cstring(callId))
@@ -680,7 +684,7 @@ proc neonizeSelecionarVideoDisponivel*(): bool = fnCallMostrarVideoDe != nil
 
 proc neonizeCallMostrarVideoDe*(callId, participante: string): string =
   ## Escolhe qual participante da chamada em grupo terá o vídeo enviado ao palco ("" = automático no 1º IDR).
-  if dllHandle == nil or fnCallMostrarVideoDe == nil: return "Esta versão da DLL não seleciona vídeo por participante."
+  if dllHandle == nil or fnCallMostrarVideoDe == nil: return t("Esta versão da DLL não seleciona vídeo por participante.", "This version of the DLL can't pick video by participant.", "Esta versión de la DLL no selecciona el video por participante.")
   erroDaDll(lerCStrEFree(fnCallMostrarVideoDe(cstring(GO_UUID), cstring(callId), cstring(participante))))
 
 # ---- Chamada em grupo ----
@@ -708,8 +712,8 @@ proc neonizeCallLinkCreate*(video: bool): tuple[url, erro: string] =
   if dllHandle == nil or fnCallLinkCreate == nil: return ("", SEM_LIGACAO_NA_DLL)
   let r = lerCStrEFree(fnCallLinkCreate(cstring(GO_UUID), video))
   let erro = erroDaDll(r)
-  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: "falha"))
-  if r.strip().len == 0: return ("", "o servidor não devolveu o link")
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: t("falha", "failed", "falló")))
+  if r.strip().len == 0: return ("", t("o servidor não devolveu o link", "the server didn't return the link", "el servidor no devolvió el enlace"))
   (r.strip(), "")
 
 proc textoOuErro(r, falta: string): tuple[texto, erro: string] =
@@ -727,17 +731,17 @@ proc neonizeCallLinkPreview*(link: string, video: bool): tuple[texto, erro: stri
   ## Quem criou o link de chamada, vídeo e aprovação, sem entrar (até 20 s): rodar na thread do WhatsApp.
   ## texto = vídeo SEP_CAMPO aprovação SEP_CAMPO host SEP_CAMPO criador SEP_CAMPO telefone do criador.
   if dllHandle == nil or fnCallLinkPreview == nil: return ("", SEM_LIGACAO_NA_DLL)
-  textoOuErro(lerCStrEFree(fnCallLinkPreview(cstring(GO_UUID), cstring(link), video)), "o servidor não devolveu o link")
+  textoOuErro(lerCStrEFree(fnCallLinkPreview(cstring(GO_UUID), cstring(link), video)), t("o servidor não devolveu o link", "the server didn't return the link", "el servidor no devolvió el enlace"))
 
 proc neonizeGroupLinkPreview*(codigo: string): tuple[texto, erro: string] =
   ## Dados do grupo pelo convite, sem entrar (até 20 s). Campos em litezapp_convites.go (textoPreviaGrupo).
-  if dllHandle == nil or fnGroupLinkPreview == nil: return ("", "GroupLinkPreview indisponível nesta versão da DLL Neonize.")
-  textoOuErro(lerCStrEFree(fnGroupLinkPreview(cstring(GO_UUID), cstring(codigo))), "grupo não encontrado")
+  if dllHandle == nil or fnGroupLinkPreview == nil: return ("", t("GroupLinkPreview indisponível nesta versão da DLL Neonize.", "GroupLinkPreview unavailable in this version of the Neonize DLL.", "GroupLinkPreview no disponible en esta versión de la DLL de Neonize."))
+  textoOuErro(lerCStrEFree(fnGroupLinkPreview(cstring(GO_UUID), cstring(codigo))), t("grupo não encontrado", "group not found", "grupo no encontrado"))
 
 proc neonizeGroupLinkJoin*(codigo: string): tuple[jid, erro: string] =
   ## Entra no grupo pelo convite; num grupo que pede aprovação, manda o pedido aos admins. Devolve o jid.
-  if dllHandle == nil or fnGroupLinkJoin == nil: return ("", "GroupLinkJoin indisponível nesta versão da DLL Neonize.")
-  let r = textoOuErro(lerCStrEFree(fnGroupLinkJoin(cstring(GO_UUID), cstring(codigo))), "o servidor não devolveu o grupo")
+  if dllHandle == nil or fnGroupLinkJoin == nil: return ("", t("GroupLinkJoin indisponível nesta versão da DLL Neonize.", "GroupLinkJoin unavailable in this version of the Neonize DLL.", "GroupLinkJoin no disponible en esta versión de la DLL de Neonize."))
+  let r = textoOuErro(lerCStrEFree(fnGroupLinkJoin(cstring(GO_UUID), cstring(codigo))), t("o servidor não devolveu o grupo", "the server didn't return the group", "el servidor no devolvió el grupo"))
   (r.texto.strip(), r.erro)
 
 proc neonizeCallLinkJoin*(link: string, video: bool, aprovacao: int): tuple[id, erro: string, naEspera: bool] =
@@ -747,9 +751,9 @@ proc neonizeCallLinkJoin*(link: string, video: bool, aprovacao: int): tuple[id, 
   if dllHandle == nil or fnCallLinkJoin == nil: return ("", SEM_LIGACAO_NA_DLL, false)
   let r = pedirCallEmMta(pcLink, link, video, aprovacao)
   let erro = erroDaDll(r)
-  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: "falha"), false)
+  if erro.len > 0 or r.startsWith("ERR:"): return ("", (if erro.len > 0: erro else: t("falha", "failed", "falló")), false)
   let f = r.strip().split('\x1f')            # "id" (DLL anterior) ou "id SEP_CAMPO espera"
-  if f[0].len == 0: return ("", "a ligação não começou", false)
+  if f[0].len == 0: return ("", t("a ligação não começou", "the call didn't start", "la llamada no empezó"), false)
   (f[0], "", f.len > 1 and f[1] == "1")
 
 proc neonizeCallWaitingAdmit*(callId, usuario: string, aprovar: bool): string =
@@ -849,18 +853,18 @@ proc neonizeLogado*(): bool =
   except: false
 
 proc neonizeLogout*(): string =
-  if dllHandle == nil or fnLogout == nil: return "Neonize não carregada."
+  if dllHandle == nil or fnLogout == nil: return t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada.")
   lerCStrEFree(fnLogout(cstring(GO_UUID)))
 
 proc neonizeParearTelefone*(fone: string, showPush: bool = true): PbPairPhoneRet =
   if dllHandle == nil or fnPairPhone == nil:
-    return PbPairPhoneRet(erro: "Neonize não carregada.")
+    return PbPairPhoneRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let limpa = fone.multiReplace(("+", ""), (" ", ""), ("-", ""), ("(", ""), (")", ""))
   let params = codificarPairPhoneParams(limpa, showPush, 9'i32, "liteZapp (Windows)")
   let pParams = if params.len > 0: unsafeAddr params[0] else: nil
   let raw = lerBytesRet(fnPairPhone(cstring(GO_UUID), pParams, cint(params.len)))
   if raw.len == 0:
-    return PbPairPhoneRet(erro: "Resposta vazia ao solicitar código de pareamento.")
+    return PbPairPhoneRet(erro: t("Resposta vazia ao solicitar código de pareamento.", "Empty response when requesting the pairing code.", "Respuesta vacía al solicitar el código de vinculación."))
   decodificarPairPhoneRet(raw)
 
 proc neonizeGetMe*(): (bool, PbDevice) =
@@ -872,7 +876,7 @@ proc neonizeGetMe*(): (bool, PbDevice) =
 
 proc neonizeGetAllContacts*(): PbContactsRet =
   if dllHandle == nil or fnGetAllContacts == nil:
-    return PbContactsRet(erro: "Neonize não carregada.")
+    return PbContactsRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let raw = lerBytesRet(fnGetAllContacts(cstring(GO_UUID)))
   if raw.len == 0: return PbContactsRet()
   decodificarAllContactsRet(raw)
@@ -916,14 +920,14 @@ proc neonizeGetLidFromPn*(pnStr: string): string =
 
 proc neonizeSendRawMessage*(destinoJid, msgBytes: string): PbSendMessageRet =
   if dllHandle == nil or fnSendMessage == nil:
-    return PbSendMessageRet(erro: "Neonize não carregada.")
+    return PbSendMessageRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let jidObj = parsearJidString(destinoJid)
   let jidBytes = codificarJid(jidObj)
   let pJid = if jidBytes.len > 0: unsafeAddr jidBytes[0] else: nil
   let pMsg = if msgBytes.len > 0: unsafeAddr msgBytes[0] else: nil
   let raw = lerBytesRet(fnSendMessage(cstring(GO_UUID), pJid, cint(jidBytes.len), pMsg, cint(msgBytes.len)))
   if raw.len == 0:
-    return PbSendMessageRet(erro: "Resposta vazia ao enviar mensagem.")
+    return PbSendMessageRet(erro: t("Resposta vazia ao enviar mensagem.", "Empty response when sending the message.", "Respuesta vacía al enviar el mensaje."))
   decodificarSendMessageRet(raw)
 
 proc neonizeSendMessage*(destinoJid, texto: string, quotedId: string = "",
@@ -936,9 +940,9 @@ proc neonizeSendMessage*(destinoJid, texto: string, quotedId: string = "",
 proc neonizeMontarRevoke*(chatJid, senderJid, msgId: string): tuple[msgBytes, erro: string] =
   ## Só monta a mensagem de "apagar para todos" (BuildRevoke); quem chama decide para onde enviar.
   if dllHandle == nil or fnBuildRevoke == nil or fnSendMessage == nil:
-    return ("", "BuildRevoke indisponível na DLL.")
+    return ("", t("BuildRevoke indisponível na DLL.", "BuildRevoke unavailable in the DLL.", "BuildRevoke no disponible en la DLL."))
   if chatJid.len == 0 or msgId.len == 0:
-    return ("", "Parâmetros insuficientes para revogar mensagem.")
+    return ("", t("Parâmetros insuficientes para revogar mensagem.", "Not enough parameters to delete the message.", "Parámetros insuficientes para eliminar el mensaje."))
   let cBytes = codificarJid(parsearJidString(chatJid))
   let sBytes = if senderJid.len > 0: codificarJid(parsearJidString(senderJid))
                else: codificarJid(PbJid(isEmpty: true))
@@ -946,12 +950,12 @@ proc neonizeMontarRevoke*(chatJid, senderJid, msgId: string): tuple[msgBytes, er
   let pS = if sBytes.len > 0: unsafeAddr sBytes[0] else: nil
   let rawBuilt = lerBytesRet(fnBuildRevoke(cstring(GO_UUID), pC, cint(cBytes.len), pS, cint(sBytes.len), cstring(msgId)))
   if rawBuilt.len == 0:
-    return ("", "Resposta vazia em BuildRevoke.")
+    return ("", t("Resposta vazia em BuildRevoke.", "Empty response from BuildRevoke.", "Respuesta vacía de BuildRevoke."))
   let built = decodificarBuildMessageRet(rawBuilt)
   if built.erro.len > 0:
     return ("", built.erro)
   if built.msgBytes.len == 0:
-    return ("", "Mensagem de revogação vazia.")
+    return ("", t("Mensagem de revogação vazia.", "The delete message is empty.", "El mensaje de eliminación está vacío."))
   (built.msgBytes, "")
 
 proc neonizeRevokeMessage*(chatJid, senderJid, msgId: string): PbSendMessageRet =
@@ -963,40 +967,40 @@ proc neonizeRevokeMessage*(chatJid, senderJid, msgId: string): PbSendMessageRet 
 proc neonizeEditMessage*(chatJid, msgId, novoTexto: string): PbSendMessageRet =
   ## Edição de mensagem própria (BuildEdit + SendMessage). O WhatsApp só aceita até 15 min após o envio.
   if dllHandle == nil or fnBuildEdit == nil or fnSendMessage == nil:
-    return PbSendMessageRet(erro: "BuildEdit indisponível na DLL.")
+    return PbSendMessageRet(erro: t("BuildEdit indisponível na DLL.", "BuildEdit unavailable in the DLL.", "BuildEdit no disponible en la DLL."))
   if chatJid.len == 0 or msgId.len == 0 or novoTexto.len == 0:
-    return PbSendMessageRet(erro: "Parâmetros insuficientes para editar mensagem.")
+    return PbSendMessageRet(erro: t("Parâmetros insuficientes para editar mensagem.", "Not enough parameters to edit the message.", "Parámetros insuficientes para editar el mensaje."))
   let cBytes = codificarJid(parsearJidString(chatJid))
   let novo = codificarMensagemTexto(novoTexto)
   let pC = if cBytes.len > 0: unsafeAddr cBytes[0] else: nil
   let pN = if novo.len > 0: unsafeAddr novo[0] else: nil
   let rawBuilt = lerBytesRet(fnBuildEdit(cstring(GO_UUID), pC, cint(cBytes.len), cstring(msgId), pN, cint(novo.len)))
   if rawBuilt.len == 0:
-    return PbSendMessageRet(erro: "Resposta vazia em BuildEdit.")
+    return PbSendMessageRet(erro: t("Resposta vazia em BuildEdit.", "Empty response from BuildEdit.", "Respuesta vacía de BuildEdit."))
   let built = decodificarBuildMessageRet(rawBuilt)
   if built.erro.len > 0:
     return PbSendMessageRet(erro: built.erro)
   if built.msgBytes.len == 0:
-    return PbSendMessageRet(erro: "Mensagem de edição vazia.")
+    return PbSendMessageRet(erro: t("Mensagem de edição vazia.", "The edit message is empty.", "El mensaje de edición está vacío."))
   neonizeSendRawMessage(chatJid, built.msgBytes)
 
 proc neonizeSendPresence*(disponivel: bool): string =
   ## "available" é exigido pelo WhatsApp para receber a presença dos contatos assinados.
-  if dllHandle == nil or fnSendPresence == nil: return "SendPresence indisponível na DLL."
+  if dllHandle == nil or fnSendPresence == nil: return t("SendPresence indisponível na DLL.", "SendPresence unavailable in the DLL.", "SendPresence no disponible en la DLL.")
   lerCStrEFree(fnSendPresence(cstring(GO_UUID), cstring(if disponivel: "available" else: "unavailable")))
 
 proc neonizeChatPresence*(jid: string, estado, midia: int): string =
   ## Mostra para a conversa que eu estou digitando ou gravando. estado: 0 digitando, 1 parou; midia: 0 texto, 1 áudio.
-  if dllHandle == nil or fnChatPresence == nil: return "SendChatPresence indisponível na DLL."
+  if dllHandle == nil or fnChatPresence == nil: return t("SendChatPresence indisponível na DLL.", "SendChatPresence unavailable in the DLL.", "SendChatPresence no disponible en la DLL.")
   let b = codificarJid(parsearJidString(jid))
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnChatPresence(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(estado), cint(midia)))
 
 proc neonizeSubscribePresence*(jid: string): string =
   ## Pede ao servidor o evento 20 (Presence) deste contato. A assinatura expira: refazer periodicamente.
-  if dllHandle == nil or fnSubscribePresence == nil: return "SubscribePresence indisponível na DLL."
+  if dllHandle == nil or fnSubscribePresence == nil: return t("SubscribePresence indisponível na DLL.", "SubscribePresence unavailable in the DLL.", "SubscribePresence no disponible en la DLL.")
   let b = codificarJid(parsearJidString(jid))
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnSubscribePresence(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
 
 const NEONIZE_MIDIA_AUDIO* = 2   ## índice de whatsmeow.MediaAudio em utils.MediaType (goneonize)
@@ -1004,15 +1008,15 @@ const NEONIZE_MIDIA_AUDIO* = 2   ## índice de whatsmeow.MediaAudio em utils.Med
 proc neonizeUpload*(dados: string, tipoMidia: int): PbUploadRet =
   ## Criptografa e envia a mídia ao servidor do WhatsApp; devolve URL, chave e hashes para a mensagem.
   if dllHandle == nil or fnUpload == nil:
-    return PbUploadRet(erro: "Upload indisponível na DLL.")
+    return PbUploadRet(erro: t("Upload indisponível na DLL.", "Upload unavailable in the DLL.", "Subida no disponible en la DLL."))
   if dados.len == 0:
-    return PbUploadRet(erro: "Arquivo vazio.")
+    return PbUploadRet(erro: t("Arquivo vazio.", "Empty file.", "Archivo vacío."))
   let raw = lerBytesRet(fnUpload(cstring(GO_UUID), unsafeAddr dados[0], cint(dados.len), cint(tipoMidia)))
   if raw.len == 0:
-    return PbUploadRet(erro: "Resposta vazia do Upload.")
+    return PbUploadRet(erro: t("Resposta vazia do Upload.", "Empty upload response.", "Respuesta vacía de la subida."))
   result = decodificarUploadRet(raw)
   if result.erro.len == 0 and (result.url.len == 0 or result.mediaKey.len == 0):
-    result.erro = "Upload sem URL ou chave da mídia."
+    result.erro = t("Upload sem URL ou chave da mídia.", "The upload returned no URL or media key.", "La subida no devolvió la URL ni la clave del archivo.")
 
 const
   NEONIZE_MIDIA_IMAGEM* = 0
@@ -1025,18 +1029,18 @@ proc neonizeTransfPorArquivo*(): bool =
 proc neonizeUploadArquivo*(caminho: string, tipoMidia: int, tag: string): PbUploadRet =
   ## Cifra e envia lendo o arquivo do disco aos pedaços (nada do arquivo fica inteiro na memória).
   if dllHandle == nil or fnUploadFile == nil:
-    return PbUploadRet(erro: "Upload por arquivo indisponível na DLL.")
+    return PbUploadRet(erro: t("Upload por arquivo indisponível na DLL.", "File upload unavailable in the DLL.", "Subida de archivos no disponible en la DLL."))
   let raw = lerBytesRet(fnUploadFile(cstring(GO_UUID), cstring(caminho), cint(tipoMidia), cstring(tag)))
   if raw.len == 0:
-    return PbUploadRet(erro: "Resposta vazia do Upload.")
+    return PbUploadRet(erro: t("Resposta vazia do Upload.", "Empty upload response.", "Respuesta vacía de la subida."))
   result = decodificarUploadRet(raw)
   if result.erro.len == 0 and (result.url.len == 0 or result.mediaKey.len == 0):
-    result.erro = "Upload sem URL ou chave da mídia."
+    result.erro = t("Upload sem URL ou chave da mídia.", "The upload returned no URL or media key.", "La subida no devolvió la URL ni la clave del archivo.")
 
 proc neonizeBaixarParaArquivo*(msgBytes, caminho, tag: string): string =
   ## Baixa e decifra direto no disco. Devolve "" se deu certo, senão o erro (o arquivo parcial é apagado).
-  if dllHandle == nil or fnDownloadToPath == nil: return "Download por arquivo indisponível na DLL."
-  if msgBytes.len == 0: return "Conteúdo da mensagem ausente para download."
+  if dllHandle == nil or fnDownloadToPath == nil: return t("Download por arquivo indisponível na DLL.", "File download unavailable in the DLL.", "Descarga de archivos no disponible en la DLL.")
+  if msgBytes.len == 0: return t("Conteúdo da mensagem ausente para download.", "The message content is missing for the download.", "Falta el contenido del mensaje para la descarga.")
   lerCStrEFree(fnDownloadToPath(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len),
                                 cstring(caminho), cstring(tag)))
 
@@ -1052,8 +1056,8 @@ proc neonizeReagirStatus*(autor, statusId, emoji: string): string =
   ## Curtida de Status como no app oficial: reação ao próprio Status, por status@broadcast, só para o autor
   ## (nada na conversa particular). emoji vazio tira a curtida. Devolve "" se deu certo, senão o erro.
   if dllHandle == nil or fnReagirStatus == nil:
-    return "Curtida de Status indisponível nesta DLL do Neonize."
-  if autor.len == 0 or statusId.len == 0: return "Status inválido para curtir."
+    return t("Curtida de Status indisponível nesta DLL do Neonize.", "Liking a status isn't available in this Neonize DLL.", "Dar me gusta a un estado no está disponible en esta DLL de Neonize.")
+  if autor.len == 0 or statusId.len == 0: return t("Status inválido para curtir.", "Invalid status to like.", "Estado no válido para dar me gusta.")
   lerCStrEFree(fnReagirStatus(cstring(GO_UUID), cstring(autor), cstring(statusId), cstring(emoji)))
 
 proc neonizeEnviarStatus*(msgBytes: string, destinatarios: seq[string]): PbSendMessageRet =
@@ -1062,8 +1066,8 @@ proc neonizeEnviarStatus*(msgBytes: string, destinatarios: seq[string]): PbSendM
   ## A DLL atual não exporta LzEnviarStatus: o envio cai em SendMessage para status@broadcast,
   ## a rota documentada. A privacidade usada é a que já está salva na conta.
   if dllHandle == nil or fnSendMessage == nil:
-    return PbSendMessageRet(erro: "Publicar Status indisponível nesta DLL do Neonize. Atualize a pasta bin.")
-  if msgBytes.len == 0: return PbSendMessageRet(erro: "Status vazio.")
+    return PbSendMessageRet(erro: t("Publicar Status indisponível nesta DLL do Neonize. Atualize a pasta bin.", "Posting a status isn't available in this Neonize DLL. Update the bin folder.", "Publicar un estado no está disponible en esta DLL de Neonize. Actualiza la carpeta bin."))
+  if msgBytes.len == 0: return PbSendMessageRet(erro: t("Status vazio.", "Empty status.", "Estado vacío."))
   if fnEnviarStatus == nil:
     return neonizeSendRawMessage("status@broadcast", msgBytes)
   let bruto = lerCStrEFree(fnEnviarStatus(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len),
@@ -1072,15 +1076,15 @@ proc neonizeEnviarStatus*(msgBytes: string, destinatarios: seq[string]): PbSendM
     let j = parseJson(bruto)
     result = PbSendMessageRet(erro: j{"erro"}.getStr(), id: j{"id"}.getStr(), timestamp: j{"t"}.getBiggestInt(0))
   except CatchableError:
-    result = PbSendMessageRet(erro: "Resposta inválida ao publicar o Status.")
-  if result.erro.len == 0 and result.id.len == 0: result.erro = "O WhatsApp não confirmou o Status."
+    result = PbSendMessageRet(erro: t("Resposta inválida ao publicar o Status.", "Invalid response when posting the status.", "Respuesta no válida al publicar el estado."))
+  if result.erro.len == 0 and result.id.len == 0: result.erro = t("O WhatsApp não confirmou o Status.", "WhatsApp didn't confirm the status.", "WhatsApp no confirmó el estado.")
 
 proc neonizeReactMessage*(chatJid, senderJid, msgId, emoji: string): PbSendMessageRet =
   ## senderJid vazio = mensagem minha (como no BuildRevoke). emoji vazio remove a reação.
   if dllHandle == nil or fnBuildReaction == nil or fnSendMessage == nil:
-    return PbSendMessageRet(erro: "BuildReaction indisponível na DLL.")
+    return PbSendMessageRet(erro: t("BuildReaction indisponível na DLL.", "BuildReaction unavailable in the DLL.", "BuildReaction no disponible en la DLL."))
   if chatJid.len == 0 or msgId.len == 0:
-    return PbSendMessageRet(erro: "Parâmetros insuficientes para reagir.")
+    return PbSendMessageRet(erro: t("Parâmetros insuficientes para reagir.", "Not enough parameters to react.", "Parámetros insuficientes para reaccionar."))
   let cBytes = codificarJid(parsearJidString(chatJid))
   let sBytes = if senderJid.len > 0: codificarJid(parsearJidString(senderJid))
                else: codificarJid(PbJid(isEmpty: true))
@@ -1089,42 +1093,42 @@ proc neonizeReactMessage*(chatJid, senderJid, msgId, emoji: string): PbSendMessa
   let rawBuilt = lerBytesRet(fnBuildReaction(cstring(GO_UUID), pC, cint(cBytes.len), pS, cint(sBytes.len),
                                              cstring(msgId), cstring(emoji)))
   if rawBuilt.len == 0:
-    return PbSendMessageRet(erro: "Resposta vazia em BuildReaction.")
+    return PbSendMessageRet(erro: t("Resposta vazia em BuildReaction.", "Empty response from BuildReaction.", "Respuesta vacía de BuildReaction."))
   let built = decodificarBuildMessageRet(rawBuilt)
   if built.erro.len > 0:
     return PbSendMessageRet(erro: built.erro)
   if built.msgBytes.len == 0:
-    return PbSendMessageRet(erro: "Mensagem de reação vazia.")
+    return PbSendMessageRet(erro: t("Mensagem de reação vazia.", "The reaction message is empty.", "El mensaje de reacción está vacío."))
   neonizeSendRawMessage(chatJid, built.msgBytes)
 
 proc neonizeSendAppState*(patchBytes: string): string =
   if dllHandle == nil or fnSendAppState == nil:
-    return "SendAppState indisponível na DLL."
+    return t("SendAppState indisponível na DLL.", "SendAppState unavailable in the DLL.", "SendAppState no disponible en la DLL.")
   if patchBytes.len == 0:
-    return "Patch AppState vazio."
+    return t("Patch AppState vazio.", "Empty AppState patch.", "Parche de AppState vacío.")
   lerCStrEFree(fnSendAppState(cstring(GO_UUID), unsafeAddr patchBytes[0], cint(patchBytes.len)))
 
 proc neonizePedirRecuperacaoAppState*(colecao: string, agoraSeg: int64): string =
   ## Pede ao celular a cópia completa da coleção (ex.: "critical_unblock_low", a agenda) quando ela falha na
   ## verificação ("mismatching LTHash"). Vai por SendPeerMessage, que garante a sessão com o celular
   ## (enviarPeerLz). "" = enviado; senão o erro. A agenda chega depois (AppStateSyncComplete / ContactSync).
-  if dllHandle == nil or fnSendPeerMessage == nil: return "SendPeerMessage indisponível na DLL."
+  if dllHandle == nil or fnSendPeerMessage == nil: return t("SendPeerMessage indisponível na DLL.", "SendPeerMessage unavailable in the DLL.", "SendPeerMessage no disponible en la DLL.")
   let msg = codificarPedidoRecuperacaoAppState(colecao, agoraSeg)
   let raw = lerBytesRet(fnSendPeerMessage(cstring(GO_UUID), unsafeAddr msg[0], cint(msg.len)))
-  if raw.len == 0: return "Resposta vazia ao pedir a recuperação."
+  if raw.len == 0: return t("Resposta vazia ao pedir a recuperação.", "Empty response when requesting the recovery.", "Respuesta vacía al pedir la recuperación.")
   decodificarSendMessageRet(raw).erro
 
 proc neonizePutPinned*(jid: string, fixada: bool): string =
   ## Grava fixada/desafixada no banco local do whatsmeow (whatsmeow_chat_settings), que é lido ao abrir.
   ## O celular é avisado à parte, pelo patch de AppState (neonizeSendAppState).
-  if dllHandle == nil or fnPutPinned == nil: return "PutPinned indisponível na DLL."
+  if dllHandle == nil or fnPutPinned == nil: return t("PutPinned indisponível na DLL.", "PutPinned unavailable in the DLL.", "PutPinned no disponible en la DLL.")
   let b = codificarJid(parsearJidString(jid))
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnPutPinned(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), fixada))
 
 proc neonizeRemoverContato*(jids: openArray[string]): string =
   ## Exclui o contato da agenda do WhatsApp (servidor e celular). jids: formas da mesma pessoa. "" = excluído.
-  if dllHandle == nil or fnRemoverContato == nil: return "RemoverContato indisponível na DLL."
+  if dllHandle == nil or fnRemoverContato == nil: return t("RemoverContato indisponível na DLL.", "RemoverContato unavailable in the DLL.", "RemoverContato no disponible en la DLL.")
   var lista: seq[string]
   for j in jids:
     let w = jidParaWhatsAppString(j)
@@ -1133,30 +1137,30 @@ proc neonizeRemoverContato*(jids: openArray[string]): string =
 
 proc neonizePutContactName*(jid, nomeCompleto, primeiroNome: string): string =
   ## Grava o nome na base local do whatsmeow (de onde GetAllContacts lê). Nomes vazios = deixa de ser salvo.
-  if dllHandle == nil or fnPutContactName == nil: return "PutContactName indisponível na DLL."
+  if dllHandle == nil or fnPutContactName == nil: return t("PutContactName indisponível na DLL.", "PutContactName unavailable in the DLL.", "PutContactName no disponible en la DLL.")
   let b = codificarJid(parsearJidString(jid))
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnPutContactName(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
                                 cstring(nomeCompleto), cstring(primeiroNome)))
 
 proc neonizeUpdateBlocklist*(jid: string, bloquear: bool): tuple[jids: seq[string], erro: string] =
-  if dllHandle == nil or fnUpdateBlocklist == nil: return (@[], "UpdateBlocklist indisponível na DLL.")
+  if dllHandle == nil or fnUpdateBlocklist == nil: return (@[], t("UpdateBlocklist indisponível na DLL.", "UpdateBlocklist unavailable in the DLL.", "UpdateBlocklist no disponible en la DLL."))
   let b = codificarJid(parsearJidString(jid))
-  if b.len == 0: return (@[], "JID inválido.")
+  if b.len == 0: return (@[], t("JID inválido.", "Invalid JID.", "JID no válido."))
   let raw = lerBytesRet(fnUpdateBlocklist(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
                                           cstring(if bloquear: "block" else: "unblock"), cstring("")))
   if raw.len == 0: return (@[], "")
   decodificarBlocklistRet(raw)
 
 proc neonizeGetBlocklist*(): tuple[jids: seq[string], erro: string] =
-  if dllHandle == nil or fnGetBlocklist == nil: return (@[], "GetBlocklist indisponível na DLL.")
+  if dllHandle == nil or fnGetBlocklist == nil: return (@[], t("GetBlocklist indisponível na DLL.", "GetBlocklist unavailable in the DLL.", "GetBlocklist no disponible en la DLL."))
   let raw = lerBytesRet(fnGetBlocklist(cstring(GO_UUID), cstring("")))
-  if raw.len == 0: return (@[], "Resposta vazia em GetBlocklist.")
+  if raw.len == 0: return (@[], t("Resposta vazia em GetBlocklist.", "Empty response from GetBlocklist.", "Respuesta vacía de GetBlocklist."))
   decodificarBlocklistRet(raw)
 
 proc neonizeGetPrivacySettings*(forcarServidor: bool = false): PbPrivacySettings =
   if dllHandle == nil:
-    return PbPrivacySettings(erro: "Neonize não carregada.")
+    return PbPrivacySettings(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   if fnTryFetchPrivacySettings != nil:
     let raw = lerBytesRet(fnTryFetchPrivacySettings(cstring(GO_UUID), forcarServidor))
     if raw.len > 0:
@@ -1165,21 +1169,21 @@ proc neonizeGetPrivacySettings*(forcarServidor: bool = false): PbPrivacySettings
     let raw = lerBytesRet(fnGetPrivacySettings(cstring(GO_UUID)))
     if raw.len > 0:
       return decodificarPrivacySettings(raw)
-  PbPrivacySettings(erro: "GetPrivacySettings indisponível.")
+  PbPrivacySettings(erro: t("GetPrivacySettings indisponível.", "GetPrivacySettings unavailable.", "GetPrivacySettings no disponible."))
 
 proc neonizeDownloadAny*(msgBytes: string): PbDownloadRet =
   if dllHandle == nil or fnDownloadAny == nil:
-    return PbDownloadRet(erro: "DownloadAny indisponível na DLL.")
+    return PbDownloadRet(erro: t("DownloadAny indisponível na DLL.", "DownloadAny unavailable in the DLL.", "DownloadAny no disponible en la DLL."))
   if msgBytes.len == 0:
-    return PbDownloadRet(erro: "Conteúdo da mensagem ausente para download.")
+    return PbDownloadRet(erro: t("Conteúdo da mensagem ausente para download.", "The message content is missing for the download.", "Falta el contenido del mensaje para la descarga."))
   let raw = lerBytesRet(fnDownloadAny(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len)))
   if raw.len == 0:
-    return PbDownloadRet(erro: "Resposta vazia ao baixar mídia.")
+    return PbDownloadRet(erro: t("Resposta vazia ao baixar mídia.", "Empty response when downloading the media.", "Respuesta vacía al descargar el archivo."))
   decodificarDownloadRet(raw)
 
 proc neonizeGetJoinedGroups*(): PbJoinedGroupsRet =
   if dllHandle == nil or fnGetJoinedGroups == nil:
-    return PbJoinedGroupsRet(erro: "Neonize não carregada.")
+    return PbJoinedGroupsRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let raw = lerBytesRet(fnGetJoinedGroups(cstring(GO_UUID)))
   if raw.len == 0: return PbJoinedGroupsRet()
   decodificarJoinedGroupsRet(raw)
@@ -1198,9 +1202,9 @@ proc neonizeMarkRead*(chatJid, senderJid: string, msgIds: seq[string], ts: int64
 
 proc neonizeRequestHistorySync*(chatJid, oldestMsgId: string, fromMe: bool, timestamp: int64, count: int = 100): PbSendMessageRet =
   if dllHandle == nil or fnRequestHistorySync == nil:
-    return PbSendMessageRet(erro: "RequestHistorySync indisponível na DLL.")
+    return PbSendMessageRet(erro: t("RequestHistorySync indisponível na DLL.", "RequestHistorySync unavailable in the DLL.", "RequestHistorySync no disponible en la DLL."))
   if chatJid.len == 0 or oldestMsgId.len == 0 or timestamp <= 0:
-    return PbSendMessageRet(erro: "Parâmetros insuficientes para histórico.")
+    return PbSendMessageRet(erro: t("Parâmetros insuficientes para histórico.", "Not enough parameters for the history.", "Parámetros insuficientes para el historial."))
   let cBytes = codificarJid(parsearJidString(chatJid))
   let pC = if cBytes.len > 0: unsafeAddr cBytes[0] else: nil
   let raw = lerBytesRet(fnRequestHistorySync(
@@ -1208,14 +1212,14 @@ proc neonizeRequestHistorySync*(chatJid, oldestMsgId: string, fromMe: bool, time
     cstring(oldestMsgId), cint(if fromMe: 1 else: 0), timestamp, cint(max(1, count))
   ))
   if raw.len == 0:
-    return PbSendMessageRet(erro: "Resposta vazia em RequestHistorySync.")
+    return PbSendMessageRet(erro: t("Resposta vazia em RequestHistorySync.", "Empty response from RequestHistorySync.", "Respuesta vacía de RequestHistorySync."))
   decodificarSendMessageRet(raw)
 
 # ---------------------------------------------------------------------------------------------
 # Grupos, recado, foto do perfil e mensagens temporárias. Rodam no thread do WPP (bloqueiam só ele).
 # Retorno "" = deu certo; senão o texto do erro (para o log; a tela fala uma frase própria).
 # ---------------------------------------------------------------------------------------------
-const SEM_FUNCAO = " indisponível nesta versão da DLL Neonize."
+template SEM_FUNCAO: string = t(" indisponível nesta versão da DLL Neonize.", " unavailable in this version of the Neonize DLL.", " no disponible en esta versión de la DLL de Neonize.")
 
 proc jidBytes(jid: string): string =
   ## JID para a DLL: "c.us" vira "s.whatsapp.net"; vazio fica vazio (quem chama confere).
@@ -1225,9 +1229,9 @@ proc neonizeGetGroupInfo*(grupo: string): tuple[info: PbGroupInfo, erro: string]
   ## Só um grupo (mais leve que GetJoinedGroups): nome, descrição, permissões, temporárias e participantes.
   if dllHandle == nil or fnGetGroupInfo == nil: return (PbGroupInfo(), "GetGroupInfo" & SEM_FUNCAO)
   let b = jidBytes(grupo)
-  if b.len == 0: return (PbGroupInfo(), "JID inválido.")
+  if b.len == 0: return (PbGroupInfo(), t("JID inválido.", "Invalid JID.", "JID no válido."))
   let raw = lerBytesRet(fnGetGroupInfo(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
-  if raw.len == 0: return (PbGroupInfo(), "Resposta vazia em GetGroupInfo.")
+  if raw.len == 0: return (PbGroupInfo(), t("Resposta vazia em GetGroupInfo.", "Empty response from GetGroupInfo.", "Respuesta vacía de GetGroupInfo."))
   decodificarGetGroupInfoRet(raw)
 
 proc neonizeCriarGrupo*(nome: string, jids: seq[string], comunidade = false): tuple[info: PbGroupInfo, erro: string] =
@@ -1239,7 +1243,7 @@ proc neonizeCriarGrupo*(nome: string, jids: seq[string], comunidade = false): tu
     if j.strip().len > 0: lista.add parsearJidString(j)
   let b = codificarReqCreateGroup(nome, lista, comunidade)
   let raw = lerBytesRet(fnCreateGroup(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
-  if raw.len == 0: return (PbGroupInfo(), "Resposta vazia em CreateGroup.")
+  if raw.len == 0: return (PbGroupInfo(), t("Resposta vazia em CreateGroup.", "Empty response from CreateGroup.", "Respuesta vacía de CreateGroup."))
   decodificarGetGroupInfoRet(raw)
 
 proc neonizeVincularGrupo*(comunidade, grupo: string): string =
@@ -1247,7 +1251,7 @@ proc neonizeVincularGrupo*(comunidade, grupo: string): string =
   if dllHandle == nil or fnLinkGroup == nil: return "LinkGroup" & SEM_FUNCAO
   let p = jidBytes(comunidade)
   let f = jidBytes(grupo)
-  if p.len == 0 or f.len == 0: return "JID inválido."
+  if p.len == 0 or f.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnLinkGroup(cstring(GO_UUID), unsafeAddr p[0], cint(p.len), unsafeAddr f[0], cint(f.len)))
 
 type GrupoDaComunidade* = tuple[jid, nome: string, avisos: bool]
@@ -1314,7 +1318,7 @@ proc neonizeAtualizacoesDoCanal*(canal: string, quantas: int, antesDe = 0): tupl
   ## As atualizações mais recentes do canal (antesDe = id do servidor da mais antiga já lida, para as anteriores).
   if dllHandle == nil or fnCanalAtualizacoes == nil: return (@[], "GetNewsletterMessages" & SEM_FUNCAO)
   let b = jidBytes(canal)
-  if b.len == 0: return (@[], "JID inválido.")
+  if b.len == 0: return (@[], t("JID inválido.", "Invalid JID.", "JID no válido."))
   let raw = lerBytesRet(fnCanalAtualizacoes(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(quantas), cint(antesDe)))
   if raw.len == 0: return (@[], "")
   decodificarAtualizacoesCanalRet(raw)
@@ -1324,27 +1328,27 @@ proc neonizeSeguirCanal*(canal: string, seguir: bool): string =
   let f = if seguir: fnSeguirCanal else: fnDeixarCanal
   if dllHandle == nil or f == nil: return (if seguir: "FollowNewsletter" else: "UnfollowNewsletter") & SEM_FUNCAO
   let b = jidBytes(canal)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(f(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
 
 proc neonizeSilenciarCanal*(canal: string, silenciar: bool): string =
   if dllHandle == nil or fnSilenciarCanal == nil: return "NewsletterToggleMute" & SEM_FUNCAO
   let b = jidBytes(canal)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnSilenciarCanal(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), silenciar))
 
 proc neonizeReagirCanal*(canal: string, serverId: int64, emoji: string): string =
   ## Reação a uma atualização do canal. Emoji vazio tira a reação.
   if dllHandle == nil or fnReagirCanal == nil: return "NewsletterSendReaction" & SEM_FUNCAO
   let b = jidBytes(canal)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnReagirCanal(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cint(serverId), cstring(emoji), cstring("")))
 
 proc neonizeCanalPeloConvite*(codigo: string): tuple[canal: PbCanal, erro: string] =
   ## Dados do canal pelo código do link (whatsapp.com/channel/CODIGO).
   if dllHandle == nil or fnCanalPeloConvite == nil: return (PbCanal(), "GetNewsletterInfoWithInvite" & SEM_FUNCAO)
   let raw = lerBytesRet(fnCanalPeloConvite(cstring(GO_UUID), cstring(codigo)))
-  if raw.len == 0: return (PbCanal(), "Resposta vazia.")
+  if raw.len == 0: return (PbCanal(), t("Resposta vazia.", "Empty response.", "Respuesta vacía."))
   decodificarCanalRet(raw)
 
 proc neonizeMontarEnquete*(pergunta: string, opcoes: seq[string], umaResposta: bool): PbBuildMessageRet =
@@ -1355,7 +1359,7 @@ proc neonizeMontarEnquete*(pergunta: string, opcoes: seq[string], umaResposta: b
   let p = if ops.len > 0: unsafeAddr ops[0] else: nil
   let raw = lerBytesRet(fnCriarEnquete(cstring(GO_UUID), cstring(pergunta), p, cint(ops.len),
                                        cint(if umaResposta: 1 else: 0)))
-  if raw.len == 0: return PbBuildMessageRet(erro: "Resposta vazia em BuildPollVoteCreation.")
+  if raw.len == 0: return PbBuildMessageRet(erro: t("Resposta vazia em BuildPollVoteCreation.", "Empty response from BuildPollVoteCreation.", "Respuesta vacía de BuildPollVoteCreation."))
   decodificarBuildMessageRet(raw)
 
 proc neonizeMontarVoto*(infoEnquete: string, opcoes: seq[string]): PbBuildMessageRet =
@@ -1367,35 +1371,35 @@ proc neonizeMontarVoto*(infoEnquete: string, opcoes: seq[string]): PbBuildMessag
   let pInfo = if info.len > 0: unsafeAddr info[0] else: nil
   let pOps = if ops.len > 0: unsafeAddr ops[0] else: nil
   let raw = lerBytesRet(fnVotarEnquete(cstring(GO_UUID), pInfo, cint(info.len), pOps, cint(ops.len)))
-  if raw.len == 0: return PbBuildMessageRet(erro: "Resposta vazia em BuildPollVote.")
+  if raw.len == 0: return PbBuildMessageRet(erro: t("Resposta vazia em BuildPollVote.", "Empty response from BuildPollVote.", "Respuesta vacía de BuildPollVote."))
   decodificarVotoMontadoRet(raw)
 
 proc neonizeAbrirVoto*(mensagemNeonize: string): tuple[erro: string, opcoes: seq[string]] =
   ## Decifra um voto recebido (a mensagem do evento, como veio). Devolve o SHA-256 de cada opção escolhida.
   if dllHandle == nil or fnAbrirVoto == nil: return ("DecryptPollVote" & SEM_FUNCAO, @[])
   let m = mensagemNeonize
-  if m.len == 0: return ("Mensagem vazia.", @[])
+  if m.len == 0: return (t("Mensagem vazia.", "Empty message.", "Mensaje vacío."), @[])
   let raw = lerBytesRet(fnAbrirVoto(cstring(GO_UUID), unsafeAddr m[0], cint(m.len)))
-  if raw.len == 0: return ("Resposta vazia em DecryptPollVote.", @[])
+  if raw.len == 0: return (t("Resposta vazia em DecryptPollVote.", "Empty response from DecryptPollVote.", "Respuesta vacía de DecryptPollVote."), @[])
   decodificarVotoAbertoRet(raw)
 
 proc neonizeSairDoGrupo*(grupo: string): string =
   if dllHandle == nil or fnLeaveGroup == nil: return "LeaveGroup" & SEM_FUNCAO
   let b = jidBytes(grupo)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnLeaveGroup(cstring(GO_UUID), unsafeAddr b[0], cint(b.len)))
 
 proc neonizeNomeDoGrupo*(grupo, nome: string): string =
   if dllHandle == nil or fnSetGroupName == nil: return "SetGroupName" & SEM_FUNCAO
   let b = jidBytes(grupo)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnSetGroupName(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cstring(nome)))
 
 proc neonizeDescricaoDoGrupo*(grupo, idAnterior, texto: string): string =
   ## idAnterior = topicId atual (vazio se não houver); o novo id a DLL gera sozinha.
   if dllHandle == nil or fnSetGroupTopic == nil: return "SetGroupTopic" & SEM_FUNCAO
   let b = jidBytes(grupo)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnSetGroupTopic(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), cstring(idAnterior),
                                cstring(""), cstring(texto)))
 
@@ -1407,8 +1411,8 @@ type ConfigGrupo* = enum
 
 proc neonizeConfigDoGrupo*(grupo: string, cfg: ConfigGrupo, ligar: bool): string =
   let b = jidBytes(grupo)
-  if dllHandle == nil: return "Neonize não carregada."
-  if b.len == 0: return "JID inválido."
+  if dllHandle == nil: return t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada.")
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   let p = unsafeAddr b[0]
   case cfg
   of cgSoAdminsEnviam:
@@ -1435,13 +1439,13 @@ proc neonizeMembrosDoGrupo*(grupo: string, jids: seq[string], acao: string): tup
   for j in jids:
     if j.strip().len > 0: lista.add parsearJidString(j)
   if b.len == 0 or lista.len == 0:
-    result.erro = "Parâmetros inválidos."
+    result.erro = t("Parâmetros inválidos.", "Invalid parameters.", "Parámetros no válidos.")
     return
   let arr = codificarJidArray(lista)
   let raw = lerBytesRet(fnUpdateGroupParticipants(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
                                                   unsafeAddr arr[0], cint(arr.len), cstring(acao)))
   if raw.len == 0:
-    result.erro = "Resposta vazia em UpdateGroupParticipants."
+    result.erro = t("Resposta vazia em UpdateGroupParticipants.", "Empty response from UpdateGroupParticipants.", "Respuesta vacía de UpdateGroupParticipants.")
     return
   let r = decodificarUpdateParticipantsRet(raw)
   result.erro = r.erro
@@ -1451,23 +1455,23 @@ proc neonizeTemporarias*(chat: string, segundos: int64): string =
   ## Mensagens temporárias da conversa (0, 86400, 604800 ou 7776000). A DLL recebe time.Duration (nanossegundos).
   if dllHandle == nil or fnSetDisappearingTimer == nil: return "SetDisappearingTimer" & SEM_FUNCAO
   let b = jidBytes(chat)
-  if b.len == 0: return "JID inválido."
+  if b.len == 0: return t("JID inválido.", "Invalid JID.", "JID no válido.")
   lerCStrEFree(fnSetDisappearingTimer(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
                                       segundos * 1_000_000_000'i64, 0'i64))
 
 proc neonizeLinkDoGrupo*(grupo: string, revogar = false): tuple[texto, erro: string] =
   if dllHandle == nil or fnGetGroupInviteLink == nil: return ("", "GetGroupInviteLink" & SEM_FUNCAO)
   let b = jidBytes(grupo)
-  if b.len == 0: return ("", "JID inválido.")
+  if b.len == 0: return ("", t("JID inválido.", "Invalid JID.", "JID no válido."))
   let raw = lerBytesRet(fnGetGroupInviteLink(cstring(GO_UUID), unsafeAddr b[0], cint(b.len), revogar))
-  if raw.len == 0: return ("", "Resposta vazia em GetGroupInviteLink.")
+  if raw.len == 0: return ("", t("Resposta vazia em GetGroupInviteLink.", "Empty response from GetGroupInviteLink.", "Respuesta vacía de GetGroupInviteLink."))
   decodificarStrErro(raw, 1, 2)
 
 proc neonizeFotoDoPerfil*(jid: string): tuple[url, erro: string] =
   ## Endereço da foto em tamanho real. Sem foto (ou escondida pela privacidade): url vazia.
   if dllHandle == nil or fnGetProfilePicture == nil: return ("", "GetProfilePicture" & SEM_FUNCAO)
   let b = jidBytes(jid)
-  if b.len == 0: return ("", "JID inválido.")
+  if b.len == 0: return ("", t("JID inválido.", "Invalid JID.", "JID no válido."))
   let params = codificarProfilePictureParams(false)
   let raw = lerBytesRet(fnGetProfilePicture(cstring(GO_UUID), unsafeAddr b[0], cint(b.len),
                                             unsafeAddr params[0], cint(params.len)))

@@ -33,11 +33,11 @@ proc iniciarReconexao(e: var Estado, inicial: bool = false, msg: string = "") =
   e.reconForcar = false
   e.reconZumbis = 0
   zerarFilaOffline(e)
-  e.reconMsg =if msg.len > 0: msg else: "Conexão com o WhatsApp perdida. Reconectando automaticamente."
+  e.reconMsg =if msg.len > 0: msg else: t("Conexão com o WhatsApp perdida. Reconectando automaticamente.", "Connection to WhatsApp lost. Reconnecting automatically.", "Se perdió la conexión con WhatsApp. Reconectando automáticamente.")
 
 proc offlineAgora(e: var Estado): bool =
   if e.modo == mReconectando:
-    enviarEvento(EV_ERRO, "Reconectando ao WhatsApp. Tente novamente em alguns instantes.")
+    enviarEvento(EV_ERRO, t("Reconectando ao WhatsApp. Tente novamente em alguns instantes.", "Reconnecting to WhatsApp. Try again in a few moments.", "Reconectando con WhatsApp. Inténtalo de nuevo en unos instantes."))
     return true
   false
 
@@ -59,7 +59,7 @@ proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
     elif (not e.primeiraLista) and c.naoLidas > antes and avisos < 3:
       inc avisos
       if silencioEf(e, c.id) == 0 and not arquivadaEf(e, c.id):
-        var prev = "Nova mensagem"
+        var prev = t("Nova mensagem", "New message", "Mensaje nuevo")
         if e.ultimasHist.hasKey(c.id):
           let u = e.ultimasHist[c.id]
           if not u.euMesmo and u.texto.len > 0:

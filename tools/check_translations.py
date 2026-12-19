@@ -18,7 +18,7 @@ SKIPPED_FILES = {"emojis.nim"}
 
 # Calls whose text never reaches the user.
 LOG_CALLS = {"escreverLog", "registrarEvento", "registrarExcecao", "logCh", "logMidia", "emit", "quit", "newException",
-             "raiseAssert", "doAssert"}
+             "raiseAssert", "doAssert", "logarFalhaLigacao"}
 TRANSLATED = {"t", "i18n.t"}
 
 # Words that are common in Portuguese and not in English, Spanish, code or protocol names.
@@ -29,6 +29,13 @@ WORDS = re.compile(
     r"ontem|hoje|amanhã|sem conexão|aguarde|carregando|pelo|pela|desconhecido|usuário|senha|chave)\b",
     re.IGNORECASE)
 ACCENTS = re.compile(r"[ãõçâêô]|ção|ções", re.IGNORECASE)
+# SQL fragments (statements or column lists) are never interface text.
+SQL_KEYWORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|PRAGMA|ALTER|VALUES|CREATE|excluded)\b")
+COLUMN_LIST = re.compile(r"[\w\s(),.=*'?:%<>]*")
+
+
+def is_sql(text):
+    return bool(SQL_KEYWORDS.search(text)) or (text.count(",") >= 2 and COLUMN_LIST.fullmatch(text) is not None)
 
 
 def literals(source):
@@ -81,7 +88,7 @@ def findings(path):
     for position, text, calls in literals(source):
         while starts[number + 1] <= position:
             number += 1
-        if not (WORDS.search(text) or ACCENTS.search(text)):
+        if not (WORDS.search(text) or ACCENTS.search(text)) or is_sql(text):
             continue
         if TRANSLATED & set(calls) or any(c.split(".")[-1] in LOG_CALLS for c in calls):
             continue

@@ -41,7 +41,7 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
     try: marcarBootstrapConcluido()
     except Exception: discard
   if completo:
-    bootProgresso(e.bootPctAtual, 100, "Sincronizando conversas")
+    bootProgresso(e.bootPctAtual, 100, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
     enviarEvento(EV_BOOT_FIM, "1")
   else:
     enviarEvento(EV_BOOT_FIM, "0")
@@ -90,7 +90,7 @@ proc entrarConectado(e: var Estado) =
   except Exception: discard
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   if e.syncPrimeira:
-    bootProgresso(e.bootPctAtual, 1, "Sincronizando conversas")
+    bootProgresso(e.bootPctAtual, 1, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
   garantirMeusIdsWpp(e)
   atualizarPrivacidadeLeitura(e, forcar = true)
   atualizarAgendaContatos(e, forcar = true)
@@ -133,7 +133,7 @@ proc retomarConectado(e: var Estado) =
   elif e.histEsperaDesde == 0.0: e.histEsperaDesde = e.bootConectadoEm
   salvarMarcadorSessao()
   if e.syncPrimeira:
-    bootProgresso(e.bootPctAtual, 1, "Sincronizando conversas")
+    bootProgresso(e.bootPctAtual, 1, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
   garantirMeusIdsWpp(e)
   atualizarPrivacidadeLeitura(e, forcar = false)
   atualizarAgendaContatos(e, forcar = true)

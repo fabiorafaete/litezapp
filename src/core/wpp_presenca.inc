@@ -7,21 +7,35 @@ proc formatarVistoPorUltimo(tUnix: int64): string =
   if t > 9999999999'i64: t = t div 1000
   let seg = max(0'i64, getTime().toUnix() - t)
   let mins = seg div 60
-  if mins < 1: return "último visto agora há pouco"
+  if mins < 1: return i18n.t("último visto agora há pouco", "last seen a moment ago", "última vez hace un momento")
   if mins < 60:
-    return "último visto há " & $mins & (if mins == 1: " minuto" else: " minutos")
+    return i18n.t("último visto há " & $mins & (if mins == 1: " minuto" else: " minutos"),
+                  "last seen " & $mins & (if mins == 1: " minute" else: " minutes") & " ago",
+                  "última vez hace " & $mins & (if mins == 1: " minuto" else: " minutos"))
   if mins < 1440:
     let h = mins div 60
     let m = mins mod 60
-    result = "último visto há " & $h & (if h == 1: " hora" else: " horas")
-    if m > 0: result &= " e " & $m & (if m == 1: " minuto" else: " minutos")
+    result = i18n.t("último visto há " & $h & (if h == 1: " hora" else: " horas"),
+                    "last seen " & $h & (if h == 1: " hour" else: " hours"),
+                    "última vez hace " & $h & (if h == 1: " hora" else: " horas"))
+    if m > 0:
+      result &= i18n.t(" e " & $m & (if m == 1: " minuto" else: " minutos"),
+                       " and " & $m & (if m == 1: " minute" else: " minutes") & " ago",
+                       " y " & $m & (if m == 1: " minuto" else: " minutos"))
+    else:
+      result &= i18n.t("", " ago", "")
     return
   let dt = fromUnix(t).local
   let hora = dt.format("HH:mm")
   let dias = mins div 1440
-  if dias == 1: return "último visto ontem às " & hora
-  if dias in 2 .. 6: return "último visto há " & $dias & " dias às " & hora
-  "último visto dia " & dt.format("dd/MM/yyyy") & " às " & hora
+  if dias == 1:
+    return i18n.t("último visto ontem às " & hora, "last seen yesterday at " & hora, "última vez ayer a las " & hora)
+  if dias in 2 .. 6:
+    return i18n.t("último visto há " & $dias & " dias às " & hora, "last seen " & $dias & " days ago at " & hora,
+                  "última vez hace " & $dias & " días a las " & hora)
+  i18n.t("último visto dia " & dt.format("dd/MM/yyyy") & " às " & hora,
+         "last seen on " & dt.format("MM/dd/yyyy") & " at " & hora,
+         "última vez el " & dt.format("dd/MM/yyyy") & " a las " & hora)
 
 proc resolverFoneDeLid(e: var Estado, lid: string): string {.gcsafe.} =
   ## Telefone de um @lid pela base local do whatsmeow (GetPNFromLID, sem rede). As rotas HTTP antigas

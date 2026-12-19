@@ -10,7 +10,7 @@
 ## - Leitura da interface: o thread da UI abre a SUA conexão somente leitura (abrirBancoLeitura)
 ##   para mostrar as últimas mensagens na hora; o WAL deixa leitor e gravador trabalharem juntos.
 import std/[os, strutils, tables, dynlib, hashes, algorithm, sets, times, json, base64]
-import dados, cripto, midia
+import dados, cripto, midia, i18n
 from nomecontato import lerNome
 import registroligacoes
 
@@ -163,8 +163,10 @@ proc carregarApi(): string =
       api.lib = loadLib(caminho)
     if api.lib != nil: break
   if api.lib == nil:
-    return "Falta o arquivo " & LIB_SQLCIPHER & " na pasta bin/ ou ao lado do programa. " &
-           "Ele é necessário para guardar suas conversas com criptografia."
+    return t("Falta o arquivo ", "The file ", "Falta el archivo ") & LIB_SQLCIPHER &
+           t(" na pasta bin/ ou ao lado do programa. Ele é necessário para guardar suas conversas com criptografia.",
+             " is missing from the bin/ folder or next to the program. It is needed to store your chats with encryption.",
+             " en la carpeta bin/ o junto al programa. Es necesario para guardar tus chats con cifrado.")
   var faltando = ""
   carregarSimbolo(cAbrir, "sqlite3_open_v2", faltando)
   carregarSimbolo(cFechar, "sqlite3_close_v2", faltando)
@@ -309,7 +311,7 @@ proc abrirUmaVez(recuperavel: var bool): string =
   if api.cAbrir(arq.cstring, addr db, ABRIR_RW_CRIAR, nil) != 0:
     let m = msgErro()
     fecharBanco()
-    return "Não consegui abrir o banco local: " & m
+    return t("Não consegui abrir o banco local: ", "Couldn't open the local database: ", "No se pudo abrir la base de datos local: ") & m
   execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
 
   # 1) A DLL carregada é SQLCipher de verdade? (SQLite comum não tem cipher_version.)
@@ -321,7 +323,9 @@ proc abrirUmaVez(recuperavel: var bool): string =
     fim(st)
   if versao.len == 0:
     fecharBanco()
-    return LIB_SQLCIPHER & " não é uma build SQLCipher. Gravação bloqueada para não salvar em texto plano."
+    return LIB_SQLCIPHER & t(" não é uma build SQLCipher. Gravação bloqueada para não salvar em texto plano.",
+                            " is not a SQLCipher build. Saving is blocked so nothing is stored as plain text.",
+                            " no es una compilación de SQLCipher. Se bloqueó el guardado para no almacenar texto sin cifrar.")
 
   # 2) A chave confere com o arquivo? (falha com "file is not a database" se não)
   try:
@@ -403,7 +407,7 @@ proc abrirUmaVez(recuperavel: var bool): string =
   if cabecalhoEhTextoPlano(arq):
     recuperavel = true
     fecharBanco()
-    return "O arquivo do banco está sem criptografia. Ele será recriado."
+    return t("O arquivo do banco está sem criptografia. Ele será recriado.", "The database file is not encrypted. It will be recreated.", "El archivo de la base de datos no está cifrado. Se volverá a crear.")
   execSql("PRAGMA journal_mode = WAL;")
   execSql("PRAGMA synchronous = NORMAL;")
   ""
@@ -501,7 +505,7 @@ proc abrirBanco*(): string =
       descartarBanco()
       continue
     return erro
-  "Falha desconhecida ao abrir o banco local."
+  t("Falha desconhecida ao abrir o banco local.", "Unknown failure opening the local database.", "Error desconocido al abrir la base de datos local.")
 
 # ---------------------------------------------------------------- meta / bootstrap
 

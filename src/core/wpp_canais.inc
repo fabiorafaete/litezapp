@@ -41,7 +41,7 @@ proc enviarCanais(e: var Estado, buscarPrevias = false) =
 
 proc cmdListarCanais(e: var Estado) =
   if e.modo != mConectado:
-    enviarEvento(EV_CANAIS, "Sem conexão." & SEP_GRUPO)
+    enviarEvento(EV_CANAIS, t("Sem conexão.", "No connection.", "Sin conexión.") & SEP_GRUPO)
     return
   enviarCanais(e, true)
 
@@ -85,7 +85,7 @@ proc cmdCanalAcao(e: var Estado, payload: string) =
   of "reagir":
     let sid = if f.len >= 3: (try: parseBiggestInt(f[2]) except ValueError: 0'i64) else: 0'i64
     detalhe = if f.len >= 4: f[3] else: ""
-    erro = if sid <= 0: "Atualização sem id do servidor." else: neonizeReagirCanal(canal, sid, detalhe)
+    erro = if sid <= 0: t("Atualização sem id do servidor.", "Update without a server id.", "Actualización sin id del servidor.") else: neonizeReagirCanal(canal, sid, detalhe)
   else: return
   if erro.len > 0:
     escreverLog("CANAL " & acao & " (" & canal & "): " & erro)
@@ -97,11 +97,11 @@ proc cmdSeguirCanalLink(e: var Estado, payload: string) =
   if e.modo != mConectado: return
   let codigo = codigoDoLinkDoCanal(payload)
   if codigo.len == 0:
-    enviarEvento(EV_CANAL_ACAO, "" & SEP_CAMPO & "link" & SEP_CAMPO & "0" & SEP_CAMPO & "link vazio")
+    enviarEvento(EV_CANAL_ACAO, "" & SEP_CAMPO & "link" & SEP_CAMPO & "0" & SEP_CAMPO & t("link vazio", "empty link", "enlace vacío"))
     return
   let info = neonizeCanalPeloConvite(codigo)
   var erro = info.erro
-  if erro.len == 0 and info.canal.id.len == 0: erro = "canal não encontrado"
+  if erro.len == 0 and info.canal.id.len == 0: erro = t("canal não encontrado", "channel not found", "canal no encontrado")
   if erro.len == 0: erro = neonizeSeguirCanal(info.canal.id, true)
   if erro.len > 0: escreverLog("CANAL seguir pelo link (" & codigo & "): " & erro)
   enviarEvento(EV_CANAL_ACAO, info.canal.id & SEP_CAMPO & "link" & SEP_CAMPO & (if erro.len == 0: "1" else: "0") &

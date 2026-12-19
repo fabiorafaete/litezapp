@@ -82,9 +82,9 @@ proc upRegistrar(tag: string, pct0: int, carregado, total: float, fase0, idMsg: 
         if pct == 0 and total <= 0.0: return
       else:
         var fase = fase0
-        if fase notin ["preparando", "enviando", "finalizando"]:
-          fase = if pct > 0: "enviando" else: "preparando"
-        let rank = if fase == "finalizando": 2 elif fase == "enviando": 1 else: 0
+        if fase notin ["preparando", "enviando", "finalizando"]:   # i18n-ok: internal upload phases
+          fase = if pct > 0: "enviando" else: "preparando"   # i18n-ok: internal upload phases
+        let rank = if fase == "finalizando": 2 elif fase == "enviando": 1 else: 0   # i18n-ok: internal upload phases
         if rank < upEst.fase: return
         upEst.fase = rank
         if rank == 2:
@@ -125,7 +125,7 @@ proc monitorTransferencia(arg: (string, int64)) {.thread.} =
     let feito = neonizeBytesTransferidos(tag)
     if feito < 0: continue
     let pct = int(min(100'i64, feito * 100 div max(1'i64, total)))
-    let fase = if feito <= 0: "preparando" elif feito >= total: "finalizando" else: "enviando"
+    let fase = if feito <= 0: "preparando" elif feito >= total: "finalizando" else: "enviando"   # i18n-ok: internal upload phase
     upRegistrar(tag, pct, float(min(feito, total)), float(total), fase, "", epochTime())
 
 proc upIniciarTransferencia(baixando: bool, alvo: string, total: int64): string =
