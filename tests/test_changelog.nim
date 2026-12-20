@@ -45,7 +45,14 @@ suite "history":
       check shape(pt) == shape(parseTopics(texts[1], "")) and shape(pt) == shape(parseTopics(texts[2], ""))
 
 suite "notes of a release":
-  test "without the file of the language, the text of the release":
+  test "each language reads its part":
+    let notes = "<!-- pt -->\r\n### Novo\r\n<!-- /pt -->\n<details>\n<!-- en -->\n### New\n<!-- /en -->\n</details>"
+    idiomaUi = idEn.ord
+    check localizedNotes(ReleaseInfo(notes: notes)) == "### New"
+    idiomaUi = idPt.ord
+    check localizedNotes(ReleaseInfo(notes: notes)) == "### Novo"
+
+  test "without the marks, the whole text of the release":
     idiomaUi = idEn.ord
     check localizedNotes(ReleaseInfo(notes: "Texto")) == "Texto"
     idiomaUi = idPt.ord

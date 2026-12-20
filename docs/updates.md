@@ -36,8 +36,9 @@ The DLLs come from the list in `tools/dlls.json`, and Neonize is built from the 
 3. Merge it into `main`.
 4. Push the tag: `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`.
 
-`.github/workflows/release.yml` builds, tests, signs and publishes. People download `LiteZapp-<version>.zip`. The other
-files are for the updater, which only downloads the ones that changed.
+`.github/workflows/release.yml` builds, tests, signs and publishes. A release has three files:
+`LiteZapp-<version>.zip`, for people and for the updater, and `SHA256SUMS` with its signature. The updater downloads the
+package, checks it and only replaces the files that changed.
 
 ## Notes of each version
 
@@ -51,8 +52,7 @@ What is not published yet is in `unreleased.md`, `unreleased.en.md` and `unrelea
 `###` is a topic and `####` is inside it. The three languages must have the same topics and items: `test_changelog`
 checks it, and `make_release.py check` stops a version without notes.
 
-The Portuguese text becomes the text of the release; the others go as `release-notes.en.md` and `release-notes.es.md`.
-The notice of a new version shows the one of the interface language. The program has a copy of all of them, for
+The text of the release has the three languages: Portuguese open, English and Spanish closed below it. The notice of a new version shows the one of the interface language. The program has a copy of all of them, for
 *Help → Change history*.
 
 ## Repository used by the app

@@ -15,7 +15,7 @@ proc quietPhase(phase: DownloadPhase, received, total: int64) {.gcsafe.} = disca
 
 proc releaseAt(port: string): ReleaseInfo =
   result = ReleaseInfo(version: VERSION, preRelease: true)
-  for name in ["LiteZapp.exe", "engine.dll", "added.dll", "same.dll", "SHA256SUMS", "SHA256SUMS.minisig"]:
+  for name in [packageName(VERSION), "SHA256SUMS", "SHA256SUMS.minisig"]:
     result.assets.add ReleaseAsset(name: name, url: "http://127.0.0.1:" & port & "/" & name, size: 10)
 
 if paramCount() == 3 and paramStr(1) == "old":
@@ -75,15 +75,28 @@ createThread(serving, serve)
 let (secret, public) = gerarParEd25519ParaTeste()
 let publicKey = encode("Ed" & "12345678" & public)
 
-proc publish(version = VERSION) =
+let content = root / "content" / PACKAGE_FOLDER      ## what the package has inside
+
+proc pack() =
+  let process = startProcess(getEnv("SystemRoot") / "System32" / "tar.exe", content.parentDir,
+                             ["-a", "-cf", "new.zip", PACKAGE_FOLDER], options = {poDaemon})
+  doAssert process.waitForExit() == 0
+  process.close()
+  moveFile(content.parentDir / "new.zip", served / packageName(VERSION))
+
+proc publish(version = VERSION, wrongEngineHash = false) =
   ## The new program is this one with one more byte: another hash, and it still runs.
-  writeFile(served / "LiteZapp.exe", readFile(getAppFilename()) & "x")
-  writeFile(served / "engine.dll", "new engine")
-  writeFile(served / "added.dll", "added")
-  writeFile(served / "same.dll", "same")
+  createDir(content / "bin")
+  writeFile(content / "LiteZapp.exe", readFile(getAppFilename()) & "x")
+  writeFile(content / "bin" / "engine.dll", "new engine")
+  writeFile(content / "bin" / "added.dll", "added")
+  writeFile(content / "bin" / "same.dll", "same")
+  pack()
   var list = "# LiteZapp " & version & "\n"
   for path in ["LiteZapp.exe", "bin/engine.dll", "bin/added.dll", "bin/same.dll"]:
-    list.add sha256ArquivoHex(served / assetName(path)) & "  " & path & "\n"
+    let hash = if wrongEngineHash and path == "bin/engine.dll": sha256Hex("other") else: sha256ArquivoHex(content / path)
+    list.add hash & "  " & path & "\n"
+  list.add sha256ArquivoHex(served / packageName(VERSION)) & "  " & packageName(version) & "\n"
   writeFile(served / "SHA256SUMS", list)
   writeFile(served / "SHA256SUMS.minisig",
             "untrusted comment: x\n" & encode("Ed" & "12345678" & assinarEd25519ParaTeste(secret, list)) & "\n")
@@ -116,7 +129,7 @@ proc isNewProgram(folder: string): bool =
 suite "update from start to end":
   test "only what changed is downloaded, the new version runs and nothing is left behind":
     publish()
-    let app = install("good")
+    let app = install("good Ω ação")     # letters that tar does not understand in an argument
     let seen = runAndWait(app, ["old", port, publicKey], "new version running")
     check seen == @["downloaded 3", "installed", "new version running"]
     check isNewProgram(app)
@@ -139,18 +152,19 @@ suite "update from start to end":
   test "the computer turned off in the middle: the next start goes back to the old version":
     publish()
     let app = install("interrupted")
-    copyFile(served / "engine.dll", app / "engine.tmp")
-    copyFile(served / "LiteZapp.exe", app / "app.tmp")
+    copyFile(content / "bin" / "engine.dll", app / "engine.tmp")
+    copyFile(content / "LiteZapp.exe", app / "app.tmp")
     check swapFiles(app, [(app / "engine.tmp", "bin/engine.dll"), (app / "app.tmp", "LiteZapp.exe")]) == ""
     check isNewProgram(app)
     check runAndWait(app, ["start"], "earlier version running") == @["recovered", "earlier version running"]
     check not isNewProgram(app)
     check readFile(app / "bin" / "engine.dll") == "old engine"
 
-  test "refused: changed file, changed list, other key and an old list offered as a new version":
+  test "refused: changed package, changed list, other key and an old list offered as a new version":
     let app = install("refused")
     publish()
-    writeFile(served / "engine.dll", "bad engine")
+    writeFile(content / "bin" / "engine.dll", "bad engine")
+    pack()
     check runAndWait(app, ["old", port, publicKey], "refused") == @["refused"]
     publish()
     writeFile(served / "SHA256SUMS", readFile(served / "SHA256SUMS") & "\n")
@@ -160,6 +174,8 @@ suite "update from start to end":
     check runAndWait(app, ["old", port, other], "refused").len == 3
     publish(version = "0.9.0")
     check runAndWait(app, ["old", port, publicKey], "refused") == @["refused", "refused", "refused", "refused"]
+    publish(wrongEngineHash = true)
+    check runAndWait(app, ["old", port, publicKey], "refused").len == 5
     check not isNewProgram(app) and readFile(app / "bin" / "engine.dll") == "old engine"
 
 suite "swap of files":

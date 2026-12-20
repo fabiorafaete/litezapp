@@ -3,13 +3,13 @@
     python tools/make_release.py check [tag]     every place has the same version (and the tag, when given)
     python tools/make_release.py pack <folder>   writes the release files in a new folder
 
-The release has the full package for people (LiteZapp-<version>.zip), and the program and each DLL alone, for the
-updater: it only downloads the files that changed. SHA256SUMS lists all of them and is signed by release_sign.go.
+The release has the package (LiteZapp-<version>.zip), for people and for the updater, and SHA256SUMS, signed by
+release_sign.go. It lists the package, the program and each DLL: the updater only replaces the files that changed.
+release-notes.md is the text of the release, with the three languages.
 """
 import hashlib
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -52,10 +52,21 @@ def version_problems(tag: str = "") -> list[str]:
 
 
 def notes_files() -> dict[str, pathlib.Path]:
-    """Name in the release -> file. A test version uses what is not published yet."""
+    """Language -> file. A test version uses what is not published yet."""
     version = app_version()
     name = "unreleased" if "-" in version else version
-    return {f"release-notes{language}.md": ROOT / f"docs/changelog/{name}{language}.md" for language in ("", ".en", ".es")}
+    return {language: ROOT / f"docs/changelog/{name}{end}.md" for language, end in
+            (("pt", ""), ("en", ".en"), ("es", ".es"))}
+
+
+def release_text() -> str:
+    """Portuguese open and the others closed. The updater finds each language by its marks (github.nim)."""
+    text = ""
+    for language, path in notes_files().items():
+        notes = f"<!-- {language} -->\n{path.read_text(encoding='utf-8').strip()}\n<!-- /{language} -->\n"
+        title = {"en": "English", "es": "Español"}.get(language)
+        text += f"\n<details>\n<summary>{title}</summary>\n\n{notes}\n</details>\n" if title else notes
+    return text
 
 
 def notes_problems() -> list[str]:
@@ -96,7 +107,6 @@ def pack(out: pathlib.Path) -> list[str]:
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in ["LiteZapp.exe", *(f"bin/{d}" for d in dlls)]:
             source = ROOT / path
-            shutil.copyfile(source, out / source.name)
             archive.write(source, f"LiteZapp/{path}")
             sums.append(f"{sha256(source)}  {path}")
         for source, target in TEXTS.items():
@@ -110,10 +120,9 @@ def pack(out: pathlib.Path) -> list[str]:
                 data = subprocess.run(["git", "show", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=True)
                 archive.writestr(f"LiteZapp/{path}", data.stdout)
     sums.append(f"{sha256(package)}  {package.name}")
-    for name, source in notes_files().items():
-        shutil.copyfile(source, out / name)
+    (out / "release-notes.md").write_text(release_text(), encoding="utf-8", newline="\n")
     (out / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8", newline="\n")
-    print(f"LiteZapp {version}: {len(sums) - 1} files in {out}")
+    print(f"LiteZapp {version}: {package.name} and SHA256SUMS in {out}")
     return []
 
 

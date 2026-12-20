@@ -1,5 +1,5 @@
 ## Reads the releases from GitHub and chooses the one for the update channel.
-import std/[json, options]
+import std/[json, options, strutils]
 import app_log, i18n, semver, win_http
 
 type
@@ -32,16 +32,13 @@ proc newestRelease*(releases: seq[ReleaseInfo], channel: ReleaseChannel): Option
     if result.isNone or isNewer(result.get().version, r.version): result = some(r)
 
 proc localizedNotes*(release: ReleaseInfo): string =
-  ## The text of the release is in Portuguese; the other languages are files of it. Without the file, the text.
-  let name = t("", "release-notes.en.md", "release-notes.es.md")
-  for a in release.assets:
-    if name.len == 0 or a.name != name: continue
-    try:
-      let answer = httpRequest("GET", a.url, timeoutMs = 10_000)
-      if answer.status == 200 and answer.body.len > 0: return answer.body
-      escreverLog("UPDATE: " & name & ": HTTP " & $answer.status)
-    except CatchableError as e: escreverLog("UPDATE: " & name & ": " & e.msg)
-  release.notes
+  ## The text of the release has the three languages, each between two marks (tools/make_release.py). Without them, all.
+  let language = t("pt", "en", "es")
+  let first = "<!-- " & language & " -->"
+  let start = release.notes.find(first)
+  let finish = release.notes.find("<!-- /" & language & " -->")
+  if start < 0 or finish < start: release.notes
+  else: release.notes[start + first.len ..< finish].strip()
 
 proc fetchReleases*(owner, repo: string, timeoutMs = 10_000,
                     baseUrl = "https://api.github.com"): Option[seq[ReleaseInfo]] =
