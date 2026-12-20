@@ -35,6 +35,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
 
   # 2. Shortcuts that may use Alt (WM_SYSKEYDOWN).
   tryKey handleTabSwitch(key)
+  tryKey handleListShortcuts(key)
   tryKey handleHeaderShortcuts(key)
   tryKey handleMessageShortcuts(key)
   tryKey handleCallMenuAltDown(key)

@@ -5,8 +5,8 @@ import std/strutils
 import accessibility, winutil, wppapi, attachments, status_data, status_sync, chat_list, calls_tab,
   call_log, whatsapp_link_dialog, i18n
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view,
-  chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press,
-  open_chat_state, pinned_messages
+  chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press, message_history, message_rows,
+  open_chat_state, pinned_messages, voice_playback
 
 proc handleTabSwitch*(key: KeyPress): KeyOutcome =
   ## Ctrl+Tab / Ctrl+Shift+Tab only in the tabs, the filters or the list. In the message field they do not switch tabs.
@@ -127,6 +127,45 @@ proc handleSearchAndTabNumbers*(key: KeyPress): KeyOutcome =
       if not key.repeated:
         selectTabByIndex(abaIdx, key.focus, irParaLista = true)
       return keyHandled
+  keyNotMine
+
+proc goToList(list, focus: HWND, whenEmpty: string) =
+  ## Puts the focus on `list`. If it is already there, nothing would be read: says the current row again.
+  closeMentionPicker(false)
+  let count = SendMessageW(list, LB_GETCOUNT, 0, 0).int
+  if count > 0 and SendMessageW(list, LB_GETCURSEL, 0, 0).int < 0:
+    discard SendMessageW(list, LB_SETCURSEL, 0, 0)
+  discard SetFocus(list)
+  if count <= 0: falar(whenEmpty)
+  elif focus == list: falar(listaTexto(list, SendMessageW(list, LB_GETCURSEL, 0, 0).int))
+
+proc goToNewestMessage(focus: HWND) =
+  ## The selection moves before the focus, so that the screen reader reads the right message when it arrives.
+  let last = SendMessageW(hwndMessageList, LB_GETCOUNT, 0, 0).int - 1
+  if messageOfRow.len > 0:         # still loading: the first real entry is the next one
+    historyVisited = true
+    unreadOnEntry = 0
+    if focus == hwndMessageList and SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int != last:
+      goToNewest()                 # the list reads the row it moves to
+      return
+    selectRow(last)
+    refreshPlayButton()
+  goToList(hwndMessageList, focus, t("Nenhuma mensagem.", "No messages.", "Ningún mensaje."))
+
+proc handleListShortcuts*(key: KeyPress): KeyOutcome =
+  ## Alt+1 goes to the list of the current tab; Alt+2, to the newest message of the open chat. Not on the numeric keypad:
+  ## there, Alt+number types a character.
+  if not key.alt or key.ctrl or key.shift: return keyNotMine
+  if key.wParam == ord('1').WPARAM:
+    if not key.repeated: goToList(hwndChatList, key.focus, chatCountText())
+    return keyHandled
+  if key.wParam == ord('2').WPARAM:
+    if key.repeated: return keyHandled
+    if openChatId.len == 0 or not messagePanelOpen:
+      falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
+    else:
+      goToNewestMessage(key.focus)
+    return keyHandled
   keyNotMine
 
 proc conversationTabOrder(): seq[HWND] =
