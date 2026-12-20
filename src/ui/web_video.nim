@@ -13,7 +13,7 @@
 
 import winim/lean
 import std/[dynlib, locks, os]
-import player_rules, webvideo_events, webvideo_page, webvideo_profile, webvideo_state, webview2_api
+import i18n, player_rules, webvideo_events, webvideo_page, webvideo_profile, webvideo_state, webview2_api
 from app_log import registrarExcecao
 
 export estadoVideoWeb, videoWebAtivo, tomarTituloDaPagina, posicaoVideoWeb, EstadoVideoWeb, WM_VIDEO_WEB
@@ -256,9 +256,15 @@ proc pararVideoWeb*() =
       if playerThread != 0: discard PostThreadMessageW(playerThread, WM_WAKE_UP, 0, 0)
       playerThread = 0
 
+proc webPlayerMissing*(): string =
+  ## Spoken when iniciarVideoWeb returns false: the file comes with LiteZapp, it is not a part of Windows.
+  t("Erro ao reproduzir: falta o arquivo " & DLL_NAME & " na pasta bin do LiteZapp.",
+    "Playback error: the file " & DLL_NAME & " is missing from LiteZapp's bin folder.",
+    "Error al reproducir: falta el archivo " & DLL_NAME & " en la carpeta bin de LiteZapp.")
+
 proc iniciarVideoWeb*(info: InfoVideo, painel, aviso: HWND): bool =
   ## Opens the video in the panel. Another one is fully closed first.
-  ## false = WebView2 is missing; what fails later arrives as vwFalhou.
+  ## false = webPlayerMissing(); what fails later arrives as vwFalhou.
   pararVideoWeb()
   if not loadWebViewDll(): return false
   buildBrowserArgs()

@@ -46,9 +46,7 @@ proc iniciarVideoWebStatus*(item: ItemStatusUi) =
   discard ShowWindow(hwndPainelVideoStatus, SW_SHOWNA)
   if not iniciarVideoWeb(info, hwndPainelVideoStatus, hwndJanelaStatus):
     discard ShowWindow(hwndPainelVideoStatus, SW_HIDE)
-    falar(t("Erro ao reproduzir: o componente de vídeo do Windows (Microsoft Edge WebView2) não está disponível.",
-            "Playback error: the Windows video component (Microsoft Edge WebView2) is not available.",
-            "Error al reproducir: el componente de video de Windows (Microsoft Edge WebView2) no está disponible."), false)
+    falar(webPlayerMissing(), false)
     return
   videoWebStatusUrl = info.urlPagina
 
