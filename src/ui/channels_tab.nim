@@ -96,6 +96,10 @@ proc renderChannels*() =
   let idAntes =
     if selAntes >= 0 and selAntes < visibleChannels.len and visibleChannels[selAntes] >= 0: channelList[visibleChannels[selAntes]].id
     else: ""
+  # That row has no id: without this, a refresh of the list took the person back to the first channel. While
+  # searching, the focus is in the field and the first result is the one that matters.
+  let wasOnLinkRow = GetFocus() == hwndChatList and selAntes >= 0 and selAntes < visibleChannels.len and
+                     visibleChannels[selAntes] == FOLLOW_LINK_ROW
   visibleChats.setLen(0)
   statusGruposVisiveis.setLen(0)
   chatRowIds.setLen(0)
@@ -112,6 +116,7 @@ proc renderChannels*() =
   linhas.add t("Seguir um canal pelo link", "Follow a channel by link", "Seguir un canal por enlace")
   if visibleChannels.len < linhas.len - 1: visibleChannels.add -2   # a linha informativa
   visibleChannels.add FOLLOW_LINK_ROW
+  if wasOnLinkRow: pos = linhas.high
   discard SendMessageW(hwndChatList, WM_SETREDRAW, 0, 0)
   try:
     replaceListRows(hwndChatList, linhas, pos)
