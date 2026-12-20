@@ -71,7 +71,8 @@ def neonize_code_id() -> str:
         path = ROOT / name
         if name.endswith(".md") or not path.is_file():
             continue
-        total.update(f"{name}\0{sha256(path.read_bytes().replace(b'\r\n', b'\n'))}\n".encode())
+        content = path.read_bytes().replace(b"\r\n", b"\n")
+        total.update(f"{name}\0{sha256(content)}\n".encode())
     return total.hexdigest()[:16]
 
 
