@@ -27,12 +27,33 @@ proc enfileirarSaida(e: var Estado, cmd: int, payload: string) =
   e.saidas.add s
   avisarSaida(s, if e.modo == mConectado and temInternet(): "e" else: "p")
 
+proc outgoingIndex(e: Estado, key: string): int =
+  for i, s in e.saidas:
+    if s.chave == key: return i
+  -1
+
+proc finishOutgoing(e: var Estado, key: string, r: ResEnvio) {.gcsafe.}
+
 proc executarSaida(e: var Estado, s: Saida): ResEnvio =
+  let key = s.chave
+  let payload = s.payload
+  let wanted = proc (e: Estado): bool {.closure, gcsafe.} = outgoingIndex(e, key) >= 0
   case s.cmd
-  of CMD_ENVIAR: cmdEnviar(e, s.payload)
-  of CMD_ANEXO: cmdAnexo(e, s.payload)
-  of CMD_RESPONDER: cmdResponder(e, s.payload)
-  else: cmdEnviarAudio(e, s.payload)
+  of CMD_ENVIAR: result = cmdEnviar(e, payload)
+  of CMD_RESPONDER: result = cmdResponder(e, payload)
+  of CMD_ANEXO:
+    result = sendFile(e, payload, key, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+      finishOutgoing(e, key, r))
+  else:
+    let f = campos(payload, 3)
+    if f.len < 3: return reGiveUp
+    let file = f[2]
+    result = sendVoice(e, f[0], file, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+      # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
+      if r == reEnviada:
+        try: removeFile(file)
+        except Exception: discard
+      finishOutgoing(e, key, r))
 
 proc chaveSaida(s: Saida): string =
   ## Conteúdo que identifica o envio (a mesma coisa que o servidor devolve em texto da mensagem).
@@ -70,7 +91,8 @@ proc jaFoiEnviada(e: var Estado, s: Saida): int =
   if casam > jaContados: 1 else: 0
 
 proc saidaConcluida(e: var Estado, s: Saida, enviada: bool) =
-  e.saidas.delete(0)
+  let i = outgoingIndex(e, s.chave)
+  if i >= 0: e.saidas.delete(i)
   if enviada:
     e.okRecentes.add((chaveSaida(s), getTime().toUnix()))
     if e.okRecentes.len > 20: e.okRecentes.delete(0)
@@ -81,18 +103,55 @@ const MAX_TENTATIVAS_SAIDA = 2   ## tentativas extras depois de uma falha dura, 
 
 proc tentarDeNovoOuDesistir(e: var Estado, s: Saida, msgErroSeDesistir: string): bool =
   ## true: ainda vai tentar de novo (fica na fila). false: desistiu (chamador deve concluir como falha).
-  if e.saidas[0].tentativas >= MAX_TENTATIVAS_SAIDA:
+  let i = outgoingIndex(e, s.chave)
+  if i < 0 or e.saidas[i].tentativas >= MAX_TENTATIVAS_SAIDA:
     if msgErroSeDesistir.len > 0: enviarEvento(EV_ERRO, msgErroSeDesistir)
     return false
-  inc e.saidas[0].tentativas
-  e.saidas[0].incerta = false
+  inc e.saidas[i].tentativas
+  e.saidas[i].incerta = false
   avisarSaida(s, "p")
-  e.saidaProx = epochTime() + (if e.saidas[0].tentativas == 1: 3.0 else: 8.0)
+  e.saidaProx = epochTime() + (if e.saidas[i].tentativas == 1: 3.0 else: 8.0)
   return true
+
+proc nextOutgoing(e: Estado): int =
+  var items: seq[OutgoingItem]
+  for s in e.saidas:
+    let kind = case s.cmd
+      of CMD_ENVIAR, CMD_RESPONDER: okText
+      of CMD_ANEXO: okFile
+      else: okVoice
+    items.add OutgoingItem(chat: s.chat, kind: kind, uploading: s.uploading)
+  nextToSend(items)
+
+proc finishOutgoing(e: var Estado, key: string, r: ResEnvio) {.gcsafe.} =
+  ## What happens with a message after the try to send it.
+  let i = outgoingIndex(e, key)
+  if i < 0: return
+  e.saidas[i].uploading = r == reUploading
+  let s = e.saidas[i]
+  case r
+  of reUploading: discard
+  of reOffline, reUnsent:
+    e.saidas[i].incerta = r == reOffline
+    avisarSaida(s, "p")
+    e.saidaProx = epochTime() + 3.0
+  of reSemResposta:
+    if jaFoiEnviada(e, s) == 1: saidaConcluida(e, s, true)
+    elif not tentarDeNovoOuDesistir(e, s, t("Falha ao enviar mensagem. O servidor demorou demais para responder.",
+                                              "Failed to send message. The server took too long to respond.",
+                                              "Error al enviar el mensaje. El servidor tardó demasiado en responder.")):
+      saidaConcluida(e, s, false)
+  of reFalhou:
+    if not tentarDeNovoOuDesistir(e, s, ""):
+      saidaConcluida(e, s, false)
+  of reEnviada, reGiveUp:
+    saidaConcluida(e, s, r == reEnviada)
 
 proc tickSaidas(e: var Estado) {.gcsafe.} =
   if e.saidas.len == 0 or epochTime() < e.saidaProx: return
-  let s = e.saidas[0]
+  let i = nextOutgoing(e)
+  if i < 0: return
+  let s = e.saidas[i]
   if not temInternet():
     e.saidaProx = epochTime() + 3.0
     return
@@ -107,25 +166,9 @@ proc tickSaidas(e: var Estado) {.gcsafe.} =
       e.saidaProx = epochTime() + 3.0
       return
     else: discard
-  e.saidas[0].tentativaT = getTime().toUnix()
+  e.saidas[i].tentativaT = getTime().toUnix()
   avisarSaida(s, "e")
-  let r = executarSaida(e, e.saidas[0])
-  case r
-  of reOffline:
-    e.saidas[0].incerta = true
-    avisarSaida(s, "p")
-    e.saidaProx = epochTime() + 3.0
-  of reSemResposta:
-    if jaFoiEnviada(e, e.saidas[0]) == 1: saidaConcluida(e, s, true)
-    elif not tentarDeNovoOuDesistir(e, s, t("Falha ao enviar mensagem. O servidor demorou demais para responder.",
-                                              "Failed to send message. The server took too long to respond.",
-                                              "Error al enviar el mensaje. El servidor tardó demasiado en responder.")):
-      saidaConcluida(e, s, false)
-  of reFalhou:
-    if not tentarDeNovoOuDesistir(e, s, ""):
-      saidaConcluida(e, s, false)
-  else:
-    saidaConcluida(e, s, r == reEnviada)
+  finishOutgoing(e, s.chave, executarSaida(e, e.saidas[i]))
 
 proc cmdEditar(e: var Estado, payload: string) =
   let f = campos(payload, 3)

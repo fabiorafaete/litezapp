@@ -93,78 +93,88 @@ proc strsJson(n: JsonNode): seq[string] =
     for it in n:
       if it.kind == JString: result.add it.getStr()
 
-proc montarStatusMidia(caminho: string, legenda: string, erro: var string): string =
-  ## Foto ou vídeo: valida de novo pelo conteúdo (a tela já validou) e envia o arquivo ao servidor.
-  let val = validarArquivoStatus(caminho)
-  if not val.ok:
-    erro = val.erro
-    return ""
-  let tipo = if val.tipo == tmsVideo: 1 else: 0
-  let up = neonizeUploadArquivo(caminho, tipo, "")
-  if up.erro.len > 0:
-    escreverLog("STATUS: upload falhou: " & up.erro)
-    erro = t("Não foi possível enviar o arquivo do Status.", "Couldn't send the status file.", "No se pudo enviar el archivo del estado.")
-    return ""
-  codificarMensagemMidia(up, tipo, val.mime, "", legenda, getTime().toUnix())
+proc statusFailed(kind, msg: string) =
+  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": kind,
+    "message": msg & t(" Seu conteúdo continua aqui.", " Your content is still here.", " Tu contenido sigue aquí.")}))
 
-proc montarStatusVoz(caminho: string, erro: var string): string =
-  ## Voz: o mesmo áudio .ogg Opus da mensagem de voz (duração e forma de onda), com a cor de fundo do Status.
-  var dados = ""
-  try: dados = readFile(caminho)
-  except CatchableError:
-    erro = t("Erro ao ler o áudio gravado.", "Couldn't read the recorded audio.", "No se pudo leer el audio grabado.")
-    return ""
-  if not ehOggOpus(dados):
-    erro = t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus.")
-    return ""
-  var segundos = 0
-  var onda = ""
-  metadadosVoz(dados, segundos, onda)
-  let up = neonizeUpload(dados, NEONIZE_MIDIA_AUDIO)
-  if up.erro.len > 0:
-    escreverLog("STATUS: upload da voz falhou: " & up.erro)
-    erro = t("Não foi possível enviar o áudio do Status.", "Couldn't send the status audio.", "No se pudo enviar el audio del estado.")
-    return ""
-  codificarMensagemVoz(up, segundos, onda, getTime().toUnix(), argbDeHex(COR_FUNDO_VOZ_STATUS))
-
-proc cmdPublicarStatus(e: var Estado, payload: string) =
-  ## Publica o Status para a lista de privacidade escolhida na tela e o guarda como "Meu status".
-  var j: JsonNode
-  try: j = parseJson(payload)
-  except CatchableError: j = newJObject()
-  let tipo = j{"tipo"}.getStr()
-  template falha(msg: string) =
-    enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": tipo,
-      "message": msg & t(" Seu conteúdo continua aqui.", " Your content is still here.", " Tu contenido sigue aquí.")}))
+proc publishStatus(e: var Estado, kind, msgBytes: string, audience: seq[string]) =
+  ## Publishes the status that is ready and keeps it as "Meu status".
+  if e.modo != mConectado or not neonizeConectado():
+    statusFailed(kind, t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."))
     return
-  if e.modo != mConectado or not neonizeConectado(): falha(t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."))
-  var erro = ""
-  let msgBytes =
-    case tipo
-    of "text":
-      codificarStatusTexto(j{"text"}.getStr(), argbDeHex(j{"backgroundColor"}.getStr()), COR_TEXTO_STATUS_ARGB,
-                           fonteWhatsApp(j{"font"}.getInt(0)))
-    of "image", "video": montarStatusMidia(j{"path"}.getStr(), j{"caption"}.getStr(), erro)
-    of "voice": montarStatusVoz(j{"path"}.getStr(), erro)
-    else: ""
-  if msgBytes.len == 0:
-    falha(if erro.len > 0: erro else: t("Conteúdo do Status inválido.", "Invalid status content.", "Contenido del estado no válido."))
-  let dest = destinatariosPrivacidade(j{"privacyMode"}.getStr(), strsJson(j{"contacts"}),
-                                      strsJson(j{"selectedContacts"}))
-  let ret = neonizeEnviarStatus(msgBytes, dest)
+  let ret = neonizeEnviarStatus(msgBytes, audience)
   if ret.erro.len > 0:
     escreverLog("STATUS: publicar falhou: " & ret.erro)
-    falha(t("Não foi possível publicar o Status.", "Couldn't post the status.", "No se pudo publicar el estado."))
+    statusFailed(kind, t("Não foi possível publicar o Status.", "Couldn't post the status.", "No se pudo publicar el estado."))
+    return
   # Entra na lista como "Meu status" na hora (com a mensagem original, para tocar a mídia depois).
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let meu = if e.meuUser.len > 0: e.meuUser & "@c.us" else: "eu"
   let em = decodificarE2EMessage(msgBytes)
-  discard registrarStatus(e, ret.id, meu, true, ts, "", em, (if tipo == "text": "" else: msgBytes), true, true)
-  try: gravarDestinatariosStatusBanco(ret.id, dest)
+  discard registrarStatus(e, ret.id, meu, true, ts, "", em, (if kind == "text": "" else: msgBytes), true, true)
+  try: gravarDestinatariosStatusBanco(ret.id, audience)
   except Exception: discard
   statusSinalizar()
-  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": tipo, "statusId": ret.id,
+  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": kind, "statusId": ret.id,
     "message": t("Status publicado.", "Status posted.", "Estado publicado.")}))
+
+proc publishMediaStatus(e: var Estado, kind, path, caption: string, audience: seq[string]) =
+  ## Foto ou vídeo: valida de novo pelo conteúdo (a tela já validou) e envia o arquivo ao servidor.
+  let val = validarArquivoStatus(path)
+  if not val.ok:
+    statusFailed(kind, val.erro)
+    return
+  let mediaKind = if val.tipo == tmsVideo: 1 else: 0
+  let mime = val.mime
+  startTransfer(TransferJob(lane: tlFileUpload, path: path, mediaKind: mediaKind),
+    proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      if r.error.len > 0:
+        escreverLog("STATUS: upload falhou: " & r.error)
+        statusFailed(kind, t("Não foi possível enviar o arquivo do Status.", "Couldn't send the status file.", "No se pudo enviar el archivo del estado."))
+      else:
+        publishStatus(e, kind, codificarMensagemMidia(r.upload, mediaKind, mime, "", caption, getTime().toUnix()), audience))
+
+proc publishVoiceStatus(e: var Estado, kind, path: string, audience: seq[string]) =
+  ## Voz: o mesmo áudio .ogg Opus da mensagem de voz (duração e forma de onda), com a cor de fundo do Status.
+  var dados = ""
+  try: dados = readFile(path)
+  except CatchableError:
+    statusFailed(kind, t("Erro ao ler o áudio gravado.", "Couldn't read the recorded audio.", "No se pudo leer el audio grabado."))
+    return
+  if not ehOggOpus(dados):
+    statusFailed(kind, t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus."))
+    return
+  var segundos = 0
+  var onda = ""
+  metadadosVoz(dados, segundos, onda)
+  let (seconds, wave) = (segundos, onda)
+  startTransfer(TransferJob(lane: tlVoiceUpload, path: path, mediaKind: NEONIZE_MIDIA_AUDIO),
+    proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      if r.error.len > 0:
+        escreverLog("STATUS: upload da voz falhou: " & r.error)
+        statusFailed(kind, t("Não foi possível enviar o áudio do Status.", "Couldn't send the status audio.", "No se pudo enviar el audio del estado."))
+      else:
+        publishStatus(e, kind, codificarMensagemVoz(r.upload, seconds, wave, getTime().toUnix(),
+                                                    argbDeHex(COR_FUNDO_VOZ_STATUS)), audience))
+
+proc cmdPublicarStatus(e: var Estado, payload: string) =
+  ## Publica o Status para a lista de privacidade escolhida na tela.
+  var j: JsonNode
+  try: j = parseJson(payload)
+  except CatchableError: j = newJObject()
+  let kind = j{"tipo"}.getStr()
+  if e.modo != mConectado or not neonizeConectado():
+    statusFailed(kind, t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."))
+    return
+  let audience = destinatariosPrivacidade(j{"privacyMode"}.getStr(), strsJson(j{"contacts"}),
+                                          strsJson(j{"selectedContacts"}))
+  case kind
+  of "text":
+    publishStatus(e, kind, codificarStatusTexto(j{"text"}.getStr(), argbDeHex(j{"backgroundColor"}.getStr()),
+                                                COR_TEXTO_STATUS_ARGB, fonteWhatsApp(j{"font"}.getInt(0))), audience)
+  of "image", "video": publishMediaStatus(e, kind, j{"path"}.getStr(), j{"caption"}.getStr(), audience)
+  of "voice": publishVoiceStatus(e, kind, j{"path"}.getStr(), audience)
+  else: statusFailed(kind, t("Conteúdo do Status inválido.", "Invalid status content.", "Contenido del estado no válido."))
 
 proc cmdRemoverStatus(e: var Estado, statusId: string) =
   let sid = statusId.strip()
@@ -223,14 +233,17 @@ proc cmdResponderStatus(e: var Estado, payload: string) =
     enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "error", "statusId": statusId, "chatId": chatId, "message": msg}))
   if bruto.startsWith("\x02VOZ\x02"):
     let arq = bruto[5 .. ^1].strip()
-    let r = if e.modo == mConectado: enviarVozNeonize(e, chatId, arq) else: reOffline
-    try: removeFile(arq)
-    except Exception: discard
-    if r != reEnviada:
-      falha(if r == reOffline: t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp.") else: t("Não foi possível enviar a mensagem de voz para este status.", "Couldn't send the voice message to this status.", "No se pudo enviar el mensaje de voz a este estado."))
-      return
-    enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "success", "statusId": statusId, "chatId": chatId,
-      "message": t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado.")}))
+    let finish = proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+      try: removeFile(arq)
+      except Exception: discard
+      if r == reEnviada:
+        enviarEvento(EV_STATUS_RESPOSTA, $(%* {"status": "success", "statusId": statusId, "chatId": chatId,
+          "message": t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado.")}))
+      else:
+        falha(if r in {reOffline, reUnsent}: t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp.") else: t("Não foi possível enviar a mensagem de voz para este status.", "Couldn't send the voice message to this status.", "No se pudo enviar el mensaje de voz a este estado."))
+    let wanted = proc (e: Estado): bool {.closure, gcsafe.} = e.modo != mOciosa
+    let r = if e.modo == mConectado: sendVoice(e, chatId, arq, wanted, finish) else: reUnsent
+    if r != reUploading: finish(e, r)
     return
   if e.modo != mConectado:
     falha(t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp."))

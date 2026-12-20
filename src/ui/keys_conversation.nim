@@ -175,7 +175,7 @@ proc handleEscape*(key: KeyPress): KeyOutcome =
       # Esc on the message being sent or downloaded cancels the transfer (the partial file is deleted).
       let idx = selectedMessageIndex()
       if idx >= 0 and idx < shownMessages.len and messageProgressText(shownMessages[idx]).len > 0 and
-         cancelarTransferenciaAtual():
+         cancelTransferOfMessage(shownMessages[idx]):
         falar(t("Cancelando.", "Canceling.", "Cancelando."))
         return keyHandled
     if modoEnvio != meNormal:

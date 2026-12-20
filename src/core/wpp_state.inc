@@ -9,15 +9,19 @@ type
     fsNenhuma, fsFatal
 
   ResEnvio = enum
-    reEnviada, reOffline, reSemResposta, reFalhou
+    reEnviada, reOffline, reSemResposta, reFalhou, reUploading, reUnsent, reGiveUp
     ## reOffline: sem resposta e sem internet/servidor (pode ter saído: vira "incerta" e é conferida antes de reenviar).
     ## reSemResposta: estourou o tempo com internet e servidor no ar (confere uma vez; não reenvia).
+    ## reUploading: the file is being uploaded by another thread, which continues the sending.
+    ## reUnsent: no connection, and it is certain that nothing was sent.
+    ## reGiveUp: canceled, or a file that can never be sent: trying again makes no sense.
 
   Saida = object
     chave, chat, rotulo, payload: string
     cmd: int
     tentativaT: int64                ## unix da última tentativa (janela da conferência)
     incerta: bool                    ## a tentativa pode ter saído: conferir no servidor antes de reenviar
+    uploading: bool
     tentativas: int                  ## quantas vezes já tentou depois de uma falha dura (reFalhou/reSemResposta)
 
   VotoEsperando = object       ## voto que chegou antes da enquete estar guardada

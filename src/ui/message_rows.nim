@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import winutil, wppapi, message_tools, media_player, media_rules, video_title_fetcher, i18n
+import winutil, wppapi, media_transfers, message_tools, media_player, media_rules, video_title_fetcher, i18n
 import chat_windows, group_state, link_video_rows, media_state, open_chat_state
 
 var heldRows: seq[string]   ## messages whose row has a newer text, waiting for the selection or the focus to leave it
@@ -52,6 +52,10 @@ proc messageProgressText*(m: MsgUi): string =
   ## Texto de envio/download em andamento ("" se não há).
   if m.chave.len > 0 and mediaProgress.hasKey(m.chave): return mediaProgress[m.chave]
   if m.id.len > 0: return mediaProgress.getOrDefault(progressKey(m.id))
+
+proc cancelTransferOfMessage*(m: MsgUi): bool =
+  cancelTransferOf(proc (target: string): bool =
+    (m.chave.len > 0 and target == m.chave) or (m.id.len > 0 and progressKey(target) == progressKey(m.id)))
 
 proc fullRowText*(m: MsgUi): string =
   ## Text of the row, with what this screen knows about the message (rules in chat_message.nim).

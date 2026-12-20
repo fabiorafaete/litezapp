@@ -30,6 +30,9 @@ proc extensaoParaSalvar(mime, nomeOriginal: string): string =
 
 const MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
 
+proc openMedia(path: string) =
+  enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": path}}))
+
 proc cmdVisualizarMidia(e: var Estado, msgId: string) =
   ## Abre fotos e vídeos no visualizador padrão do Windows; o app só baixa o arquivo quando necessário.
   let id = msgId.strip()
@@ -39,19 +42,26 @@ proc cmdVisualizarMidia(e: var Estado, msgId: string) =
     let ext = splitFile(caminho).ext.toLowerAscii()
     if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".mov", ".m4v"]:
       caminho = ""
-  if caminho.len == 0:
-    var chatOut, mime, nomeArq, erro = ""
-    let rel = baixarMidiaParaCache(e, id, chatOut, mime, nomeArq, erro, pedidoUsuario = true)
-    if rel.len == 0:
-      enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia para visualizar.",
-                                                                 "Couldn't download this media to preview it.",
-                                                                 "No se pudo descargar este archivo para verlo.")))
-      return
-    if categoriaDoMime(mime) notin {cmImagem, cmVideo}:
+  if caminho.len > 0:
+    openMedia(caminho)
+    return
+  downloadToCache(e, id, tlFileDownload, true, proc (e: var Estado, path, mime, error: string) {.closure, gcsafe.} =
+    if path.len == 0:
+      enviarEvento(EV_ERRO, (if error.len > 0: error else: t("Não foi possível baixar esta mídia para visualizar.",
+                                                             "Couldn't download this media to preview it.",
+                                                             "No se pudo descargar este archivo para verlo.")))
+    elif categoriaDoMime(mime) notin {cmImagem, cmVideo}:
       enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y videos."))
-      return
-    caminho = caminhoAbsoluto(rel)
-  enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": caminho}}))
+    else: openMedia(caminhoAbsoluto(path)))
+
+proc saveFailed(folder: string) =
+  enviarEvento(EV_ERRO, t("Não foi possível salvar o arquivo na pasta ", "Couldn't save the file in the folder ",
+                          "No se pudo guardar el archivo en la carpeta ") & nomeDaPasta(folder) & ".")
+
+proc announceSaved(target: string) =
+  let folder = parentDir(target)
+  let rotulo = if folder == pastaDownloads(): t("Downloads", "Downloads", "Descargas") else: nomeDaPasta(folder)
+  enviarEvento(EV_ACAO_OK, t("Salvo na pasta ", "Saved in the folder ", "Guardado en la carpeta ") & rotulo & ": " & extractFilename(target))
 
 proc cmdSalvarMidia(e: var Estado, payload: string) =
   ## payload: msgId [SEP_CAMPO caminho completo escolhido na janela Salvar como]. Sem caminho (ou só uma
@@ -76,26 +86,29 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
     if origem.len > 0:
       if semExtensao: destino.add splitFile(origem).ext
       copyFile(origem, destino)
-    else:
-      var chatOut, mime, nomeOrig, erro = ""
-      let tmp = destino & ".part"
-      if not baixarMidiaPara(e, msgId, tmp, chatOut, mime, nomeOrig, erro, pedidoUsuario = true):
-        enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia.",
-                                                                 "Couldn't download this media.",
-                                                                 "No se pudo descargar este archivo.")))
-        return
-      if semExtensao: destino.add "." & extensaoParaSalvar(mime, nomeOrig)
-      if fileExists(destino): removeFile(destino)
-      moveFile(tmp, destino)
+      announceSaved(destino)
+      return
   except Exception:
-    try:
-      if fileExists(destino & ".part"): removeFile(destino & ".part")
-    except Exception: discard
-    enviarEvento(EV_ERRO, t("Não foi possível salvar o arquivo na pasta ", "Couldn't save the file in the folder ",
-                            "No se pudo guardar el archivo en la carpeta ") & nomeDaPasta(pasta) & ".")
+    saveFailed(pasta)
     return
-  let rotulo = if pasta == pastaDownloads(): t("Downloads", "Downloads", "Descargas") else: nomeDaPasta(pasta)
-  enviarEvento(EV_ACAO_OK, t("Salvo na pasta ", "Saved in the folder ", "Guardado en la carpeta ") & rotulo & ": " & extractFilename(destino))
+  let target = destino
+  let tmp = target & ".part"
+  downloadMedia(e, msgId, tmp, tlFileDownload, true,
+    proc (e: var Estado, ok: bool, chat, mime, fileName, error: string) {.closure, gcsafe.} =
+      if not ok:
+        enviarEvento(EV_ERRO, (if error.len > 0: error else: t("Não foi possível baixar esta mídia.",
+                                                               "Couldn't download this media.",
+                                                               "No se pudo descargar este archivo.")))
+        return
+      let final = if semExtensao: target & "." & extensaoParaSalvar(mime, fileName) else: target
+      try:
+        if fileExists(final): removeFile(final)
+        moveFile(tmp, final)
+        announceSaved(final)
+      except Exception:
+        try: removeFile(tmp)
+        except Exception: discard
+        saveFailed(pasta))
 
 proc meuNome(e: var Estado): string =
   if meuNomeWpp.len == 0:

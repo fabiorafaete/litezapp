@@ -336,15 +336,20 @@ proc apagarMensagemPorId*(chatId, msgId: string) =
         fim(st)
   hashesChat.del(chatId)
 
-proc chatsComTexto*(q: string, normalizar: proc (s: string): string {.nimcall, gcsafe.}): HashSet[string] =
+proc chatsComTexto*(q: string, normalizar: proc (s: string): string {.nimcall, gcsafe.},
+                   stop: proc (): bool = nil): HashSet[string] =
   ## Conversas com ao menos uma mensagem cujo texto (normalizado) contém `q` (já normalizado).
+  ## `stop`, asked from time to time, ends the reading early.
   ## UMA varredura sequencial da tabela, sem montar MsgInfo e sem uma consulta por conversa
   ## (antes: carregava todas as mensagens de todas as conversas, uma conversa por vez).
   result = initHashSet[string]()
   if q.len == 0: return
   let st = preparar("SELECT chat_id, texto FROM mensagens")
   try:
+    var read = 0
     while passo(st) == SQLITE_ROW:
+      inc read
+      if stop != nil and (read and 1023) == 0 and stop(): return
       let cid = col(st, 0)
       if cid in result: continue
       if q in normalizar(col(st, 1)): result.incl cid

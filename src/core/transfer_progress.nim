@@ -18,6 +18,11 @@ type
     n: int
     t, p: array[EST_MAX_AMOSTRAS, float]
 
+  TransferPhase* = enum tpPreparing, tpSending, tpFinishing   ## an upload never goes back to an earlier one
+
+proc uploadPhase*(done, total: int64): TransferPhase =
+  if done <= 0: tpPreparing elif done >= total: tpFinishing else: tpSending
+
 proc iniciarEstimador*(est: var Estimador, agora: float) =
   est = Estimador()
   est.inicio = agora

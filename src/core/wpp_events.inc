@@ -25,9 +25,11 @@ proc concluirReconexao(e: var Estado) =
     retomarConectado(e)
     if avisou: enviarEvento(EV_STATUS, t("Conexão com o WhatsApp restabelecida.", "Connection to WhatsApp restored.", "Conexión con WhatsApp restablecida."))
 
-proc saidaPronta(e: Estado): bool {.inline.} =
+proc nextOutgoing(e: Estado): int {.gcsafe.}   # wpp_outgoing.inc
+
+proc saidaPronta(e: Estado): bool =
   ## Há mensagem minha na fila de envio esperando a vez (não um reenvio adiado).
-  e.saidas.len > 0 and epochTime() >= e.saidaProx
+  e.saidas.len > 0 and epochTime() >= e.saidaProx and nextOutgoing(e) >= 0
 
 proc handleQrCode(e: var Estado, payload: string): bool =
   ## false: the session was lost, stop reading events.

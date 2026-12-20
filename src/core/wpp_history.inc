@@ -113,15 +113,14 @@ proc tickHistorico(e: var Estado) =
       if e.histAnunciar: reportDownloadStage(dsChatsDone)
     e.histPasso = epochTime() + 10.0
 
+proc sendSearchResult(query: string, found: seq[string]) {.nimcall, gcsafe.} =
+  enviarEvento(EV_BUSCA, query & SEP_GRUPO & found.join($SEP_REG))
+
 proc cmdBuscar(e: var Estado, payload: string) =
   let consulta = payload.strip()
   let q = normalizarBusca(consulta)
-  var achados: seq[string]
-  if q.len >= 2:
-    let casam = chatsComTexto(q, normalizarBusca)
-    for id in e.idsBusca:
-      if id in casam: achados.add id
-  enviarEvento(EV_BUSCA, consulta & SEP_GRUPO & achados.join($SEP_REG))
+  if q.len >= 2: startSearch(consulta, q, e.idsBusca, normalizarBusca, sendSearchResult)
+  else: sendSearchResult(consulta, @[])
 
 proc cmdMaisAntigas(e: var Estado) =
   if e.chatId.len == 0: return
@@ -190,7 +189,7 @@ proc tickMidias(e: var Estado) =
   if not baixarMidiasAuto():
     midiaFila.setLen(0)
     return
-  if e.modo != mConectado or e.syncPrimeira or not temInternet() or haComandoPendente(): return
+  if e.modo != mConectado or e.syncPrimeira or not temInternet() or haComandoPendente() or mediaDownloading: return
   let agora = epochTime()
   if e.conexaoSeq != midiaConexaoVista:
     midiaConexaoVista = e.conexaoSeq
@@ -218,17 +217,21 @@ proc tickMidias(e: var Estado) =
     if tamanhoMidiaBytes(item.id) > BOOT_MAX_BYTES_VOZ:
       midiaDesistidas.incl item.id      # áudio grande: só baixa quando a pessoa der play
       return
-    cmdBaixarAudio(e, item.id, true)    # grava, registra e avisa a interface (transcrição/fila de áudio)
-  else:
-    var chatOut, mime, nomeArq, erro = ""
-    discard baixarMidiaParaCache(e, item.id, chatOut, mime, nomeArq, erro)   # grava e registra
-  if not midiaJaNoCache(item.id):
-    if midiaExpirada(e, item.id): midiaDesistidas.incl item.id
-    inc midiaFalhasSeguidas
-  else: midiaFalhasSeguidas = 0
-  if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
-    midiaFila.setLen(0)                 # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
-    midiaPasso = epochTime() + 30.0
+  let voice = item.cat == cmVoz
+  let id = item.id
+  mediaDownloading = true
+  downloadToCache(e, id, (if voice: tlAudioDownload else: tlFileDownload), false,
+    proc (e: var Estado, path, mime, error: string) {.closure, gcsafe.} =
+      mediaDownloading = false
+      midiaPasso = epochTime() + 1.5
+      if voice: audioDownloaded(id, true, path, mime, error)   # avisa a interface (transcrição/fila de áudio)
+      if path.len == 0:
+        if midiaExpirada(e, id): midiaDesistidas.incl id
+        inc midiaFalhasSeguidas
+      else: midiaFalhasSeguidas = 0
+      if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
+        midiaFila.setLen(0)             # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
+        midiaPasso = epochTime() + 30.0)
 
 var
   etapaMidiaAtiva {.threadvar.}: bool
@@ -245,7 +248,7 @@ proc avisarEtapaDownload(e: var Estado) =
   if not e.histAnunciar and not (e.histFila.len > 0) and e.histIniciado and not etapaDownloadAvisada:
     etapaDownloadAvisada = true
     reportDownloadStage(dsChatsDone)
-  let midiaAtiva = baixarMidiasAuto() and midiaFila.len > 0
+  let midiaAtiva = baixarMidiasAuto() and (midiaFila.len > 0 or mediaDownloading)
   if midiaAtiva and not etapaMidiaAtiva:
     etapaMidiaAtiva = true
     reportDownloadStage(dsMediaStarted)

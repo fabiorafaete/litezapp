@@ -1,6 +1,6 @@
 import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
-import session_files, message_status, app_data, database, message_changes, media_storage, app_log, transfer_progress, mentions, contact_book_data, contact_rules
+import session_files, message_status, app_data, database, message_changes, media_storage, app_log, media_transfers, message_search, outgoing_rules, mentions, contact_book_data, contact_rules
 from config import baixarMidiasAuto
 from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
@@ -22,6 +22,7 @@ include "wpp_queues.inc"
 include "wpp_call_queue.inc"
 include "wpp_commands.inc"
 include "wpp_state.inc"
+include "wpp_transfers.inc"
 include "wpp_api.inc"
 include "wpp_chat_cache.inc"
 include "wpp_message_merge.inc"
@@ -44,7 +45,6 @@ include "wpp_receipts.inc"
 include "wpp_events.inc"
 include "wpp_session.inc"
 include "wpp_presence.inc"
-include "wpp_webhook.inc"
 include "wpp_ticks.inc"
 include "wpp_send.inc"
 include "wpp_download.inc"
@@ -72,6 +72,8 @@ proc cmdSair(e: var Estado) =
   finalizarChamadaForcada(e, t("A ligação foi encerrada porque a sessão foi desconectada.", "The call ended because the session was disconnected.", "La llamada finalizó porque la sesión se desconectó."))
   esquecerMemoriaChat()
   e.saidas.setLen(0)
+  forgetTransfers()
+  stopSearch()   # its connection would not let the database be deleted
   fixadasPorChat.clear()
   fixadasOcultas.clear()
   ultimoPayloadFix.clear()
@@ -150,11 +152,14 @@ proc threadWpp*() {.thread.} =
   while true:
     try:
       processarEventosNeonize(e)
+      finishTransfers(e)
       var k = 0
       var s = ""
       if proximoComando(k, s):
         case k
         of CMD_ENCERRAR:
+          forgetTransfers()
+          stopSearch()
           # Grava primeiro o que a DLL já recebeu (e confirmou ao WhatsApp); depois para o cliente.
           if e.modo != mLogin: guardarEventosAoEncerrar(e)
           if s == "1":

@@ -152,51 +152,24 @@ const LIMITE_COPIA_LOCAL = 64'i64 * 1024 * 1024   ## acima disso não duplica o 
 
 proc erroCancelado(erro: string): bool = "context canceled" in erro
 
-proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
-  ## Envio pela DLL: o arquivo é cifrado e enviado aos pedaços a partir do disco (até 2 GB), com progresso
-  ## na linha da mensagem. Foto acima de 16 MB e vídeo/áudio acima de 100 MB vão como documento.
-  let f = campos(payload, 5)
-  if f.len < 3: return reFalhou
-  let arq = f[2]
-  let nome = extractFilename(arq)
-  let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoryOf(arq)
-  let legenda = if f.len >= 5 and cat != CATEGORY_AUDIO: f[4] else: ""
-  var tam = 0'i64
-  try: tam = getFileSize(arq)
-  except Exception:
-    enviarEvento(EV_ERRO, t("Erro ao ler o arquivo ", "Error reading the file ", "Error al leer el archivo ") & nome & ".")
-    return reFalhou
-  if tam <= 0 or tam > MAX_DOCUMENT_BYTES:
-    enviarEvento(EV_ERRO, nome & (if tam <= 0: t(" está vazio.", " is empty.", " está vacío.")
-                                else: t(" excede o limite de 2 gigabytes do WhatsApp.", " exceeds WhatsApp's 2 GB limit.",
-                                        " supera el límite de 2 gigabytes de WhatsApp.")))
-    return reFalhou
-  if not neonizeTransfPorArquivo():
-    enviarEvento(EV_ERRO, t("Esta versão do Neonize não envia arquivos. Atualize a DLL da pasta bin.",
-                            "This version of Neonize can't send files. Update the DLL in the bin folder.",
-                            "Esta versión de Neonize no envía archivos. Actualiza la DLL de la carpeta bin."))
-    return reFalhou
-  if not goRodando or not neonizeConectado(): return reOffline
+type
+  SendDone = proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.}   ## r is never reUploading
+  StillWanted = proc (e: Estado): bool {.closure, gcsafe.}
+    ## false: while the file was being uploaded, the account was disconnected
 
-  let tipo = uploadKind(cat, tam)
-  let mime = if tipo == 3 and cat == CATEGORY_DOCUMENT: mimeForSending(arq, CATEGORY_DOCUMENT) else: mimeForSending(arq, cat)
-  enviarEvento(EV_PROGRESSO, t("Enviando ", "Sending ", "Enviando ") & nome & ", " & formatFileSize(tam) &
-               (if tipo == 3 and cat != CATEGORY_DOCUMENT: t(", como documento.", ", as a document.", ", como documento.") else: "."))
-  let alvo = if e.saidas.len > 0: e.saidas[0].chave else: ""
-  let tag = upIniciarTransferencia(false, alvo, tam)
-  var up: PbUploadRet
-  try: up = neonizeUploadArquivo(arq, tipo, tag)
-  finally: upEncerrarTransferencia()
-  if up.erro.len > 0:
-    if erroCancelado(up.erro):
+proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, cat, mime, legenda: string,
+                      tipo: int, tam: int64): ResEnvio =
+  ## The file is in the server: sends the message that points to it.
+  let nome = extractFilename(arq)
+  if uploadError.len > 0:
+    if erroCancelado(uploadError):
       enviarEvento(EV_ACAO_OK, t("Envio de " & nome & " cancelado.", "Sending " & nome & " was canceled.", "Envío de " & nome & " cancelado."))
-      return reFalhou
-    if not goRodando or not neonizeConectado() or not temInternet(): return reOffline
-    escreverLog("ANEXO: upload falhou (" & nome & "): " & up.erro)
+      return reGiveUp
+    if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
+    escreverLog("ANEXO: upload falhou (" & nome & "): " & uploadError)
     enviarEvento(EV_ERRO, t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & ".")
     return reFalhou
 
-  let chatNorm = normalizarJid(f[0])
   let msgBytes = codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix())
   let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
   if ret.erro.len > 0 or ret.id.len == 0:
@@ -212,6 +185,43 @@ proc cmdAnexo(e: var Estado, payload: string): ResEnvio =
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, nome & t(" enviado.", " sent.", " enviado."))
+
+proc sendFile(e: var Estado, payload, target: string, wanted: StillWanted, done: SendDone): ResEnvio =
+  ## Envio pela DLL: o arquivo é cifrado e enviado aos pedaços a partir do disco (até 2 GB), com progresso
+  ## na linha da mensagem. Foto acima de 16 MB e vídeo/áudio acima de 100 MB vão como documento.
+  ## reUploading: the upload started, and done is called after the message is sent or fails.
+  let f = campos(payload, 5)
+  if f.len < 3: return reFalhou
+  let arq = f[2]
+  let nome = extractFilename(arq)
+  let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoryOf(arq)
+  let legenda = if f.len >= 5 and cat != CATEGORY_AUDIO: f[4] else: ""
+  var tam = 0'i64
+  try: tam = getFileSize(arq)
+  except Exception:
+    enviarEvento(EV_ERRO, t("Erro ao ler o arquivo ", "Error reading the file ", "Error al leer el archivo ") & nome & ".")
+    return reFalhou
+  if tam <= 0 or tam > MAX_DOCUMENT_BYTES:
+    enviarEvento(EV_ERRO, nome & (if tam <= 0: t(" está vazio.", " is empty.", " está vacío.")
+                                else: t(" excede o limite de 2 gigabytes do WhatsApp.", " exceeds WhatsApp's 2 GB limit.",
+                                        " supera el límite de 2 gigabytes de WhatsApp.")))
+    return reGiveUp
+  if not neonizeTransfPorArquivo():
+    enviarEvento(EV_ERRO, t("Esta versão do Neonize não envia arquivos. Atualize a DLL da pasta bin.",
+                            "This version of Neonize can't send files. Update the DLL in the bin folder.",
+                            "Esta versión de Neonize no envía archivos. Actualiza la DLL de la carpeta bin."))
+    return reFalhou
+  if not goRodando or not neonizeConectado(): return reUnsent
+
+  let tipo = uploadKind(cat, tam)
+  let mime = if tipo == 3 and cat == CATEGORY_DOCUMENT: mimeForSending(arq, CATEGORY_DOCUMENT) else: mimeForSending(arq, cat)
+  enviarEvento(EV_PROGRESSO, t("Enviando ", "Sending ", "Enviando ") & nome & ", " & formatFileSize(tam) &
+               (if tipo == 3 and cat != CATEGORY_DOCUMENT: t(", como documento.", ", as a document.", ", como documento.") else: "."))
+  let chatNorm = normalizarJid(f[0])
+  startTransfer(TransferJob(lane: tlFileUpload, path: arq, mediaKind: tipo, target: target, total: tam),
+    proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      if wanted(e): done(e, sendUploadedFile(e, r.upload, r.error, chatNorm, arq, cat, mime, legenda, tipo, tam)))
+  reUploading
 
 proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   ## Duração e forma de onda (64 valores 0..100, como o WhatsApp mostra) a partir do próprio .ogg.
@@ -242,26 +252,12 @@ proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   finally:
     liberarPcmOpus(pcm.dados)
 
-proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
-  if not goRodando or not neonizeConectado(): return reOffline
-  var dados: string
-  try: dados = readFile(arq)
-  except Exception:
-    enviarEvento(EV_ERRO, t("Erro ao ler o áudio gravado.", "Error reading the recorded audio.", "Error al leer el audio grabado."))
+proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, onda: string, segundos: int): ResEnvio =
+  if uploadError.len > 0:
+    if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
+    escreverLog("VOZ: upload falhou: " & uploadError)
+    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & uploadError)
     return reFalhou
-  if not ehOggOpus(dados):
-    enviarEvento(EV_ERRO, t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus."))
-    return reFalhou
-  var segundos = 0
-  var onda = ""
-  metadadosVoz(dados, segundos, onda)
-  let up = neonizeUpload(dados, NEONIZE_MIDIA_AUDIO)
-  if up.erro.len > 0:
-    if not goRodando or not neonizeConectado() or not temInternet(): return reOffline
-    escreverLog("VOZ: upload falhou: " & up.erro)
-    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & up.erro)
-    return reFalhou
-  let chatNorm = normalizarJid(chatId)
   let msgBytes = codificarMensagemVoz(up, segundos, onda, getTime().toUnix())
   let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
   if ret.erro.len > 0 or ret.id.len == 0:
@@ -278,6 +274,27 @@ proc enviarVozNeonize(e: var Estado, chatId, arq: string): ResEnvio =
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado."))
+
+proc sendVoice(e: var Estado, chatId, arq: string, wanted: StillWanted, done: SendDone): ResEnvio =
+  ## Like sendFile, for a recorded voice message.
+  if not goRodando or not neonizeConectado(): return reUnsent
+  var dados: string
+  try: dados = readFile(arq)
+  except Exception:
+    enviarEvento(EV_ERRO, t("Erro ao ler o áudio gravado.", "Error reading the recorded audio.", "Error al leer el audio grabado."))
+    return reFalhou
+  if not ehOggOpus(dados):
+    enviarEvento(EV_ERRO, t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus."))
+    return reFalhou
+  var segundos = 0
+  var onda = ""
+  metadadosVoz(dados, segundos, onda)
+  let chatNorm = normalizarJid(chatId)
+  let (seconds, wave) = (segundos, onda)
+  startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, mediaKind: NEONIZE_MIDIA_AUDIO),
+    proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      if wanted(e): done(e, sendUploadedVoice(e, r.upload, r.error, chatNorm, arq, wave, seconds)))
+  reUploading
 
 proc cmdContatosEnviar(e: var Estado, payload: string) =
   ## payload: chatId SEP_CAMPO contatos (dígitos=nome, separados por SEP_REG). Vai numa mensagem só, com vCard.
@@ -306,13 +323,3 @@ proc cmdContatosEnviar(e: var Estado, payload: string) =
   discard registrarEnviada(e, chatNorm, mi,
     if lista.len == 1: t("Contato enviado.", "Contact sent.", "Contacto enviado.")
     else: $lista.len & t(" contatos enviados.", " contacts sent.", " contactos enviados."))
-
-proc cmdEnviarAudio(e: var Estado, payload: string): ResEnvio =
-  let f = campos(payload, 3)
-  if f.len < 3: return reFalhou
-  let arq = f[2]
-  result = enviarVozNeonize(e, f[0], arq)
-  # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
-  if result == reEnviada:
-    try: removeFile(arq)
-    except Exception: discard
