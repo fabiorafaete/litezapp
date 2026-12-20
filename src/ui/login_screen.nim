@@ -5,7 +5,31 @@ import std/strutils
 import accessibility, winutil, qr_view, wppapi, app_updater, config, i18n
 import main_screens, main_window_state, sync_progress
 
-proc backToLogin*(fala: string) =
+template WELCOME_TEXT*: string =
+  t("Boas-vindas ao LiteZapp!\r\n\r\n" &
+    "O LiteZapp é um aplicativo acessível para usar o WhatsApp no computador, com leitor de tela e teclado.\r\n\r\n" &
+    "Para começar, conecte a sua conta do WhatsApp. Pressione Tab e escolha uma das opções:\r\n" &
+    "Conectar por número de telefone: o LiteZapp gera um código para você digitar no celular.\r\n" &
+    "Conectar por QR Code: você aponta a câmera do celular para a tela.\r\n\r\n" &
+    "No celular, abra o WhatsApp e procure por Dispositivos conectados.\r\n\r\n" &
+    "Depois de conectar, pressione F1 para conhecer os atalhos de teclado.",
+    "Welcome to LiteZapp!\r\n\r\n" &
+    "LiteZapp is an accessible app for using WhatsApp on your computer, with a screen reader and the keyboard.\r\n\r\n" &
+    "To start, connect your WhatsApp account. Press Tab and choose one of the options:\r\n" &
+    "Connect with a phone number: LiteZapp generates a code for you to type on your phone.\r\n" &
+    "Connect with QR code: you point your phone camera at the screen.\r\n\r\n" &
+    "On your phone, open WhatsApp and look for Linked devices.\r\n\r\n" &
+    "After connecting, press F1 to learn the keyboard shortcuts.",
+    "¡Te damos la bienvenida a LiteZapp!\r\n\r\n" &
+    "LiteZapp es una aplicación accesible para usar WhatsApp en la computadora, con lector de pantalla y teclado.\r\n\r\n" &
+    "Para empezar, conecta tu cuenta de WhatsApp. Pulsa Tab y elige una de las opciones:\r\n" &
+    "Conectar con número de teléfono: LiteZapp genera un código para que lo escribas en el teléfono.\r\n" &
+    "Conectar con código QR: apuntas la cámara del teléfono a la pantalla.\r\n\r\n" &
+    "En el teléfono, abre WhatsApp y busca Dispositivos vinculados.\r\n\r\n" &
+    "Después de conectarte, pulsa F1 para conocer los atajos de teclado.")
+
+proc backToLogin*(fala: string, welcome = false) =
+  ## `welcome`: the focus starts on the welcome text instead of the first button.
   stopWindowStage()
   loadingSoundPlayed = false       # a próxima conta toca de novo os sons de carregar e de conversas prontas
   chatsSoundPlayed = false
@@ -21,7 +45,8 @@ proc backToLogin*(fala: string) =
   setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
     "Choose how to connect to WhatsApp.",
     "Elige cómo conectarte a WhatsApp."))
-  showScreen(tLogin, hwndBtnPhone, fala)
+  if welcome: discard SendMessageW(hwndEditWelcome, EM_SETSEL, 0, 0)
+  showScreen(tLogin, if welcome: hwndEditWelcome else: hwndBtnPhone, fala)
 
 proc startQrLogin*(forcar: bool) =
   qrAlreadyShown = false
@@ -86,6 +111,8 @@ proc applyLoginTexts*() =
     setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
       "Choose how to connect to WhatsApp.",
       "Elige cómo conectarte a WhatsApp."))
+  setWinText(hwndLblWelcome, t("Boas-vindas", "Welcome", "Bienvenida"))
+  setWinText(hwndEditWelcome, WELCOME_TEXT)
   setWinText(hwndBtnPhone, t("Conectar por número de telefone", "Connect with a phone number", "Conectar con número de teléfono"))
   setWinText(hwndBtnQr, t("Conectar por QR Code", "Connect with QR code", "Conectar con código QR"))
   setWinText(hwndBtnQrToPhone, t("Conectar por número", "Connect with a number", "Conectar con número"))
@@ -104,6 +131,13 @@ proc handleLoginKey*(msg: MSG, foco: HWND): bool =
   if msg.message == WM_KEYDOWN:
     if msg.wParam == VK_ESCAPE and app_updater.atualizacaoEmAndamento():
       app_updater.cancelarDownloadAtualizacao()
+    if foco == hwndEditWelcome:
+      # A multiline text does not leave with Tab by itself, and Esc in it would close the main window.
+      if msg.wParam == VK_TAB:
+        discard SetFocus(nextTabStop([hwndEditWelcome, hwndBtnPhone, hwndBtnQr], foco,
+                                     backwards = GetKeyState(VK_SHIFT) < 0))
+        return true
+      if msg.wParam == VK_ESCAPE or msg.wParam == VK_RETURN: return true
     if msg.wParam == VK_ESCAPE and (currentScreen == tQr or currentScreen == tNumero):
       enviarComando(CMD_CANCELAR)
       backToLogin(t("Cancelado.", "Cancelled.", "Cancelado."))

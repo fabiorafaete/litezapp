@@ -14,10 +14,12 @@ proc handleError*(s: string) =
 proc handleReady*() =
   ## The service is up and there is no session: asks for sign-in.
   if currentScreen in {tCarregando, tSync} or (currentScreen == tChat and offlineCache):
-    if currentScreen == tChat: clearChatState()
-    backToLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
-      "Sign-in required. Choose how to connect to WhatsApp.",
-      "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
+    if currentScreen == tChat:       # the saved chats were on the screen: the session was lost
+      clearChatState()
+      backToLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
+        "Sign-in required. Choose how to connect to WhatsApp.",
+        "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
+    else: backToLogin(WELCOME_TEXT, welcome = true)
     if escondido: restoreFromTray()      # precisa de login e ninguém está vendo a janela
 
 proc handleConnected*(s: string) =

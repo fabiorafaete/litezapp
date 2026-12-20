@@ -21,6 +21,7 @@ proc focusDescription(h: HWND): string =
   elif h == hwndTabs: currentTabName()
   elif isFilterButton(h): currentFilterName()
   elif h == hwndEditPhone: t("Número de telefone", "Phone number", "Número de teléfono")
+  elif h == hwndEditWelcome: getWinText(h)
   elif h == hwndEditNotice: t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & getWinText(h)
   elif h == hwndEditCode: t("Código: ", "Code: ", "Código: ") & soletrar(getWinText(h))
   else: getWinText(h)

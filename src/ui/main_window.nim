@@ -142,6 +142,10 @@ proc createMainControls(hInst: HINSTANCE) =
       0, 0, 0, 0, hwndMain, cast[HMENU](id), hInst, nil)
 
   hwndLblStatus = rotulo("Escolha como conectar ao WhatsApp.")
+  hwndLblWelcome = rotulo("Boas-vindas")   # name of the field below; applyLoginTexts sets the language
+  hwndEditWelcome = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
+    WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    0, 0, 0, 0, hwndMain, 0, hInst, nil)
   hwndBtnPhone = btn("Conectar por número de telefone", ID_BTN_PHONE)
   hwndBtnQr = btn("Conectar por QR Code", ID_BTN_QRCODE)
 
@@ -161,7 +165,7 @@ proc createMainControls(hInst: HINSTANCE) =
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
   hwndBtnAccept = btn("Aceitar", ID_BTN_ACCEPT)
 
-  for h in [hwndLblStatus, hwndBtnPhone, hwndBtnQr, hwndBtnQrToPhone, hwndLblPhone,
+  for h in [hwndLblStatus, hwndLblWelcome, hwndEditWelcome, hwndBtnPhone, hwndBtnQr, hwndBtnQrToPhone, hwndLblPhone,
             hwndEditPhone, hwndBtnGenerate, hwndLblCode, hwndEditCode, hwndBtnRepeat, hwndBtnBack, hwndLblNotice, hwndEditNotice, hwndBtnAccept]:
     setFont(h, hFontUI)
   applyLoginTexts()

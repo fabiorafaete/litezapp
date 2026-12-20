@@ -24,6 +24,7 @@ type
 
 var
   hwndMain*, hwndLblStatus*: HWND
+  hwndLblWelcome*, hwndEditWelcome*: HWND   ## welcome text of the sign-in screen, read-only
   hwndBtnPhone*, hwndBtnQr*: HWND
   hwndQrView*, hwndBtnQrToPhone*: HWND
   hwndLblPhone*, hwndEditPhone*, hwndBtnGenerate*, hwndLblCode*, hwndEditCode*, hwndBtnRepeat*, hwndBtnBack*: HWND

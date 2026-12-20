@@ -13,10 +13,12 @@ proc doLayout*(w, h: int) =
     mover(hwndLblStatus, 20, 20, w - 40, 80)
     mover(hwndProgress, 20, 110, w - 40, 32)
   of tLogin:
-    mover(hwndLblStatus, 20, 20, w - 40, 80)
+    mover(hwndLblStatus, 20, 10, w - 40, 56)
     let bw = 400
     let bh = 56
-    let y0 = max(120, (h - (bh * 2 + 20)) div 2)
+    let y0 = max(190, h - (bh * 2 + 20) - 20)
+    mover(hwndLblWelcome, 20, 70, w - 40, 28)
+    mover(hwndEditWelcome, 20, 100, w - 40, y0 - 120)
     mover(hwndBtnPhone, (w - bw) div 2, y0, bw, bh)
     mover(hwndBtnQr, (w - bw) div 2, y0 + bh + 20, bw, bh)
   of tQr:
@@ -45,13 +47,13 @@ proc doLayout*(w, h: int) =
     mover(hwndBtnAccept, (w - bw) div 2, h - 70, bw, 52)
 
 proc updateVisibility() =
-  let todos = @[hwndLblStatus, hwndBtnPhone, hwndBtnQr, hwndQrView, hwndBtnQrToPhone,
+  let todos = @[hwndLblStatus, hwndLblWelcome, hwndEditWelcome, hwndBtnPhone, hwndBtnQr, hwndQrView, hwndBtnQrToPhone,
                 hwndLblPhone, hwndEditPhone, hwndBtnGenerate, hwndLblCode, hwndEditCode, hwndBtnRepeat,
                 hwndBtnBack, hwndLblNotice, hwndEditNotice, hwndBtnAccept, hwndProgress] & chatScreenControls()
   let ativos = case currentScreen
     of tCarregando: @[hwndLblStatus]
     of tSync: @[hwndLblStatus, hwndProgress]
-    of tLogin: @[hwndLblStatus, hwndBtnPhone, hwndBtnQr]
+    of tLogin: @[hwndLblStatus, hwndLblWelcome, hwndEditWelcome, hwndBtnPhone, hwndBtnQr]
     of tQr: @[hwndLblStatus, hwndQrView, hwndBtnQrToPhone, hwndBtnBack]
     of tNumero: @[hwndLblStatus, hwndLblPhone, hwndEditPhone, hwndBtnGenerate, hwndLblCode,
                   hwndEditCode, hwndBtnRepeat, hwndBtnBack]
