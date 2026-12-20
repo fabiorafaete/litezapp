@@ -3,7 +3,7 @@
 import winim/lean
 import chat_menus, chat_menu_actions, chat_list, calls_tab, call_log
 import channel_screen, chat_contact, chat_list_state, chat_list_view, chat_tab_info, chat_windows,
-  contact_info, group_creation, message_lists, open_chat_state, whatsapp_links_screen
+  chat_selection, contact_info, group_creation, message_lists, open_chat_state, whatsapp_links_screen
 
 proc openListMenu*() =
   ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
@@ -26,6 +26,7 @@ proc applyChatEffect*(info: ConversaInfo, ef: EfeitoConv) =
   let i = chats.find(info.id)
   if i < 0: return
   let linhaAntes = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+  if ef.mudouSil or ef.mudouFix or ef.mudouArq: lastChatsPayload = ""   # the core may answer with the earlier state
   if ef.mudouSil: chats[i].mutedUntil = ef.silAte
   if ef.mudouFix: chats[i].pinned = ef.fix
   if ef.mudouArq: chats[i].archived = ef.arq
@@ -40,6 +41,10 @@ proc openChatMenu*() =
   ## Tecla Aplicação numa conversa da lista: dados, bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
   if channelsTabActive():
     selectedChannelMenu()
+    return
+  if chatMarks.len > 0:
+    openMarkedChatsMenu()
+    discard SetFocus(hwndChatList)
     return
   let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= visibleChats.len: return

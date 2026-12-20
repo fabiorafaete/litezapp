@@ -4,7 +4,7 @@ import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, attachments, status_data, status_sync, chat_list, calls_tab,
   call_log, whatsapp_link_dialog, i18n, shortcut_rules
-import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view,
+import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view, chat_selection,
   chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press, message_history, message_rows,
   open_chat_state, pinned_messages, voice_playback
 
@@ -79,6 +79,24 @@ proc handleTabActionButton*(key: KeyPress): KeyOutcome =
       if not key.repeated:
         if key.focus == hwndBtnCreateLink: openCreateLink() else: openNewStatus()
       return keyHandled
+  keyNotMine
+
+proc handleChatMarks*(key: KeyPress): KeyOutcome =
+  ## Marks chats in the list. While any is marked, Space marks too; Enter still opens the chat.
+  if key.focus != hwndChatList: return keyNotMine
+  if key.asks(saMarkChat) or (key.wParam == VK_SPACE and key.activates and chatMarks.len > 0):
+    if not key.repeated: markFocusedChat()
+    return keyHandled
+  if key.asks(saMarkAll):
+    if not key.repeated: markAllChats()
+    return keyHandled
+  let target = key.rangeTarget(hwndChatList)
+  if target >= 0 and tabIndex() in [TAB_CHATS, TAB_ARCHIVED]:    # in the other tabs they only move
+    extendChatMarks(target)
+    return keyHandled
+  if key.wParam == VK_ESCAPE and chatMarks.len > 0 and not key.ctrl and not key.alt and not key.shift:
+    cancelChatMarks()
+    return keyHandled
   keyNotMine
 
 proc handleChatList*(key: KeyPress): KeyOutcome =

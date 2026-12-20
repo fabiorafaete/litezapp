@@ -3,7 +3,8 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em chat_menu_actions.nim.
 ## O popup é o mesmo das mensagens (message_popup.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
-import accessibility, winutil, message_popup, chat_menu_actions, group_rules, question_dialog, i18n
+from std/times import epochTime
+import accessibility, winutil, chat_list, chat_batches, message_popup, chat_menu_actions, group_rules, question_dialog, i18n
 
 const
   BASE_LISTA = 3000
@@ -11,6 +12,7 @@ const
   BASE_SILENCIO = 3200
   BASE_MAIS_OPCOES = 3300
   BASE_TEMPORARIAS = 3400
+  BASE_MARKED = 3500
 
 proc rotuloLista(a: AcaoLista): string =
   case a
@@ -110,16 +112,20 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 
-proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false, saiDoGrupo = false): bool =
+proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false, saiDoGrupo = false,
+                      count = 1, gruposMantidos = 0): bool =
   ## Diálogo "Limpar conversa" (ou "Apagar conversa", com apagar = true), como no WhatsApp: pergunta, campo
   ## "Informação", caixa "apagar também as mídias" (desmarcada), botões Limpar/Apagar e Cancelar. Tab percorre
-  ## campo -> caixa -> botão -> Cancelar. Esc cancela.
+  ## campo -> caixa -> botão -> Cancelar. Esc cancela. `count` > 1: as conversas marcadas na lista.
+  let several = count > 1 or nome.len == 0
   const
     ID_LIMP_CHK    = 7002
     ID_LIMP_OK     = 7003
     ID_LIMP_CANCEL = 7004
   apagarMidias = false
-  let titulo = if apagar: t("Apagar conversa", "Delete chat", "Eliminar chat")
+  let titulo = if several and apagar: t("Apagar conversas", "Delete chats", "Eliminar chats")
+               elif several: t("Limpar conversas", "Clear chats", "Vaciar chats")
+               elif apagar: t("Apagar conversa", "Delete chat", "Eliminar chat")
                else: t("Limpar conversa", "Clear chat", "Vaciar chat")
   let dlg = criarDialogoModal(pai, titulo, 460, 290)
   if dlg == 0: return false
@@ -127,13 +133,24 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  let pergunta = if apagar and saiDoGrupo:
+  let pergunta = if several:
+                   (if apagar: t("Apagar ", "Delete ", "¿Eliminar ") else: t("Limpar ", "Clear ", "¿Vaciar ")) & chatsText(count) & "?"
+                 elif apagar and saiDoGrupo:
                    t("Sair e apagar o grupo ", "Leave and delete the group ", "¿Salir y eliminar el grupo ") & nome & "?"
                  elif apagar:
                    t("Apagar a conversa com ", "Delete the chat with ", "¿Eliminar el chat con ") & nome & "?"
                  else:
                    t("Limpar a conversa com ", "Clear the chat with ", "¿Vaciar el chat con ") & nome & "?"
-  let informacao = if apagar and saiDoGrupo:
+  let informacao = if several and apagar:
+                     t("Elas saem da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                       "They leave the chat list and all messages will be deleted from this device and from WhatsApp.",
+                       "Desaparecen de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.") &
+                     (if gruposMantidos > 0:
+                        t(" Os grupos de que você participa ficam como estão: para apagar um grupo, saia dele primeiro.",
+                          " The groups you're in stay as they are: to delete a group, leave it first.",
+                          " Los grupos de los que formas parte quedan como están: para eliminar un grupo, sal de él primero.")
+                      else: "")
+                   elif apagar and saiDoGrupo:
                      t("Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
                        "You will leave the group, it leaves the chat list, and all messages will be deleted from this device and from WhatsApp.",
                        "Saldrás del grupo, desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
@@ -146,7 +163,8 @@ proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = 
                        "All messages will be deleted from this device and from WhatsApp.",
                        "Todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
   let campo = addQuestionText(dlg, pergunta, informacao, cw - 24, 64, font)
-  let chk = mkCheck(dlg, t("Apagar também as mídias desta conversa", "Also delete media from this chat", "Eliminar también los archivos de este chat"),
+  let chk = mkCheck(dlg, (if several: t("Apagar também as mídias destas conversas", "Also delete media from these chats", "Eliminar también los archivos de estos chats")
+                          else: t("Apagar também as mídias desta conversa", "Also delete media from this chat", "Eliminar también los archivos de este chat")),
     12, 148, cw - 24, 26, ID_LIMP_CHK, false, font)
   let btnLimpar = criarControleDlg(dlg, "BUTTON", (if apagar: t("Apagar", "Delete", "Eliminar") else: t("Limpar", "Clear", "Vaciar")),
     WS_TABSTOP or BS_PUSHBUTTON, 12, 188, (cw - 36) div 2, 36, ID_LIMP_OK, font)
@@ -268,6 +286,45 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
   if cmd > BASE_CONV and cmd <= BASE_CONV + ord(high(AcaoConversa)):
     return AcaoConversa(cmd - BASE_CONV)
   acNenhuma
+
+proc markedLabel(a: ChatsAction): string =
+  case a
+  of caArchive: t("Arquivar", "Archive", "Archivar")
+  of caUnarchive: t("Desarquivar", "Unarchive", "Desarchivar")
+  of caPin: t("Fixar conversas", "Pin chats", "Fijar chats")
+  of caUnpin: t("Desafixar conversas", "Unpin chats", "Dejar de fijar los chats")
+  of caMute: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones")
+  of caUnmute: t("Ativar notificações", "Turn on notifications", "Activar notificaciones")
+  of caRead: t("Marcar como lidas", "Mark as read", "Marcar como leídos")
+  of caUnread: t("Marcar como não lidas", "Mark as unread", "Marcar como no leídos")
+  of caLock: t("Trancar conversas", "Lock chats", "Bloquear chats")
+  of caUnlock: t("Destrancar conversas", "Unlock chats", "Desbloquear chats")
+  of caClear: t("Limpar conversas", "Clear chats", "Vaciar chats")
+  of caDelete: t("Apagar conversas", "Delete chats", "Eliminar chats")
+  of caNone: ""
+
+proc chooseMarkedAction*(pai: HWND, marked: openArray[Chat], duracao: var DuracaoSilencio): ChatsAction =
+  ## Menu of the chats marked in the list. Only what changes at least one of them; Esc = caNone.
+  duracao = dsNenhuma
+  let hMenu = CreatePopupMenu()
+  let title = if marked.len == 1: t("1 conversa selecionada", "1 chat selected", "1 chat seleccionado")
+              else: $marked.len & t(" conversas selecionadas", " chats selected", " chats seleccionados")
+  adicionarCabecalho(hMenu, title)
+  for a in actionsFor(marked, int64(epochTime())):
+    if a == caMute:
+      let hSub = CreatePopupMenu()
+      for d in [ds8Horas, ds1Semana, dsSempre]:
+        discard AppendMenuW(hSub, MF_STRING, (BASE_SILENCIO + ord(d)).UINT_PTR, rotuloDuracao(d))
+      discard AppendMenuW(hMenu, MF_POPUP, cast[UINT_PTR](hSub), markedLabel(a))
+    else:
+      discard AppendMenuW(hMenu, MF_STRING, (BASE_MARKED + ord(a)).UINT_PTR, markedLabel(a))
+  falar(t("Opções. ", "Options. ", "Opciones. ") & title & ".")
+  let cmd = mostrarPopup(pai, hMenu)
+  if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
+    duracao = DuracaoSilencio(cmd - BASE_SILENCIO)
+    return caMute
+  if cmd > BASE_MARKED and cmd <= BASE_MARKED + ord(high(ChatsAction)): return ChatsAction(cmd - BASE_MARKED)
+  caNone
 
 proc escolherAcaoMaisOpcoes*(pai, ancora: HWND, info: ConversaInfo, propria: bool, grupo: GrupoPerfilUI,
                              duracao: var DuracaoSilencio, temporaria: var DuracaoTemporaria): AcaoMaisOpcoes =

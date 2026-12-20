@@ -1,7 +1,7 @@
 ## The chat list: every chat, what is on screen and the current search.
 
 import winim/lean
-import contact_rules, chat_list
+import contact_rules, chat_list, list_marks
 
 var
   firstChatsLoad* = true
@@ -14,6 +14,9 @@ var
                                  ## (>= chats.len: contato sem conversa achado na pesquisa, em searchContacts)
   searchContacts*: seq[ItemContatoUi]   ## contatos sem conversa que casam com a pesquisa atual
   searchIds*: seq[string]          ## conversas achadas pelo conteúdo das mensagens
+  chatMarks*: seq[string]        ## ids of the chats marked to act on several at once
+  chatRange*: MarkRange          ## the ones being marked with Shift
+  marksListKey* = -1             ## tab, filter and locked chats where they were marked
   announceSearch* = false
   lastChatsPayload* = ""
   lastFilterTab* = -1

@@ -40,6 +40,18 @@ proc activates*(key: KeyPress): bool =
   ## Enter or Space on an item of a list. Space counts only by itself: with Ctrl it marks messages.
   key.wParam == VK_RETURN or (key.wParam == VK_SPACE and not key.ctrl and not key.alt and not key.shift)
 
+proc rangeTarget*(key: KeyPress, list: HWND): int =
+  ## Shift with Up, Down, Home or End on a list: the row to go to, which may be past the ends. -1 = not one of those.
+  if not key.shift or key.ctrl or key.alt: return -1
+  let row = SendMessageW(list, LB_GETCURSEL, 0, 0).int
+  if row < 0: return -1
+  case key.wParam.int
+  of VK_UP: max(0, row - 1)
+  of VK_DOWN: row + 1
+  of VK_HOME: 0
+  of VK_END: SendMessageW(list, LB_GETCOUNT, 0, 0).int
+  else: -1
+
 proc heldAfterFocusMoved*(key: int, control: HWND, repeated, inMenu: bool): bool =
   ## Enter or Space still held down after it opened a chat, a window or a menu item. The control that received the
   ## focus did not ask for that key: there it would type spaces, send the draft or press a button.

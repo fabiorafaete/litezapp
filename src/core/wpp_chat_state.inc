@@ -5,7 +5,6 @@
 # conversa nunca foi mexida aqui vale o que o servidor informou (srvArquivadas / srvFixadas / srvSilencio).
 # Exceção: o silêncio (convSil) vale só até o servidor confirmar o mesmo estado; depois vale o servidor (conciliarSilencio).
 
-const LIMITE_CONV_FIXADAS = 3     ## como no WhatsApp: até 3 conversas fixadas
 
 proc agoraConv(): int64 = int64(epochTime())
 
@@ -181,19 +180,36 @@ proc reenviarListaChats(e: var Estado) =
 
 proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] {.gcsafe.}
 
+proc sendStatePatches[T](e: Estado, targets: seq[T], label: string,
+                         encode: proc (part: seq[T]): string {.gcsafe.}): seq[bool] =
+  ## Tells WhatsApp about the change of several chats. Says which ones it accepted; none without a connection.
+  if e.modo != mConectado: return newSeq[bool](targets.len)
+  sendInParts(targets, proc (part: seq[T]): string {.gcsafe.} =
+    result = neonizeSendAppState(encode(part))
+    if result.len > 0: escreverLog(label & " (" & $part.len & "): " & result))
+
+proc patchJids(e: var Estado, ids: seq[string]): seq[string] =
+  for id in ids: result.add jidsAppStateConversa(e, id).patch
+
 proc cmdTrancarConversa(e: var Estado, payload: string) =
   ## Vale aqui na hora e vai ao WhatsApp pelo patch "lock": o celular e os outros aparelhos também trancam.
   ## Se o envio falhar, a conversa continua trancada (ou destrancada) neste computador.
   let f = payload.split(SEP_CAMPO)
-  if f.len < 2 or f[0].len == 0: return
+  if f.len < 2: return
+  let ids = chatIdsOf(f[0])
+  if ids.len == 0: return
   let trancar = f[1] == "1"
-  if definirTrancada(e, f[0], trancar): reenviarListaChats(e)
-  var noWhatsapp = false
-  if e.modo == mConectado:
-    let jids = jidsAppStateConversa(e, f[0])
-    let err = neonizeSendAppState(codificarPatchTrancar(jids.patch, trancar, int64(epochTime() * 1000.0)))
-    noWhatsapp = err.len == 0
-    if not noWhatsapp: escreverLog("TRANCAR (" & jids.patch & "): " & err)
+  var changed = false
+  for id in ids:
+    if definirTrancada(e, id, trancar): changed = true
+  if changed: reenviarListaChats(e)
+  let nowMs = int64(epochTime() * 1000.0)
+  let accepted = sendStatePatches(e, patchJids(e, ids), "TRANCAR",
+    proc (part: seq[string]): string {.gcsafe.} = encodeLockPatch(part, trancar, nowMs))
+  if ids.len > 1:
+    enviarEvento(EV_ACAO_OK, doneText((if trancar: caLock else: caUnlock), ids.len) & whereText(accepted))
+    return
+  let noWhatsapp = accepted[0]
   let aviso =
     if trancar and noWhatsapp:
       t("Conversa trancada. Ela fica em Conversas trancadas, no topo da lista.",

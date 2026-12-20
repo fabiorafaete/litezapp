@@ -50,20 +50,25 @@ proc valorPinConversa(fixar: bool, agoraMs: int64): string =
   addI64(result, 1, agoraMs)
   addMsgField(result, 5, act)
 
-proc codificarPatchArquivar*(chatJid: string, arquivar: bool, lastMsgId: string, lastFromMe: bool,
-                             lastParticipantJid: string, lastMsgTsSec: int64, agoraMs: int64): string =
-  ## appstate.BuildArchive (whatsmeow): REGULAR_LOW, ["archive", jid] versão 3 com archiveChatAction (17)
-  ## {1 archived, 2 messageRange}; arquivar também desafixa (["pin_v1", jid], como no WhatsApp).
-  let chatWa = jidParaWhatsAppString(chatJid)
-  var act = ""
-  addBool(act, 1, arquivar)
-  addMsgField(act, 2, codificarIntervaloMsgs(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec))
-  var val = ""
-  addI64(val, 1, agoraMs)
-  addMsgField(val, 17, act)
-  var muts: seq[MutacaoApp] = @[(@["archive", chatWa], 3'i32, val)]
-  if arquivar: muts.add((@["pin_v1", chatWa], 5'i32, valorPinConversa(false, agoraMs)))
-  codificarPatchInfoN(3'i32, muts, agoraMs)
+type
+  ReadTarget* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string, lastMsgTsSec: int64]
+    ## The chat and its last message, which WhatsApp asks for.
+
+proc encodeArchivePatch*(chats: openArray[ReadTarget], archive: bool, nowMs: int64): string =
+  ## appstate.BuildArchive (whatsmeow): REGULAR_LOW (3), ["archive", jid], version 3, archiveChatAction (17)
+  ## {1 archived, 2 messageRange}. Archiving also unpins (["pin_v1", jid]), as in WhatsApp.
+  var muts: seq[MutacaoApp]
+  for c in chats:
+    let chatWa = jidParaWhatsAppString(c.chatJid)
+    var act = ""
+    addBool(act, 1, archive)
+    addMsgField(act, 2, codificarIntervaloMsgs(c.chatJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid, c.lastMsgTsSec))
+    var val = ""
+    addI64(val, 1, nowMs)
+    addMsgField(val, 17, act)
+    muts.add((@["archive", chatWa], 3'i32, val))
+    if archive: muts.add((@["pin_v1", chatWa], 5'i32, valorPinConversa(false, nowMs)))
+  codificarPatchInfoN(3'i32, muts, nowMs)
 
 type
   ConversaParaLimpar* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string,
@@ -141,27 +146,28 @@ proc silencioDeMuteAction*(muted: bool, muteEndMs: int64): int64 =
   elif muteEndMs > 0: muteEndMs div 1000
   else: -1'i64
 
-proc codificarPatchSilenciar*(chatJid: string, silencio: int64, agoraMs: int64): string =
-  ## PatchInfo de appstate.BuildMute (whatsmeow): REGULAR_HIGH (4), índice ["mute", jid], versão 2,
-  ## SyncActionValue.muteAction (4) {1 muted, 2 muteEndTimestamp em ms; -1 = para sempre}.
-  var act = ""
-  addBool(act, 1, silencio != 0)
-  if silencio != 0:
-    addI64(act, 2, (if silencio < 0: -1'i64 else: silencio * 1000))
-  var val = ""
-  addI64(val, 1, agoraMs)
-  addMsgField(val, 4, act)
-  codificarPatchInfo(4'i32, @["mute", jidParaWhatsAppString(chatJid)], 2'i32, val, agoraMs)
+proc sameForAll(index: string, chats: openArray[string], version: int32, value: string): seq[MutacaoApp] =
+  for c in chats: result.add((@[index, jidParaWhatsAppString(c)], version, value))
 
-proc codificarPatchTrancar*(chatJid: string, trancar: bool, agoraMs: int64): string =
-  ## Trancar conversa (WAWebLockChatSync): REGULAR_LOW (3), índice ["lock", jid], versão 7,
-  ## SyncActionValue {1 timestamp, 50 lockChatAction {1 locked}}.
+proc encodeMutePatch*(chats: openArray[string], until, nowMs: int64): string =
+  ## appstate.BuildMute (whatsmeow): REGULAR_HIGH (4), ["mute", jid], version 2, muteAction (4)
+  ## {1 muted, 2 muteEndTimestamp in ms; -1 = always}. `until`: 0 = not muted, -1 = always, otherwise Unix seconds.
   var act = ""
-  addBool(act, 1, trancar)
+  addBool(act, 1, until != 0)
+  if until != 0: addI64(act, 2, (if until < 0: -1'i64 else: until * 1000))
   var val = ""
-  addI64(val, 1, agoraMs)
+  addI64(val, 1, nowMs)
+  addMsgField(val, 4, act)
+  codificarPatchInfoN(4'i32, sameForAll("mute", chats, 2, val), nowMs)
+
+proc encodeLockPatch*(chats: openArray[string], lock: bool, nowMs: int64): string =
+  ## WAWebLockChatSync: REGULAR_LOW (3), ["lock", jid], version 7, SyncActionValue {1 timestamp, 50 lockChatAction {1 locked}}.
+  var act = ""
+  addBool(act, 1, lock)
+  var val = ""
+  addI64(val, 1, nowMs)
   addMsgField(val, 50, act)
-  codificarPatchInfo(3'i32, @["lock", jidParaWhatsAppString(chatJid)], 7'i32, val, agoraMs)
+  codificarPatchInfoN(3'i32, sameForAll("lock", chats, 7, val), nowMs)
 
 proc decodificarTravaAppState*(buf: string): tuple[ok: bool, jid: string, trancada: bool] =
   ## Evento AppState (55) da Neonize: 1 = índice (repetido), 2 = SyncActionValue. Só interessa o
@@ -246,17 +252,13 @@ proc decodificarCodigoTrancadasAppState*(buf: string): tuple[ok: bool, codigo: s
     if campo == 2 and wt == 2: result.codigo = lerSlice(ajustes, pos)
     else: pularCampo(ajustes, pos, wt)
 
-proc codificarPatchFixarConversa*(chatJid: string, fixar: bool, agoraMs: int64): string =
-  ## PatchInfo de appstate.BuildPin (whatsmeow): REGULAR_LOW (3), índice ["pin_v1", jid], versão 5,
-  ## SyncActionValue.pinAction (5) {pinned}.
-  codificarPatchInfo(3'i32, @["pin_v1", jidParaWhatsAppString(chatJid)], 5'i32,
-                     valorPinConversa(fixar, agoraMs), agoraMs)
+proc encodePinPatch*(chats: openArray[string], pin: bool, nowMs: int64): string =
+  ## appstate.BuildPin (whatsmeow): REGULAR_LOW (3), ["pin_v1", jid], version 5, pinAction (5) {pinned}.
+  codificarPatchInfoN(3'i32, sameForAll("pin_v1", chats, 5, valorPinConversa(pin, nowMs)), nowMs)
 
 type
   StarTarget* = tuple[msgId: string, fromMe: bool, participant: string]
     ## `participant`: who sent it, only in groups and only when it is not mine.
-  ReadTarget* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string, lastMsgTsSec: int64]
-    ## The chat and its last message, which WhatsApp asks for.
 
 proc encodeStarPatch*(chatJid: string, messages: openArray[StarTarget], starred: bool, nowMs: int64): string =
   ## appstate.BuildStar (whatsmeow): REGULAR_HIGH (4), ["star", chat, id, fromMe, sender or "0"], version 2,

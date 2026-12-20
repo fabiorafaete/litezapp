@@ -7,7 +7,7 @@
 ## As ações de grupo e de dados do contato que vão ao servidor ficam em group_actions.nim.
 import winim/lean
 import std/[strutils, times, sets]
-import accessibility, wppapi, group_rules, meta_ai_rules, group_actions, i18n, config_rules, question_dialog
+import accessibility, wppapi, group_rules, meta_ai_rules, group_actions, i18n, config_rules, question_dialog, chat_batches
 
 type
   ConversaInfo* = object
@@ -126,8 +126,6 @@ proc alternarBloqueioContato*(pai: HWND, jid, nome: string) =
 proc estaBloqueado*(info: ConversaInfo): bool = contatoBloqueado(info.id)
 proc estaFixadaConv*(info: ConversaInfo): bool = info.fixada
 
-const LIMITE_CONVERSAS_FIXADAS* = 3
-
 proc podeAdicionarMembros*(info: ConversaInfo): bool =
   ## Grupo em que você participa e tem permissão para adicionar (administrador, ou o grupo deixa todos).
   info.grupo and info.grupoFlags notin ["0", "2"]
@@ -192,10 +190,8 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     result = EfeitoConv(mudouArq: true, arq: novo, mudouFix: novo and info.fixada, fix: false)
   of acFixar:
     let novo = not estaFixadaConv(info)
-    if novo and info.totalFixadas >= LIMITE_CONVERSAS_FIXADAS:
-      falar(t("Você só pode fixar até 3 conversas. Desafixe uma antes.",
-        "You can pin up to 3 chats. Unpin one first.",
-        "Solo puedes fijar hasta 3 chats. Quita uno antes."))
+    let problem = if novo: pinProblem(info.totalFixadas, 1) else: ""
+    if problem.len > 0: falar(problem)
     else:
       enviarComando(CMD_FIXAR_CONVERSA, dadosComando(info, (if novo: "1" else: "0")))
       result = EfeitoConv(mudouFix: true, fix: novo)

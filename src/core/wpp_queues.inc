@@ -37,10 +37,10 @@ const
   CMD_CHAMADA_MUDO*   = 33   ## id SEP_CAMPO "1" (desativar o microfone) / "0" (ativar)
   CMD_CHAMADA_CAMERA* = 34   ## id SEP_CAMPO "1" ligar / "0" desligar / "a" aceitar o vídeo do outro SEP_CAMPO ligação já é de vídeo(1/0)
   CMD_CHAMADA_RECUSAR_OUTRA* = 35   ## (interno) id de uma 2ª ligação a recusar
-  CMD_ARQUIVAR*       = 36   ## chatId, grupo(1/0), arquivar(1/0)
-  CMD_SILENCIAR*      = 37   ## chatId, grupo(1/0), até quando (0 = ativar; -1 = sempre; senão segundos Unix)
-  CMD_LIMPAR_CONVERSA* = 38  ## chatId, grupo(1/0), apagar mídias(1/0)
-  CMD_FIXAR_CONVERSA* = 39   ## chatId, grupo(1/0), fixar(1/0)
+  CMD_ARQUIVAR*       = 36   ## ids separated by commas, grupo(1/0), arquivar(1/0)
+  CMD_SILENCIAR*      = 37   ## ids separated by commas, grupo(1/0), até quando (0 = ativar; -1 = sempre; senão segundos Unix)
+  CMD_LIMPAR_CONVERSA* = 38  ## ids separated by commas, grupo(1/0), apagar mídias(1/0)
+  CMD_FIXAR_CONVERSA* = 39   ## ids separated by commas, grupo(1/0), fixar(1/0)
   CMD_SAIR_GRUPO*     = 40   ## chatId do grupo
   CMD_ADD_MEMBROS*    = 41   ## chatId do grupo, números separados por vírgula
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM";
@@ -59,7 +59,7 @@ const
   CMD_REAGIR_STATUS*   = 55 ## chatId SEP_CAMPO statusId SEP_CAMPO emoji SEP_CAMPO contato SEP_CAMPO previa
   CMD_MARCAR_REPRODUZIDO* = 56 ## chatId SEP_CAMPO msgId: envia recibo played / played-self ao reproduzir voz
   CMD_BLOQUEAR*        = 57 ## jid SEP_CAMPO bloquear(1/0)
-  CMD_APAGAR_CONVERSA* = 58 ## chatId, grupo(1/0), apagar mídias(1/0)
+  CMD_APAGAR_CONVERSA* = 58 ## ids separated by commas, grupo(1/0), apagar mídias(1/0)
   CMD_GRUPO_NOME*      = 59 ## grupo SEP_CAMPO novo nome
   CMD_GRUPO_DESCRICAO* = 60 ## grupo SEP_CAMPO nova descrição (vazia = apagar)
   CMD_GRUPO_MEMBRO*    = 61 ## grupo SEP_CAMPO acao(remove/promote/demote) SEP_CAMPO jid
@@ -99,7 +99,7 @@ const
   CMD_GRUPO_ENTRAR_LINK* = 95   ## código do convite SEP_CAMPO nome do grupo: entra (ou pede); volta em EV_GRUPO_ENTRAR_LINK
   CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações
   CMD_CHAMADA_MODERAR* = 97     ## id da ligação SEP_CAMPO jid SEP_CAMPO "mute" ou "remove" (administrador da chamada)
-  CMD_TRANCAR_CONVERSA* = 98    ## id da conversa SEP_CAMPO 1 (trancar) / 0 (destrancar): aqui e no WhatsApp (patch "lock")
+  CMD_TRANCAR_CONVERSA* = 98    ## ids separated by commas SEP_CAMPO 1 (trancar) / 0 (destrancar): aqui e no WhatsApp (patch "lock")
   CMD_FORWARD_TO_STATUS* = 100  ## chat id SEP_CAMPO ids of the messages (SEP_REG): posts them to my status
   CMD_MARK_READ*      = 101     ## read (1/0) SEP_CAMPO chat ids separated by commas ("" = every unread chat)
   CMD_JOIN_REQUESTS*  = 102     ## group: who asked to join it (answers with EV_JOIN_REQUESTS)

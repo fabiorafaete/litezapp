@@ -21,6 +21,10 @@ CONVERSAS E MENSAGENS
 Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Ligações e Canais). Nas configurações, troca a categoria.
 {tab_1}, {tab_2}, {tab_3}, {tab_4} e {tab_5} — Vai direto à lista de uma guia, na mesma ordem. {tab_1} abre Conversas no filtro marcado.
 {go_to_list} — Vai para a lista da guia atual, como a de conversas.
+{mark_chat} na lista de conversas — Seleciona ou desmarca a conversa, para agir em várias de uma vez. Com alguma selecionada, Espaço faz o mesmo e Enter continua abrindo.
+{mark_all} — Seleciona todas as conversas ou mensagens da lista; de novo, desmarca todas.
+Shift+setas, Shift+Home e Shift+End — Na lista de conversas ou de mensagens, selecionam um trecho; voltar com Shift desmarca.
+Tecla Aplicação com conversas selecionadas — Arquivar, fixar (até 3), silenciar, marcar como lidas ou não lidas, trancar, limpar e apagar todas elas. Esc desmarca.
 {go_to_messages} — Vai para a mensagem mais recente da conversa aberta.
 Guia Canais — Enter ou Espaço abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções ({more_options}) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
 Contatos na conversa — Anexar, Contato envia um ou mais contatos: Espaço marca, Enter envia. Numa mensagem de contato, tecla Aplicação: Conversar ou Adicionar.
@@ -136,6 +140,10 @@ CHATS AND MESSAGES
 Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Calls, and Channels). In settings, it changes the category.
 {tab_1}, {tab_2}, {tab_3}, {tab_4} and {tab_5} — Goes straight to the list of a tab, in the same order. {tab_1} opens Chats with the selected filter.
 {go_to_list} — Goes to the list of the current tab, such as the chat list.
+{mark_chat} in the chat list — Selects or unselects the chat, to act on several at once. With any chat selected, Space does the same and Enter still opens it.
+{mark_all} — Selects every chat or message in the list; again, unselects them all.
+Shift+arrows, Shift+Home and Shift+End — In the chat or message list, select a range; going back with Shift unselects.
+Applications key with chats selected — Archive, pin (up to 3), mute, mark as read or unread, lock, clear and delete all of them. Esc unselects.
 {go_to_messages} — Goes to the latest message of the open chat.
 Channels tab — Enter or Space opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options ({more_options}) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
 Contacts in a chat — Attach, Contact sends one or more contacts: Space selects, Enter sends. On a contact message, Applications key: Message or Add.
@@ -251,6 +259,10 @@ CHATS Y MENSAJES
 Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Llamadas y Canales). En ajustes, cambia la categoría.
 {tab_1}, {tab_2}, {tab_3}, {tab_4} y {tab_5} — Va directo a la lista de una pestaña, en el mismo orden. {tab_1} abre Chats con el filtro marcado.
 {go_to_list} — Va a la lista de la pestaña actual, como la de chats.
+{mark_chat} en la lista de chats — Selecciona o desmarca el chat, para actuar sobre varios a la vez. Con alguno seleccionado, Espacio hace lo mismo y Enter lo sigue abriendo.
+{mark_all} — Selecciona todos los chats o mensajes de la lista; otra vez, los desmarca.
+Shift+flechas, Shift+Inicio y Shift+Fin — En la lista de chats o de mensajes, seleccionan un tramo; volver con Shift desmarca.
+Tecla Aplicaciones con chats seleccionados — Archivar, fijar (hasta 3), silenciar, marcar como leídos o no leídos, bloquear, vaciar y eliminar todos. Esc desmarca.
 {go_to_messages} — Va al mensaje más reciente del chat abierto.
 Pestaña Canales — Enter o Espacio abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones ({more_options}) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
 Contactos en el chat — Adjuntar, Contacto envía uno o más contactos: Espacio marca, Intro envía. En un mensaje de contacto, tecla Aplicaciones: Enviar mensaje o Añadir.

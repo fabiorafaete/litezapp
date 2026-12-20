@@ -59,6 +59,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleTabsDownArrow(key)
   tryKey handleSearchField(key)
   tryKey handleTabActionButton(key)
+  tryKey handleChatMarks(key)
   tryKey handleChatList(key)
   tryKey handleSearchAndTabNumbers(key)
 

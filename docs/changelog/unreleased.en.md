@@ -8,6 +8,7 @@ The first public version of LiteZapp, a WhatsApp client for Windows made for scr
 
 - **Chats, groups, communities and channels** in tabs, with filters, search, and pinned and archived chats.
 - **Messages**: reply, also privately, react, edit, forward, delete, star, schedule and select several.
+- **Several chats at once**: select them with `Ctrl+Space`, `Shift+arrows` or `Ctrl+A` and, with the Applications key, archive, mute, pin, mark as read, lock, clear or delete them all.
 - **Polls**: create them, vote and follow the votes.
 - **Message field** with the name of the chat, so you always know who gets what you write.
 

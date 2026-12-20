@@ -100,6 +100,13 @@ proc handleMessageListActions*(key: KeyPress): KeyOutcome =
     if key.asks(saMark) or (key.wParam == VK_SPACE and key.activates and modoSel):
       if not key.repeated: markFocusedMessage()
       return keyHandled
+    if key.asks(saMarkAll):
+      if not key.repeated: markAllMessages()
+      return keyHandled
+    let target = key.rangeTarget(hwndMessageList)
+    if target >= 0 and target != SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int:    # at the top, Up loads older ones
+      extendMessageMarks(target)
+      return keyHandled
   keyNotMine
 
 proc handleHistoryNavigation*(key: KeyPress): KeyOutcome =

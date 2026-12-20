@@ -3,7 +3,7 @@
 import winim/lean
 import std/[strutils, tables, sets, sequtils]
 import accessibility, winutil, wppapi, message_kinds, call_screen_window, mentions, status_data, status_sync,
-  chat_list, calls_tab, locked_chats, saved_contacts, i18n
+  chat_list, calls_tab, locked_chats, saved_contacts, list_marks, i18n
 import channels_tab, chat_access, chat_controls, chat_header, chat_layout, chat_list_state, chat_tab_info,
   chat_windows, message_rows, open_chat_state
 from std/times import epochTime
@@ -115,12 +115,21 @@ proc showChatRows(ids, texts: seq[string], pos: int, emptyText: string, fromTop:
     discard SendMessageW(hwndChatList, WM_SETREDRAW, 1, 0)
     discard InvalidateRect(hwndChatList, nil, TRUE)
 
+proc forgetMarksOfOtherList(tab, filter: int) =
+  ## The marks belong to the tab and the filter where they were made.
+  let key = tab * 100 + filter * 10 + lockedMode.ord
+  if key == marksListKey: return
+  marksListKey = key
+  chatMarks.setLen(0)
+  chatRange = MarkRange()
+
 proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
   ## Builds the visible list: chosen tab, filter and search (name or content of the messages).
   ## manterId: chat that stays selected. irParaTopo: selects the first chat (the most recent).
   let tab = tabIndex()
   let tabChanged = tab != lastFilterTab
   lastFilterTab = tab
+  if tab in [TAB_STATUS, TAB_CHANNELS]: forgetMarksOfOtherList(tab, 0)
   if tab == TAB_STATUS:
     renderStatuses(ultimoErroStatusLista)
     return
@@ -133,6 +142,7 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
 
   let filter = if tab == TAB_CHATS: filterIndex() else: FILTER_ALL
   if tab != TAB_CHATS or filter != FILTER_ALL or lockedCount(chats) == 0: lockedMode = false
+  forgetMarksOfOtherList(tab, filter)
   let view = ChatListView(tab: tab, filter: filter, query: normalizarBusca(getWinText(hwndEditSearch).strip()),
                           lockedMode: lockedMode, contentHits: searchIds)
   let visible = visibleRows(chats, addressBook, view)
@@ -146,7 +156,9 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
     for row in visibleChats:
       let entry = rowEntry(row, chats, searchContacts)
       ids.add entry.id
-      texts.add entry.text
+      texts.add(if entry.id in chatMarks: t("Selecionada, ", "Selected, ", "Seleccionado, ") & entry.text else: entry.text)
+  # Only what is on the list stays marked, also in a search: no action reaches a chat that the person does not find.
+  if chatMarks.len > 0: chatMarks.keepMarks(ids)
 
   var selected = if manterId.len > 0: manterId elif irParaTopo: "" else: selectedRowId()
   # Coming from another tab, a chat that is not in this one does not decide the position.

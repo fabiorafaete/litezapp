@@ -8,6 +8,7 @@ La primera versión pública de LiteZapp, un cliente de WhatsApp para Windows he
 
 - **Chats, grupos, comunidades y canales** en pestañas, con filtros, búsqueda y chats fijados y archivados.
 - **Mensajes**: responder, también en privado, reaccionar, editar, reenviar, eliminar, destacar, programar y marcar varios.
+- **Varios chats a la vez**: selecciónalos con `Ctrl+Espacio`, `Shift+flechas` o `Ctrl+A` y, con la tecla Aplicaciones, archívalos, siléncialos, fíjalos, márcalos como leídos, bloquéalos, vacíalos o elimínalos todos.
 - **Encuestas**: crearlas, votar y seguir los votos.
 - **Campo de mensaje** con el nombre del chat, para saber siempre a quién va lo que escribes.
 

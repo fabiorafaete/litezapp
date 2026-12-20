@@ -23,35 +23,40 @@ proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locai
   result.locais = @[jid]
   if lid.len > 0: result.locais.add lid
 
+proc lastMessageOf(e: var Estado, id: string): ReadTarget =
+  let last = ultimaChaveConversa(e, id)
+  (jidsAppStateConversa(e, id).patch, last.msgId, last.euMesmo, last.participante, last.ts)
+
 proc cmdArquivar(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), arquivar (1/0). Vale aqui na hora e é repassado ao WhatsApp se houver conexão.
+  ## chats, grupo (1/0), arquivar (1/0). Vale aqui na hora e é repassado ao WhatsApp se houver conexão.
   let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
+  if f.len < 3: return
+  let ids = chatIdsOf(f[0])
+  if ids.len == 0: return
   let arq = f[2] == "1"
   garantirEstadoConv(e)
-  e.convArq[f[0]] = arq
-  if arq: e.convFix[f[0]] = false      # como no WhatsApp: arquivar desafixa
+  for id in ids:
+    e.convArq[id] = arq
+    if arq: e.convFix[id] = false      # como no WhatsApp: arquivar desafixa
   salvarEstadoConv(e)
   reenviarListaChats(e)
-  var noWhatsapp = false
+  # Sincroniza com o celular e os outros aparelhos (app state "archive", como no WhatsApp).
+  var targets: seq[ReadTarget]
   if e.modo == mConectado:
-    # Sincroniza com o celular e os outros aparelhos (app state "archive", como no WhatsApp).
-    let id = normalizarJid(f[0])
-    let u = ultimaChaveConversa(e, id)
-    let err = neonizeSendAppState(codificarPatchArquivar(jidsAppStateConversa(e, id).patch, arq, u.msgId, u.euMesmo, u.participante, u.ts,
-                                                         int64(epochTime() * 1000.0)))
-    noWhatsapp = err.len == 0
-    if noWhatsapp:
-      if arq: e.srvArquivadas.incl f[0] else: e.srvArquivadas.excl f[0]
-      if arq: e.srvFixadas.excl f[0]
-      if e.chatsHist.hasKey(id):
-        e.chatsHist[id].archived = arq
-        if arq: e.chatsHist[id].pinned = 0'u32
-    else:
-      escreverLog("ARQUIVAR (" & id & "): " & err)
-  let acao = if arq: t("Conversa arquivada", "Chat archived", "Chat archivado")
-             else: t("Conversa desarquivada", "Chat unarchived", "Chat desarchivado")
-  enviarEvento(EV_ACAO_OK, acao & (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
+    for id in ids: targets.add lastMessageOf(e, normalizarJid(id))
+  else: targets.setLen(ids.len)
+  let nowMs = int64(epochTime() * 1000.0)
+  let accepted = sendStatePatches(e, targets, "ARQUIVAR",
+    proc (part: seq[ReadTarget]): string {.gcsafe.} = encodeArchivePatch(part, arq, nowMs))
+  for i, id in ids:
+    if not accepted[i]: continue
+    if arq: e.srvArquivadas.incl id else: e.srvArquivadas.excl id
+    if arq: e.srvFixadas.excl id
+    let key = normalizarJid(id)
+    if e.chatsHist.hasKey(key):
+      e.chatsHist[key].archived = arq
+      if arq: e.chatsHist[key].pinned = 0'u32
+  enviarEvento(EV_ACAO_OK, doneText((if arq: caArchive else: caUnarchive), ids.len) & whereText(accepted))
 
 proc textoSilencio(silencio: int64): string =
   ## Mesmos tempos da tela (chat_menu_actions.silencioAte): 8 horas, 1 semana ou sempre.
@@ -61,25 +66,25 @@ proc textoSilencio(silencio: int64): string =
   else: t("Notificações silenciadas por 1 semana", "Notifications muted for 1 week", "Notificaciones silenciadas durante 1 semana")
 
 proc cmdSilenciar(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), até quando (0 = ativar notificações; -1 = para sempre; senão segundos Unix).
+  ## chats, grupo (1/0), até quando (0 = ativar notificações; -1 = para sempre; senão segundos Unix).
   ## Vale aqui na hora (convSil) e vai ao WhatsApp pelo patch "mute"; o evento 48 confirma e, a partir daí,
   ## vale o servidor (conciliarSilencio). Se o envio falhar, a escolha continua valendo neste computador.
   let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
+  if f.len < 3: return
+  let ids = chatIdsOf(f[0])
+  if ids.len == 0: return
   var silencio = 0'i64
   try: silencio = parseBiggestInt(f[2])
   except ValueError: return
   garantirEstadoConv(e)
-  e.convSil[f[0]] = silencio
+  for id in ids: e.convSil[id] = silencio
   salvarEstadoConv(e)
   reenviarListaChats(e)
-  var noWhatsapp = false
-  if e.modo == mConectado:
-    let jids = jidsAppStateConversa(e, f[0])
-    let err = neonizeSendAppState(codificarPatchSilenciar(jids.patch, silencio, int64(epochTime() * 1000.0)))
-    noWhatsapp = err.len == 0
-    if not noWhatsapp: escreverLog("SILENCIAR (" & jids.patch & "): " & err)
-  enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
+  let nowMs = int64(epochTime() * 1000.0)
+  let accepted = sendStatePatches(e, patchJids(e, ids), "SILENCIAR",
+    proc (part: seq[string]): string {.gcsafe.} = encodeMutePatch(part, silencio, nowMs))
+  let which = if ids.len > 1: t(" em ", " in ", " en ") & chatsText(ids.len) else: ""
+  enviarEvento(EV_ACAO_OK, textoSilencio(silencio) & which & whereText(accepted))
 
 proc paraLimpar(e: var Estado, id: string, apagar = false): ConversaParaLimpar =
   ## A conversa e a última mensagem dela, no formato que o clearChat (ou o deleteChat, com apagar) pede.
@@ -116,20 +121,15 @@ proc cmdMarkRead(e: var Estado, payload: string) =
       for m in carregarMsgsRecentes(id, clamp(unread, 1, 50)):
         if not m.euMesmo and m.id.len > 0 and not isPlaceholder(m.tipo): seen.add m.id
       enviarReciboLeituraChat(e, id, seen)
-    let last = ultimaChaveConversa(e, id)
-    targets.add (jidsAppStateConversa(e, id).patch, last.msgId, last.euMesmo, last.participante, last.ts)
+    targets.add lastMessageOf(e, id)
     setUnreadHere(e, id, not read)
   atualizarChats(e)           # the list first: telling the server may take seconds
   let nowMs = int64(epochTime() * 1000.0)
-  var err = ""
-  for start in countup(0, targets.high, 50):
-    let r = neonizeSendAppState(encodeReadPatch(targets[start ..< min(start + 50, targets.len)], read, nowMs))
-    if r.len > 0: err = r
-  if err.len > 0: escreverLog("MARK_READ (" & $targets.len & "): " & err)
-  let done = if not read: t("Conversa marcada como não lida", "Chat marked as unread", "Chat marcado como no leído")
-             elif f[1].len > 0: t("Conversa marcada como lida", "Chat marked as read", "Chat marcado como leído")
-             else: t("Todas as conversas marcadas como lidas", "All chats marked as read", "Todos los chats marcados como leídos")
-  enviarEvento(EV_ACAO_OK, done & (if err.len == 0: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
+  let accepted = sendStatePatches(e, targets, "MARK_READ",
+    proc (part: seq[ReadTarget]): string {.gcsafe.} = encodeReadPatch(part, read, nowMs))
+  let done = if f[1].len == 0: t("Todas as conversas marcadas como lidas", "All chats marked as read", "Todos los chats marcados como leídos")
+             else: doneText((if read: caRead else: caUnread), ids.len)
+  enviarEvento(EV_ACAO_OK, done & whereText(accepted))
 
 proc esvaziarConversa(e: var Estado, id: string, delMidias: bool): bool =
   ## Limpa a conversa neste computador: mensagens, não lidas e, se pedido, as mídias (antes do banco, que é
@@ -151,67 +151,76 @@ proc esvaziarConversa(e: var Estado, id: string, delMidias: bool): bool =
     e.chatsHist[id] = c
   if id == e.chatId: emitirListaMsgsParaGui(id, @[])
 
+proc enviarLimpezaAoWhatsapp(e: var Estado, conversas: seq[ConversaParaLimpar], delMidias: bool): HashSet[string] =
+  ## As conversas que o WhatsApp aceitou limpar ou apagar.
+  let nowMs = int64(epochTime() * 1000.0)
+  let accepted = sendStatePatches(e, conversas, "LIMPAR",
+    proc (part: seq[ConversaParaLimpar]): string {.gcsafe.} = codificarPatchConversasN(part, delMidias, nowMs))
+  for i, c in conversas:
+    if accepted[i]: result.incl c.chatJid
+
 proc cmdLimparConversa(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), apagar mídias (1/0). Roda no thread do WPP: a tela já avisou "aguarde" e segue livre.
+  ## chats, grupo (1/0), apagar mídias (1/0). Roda no thread do WPP: a tela já avisou "aguarde" e segue livre.
   let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
-  let id = normalizarJid(f[0])
+  if f.len < 3: return
+  var conversas: seq[ConversaParaLimpar]
+  for id in chatIdsOf(f[0]): conversas.add paraLimpar(e, normalizarJid(id))
+  if conversas.len == 0: return
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível limpar a conversa.",
-                            "No connection to WhatsApp. Couldn't clear the chat.",
-                            "Sin conexión con WhatsApp. No se pudo vaciar el chat."))
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível limpar.",
+                            "No connection to WhatsApp. Couldn't clear.",
+                            "Sin conexión con WhatsApp. No se pudo vaciar."))
     return
   let delMidias = f[2] == "1"
-  let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id)], delMidias,
-                                                         int64(epochTime() * 1000.0)))
-  if err.len > 0:
-    try: escreverLog("ClearChat (" & id & "): " & err)
-    except Exception: discard
-    enviarEvento(EV_ERRO, t("Não foi possível limpar a conversa: ", "Couldn't clear the chat: ", "No se pudo vaciar el chat: ") & err)
+  let aceitas = enviarLimpezaAoWhatsapp(e, conversas, delMidias)
+  if aceitas.len == 0:
+    enviarEvento(EV_ERRO, t("O WhatsApp não aceitou limpar. Nada mudou.", "WhatsApp didn't accept clearing. Nothing changed.",
+                            "WhatsApp no aceptó vaciar. Nada cambió."))
     return
-  let midias = esvaziarConversa(e, id, delMidias)
+  var midias = delMidias
+  for c in conversas:
+    if c.chatJid in aceitas and not esvaziarConversa(e, c.chatJid, delMidias): midias = false
   atualizarChats(e)
   e.ultimoChats = 0
-  enviarEvento(EV_ACAO_OK, if midias: t("Conversa limpa e mídias apagadas.", "Chat cleared and media deleted.",
-                                         "Chat vaciado y archivos multimedia eliminados.")
-                         else: t("Conversa limpa.", "Chat cleared.", "Chat vaciado."))
+  if aceitas.len < conversas.len:
+    enviarEvento(EV_ERRO, refusedText(conversas.len - aceitas.len, conversas.len))
+  else:
+    enviarEvento(EV_ACAO_OK, doneText(caClear, conversas.len) &
+      (if midias: t(" e mídias apagadas.", " and media deleted.", " y archivos multimedia eliminados.") else: "."))
 
 proc cmdFixarConversa(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), fixar (1/0). Até 3 conversas fixadas; as fixadas ficam no topo da lista.
+  ## chats, grupo (1/0), fixar (1/0). Até 3 conversas fixadas; as fixadas ficam no topo da lista.
   let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
-  let id = f[0]
+  if f.len < 3: return
+  let ids = chatIdsOf(f[0])
+  if ids.len == 0: return
   let fixar = f[2] == "1"
   garantirEstadoConv(e)
   if fixar:
     var total = 0
     for c in e.chatsSync:
-      if c.id != id and fixadaEf(e, c.id): inc total
-    if total >= LIMITE_CONV_FIXADAS:
-      enviarEvento(EV_ERRO, t("Você só pode fixar até 3 conversas. Desafixe uma antes.",
-                              "You can only pin up to 3 chats. Unpin one first.",
-                              "Solo puedes fijar hasta 3 chats. Desfija uno antes."))
+      if c.id notin ids and fixadaEf(e, c.id): inc total
+    let problem = pinProblem(total, ids.len)
+    if problem.len > 0:
+      enviarEvento(EV_ERRO, problem)
+      chatsNaTela = ""             # the same list must go again
+      reenviarListaChats(e)        # a tela desfaz o estado otimista
       return
-  e.convFix[id] = fixar
+  for id in ids: e.convFix[id] = fixar
   salvarEstadoConv(e)
   reenviarListaChats(e)
-  var noWhatsapp = false
-  if e.modo == mConectado:
-    # Como no mapa do Neonize: patch "pin_v1" de AppState (celular e outros aparelhos) + PutPinned (banco local).
-    let jids = jidsAppStateConversa(e, id)
-    let err = neonizeSendAppState(codificarPatchFixarConversa(jids.patch, fixar, int64(epochTime() * 1000.0)))
-    noWhatsapp = err.len == 0
-    if noWhatsapp:
-      for j in jids.locais:
-        let errLocal = neonizePutPinned(j, fixar)
-        if errLocal.len > 0: escreverLog("FIXAR_CONVERSA PutPinned (" & j & "): " & errLocal)
-      if fixar: e.srvFixadas.incl id else: e.srvFixadas.excl id
-      if e.chatsHist.hasKey(id): e.chatsHist[id].pinned = (if fixar: 1'u32 else: 0'u32)
-    else:
-      escreverLog("FIXAR_CONVERSA (" & id & "): " & err)
-  enviarEvento(EV_ACAO_OK, (if fixar: t("Conversa fixada", "Chat pinned", "Chat fijado")
-                           else: t("Conversa desafixada", "Chat unpinned", "Chat desfijado")) &
-               (if noWhatsapp: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
+  # Como no mapa do Neonize: patch "pin_v1" de AppState (celular e outros aparelhos) + PutPinned (banco local).
+  let nowMs = int64(epochTime() * 1000.0)
+  let accepted = sendStatePatches(e, patchJids(e, ids), "FIXAR_CONVERSA",
+    proc (part: seq[string]): string {.gcsafe.} = encodePinPatch(part, fixar, nowMs))
+  for i, id in ids:
+    if not accepted[i]: continue
+    for j in jidsAppStateConversa(e, id).locais:
+      let errLocal = neonizePutPinned(j, fixar)
+      if errLocal.len > 0: escreverLog("FIXAR_CONVERSA PutPinned (" & j & "): " & errLocal)
+    if fixar: e.srvFixadas.incl id else: e.srvFixadas.excl id
+    if e.chatsHist.hasKey(id): e.chatsHist[id].pinned = (if fixar: 1'u32 else: 0'u32)
+  enviarEvento(EV_ACAO_OK, doneText((if fixar: caPin else: caUnpin), ids.len) & whereText(accepted))
 
 # ---------------------------------------------------------------------------------------------
 # Bloquear / desbloquear contato (UpdateBlocklist). A tela recebe a lista inteira em EV_BLOQUEADOS.
@@ -294,34 +303,41 @@ proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false
   if atualizarLista and e.modo == mConectado: marcarChatsDirty(e, imediato = true)
 
 proc cmdApagarConversa(e: var Estado, payload: string) =
-  ## chatId, grupo (1/0), apagar mídias (1/0). Apaga no WhatsApp (app state "deleteChat") e depois aqui.
+  ## chats, grupo (1/0), apagar mídias (1/0). Apaga no WhatsApp (app state "deleteChat") e depois aqui.
   let f = campos(payload, 3)
-  if f.len < 3 or f[0].len == 0: return
-  let id = normalizarJid(f[0])
+  if f.len < 3: return
+  let ids = chatIdsOf(f[0])
+  if ids.len == 0: return
   if e.modo != mConectado:
-    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível apagar a conversa.",
-                            "No connection to WhatsApp. Couldn't delete the chat.",
-                            "Sin conexión con WhatsApp. No se pudo eliminar el chat."))
+    enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível apagar.",
+                            "No connection to WhatsApp. Couldn't delete.",
+                            "Sin conexión con WhatsApp. No se pudo eliminar."))
     return
   let delMidias = f[2] == "1"
-  let err = neonizeSendAppState(codificarPatchConversasN([paraLimpar(e, id, apagar = true)], delMidias,
-                                                         int64(epochTime() * 1000.0)))
-  if err.len > 0:
-    escreverLog("APAGAR_CONVERSA (" & id & "): " & err)
-    enviarEvento(EV_ERRO, t("Não foi possível apagar a conversa.", "Couldn't delete the chat.", "No se pudo eliminar el chat."))
+  var conversas: seq[ConversaParaLimpar]
+  for id in ids: conversas.add paraLimpar(e, normalizarJid(id), apagar = true)
+  let aceitas = enviarLimpezaAoWhatsapp(e, conversas, delMidias)
+  if aceitas.len == 0:
+    enviarEvento(EV_ERRO, t("O WhatsApp não aceitou apagar. Nada mudou.", "WhatsApp didn't accept deleting. Nothing changed.",
+                            "WhatsApp no aceptó eliminar. Nada cambió."))
     return
-  e.convArq.del(f[0])
-  e.convFix.del(f[0])
-  e.convSil.del(f[0])
+  garantirEstadoConv(e)
+  for i, c in conversas:
+    if c.chatJid notin aceitas: continue
+    e.convArq.del(ids[i])
+    e.convFix.del(ids[i])
+    e.convSil.del(ids[i])
+    removerConversaLocal(e, c.chatJid, delMidias, atualizarLista = false)
   salvarEstadoConv(e)
-  removerConversaLocal(e, id, delMidias)
-  enviarEvento(EV_ACAO_OK, t("Conversa apagada.", "Chat deleted.", "Chat eliminado."))
+  marcarChatsDirty(e, imediato = true)
+  if aceitas.len < conversas.len:
+    enviarEvento(EV_ERRO, refusedText(conversas.len - aceitas.len, conversas.len))
+  else:
+    enviarEvento(EV_ACAO_OK, doneText(caDelete, conversas.len) & ".")
 
 # ---------------------------------------------------------------------------------------------
 # Limpar todas as conversas (Configurações, aba Mídia)
 # ---------------------------------------------------------------------------------------------
-const LOTE_LIMPAR_TODAS = 50   ## conversas por envio ao WhatsApp
-
 proc idsParaLimparTodas(e: Estado): seq[string] =
   ## Conversas da lista e as que têm mensagens guardadas aqui, sem repetir. Status e canais ficam de fora.
   var vistos = initHashSet[string]()
@@ -335,24 +351,6 @@ proc idsParaLimparTodas(e: Estado): seq[string] =
 proc participaDoGrupo(e: Estado, id: string): bool =
   ## Grupo de que você ainda é membro: só se apaga saindo dele, então em "apagar todas" ele é só limpo.
   ehGrupo(id) and e.srvGrupo.getOrDefault(id, "2") != "0"
-
-proc enviarLimpezaAoWhatsapp(e: var Estado, conversas: seq[ConversaParaLimpar], delMidias: bool): HashSet[string] =
-  ## Manda as conversas em lotes e devolve as que o WhatsApp aceitou. Lote recusado: tenta uma a uma, para uma
-  ## conversa com problema não segurar as outras.
-  let agoraMs = int64(epochTime() * 1000.0)
-  var i = 0
-  while i < conversas.len:
-    let lote = conversas[i ..< min(i + LOTE_LIMPAR_TODAS, conversas.len)]
-    i += lote.len
-    let err = neonizeSendAppState(codificarPatchConversasN(lote, delMidias, agoraMs))
-    if err.len == 0:
-      for c in lote: result.incl c.chatJid
-      continue
-    escreverLog("LIMPAR_TODAS (lote de " & $lote.len & "): " & err)
-    for c in lote:
-      let errUma = neonizeSendAppState(codificarPatchConversasN([c], delMidias, agoraMs))
-      if errUma.len == 0: result.incl c.chatJid
-      else: escreverLog("LIMPAR_TODAS (" & c.chatJid & "): " & errUma)
 
 proc textoLimparTodas(apagar, midias: bool, gruposMantidos: int): string =
   result = if apagar: t("Todas as conversas foram apagadas", "All chats were deleted", "Se eliminaron todos los chats")
@@ -405,11 +403,7 @@ proc cmdLimparTodas(e: var Estado, payload: string) =
   atualizarChats(e)
   e.ultimoChats = 0
   if falhas > 0:
-    enviarEvento(EV_ERRO, t("O WhatsApp não aceitou ", "WhatsApp didn't accept ", "WhatsApp no aceptó ") &
-      $falhas & t(" de ", " of ", " de ") & $conversas.len &
-      t(" conversas; elas continuam como estavam. As outras foram feitas.",
-        " chats; they stay as they were. The others were done.",
-        " chats; siguen como estaban. Los demás se hicieron."))
+    enviarEvento(EV_ERRO, refusedText(falhas, conversas.len))
   else:
     enviarEvento(EV_ACAO_OK, textoLimparTodas(apagar, delMidias, gruposMantidos))
 

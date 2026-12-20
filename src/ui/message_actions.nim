@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables, sequtils]
-import accessibility, winutil, wppapi, message_status, message_tools, message_popup, mentions, poll_dialog, chat_list, i18n
+import accessibility, winutil, wppapi, message_status, message_tools, message_popup, mentions, poll_dialog, chat_list, list_marks, i18n
 import chat_access, chat_header, chat_layout, chat_list_open, chat_list_state, chat_windows,
   community_groups_list, group_state, mention_picker, mention_state, message_history, message_rows,
   open_chat_state
@@ -79,6 +79,37 @@ proc markFocusedMessage*() =
   let n = selIds.len
   if n == 0: modoSel = false   # nothing marked: Space opens the message again
   falar((if ficou: t("Selecionada, ", "Selected, ", "Seleccionada, ") else: t("Desmarcada, ", "Unselected, ", "Desmarcada, ")) & $n & (if n == 1: t(" item na fila", " item in the queue", " elemento en la cola") else: t(" itens na fila", " items in the queue", " elementos en la cola")))
+
+proc markedMessagesText(): string =
+  if selIds.len == 0: t("Nenhuma mensagem selecionada.", "No messages selected.", "Ningún mensaje seleccionado.")
+  elif selIds.len == 1: t("1 mensagem selecionada.", "1 message selected.", "1 mensaje seleccionado.")
+  else: $selIds.len & t(" mensagens selecionadas.", " messages selected.", " mensajes seleccionados.")
+
+proc markableMessages(): seq[string] =
+  ## Id of the message of each row; empty in the row of the unread messages and in what is still being sent.
+  for i in messageOfRow:
+    result.add(if i in 0 ..< shownMessages.len: shownMessages[i].id else: "")
+
+proc markAllMessages*() =
+  ## The messages on the list now; the older ones that were not loaded stay out.
+  let rows = markableMessages()
+  if rows.len == 0: return
+  selRange = MarkRange()
+  modoSel = selIds.markAll(rows)
+  redrawMarks()
+  falar(markedMessagesText())
+
+proc extendMessageMarks*(target: int) =
+  ## Shift with an arrow, Home or End: goes to the row and marks everything from where it started.
+  let rows = markableMessages()
+  let row = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
+  let goal = max(0, min(target, rows.high))
+  if row notin 0 .. rows.high or goal == row: return
+  selIds.extendMarks(selRange, rows, row, goal)
+  modoSel = selIds.len > 0
+  redrawMarks(goTo = goal)
+  releaseHeldRows()
+  falar(markedMessagesText(), false)
 
 proc deleteTargets*() =
   ## Delete: mostra "Apagar para mim" / "Apagar para todos" (só se todas forem suas) e executa na hora.

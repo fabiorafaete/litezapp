@@ -130,10 +130,11 @@ proc selectRow*(r: int) =
   discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
   releaseHeldRows()
 
-proc redrawMarks*(i: int = -1) =
+proc redrawMarks*(i: int = -1, goTo = -1) =
   ## Reescreve só as linhas cujo texto mudou: reescrever a linha selecionada faz o leitor de tela
   ## ler a mensagem de novo (ex.: ao tocar um áudio), então linha igual fica como está.
-  let atual = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
+  ## `goTo`: row that ends up selected, already with its new text.
+  let atual = if goTo >= 0: goTo else: SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
   var mudou = false
   for k in 0 ..< shownMessages.len:
     if i < 0 or i == k:
@@ -145,7 +146,9 @@ proc redrawMarks*(i: int = -1) =
         mudou = true
         discard SendMessageW(hwndMessageList, WM_SETREDRAW, 0, 0)
       replaceMessageRow(hwndMessageList, r, novo)
-  if not mudou: return
+  if not mudou:
+    if goTo >= 0: selectRow(goTo)
+    return
   if atual >= 0: discard SendMessageW(hwndMessageList, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndMessageList, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndMessageList, nil, TRUE)

@@ -56,6 +56,14 @@ suite "what a command accepts":
     check comboProblem(saReply, combo(0, LEFT)) == cpReserved
     check comboProblem(saReply, combo(CTRL, LEFT)) == cpNone
 
+  test "in the chat list a letter goes to a name, and Shift with the arrows marks a range":
+    for a in [saMarkChat, saMarkAll]:
+      check comboProblem(a, combo(0, K)) == cpNeedsModifier
+      check comboProblem(a, combo(CTRL, ord('A'))) == cpNone
+    for a in [saMarkChat, saMarkAll, saReply]:
+      for key in [0x26, 0x28, 0x24, 0x23]: check comboProblem(a, combo(SHIFT, key)) == cpReserved
+    check firstShortcuts().ownersOf(saMarkChat, combo(CTRL, SPACE)).len == 0      # the messages are another list
+
   test "the Windows key only from any program":
     check comboProblem(saNewChat, combo(MOD_KEY_WIN, K)) == cpWindowsKey
     check comboProblem(saShowWindow, combo(MOD_KEY_WIN, K)) == cpNone

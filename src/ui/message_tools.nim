@@ -4,7 +4,7 @@
 ## comandos ao thread do Neonize (a escolha do menu fica em message_popup.nim).
 import winim/lean
 import std/[strutils, times, os, tables, sets, sequtils]
-import accessibility, winutil, wppapi, forward_dialog, message_status, mentions, i18n, message_kinds, chat_message
+import accessibility, winutil, wppapi, forward_dialog, message_status, mentions, i18n, message_kinds, chat_message, list_marks
 export chat_message
 
 type
@@ -24,6 +24,7 @@ const
 var
   modoSel* = false          ## modo de seleção múltipla ativo
   selIds*: seq[string]      ## ids marcados
+  selRange*: MarkRange      ## the ones being marked with Shift
   modoEnvio* = meNormal
   alvoEnvioId* = ""         ## mensagem que está sendo respondida/editada
   favoritas*: HashSet[string]   ## every starred message (EV_FAVORITAS); changed at once when the person stars one
@@ -76,16 +77,13 @@ proc marcada*(id: string): bool = id in selIds
 
 proc alternarMarca*(id: string): bool =
   ## Marca/desmarca; devolve true se ficou marcada.
-  let i = selIds.find(id)
-  if i >= 0:
-    selIds.del(i)
-    return false
-  selIds.add id
-  true
+  selRange = MarkRange()
+  selIds.toggleMark(id)
 
 proc limparSel*() =
   modoSel = false
   selIds.setLen(0)
+  selRange = MarkRange()
 
 proc chaveMsg*(id: string): string =
   ## Chave estável da mensagem. O mesmo id chega como "true_<chat>_<HASH>_out" (tela), sem o sufixo (servidor) e com

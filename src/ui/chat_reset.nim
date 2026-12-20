@@ -55,6 +55,7 @@ proc clearChatState*() =
   lastMessagesPayload = ""
   chats.setLen(0)
   lockedMode = false
+  chatMarks.setLen(0)
   setSecretCode("")              # the next account must not inherit this one's code
   visibleChats.setLen(0)
   chatRowIds.setLen(0)
