@@ -2,7 +2,7 @@
 ## DLL, start of the new version and return to the old one. This program plays every part:
 ##   "old" downloads and installs; UPDATED_FLAG is the new version; without arguments, it runs the tests.
 import std/[atomics, base64, nativesockets, net, options, os, osproc, strutils, times, unittest]
-import crypto_ffi, download, file_swap, github, installer, semver, update_manifest
+import accounts, crypto_ffi, download, file_swap, github, installer, semver, update_manifest
 
 const VERSION = "1.0.0-alpha.2"
 
@@ -27,7 +27,7 @@ if paramCount() == 3 and paramStr(1) == "old":
     note(if installAndStart(update.files).len == 0: "installed" else: "returned")
   quit 0
 
-if paramCount() == 2 and paramStr(1) == UPDATED_FLAG:
+if paramCount() == 3 and paramStr(1) == UPDATED_FLAG and paramStr(3) == accountArguments(1):
   if fileExists(appFolder() / "broken"): quit 1
   finishUpdate(parseInt(paramStr(2)))
   discard recoverInterruptedUpdate()
@@ -37,7 +37,7 @@ if paramCount() == 2 and paramStr(1) == UPDATED_FLAG:
 if paramCount() == 1 and paramStr(1) == "start":
   note(if recoverInterruptedUpdate(): "recovered" else: "normal start")
   quit 0
-if paramCount() == 1 and paramStr(1) == ROLLED_BACK_FLAG:
+if paramCount() == 2 and paramStr(1) == ROLLED_BACK_FLAG and paramStr(2) == accountArguments(1):
   note "earlier version running"
   quit 0
 

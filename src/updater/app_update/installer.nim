@@ -7,7 +7,7 @@
 ## Everything happens inside the folder of the app and never asks for administrator rights.
 import std/os
 import winim/lean
-import app_log, download, file_swap, i18n
+import accounts, app_data, app_log, download, file_swap, i18n
 
 const
   UPDATED_FLAG* = "--pos-atualizacao"
@@ -65,7 +65,7 @@ proc installAndStart*(files: openArray[tuple[source, target: string]]): string =
   let started = CreateEventW(nil, TRUE, FALSE, newWideCString(eventName(pid)))
   defer:
     if started != 0: discard CloseHandle(started)
-  let process = if started != 0: startApp(program, UPDATED_FLAG & " " & $pid) else: 0
+  let process = if started != 0: startApp(program, UPDATED_FLAG & " " & $pid & " " & accountArguments(accountNumber)) else: 0
   if process != 0:
     defer: discard CloseHandle(process)
     var both = [started, process]
@@ -101,7 +101,7 @@ proc recoverInterruptedUpdate*(): bool =
   let program = getAppFilename()
   if updatePending(folder):
     escreverLog("UPDATE: undoing an interrupted update. Restored: " & $undoUpdate(folder))
-    let process = startApp(program, ROLLED_BACK_FLAG)
+    let process = startApp(program, ROLLED_BACK_FLAG & " " & accountArguments(accountNumber))
     if process == 0: return false
     discard CloseHandle(process)
     return true
