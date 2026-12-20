@@ -26,7 +26,7 @@ Alt+letra — Aciona o botão ou vai para o campo com aquela letra sublinhada. O
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
-Shift+Tab no campo de mensagem — Volta para as mensagens, na que estava selecionada. Na primeira vez, para na mais antiga não lida; sem não lidas, na mais recente.
+Shift+Tab no campo de mensagem — Volta para as mensagens, na que estava selecionada. Na primeira vez, para na linha que diz quantas não foram lidas; sem não lidas, na mais recente.
 Ctrl+R — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
 Gravar áudio do sistema — Enter, Espaço ou Ctrl+Shift+R abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
 Espaço — Pausa/retoma a gravação de voz.
@@ -137,7 +137,7 @@ Alt+letter — Activates the button or goes to the field with that underlined le
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
 Enter — Opens the selected chat; on a message, sends the text.
 Shift+Enter — Inserts a new line in the message field.
-Shift+Tab in the message field — Returns to the messages, at the one that was selected. The first time, it stops at the oldest unread message; with none unread, at the newest.
+Shift+Tab in the message field — Returns to the messages, at the one that was selected. The first time, it stops at the row that says how many are unread; with none unread, at the newest.
 Ctrl+R — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
 Record system audio — Enter, Space, or Ctrl+Shift+R opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
 Space — Pauses or resumes voice recording.
@@ -247,7 +247,7 @@ Alt+letra — Activa el botón o va al campo con esa letra subrayada. El lector 
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
-Shift+Tab en el campo de mensaje — Vuelve a los mensajes, en el que estaba seleccionado. La primera vez, se detiene en el no leído más antiguo; sin no leídos, en el más reciente.
+Shift+Tab en el campo de mensaje — Vuelve a los mensajes, en el que estaba seleccionado. La primera vez, se detiene en la línea que dice cuántos no se han leído; sin no leídos, en el más reciente.
 Ctrl+R — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
 Grabar audio del sistema — Enter, Espacio o Ctrl+Shift+R abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.
 Espacio — Pausa o reanuda la grabación de voz.

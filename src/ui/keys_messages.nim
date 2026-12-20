@@ -4,7 +4,7 @@ import winim/lean
 import std/strutils
 import accessibility, winutil, audio, message_tools, message_popup, call_screen_window, poll_dialog, i18n
 import chat_access, chat_windows, group_creation, key_press, link_video_player, media_playback,
-  message_actions, message_history, message_menu, message_rows, open_chat_state, pinned_messages,
+  message_actions, message_history, message_menu, message_rows, open_chat_state, pinned_messages, unread_row,
   voice_playback, voice_transcripts
 from config import nil
 
@@ -206,5 +206,7 @@ proc activateMessage*(key: KeyPress): KeyOutcome =
           readFullText(shownMessages[idx])
         else:
           falar(listaTexto(hwndMessageList, SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int))
+      elif idx == UNREAD_ROW and messageOfRow.len > 0:
+        falar(unreadText(unreadMarker.count))
     return keyHandled
   keyNotMine

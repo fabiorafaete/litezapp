@@ -22,6 +22,7 @@ proc startServices*(aposAceite: bool) =
   let cacheLocal = listaChatsLocal()     # conversas salvas aparecem na hora, sem esperar o servidor
   if cacheLocal.len > 0:
     fillChats(cacheLocal, true)
+    refreshUnreadCount()
     if chats.len > 0:
       offlineCache = true
       showScreen(tChat, initialChatsFocus())

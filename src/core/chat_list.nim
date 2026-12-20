@@ -210,6 +210,13 @@ proc rowToSelect*(ids: openArray[string], selectedId: string, previousRow: int):
 
 # ------------------------------------------------------------------ counting
 
+proc unreadTotal*(chats: openArray[Chat], now: int64): int =
+  ## Unread messages shown outside the list (tray icon and window title). Archived, locked and muted chats do not
+  ## count: they do not notify either. `now` = Unix seconds.
+  for c in chats:
+    if c.archived or c.locked or c.mutedUntil == -1 or c.mutedUntil > now: continue
+    result += max(0, c.unread)
+
 proc countText*(tab: int, rows: openArray[int], contactCount: int, searching: bool): string =
   ## "120 chats." The rows that lead to the locked chats are not chats.
   var n = -contactCount

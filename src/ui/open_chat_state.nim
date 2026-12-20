@@ -2,7 +2,9 @@
 
 import winim/lean
 import std/[strutils, tables, sets]
-import message_tools
+import message_tools, unread_row
+
+const UNREAD_ROW* = -1     ## in messageOfRow: the "3 unread messages" row, which is not a message
 
 type
   OutgoingMeta* = object
@@ -21,6 +23,8 @@ type
 var
   historyVisited* = false  ## já entrou na lista desta conversa: ao voltar, o foco fica na mensagem em que estava
   unreadOnEntry* = 0      ## quantas não lidas a conversa tinha ao ser aberta (a lista zera isso ao marcar como lida)
+  unreadMarker*: UnreadMarker          ## the "3 unread messages" row of the open chat
+  unreadToPlace* = 0      ## unread messages whose row could not be placed yet: not all of them are loaded
   pinnedRowIds*: seq[string]          ## id de cada linha da lista de fixadas, na ordem da tela
   chatSearchTerm* = ""               ## "Pesquisar" do Mais opções: último texto e última mensagem achada
   chatSearchLastId* = ""
@@ -34,7 +38,7 @@ var
   firstMessageLoad* = false
   openChatId*, openChatName* = ""
   shownMessages*: seq[MsgUi]
-  messageOfRow*: seq[int]
+  messageOfRow*: seq[int]   ## message of each row, or UNREAD_ROW
   lastMessagesPayload* = ""
   openContactStatus* = ""         ## status da conversa aberta (online, visto por último...)
   typingInOpenChat* = ""             ## "digitando" / "gravando áudio" da conversa aberta (some com o aviso de parou)

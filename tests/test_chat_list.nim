@@ -41,6 +41,14 @@ suite "Reading the list":
     fields[0] = "1@lid"; fields[1] = "~Ana"; fields[2] = "0"; fields[16] = "5511900000001"
     check "90000" in parseChats(fields.join($SEP_CAMPO))[0].searchName
 
+suite "Unread messages outside the list":
+  test "adds the chats that notify, without archived, locked or muted ones":
+    let list = [Chat(unread: 2), Chat(unread: 1), Chat(), Chat(unread: 5, archived: true),
+                Chat(unread: 5, locked: true), Chat(unread: 5, mutedUntil: -1), Chat(unread: 5, mutedUntil: 200),
+                Chat(unread: 4, mutedUntil: 50)]
+    check unreadTotal(list, 100) == 7
+    check unreadTotal(newSeq[Chat](), 100) == 0
+
 suite "Row text":
   setup: idiomaUi = idPt.ord
 

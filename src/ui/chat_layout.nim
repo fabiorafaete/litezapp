@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, message_tools, attachments, group_rules, web_video, i18n
-import chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state, message_rows,
+import chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state,
   open_chat_state
 
 proc placeVideoPanel*() =
@@ -256,21 +256,17 @@ proc focusComposer*() =
   if openChatId.endsWith("@newsletter"): goToLastMessage()
   else: discard SetFocus(if isReadOnlyChat(): hwndAdminsOnlyNotice else: hwndEditMessage)
 
-proc unreadText*(n: int): string =
-  if n == 1: t("1 mensagem não lida", "1 unread message", "1 mensaje no leído")
-  else: $n & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
-
 proc focusMessages*() =
   ## Entra na lista de mensagens (Shift+Tab do campo, Tab do cabeçalho). Na primeira vez em cada conversa, na
-  ## mais antiga não lida ou, sem nenhuma, na mais recente. Depois disso o foco volta sempre para a mensagem em
+  ## linha "3 mensagens não lidas" ou, sem nenhuma, na mensagem mais recente. Depois disso o foco volta sempre para a mensagem em
   ## que o usuário estava (ex.: respondeu com Alt+R e voltou); Ctrl+End leva à mais recente.
   ## A seleção muda antes do foco, para a fala do foco ser a mensagem certa.
   let total = SendMessageW(hwndMessageList, LB_GETCOUNT, 0, 0).int
   if total > 0:
     var sel = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
     if not historyVisited or sel < 0:
-      sel = if unreadOnEntry > 0 and messageOfRow.len > 0: rowOfMessage(max(0, shownMessages.len - unreadOnEntry))
-            else: total - 1
+      sel = if unreadOnEntry > 0: messageOfRow.find(UNREAD_ROW) else: -1
+      if sel < 0: sel = total - 1
       discard SendMessageW(hwndMessageList, LB_SETCURSEL, sel.WPARAM, 0)
     if messageOfRow.len > 0:       # com a lista ainda em "Carregando...", a entrada de verdade é a próxima
       historyVisited = true

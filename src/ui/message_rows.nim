@@ -3,7 +3,7 @@
 import winim/lean
 import std/[strutils, tables]
 import winutil, wppapi, media_transfers, message_tools, media_player, media_rules, video_title_fetcher, i18n
-import chat_windows, group_state, link_video_rows, media_state, open_chat_state
+import chat_windows, group_state, link_video_rows, media_state, open_chat_state, unread_row
 
 var heldRows: seq[string]   ## messages whose row has a newer text, waiting for the selection or the focus to leave it
 
@@ -23,6 +23,8 @@ proc resetHistory*() =
   esquecerPedidosTitulo()
   loadedMessages.setLen(0)
   firstVisibleId = ""
+  unreadMarker = UnreadMarker()
+  unreadToPlace = 0
   historyEnded = false
   waitingOlder = false
   loadMode = 0
@@ -38,6 +40,8 @@ proc isPlayable*(m: MsgUi): bool = playsAsVoice(m, channel = openChatId.endsWith
 proc selectedMessageIndex*(): int =
   let row = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
   if row >= 0 and row < messageOfRow.len: messageOfRow[row] else: -1
+
+proc isUnreadRow*(r: int): bool = r >= 0 and r < messageOfRow.len and messageOfRow[r] == UNREAD_ROW
 
 proc rowOfMessage*(i: int): int =
   for r in countdown(messageOfRow.len - 1, 0):
@@ -76,7 +80,7 @@ proc holdRow*(r: int): bool =
   ## Windows has no way to change the text of a list row: it is removed and inserted again. On the selected row the
   ## screen reader takes it for a new item and reads the whole message. While the person is on the row of something
   ## that plays or downloads, the row waits; what changed is spoken by announcePlayback().
-  if r < 0 or r >= messageOfRow.len or messageOfRow[r] >= shownMessages.len: return false
+  if r < 0 or r >= messageOfRow.len or isUnreadRow(r) or messageOfRow[r] >= shownMessages.len: return false
   if GetFocus() != hwndMessageList or SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int != r: return false
   let m = shownMessages[messageOfRow[r]]
   if not isPlayable(m) and not isMpvMedia(m) and videosOfMessage(m).len == 0: return false
@@ -106,6 +110,7 @@ proc releaseHeldRows*() =
   let ids = heldRows
   heldRows.setLen(0)
   for r in 0 ..< min(messageOfRow.len, screenRows.len):
+    if isUnreadRow(r): continue
     if messageOfRow[r] >= shownMessages.len: break
     let m = shownMessages[messageOfRow[r]]
     if m.id in ids: updateMediaRow(r, fullRowText(m))
@@ -154,6 +159,7 @@ proc refreshMediaRow*(msgId: string) =
 proc refreshVideoButtons*(msgId = "", url = "") =
   ## New text for the rows with a link video (of one message, or of one address), without touching the others.
   for r in 0 ..< messageOfRow.len:
+    if isUnreadRow(r): continue
     if messageOfRow[r] >= shownMessages.len: break
     let m = shownMessages[messageOfRow[r]]
     if msgId.len > 0 and m.id != msgId: continue

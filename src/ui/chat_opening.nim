@@ -26,6 +26,7 @@ proc openChat*(id, nome: string) =
   block naoLidas:
     let ix = chats.find(id)
     unreadOnEntry = if ix >= 0: chats[ix].unread else: 0
+    unreadToPlace = unreadOnEntry
   historyVisited = false
   if not isGroupId(id):
     # Nome que veio de um grupo ("+55 11 99999-9999 ~Ana"): mostra só "~Ana" e guarda o número para os Dados.
@@ -103,7 +104,7 @@ proc openChat*(id, nome: string) =
     pedirInfoContato(openChatId)   # recado e grupos em comum, em segundo plano (depois da presença)
   enviarComando(CMD_LISTAR_FIXADAS, openChatId & SEP_CAMPO & (if isGroupId(openChatId): "1" else: "0"))
 
-  # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na mais antiga não lida.
+  # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na linha das não lidas.
   if isReadOnlyChat():
     goToLastMessage()
     announceReadOnly()
@@ -115,7 +116,7 @@ proc loadLocalHistory*() =
   ## Chamado depois que a abertura já devolveu o foco. Se o thread já mandou as mensagens, não substitui.
   if openChatId.len == 0 or lastMessagesPayload.len > 0: return
   let id = openChatId
-  let local = payloadMsgsLocal(id, MESSAGES_PER_PAGE)
+  let local = payloadMsgsLocal(id, max(MESSAGES_PER_PAGE, min(unreadToPlace + 10, 300)))
   if openChatId != id or lastMessagesPayload.len > 0: return
   if local.len > 0: fillMessages(local)
   elif messageOfRow.len == 0:

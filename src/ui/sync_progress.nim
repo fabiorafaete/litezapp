@@ -3,14 +3,42 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, background, sounds, config, progress_rules, i18n
-import main_screens, main_window_state
+import chat_list, chat_list_state, main_screens, main_window_state, unread_row
+from std/times import epochTime
+
+var trayState = ""   ## last state of the connection: "2" = connected, "1" = syncing
+
+proc unreadNow(): int = unreadTotal(chats, int64(epochTime()))
+
+proc refreshWindowTitle() =
+  ## What Alt+Tab and the screen reader say: only the number of unread messages goes with the name.
+  let unread = unreadNow()
+  let title = case windowStage
+    of ejSync: t("LiteZapp, Sincronizando conversas", "LiteZapp, Syncing chats", "LiteZapp, Sincronizando chats")
+    of ejMidias: t("LiteZapp, baixando mídias", "LiteZapp, downloading media", "LiteZapp, descargando archivos")
+    of ejNormal: (if unread > 0: "LiteZapp, " & $unread else: "LiteZapp")
+  if getWinText(hwndMain) != title: setWinText(hwndMain, title)
+
+proc refreshTrayText() =
+  let unread = unreadNow()
+  definirDicaBandeja(case trayState
+    of "2": t("LiteZapp, conectado", "LiteZapp, connected", "LiteZapp, conectado") &
+            (if unread > 0: ", " & unreadText(unread) else: "")
+    of "1": t("LiteZapp, sincronizando as conversas", "LiteZapp, syncing chats", "LiteZapp, sincronizando los chats")
+    else: "LiteZapp")
+
+proc refreshUnreadCount*() =
+  ## The chat list changed: the tray icon and the window title follow it.
+  refreshWindowTitle()
+  refreshTrayText()
+
+aoMudarIdioma(refreshUnreadCount)
 
 proc stopWindowStage*() =
   ## A conexão caiu ou a sessão acabou no meio da sincronização ou das mídias: o título volta ao normal,
   ## sem o som de conversas prontas (nada terminou).
-  if windowStage == ejNormal: return
   windowStage = ejNormal
-  setWinText(hwndMain, "LiteZapp")
+  refreshUnreadCount()
 
 proc isWindowActive*(): bool =
   ## O LiteZapp (ou uma caixa de diálogo dele) está em primeiro plano? O progresso de sincronização
@@ -23,12 +51,8 @@ proc applyWindowStage*(etapa: WindowStage) =
   ## na sincronização; o de conversas prontas, uma vez ao voltar ao título normal depois disso.
   if windowStage == etapa: return
   windowStage = etapa
-  let titulo = case etapa
-    of ejSync: t("LiteZapp, Sincronizando conversas", "LiteZapp, Syncing chats", "LiteZapp, Sincronizando chats")
-    of ejMidias: t("LiteZapp, baixando mídias", "LiteZapp, downloading media", "LiteZapp, descargando archivos")
-    of ejNormal: "LiteZapp"
-  setWinText(hwndMain, titulo)
-  if etapa != ejNormal and isWindowActive(): falar(titulo, false)
+  refreshWindowTitle()
+  if etapa != ejNormal and isWindowActive(): falar(getWinText(hwndMain), false)
   if etapa == ejSync and not loadingSoundPlayed:
     loadingSoundPlayed = true
     tocarSom(sCarregando)
@@ -93,10 +117,8 @@ proc handleInitialSyncProgress*(s: string) =
       falar(f[1], false)
 
 proc updateTrayStatus*(s: string) =
-  definirDicaBandeja(case s
-                     of "2": t("liteZapp Conectado", "liteZapp Connected", "liteZapp Conectado")
-                     of "1": t("liteZapp sincronizando as conversas", "liteZapp syncing chats", "liteZapp sincronizando los chats")
-                     else: "liteZapp")
+  trayState = s
+  refreshTrayText()
   # "2" = conectado, fora da sincronização inicial e da rajada offline. O histórico antigo
   # em segundo plano não segura o título.
   if s == "2" and windowStage == ejSync: applyWindowStage(ejNormal)

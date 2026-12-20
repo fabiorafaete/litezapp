@@ -63,7 +63,7 @@ var
   escondido*: bool = false             ## janela escondida na bandeja
   bandejaOk = false                    ## o ícone existe (só então é seguro esconder a janela)
   hwndBandeja: HWND = 0
-  dicaBandeja = "liteZapp"              ## texto ao passar o mouse sobre o ícone (estado da conexão)
+  dicaBandeja = "LiteZapp"              ## texto ao passar o mouse sobre o ícone (estado da conexão)
   msgBandejaRecriada: UINT = 0         ## "TaskbarCreated": o Explorer reiniciou e o ícone sumiu
   mutexInstancia: HANDLE = 0
   menuAberto = false
