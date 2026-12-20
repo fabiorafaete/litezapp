@@ -1,7 +1,8 @@
 ## Status window: creation, window messages and keyboard.
 import winim/lean
 import acessibilidade, audio, i18n, msgmenu, statusplayer, videoweb, winutil, wppapi
-import status_actions, status_controls, status_data, status_host, status_player, status_reply, status_webvideo
+import status_actions, status_controls, status_data, status_host, status_player, status_reply, status_video,
+  status_webvideo
 from registro import registrarExcecao
 
 proc handleStatusCommand(hwnd: HWND, id, code: int): bool =
@@ -71,7 +72,7 @@ proc releaseStatusWindow() =
   pararVideoWebStatus()
   hwndPainelVideoStatus = 0
   pararMidiaStatus()
-  destruirMpv()
+  destroyVideo()
   limparCacheStatus()
   forgetStatusControls()
   resetReplyState()

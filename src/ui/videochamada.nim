@@ -9,7 +9,7 @@
 ## Quem usa: janelachamada.nim (iniciarVideo uma vez; ligarCamera/desligarCamera; mostrarPalcos; pararVideo).
 import winim/lean
 import std/dynlib
-import neonize_ffi, statusplayer
+import neonize_ffi, mpv_lib
 
 {.compile: "../utils/camerah264.c".}
 {.passL: "-lmfuuid -lole32 -loleaut32".}
@@ -137,7 +137,7 @@ proc comandoMpv(ctx: pointer, args: openArray[string]) =
 proc carregarMpv(): bool =
   if api.lib != nil: return addStream != nil
   var erro = ""
-  api = obterApiMpv(erro)
+  api = mpvFunctions(erro)
   if api.lib == nil: return false
   addStream = cast[FnStreamCbAdd](symAddr(api.lib, "mpv_stream_cb_add_ro"))
   addStream != nil

@@ -8,7 +8,7 @@
 ##   a thread da janela lê os eventos com `mpv_wait_event(0)`, sem bloquear.
 import winim/lean
 import std/[dynlib, atomics, strutils]
-import statusplayer, audio, i18n, config
+import mpv_lib, audio, i18n, config
 
 const
   WM_MIDIA_CHAT* = (WM_APP + 43).UINT   ## a libmpv tem eventos: a janela chama processarEventosMidia()
@@ -63,7 +63,7 @@ proc aoDespertarMpv(d: pointer) {.cdecl, gcsafe.} =
 
 proc carregar(erro: var string): bool =
   if api.lib != nil and waitEv != nil and getProp != nil and setWakeup != nil: return true
-  api = obterApiMpv(erro)
+  api = mpvFunctions(erro)
   if api.lib == nil: return false
   waitEv = cast[FnWaitEv](symAddr(api.lib, "mpv_wait_event"))
   getProp = cast[FnGetProp](symAddr(api.lib, "mpv_get_property"))
