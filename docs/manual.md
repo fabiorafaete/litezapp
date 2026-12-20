@@ -92,7 +92,7 @@ As setas passam de uma mensagem para a outra. `Ctrl+Home` vai para a mais antiga
 
 **Ler texto completo**, na tecla Aplicação, abre uma mensagem longa numa janela em que você lê linha por linha e copia só um trecho. **Dados da mensagem** mostra quando ela foi entregue e lida, e quem reagiu.
 
-Depois da lista, `Tab` passa pelos links e pelos botões da mensagem selecionada, como **Abrir documento**, **Salvar como** e **Transcrever mídia**.
+Depois da lista, `Tab` passa pelos botões da mensagem selecionada, como **Abrir documento** e **Salvar como**. Só aparece o que o `Enter` e os atalhos não fazem: numa foto com link na legenda, por exemplo, há o botão **Abrir link**.
 
 ### Escrever e enviar
 
@@ -133,6 +133,8 @@ Para agir em várias, marque cada uma com `M` e depois use `Delete`, `Ctrl+E` ou
 1. Ative o botão **Anexar** e escolha **Foto ou vídeo**, **Documento**, **Áudio** ou **Qualquer arquivo**.
 2. Se quiser, escreva uma legenda no campo de mensagem.
 3. Pressione `Enter` para enviar.
+
+Para salvar no computador o arquivo de uma mensagem, pressione `Ctrl+S` nela.
 
 Arquivos copiados no Windows entram com `Ctrl+V` no campo. Cada um pode ter até 2 GB. Imagens acima de 16 MB e vídeos e áudios acima de 100 MB vão como documento. Pastas não podem ser enviadas: compacte antes.
 

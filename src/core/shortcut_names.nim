@@ -109,6 +109,7 @@ proc actionName*(a: ShortcutAction): string =
   of saCopyMessage: t("Copiar a mensagem", "Copy the message", "Copiar el mensaje")
   of saForward: t("Encaminhar a mensagem", "Forward the message", "Reenviar el mensaje")
   of saTranscribe: t("Transcrever o áudio", "Transcribe the audio", "Transcribir el audio")
+  of saSaveMedia: t("Salvar o arquivo da mensagem", "Save the file of the message", "Guardar el archivo del mensaje")
   of saMark: t("Marcar ou desmarcar a mensagem", "Check or uncheck the message", "Marcar o desmarcar el mensaje")
   of saDeleteMessage: t("Apagar a mensagem", "Delete the message", "Eliminar el mensaje")
   of saReactionMenu: t("Abrir o menu de reações", "Open the reaction menu", "Abrir el menú de reacciones")

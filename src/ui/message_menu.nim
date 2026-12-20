@@ -70,6 +70,18 @@ proc runMessageAction(acao: AcaoMsg, alvos: seq[MsgUi], emoji = "") =
   of amTentarNovamente: retryFailedMessage(alvos[0])
   of amNenhuma: discard
 
+proc saveTargetMedia*() =
+  ## Ctrl+S: the file of the selected message, one at a time.
+  let targets = targetMessages()
+  if targets.len > 1:
+    falar(t("Salve um arquivo por vez.", "Save one file at a time.", "Guarda un archivo a la vez."))
+  elif targets.len == 0 or amSalvar notin acoesDisponiveis(targets, isGroupId(openChatId)):
+    falar(t("Esta mensagem não tem arquivo para salvar.", "This message has no file to save.",
+            "Este mensaje no tiene archivo para guardar."))
+  else:
+    salvarMidia(targets[0], hwndChatParent)
+    discard SetFocus(hwndMessageList)
+
 proc pressMessageButton*(action: AcaoMsg) =
   ## A button of the focused message. The focus stays in it when the action does not take it to another place.
   let m = focusedMessage()
@@ -77,7 +89,7 @@ proc pressMessageButton*(action: AcaoMsg) =
   if action notin messageButtons(m, isGroupId(openChatId), openChatId.endsWith("@newsletter")): return
   runMessageAction(action, @[m])
   refreshMessageButtons()
-  if action in {amAdicionarContato, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amTentarNovamente}:
+  if action in {amAdicionarContato, amAbrirLink, amVisualizar, amOpenDocument, amSalvar, amTentarNovamente}:
     discard SetFocus(if button in visibleMessageButtons(): button else: hwndMessageList)
 
 proc openMessageMenu*() =

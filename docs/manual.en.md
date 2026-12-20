@@ -92,7 +92,7 @@ The arrows move from one message to another. `Ctrl+Home` goes to the oldest and 
 
 **Read full text**, in the Application key menu, opens a long message in a window where you can read line by line and copy just a part. **Message info** shows when it was delivered and read, and who reacted.
 
-After the list, `Tab` goes through the links and the buttons of the selected message, such as **Open document**, **Save as** and **Transcribe media**.
+After the list, `Tab` goes through the buttons of the selected message, such as **Open document** and **Save as**. Only what `Enter` and the shortcuts do not do appears: on a photo with a link in the caption, for example, there is the **Open link** button.
 
 ### Write and send
 
@@ -133,6 +133,8 @@ To act on several, check each one with `M` and then use `Delete`, `Ctrl+E` or `C
 1. Activate the **Attach file** button and choose **Photo or video**, **Document**, **Audio** or **Any file**.
 2. If you want, write a caption in the message field.
 3. Press `Enter` to send.
+
+To save the file of a message on the computer, press `Ctrl+S` on it.
 
 Files copied in Windows go in with `Ctrl+V` in the field. Each one can have up to 2 GB. Images above 16 MB and videos and audio above 100 MB go as documents. Folders cannot be sent: compress them first.
 

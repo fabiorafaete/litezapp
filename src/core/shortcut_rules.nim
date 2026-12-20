@@ -61,7 +61,7 @@ type
     # Open chat.
     saFocusField, saRecordVoice, saEmojis, saComputerAudio, saMoreOptions, saChatDetails, saVoiceCall, saVideoCall,
     # Selected message.
-    saReply, saGoToReplied, saEditMessage, saCopyMessage, saForward, saTranscribe, saMark, saDeleteMessage, saReactionMenu,
+    saReply, saGoToReplied, saEditMessage, saCopyMessage, saForward, saTranscribe, saSaveMedia, saMark, saDeleteMessage, saReactionMenu,
     saReact1, saReact2, saReact3, saReact4, saReact5, saReact6, saOldest, saNewest,
     # Voice messages, audio files and videos.
     saFaster, saSlower, saSayPosition, saBack5, saForward5, saBack30, saForward30, saVolumeUp, saVolumeDown,
@@ -106,7 +106,7 @@ const
     "help", "settings", "new_chat", "refresh", "search",
     "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all",
     "message_field", "record_voice", "emojis", "computer_audio", "more_options", "chat_details", "voice_call", "video_call",
-    "reply", "go_to_replied", "edit_message", "copy_message", "forward", "transcribe", "mark_message", "delete_message",
+    "reply", "go_to_replied", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
     "reaction_menu", "reaction_1", "reaction_2", "reaction_3", "reaction_4", "reaction_5", "reaction_6",
     "oldest_message", "newest_message",
     "faster", "slower", "say_position", "back_5", "forward_5", "back_30", "forward_30", "volume_up", "volume_down",
@@ -189,6 +189,7 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saCopyMessage: @[ctrl(ord('C'))]
   of saForward: @[ctrl(ord('E'))]
   of saTranscribe: @[ctrl(ord('T'))]
+  of saSaveMedia: @[ctrl(ord('S'))]
   of saMark: @[plain(ord('M')), ctrl(KEY_SPACE)]
   of saDeleteMessage: @[plain(KEY_DELETE)]
   of saReactionMenu: @[ctrlShift(ord('R'))]
@@ -319,10 +320,25 @@ func textToCombos*(text: string): seq[KeyCombo] =
       if c.key in 1 .. 254 and c notin result and result.len < MAX_COMBOS: result.add c
     except ValueError: discard
 
-proc readShortcut*(all: var Shortcuts, key, value: string) =
-  ## One line of config.cfg; ignores the lines that are not a shortcut.
+proc readShortcut*(all: var Shortcuts, key, value: string, chosen: var set[ShortcutAction]) =
+  ## One line of config.cfg; ignores the lines that are not a shortcut. `chosen` gets the commands that were read.
   for a in ShortcutAction:
     if settingKey(a) == key:
       let combos = textToCombos(value)
-      if combos.len > 0 or value.strip().len == 0: all[a] = combos    # empty = removed by the person
+      if combos.len > 0 or value.strip().len == 0:       # empty = removed by the person
+        all[a] = combos
+        chosen.incl a
       return
+
+proc readShortcut*(all: var Shortcuts, key, value: string) =
+  var chosen: set[ShortcutAction]
+  all.readShortcut(key, value, chosen)
+
+proc keepChosen*(all: var Shortcuts, chosen: set[ShortcutAction]) =
+  ## A new version may give a command a combination that the person had already given to another one. The choice of
+  ## the person wins, and the new command stays without it.
+  for a in ShortcutAction:
+    if a in chosen: continue
+    for c in firstCombos(a):
+      for owner in all.ownersOf(a, c):
+        if owner in chosen and c in all[owner] and c in all[a]: all[a].delete(all[a].find(c))

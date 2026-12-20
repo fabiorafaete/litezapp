@@ -11,7 +11,7 @@ proc swallowHandledChars*(msg: MSG, foco: HWND): KeyOutcome =
     if pasteClipboardIntoField():
       return keyHandled
 
-  if (foco == hwndMessageList or foco == hwndPinnedList or foco == hwndCommunityList or foco == hwndLinkList) and msg.message == WM_CHAR and (msg.wParam == VK_SPACE.WPARAM or msg.wParam == VK_RETURN.WPARAM):
+  if (foco == hwndMessageList or foco == hwndPinnedList or foco == hwndCommunityList) and msg.message == WM_CHAR and (msg.wParam == VK_SPACE.WPARAM or msg.wParam == VK_RETURN.WPARAM):
     return keyHandled
 
   if foco == hwndMessageList and msg.message in [WM_CHAR.UINT, WM_SYSCHAR.UINT]:

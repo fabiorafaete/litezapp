@@ -8,7 +8,6 @@ import composer_preview, message_buttons, chat_access, chat_tab_info, chat_windo
 proc chatScreenControls*(): seq[HWND] =
   result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
              hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
-  result.add hwndLinkList
   result.add messageButtonWindows
   result.add ctlItens
   result.add ctlRemover

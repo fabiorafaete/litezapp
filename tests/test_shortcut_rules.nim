@@ -101,6 +101,16 @@ suite "changing":
     check all[saReply] == firstCombos(saReply) and combo(0, ord('R')) notin all[saTranscribe]
 
 suite "file":
+  test "a new default does not take a combination that the person chose":
+    var all = firstShortcuts()
+    var chosen: set[ShortcutAction]
+    all.readShortcut("shortcut.mark_message", "2,83", chosen)      # Ctrl+S, before it saved files
+    all.keepChosen(chosen)
+    check all[saMark] == @[combo(CTRL, ord('S'))] and all[saSaveMedia].len == 0
+    var untouched = firstShortcuts()
+    untouched.keepChosen({})
+    check untouched[saSaveMedia] == @[combo(CTRL, ord('S'))]
+
   test "what is written is read back":
     var all = firstShortcuts()
     all.readShortcut("shortcut.reply", "2,75;3,76")

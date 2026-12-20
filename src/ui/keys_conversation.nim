@@ -194,7 +194,7 @@ proc handleFocusComposer*(key: KeyPress): KeyOutcome =
   if openChatId.len > 0 and key.asks(saFocusField) and
      (key.focus == hwndMessageList or key.focus == hwndBtnInfo or key.focus == hwndBtnMoreOptions or key.focus == hwndBtnCall or key.focus == hwndBtnPlay or key.focus == hwndBtnRemovePreview or
       key.focus == hwndBtnEmojis or key.focus == hwndBtnAttach or key.focus == hwndBtnSend or key.focus == hwndBtnRecord or
-      key.focus == hwndLinkList or key.focus in messageButtonWindows):
+      key.focus in messageButtonWindows):
     focusComposer()
     return keyHandled
   keyNotMine
@@ -214,9 +214,6 @@ proc handleActivate*(key: KeyPress): KeyOutcome =
   if key.wParam == VK_RETURN or key.wParam == VK_SPACE:
     if key.focus == hwndChatList and key.activates:
       if not key.repeated: openSelectedChat()
-      return keyHandled
-    if key.focus == hwndLinkList and not key.ctrl and not key.alt:
-      if not key.repeated: openSelectedLink(askAlways = key.shift)   # Shift+Enter asks even with "don't ask again"
       return keyHandled
     if key.focus == hwndEditMessage:
       if key.wParam == VK_RETURN:

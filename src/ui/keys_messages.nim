@@ -73,7 +73,7 @@ proc handleReadOnlyChannelKeys*(key: KeyPress): KeyOutcome =
   ## Channel open as a conversation: only read, copy, open links and react.
   if key.focus == hwndMessageList and openChatId.endsWith("@newsletter") and
      not (chamadaAtiva() and key.asksAny({saMicrophone, saCamera})) and       # during a call they come first
-     key.asksAny({saDeleteMessage, saForward, saTranscribe, saFocusField}):
+     key.asksAny({saDeleteMessage, saForward, saTranscribe, saSaveMedia, saFocusField}):
     if not key.repeated:
       falar(t("Não disponível em canais.", "Not available in channels.", "No disponible en canales."))
     return keyHandled
@@ -89,13 +89,16 @@ proc handleQuickReactions*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc handleMessageListActions*(key: KeyPress): KeyOutcome =
-  ## Forwards, transcribes and marks.
+  ## Forwards, transcribes, saves and marks.
   if key.focus == hwndMessageList:
     if key.asks(saForward):
       if not key.repeated: forwardTargets()
       return keyHandled
     if key.asks(saTranscribe):
       if not key.repeated: transcribeSelectedMessage()
+      return keyHandled
+    if key.asks(saSaveMedia):
+      if not key.repeated: saveTargetMedia()
       return keyHandled
     if key.asks(saMark) or (key.wParam == VK_SPACE and key.activates and modoSel):
       if not key.repeated: markFocusedMessage()

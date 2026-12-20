@@ -154,6 +154,7 @@ proc carregarConfig*() =
       salvarConfig()
       return
     var jaEscolheu, audioSplit = false
+    var chosenShortcuts: set[ShortcutAction]
     for chave, valor in generalSettings(readFile(arquivoConfig())):
       case chave
       of "language":
@@ -183,7 +184,8 @@ proc carregarConfig*() =
           if chave == "voice_speed": cfg.velocidadeAudio = v
           else: cfg.velocidadeMidia = v
         except ValueError: discard
-      else: readShortcut(cfg.shortcuts, chave, valor)
+      else: readShortcut(cfg.shortcuts, chave, valor, chosenShortcuts)
+    cfg.shortcuts.keepChosen(chosenShortcuts)
     cfg.autoDownloadSkip = withAudioSplit(cfg.autoDownloadSkip, audioSplit)
     if not jaEscolheu:
       cfg.idioma = idiomaDoSistema()

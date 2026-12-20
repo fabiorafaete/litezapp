@@ -63,10 +63,6 @@ proc handleChatCommand*(id, code: int): bool =
         (if fila.len == 0: t("Fila vazia.", "Queue empty.", "Cola vacía.") else: $fila.len & t(" na fila.", " in the queue.", " en la cola.")))
     return true
 
-  if id == ID_LIST_LINKS:
-    if code == LBN_DBLCLK: openSelectedLink()
-    elif code == LBN_SELCHANGE and not leitorDeTelaAtivo(): falar(selectedLink())
-    return true
   if code == LBN_DBLCLK and id == ID_LIST_PINNED:
     goToSelectedPinned()
     return true

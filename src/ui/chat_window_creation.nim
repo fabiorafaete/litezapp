@@ -90,9 +90,6 @@ proc createChatControls*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     WS_CHILD or WS_CLIPSIBLINGS or WS_CLIPCHILDREN or SS_BLACKRECT, 0, 0, 0, 0, pai, 0, hInst, nil)
   discard SetWindowLongPtrW(hwndMessageList, GWL_STYLE,
     GetWindowLongPtrW(hwndMessageList, GWL_STYLE) or WS_CLIPSIBLINGS.LONG_PTR)
-  hwndLinkList = lista(ID_LIST_LINKS)
-  definirNomeAcessivel(hwndLinkList, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"))
-  discard EnableWindow(hwndLinkList, FALSE)
   for i, action in BUTTON_ACTIONS:     # hidden and disabled until a message has them
     let button = btn(buttonLabel(action, MsgUi()), ID_MESSAGE_BUTTON_BASE + i)
     discard EnableWindow(button, FALSE)

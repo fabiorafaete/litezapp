@@ -3,6 +3,7 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/message_tools.
 import winim/lean
 import std/[strutils, tables, sets]
+from media_rules import usaLibMpv
 import accessibility, winutil, message_tools, link_rules, transcription, i18n, shortcut_names, shortcut_rules, message_kinds, message_status, contact_details
 
 type
@@ -106,21 +107,27 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
 
 const CHANNEL_ACTIONS = {amCopiar, amLerTexto, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
 
-const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amVisualizar,
-                         amOpenDocument, amSalvar, amTranscrever]
-  ## What has a button of its own after the messages, in the order of Tab. Links have a list, and the rest is in the menu.
+const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amAbrirLink,
+                         amVisualizar, amOpenDocument, amSalvar]
+  ## What has a button of its own after the messages, in the order of Tab. The rest is in the menu.
 
-proc messageLinks*(m: MsgUi): seq[string] =
-  ## The addresses of the focused message, each one once.
-  if amAbrirLink notin acoesDisponiveis(@[m], false, false): return
-  for link in extrairLinks(m.texto):
-    if link.url notin result: result.add link.url
+proc enterDoesSomethingElse(m: MsgUi): bool =
+  ## Enter plays or shows the media, so it does not open the link of the caption.
+  isPicture(m) or kindOf(m) == "audio"
+
+proc hasButton(a: AcaoMsg, m: MsgUi): bool =
+  ## What Enter or a shortcut already does on the message gets no button: Tab stays short.
+  case a
+  of amAbrirLink: enterDoesSomethingElse(m)
+  of amVisualizar: usaLibMpv(mediaClass(m))       # Enter plays the video; on a photo, Enter already shows it
+  of amSalvar: not isVoice(m)                       # Ctrl+S and the menu
+  else: true
 
 proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false): seq[AcaoMsg] =
   ## The buttons of the focused message: what can be opened or saved in it, with the rules of the menu.
   let available = acoesDisponiveis(@[m], group, contactSaved)
   for a in BUTTON_ACTIONS:
-    if a in available and (not channel or a in CHANNEL_ACTIONS): result.add a
+    if a in available and (not channel or a in CHANNEL_ACTIONS) and hasButton(a, m): result.add a
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
@@ -149,7 +156,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
   of amOpenDocument: t("Abrir documento", "Open document", "Abrir documento")
   of amTranscrever: t("Transcrever mídia", "Transcribe media", "Transcribir archivo") & menuKeys(saTranscribe)
-  of amSalvar: t("Salvar como", "Save as", "Guardar como")
+  of amSalvar: t("Salvar como", "Save as", "Guardar como") & menuKeys(saSaveMedia)
   of amApagar: t("Apagar", "Delete", "Eliminar") & menuKeys(saDeleteMessage)
   of amTentarNovamente: t("Tentar novamente", "Retry", "Reintentar")
   of amNenhuma: ""

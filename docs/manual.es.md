@@ -92,7 +92,7 @@ Las flechas pasan de un mensaje a otro. `Ctrl+Inicio` va al más antiguo y `Ctrl
 
 **Leer texto completo**, en la tecla Aplicación, abre un mensaje largo en una ventana en la que lees línea por línea y copias solo una parte. **Datos del mensaje** muestra cuándo se entregó y se leyó, y quién reaccionó.
 
-Después de la lista, `Tab` pasa por los enlaces y los botones del mensaje seleccionado, como **Abrir documento**, **Guardar como** y **Transcribir archivo**.
+Después de la lista, `Tab` pasa por los botones del mensaje seleccionado, como **Abrir documento** y **Guardar como**. Solo aparece lo que `Enter` y los atajos no hacen: en una foto con un enlace en la leyenda, por ejemplo, está el botón **Abrir enlace**.
 
 ### Escribir y enviar
 
@@ -133,6 +133,8 @@ Para actuar en varios, marca cada uno con `M` y después usa `Supr`, `Ctrl+E` o 
 1. Activa el botón **Adjuntar** y elige **Foto o video**, **Documento**, **Audio** o **Cualquier archivo**.
 2. Si quieres, escribe una leyenda en el campo de mensaje.
 3. Pulsa `Enter` para enviar.
+
+Para guardar en el equipo el archivo de un mensaje, pulsa `Ctrl+S` en él.
 
 Los archivos copiados en Windows entran con `Ctrl+V` en el campo. Cada uno puede tener hasta 2 GB. Las imágenes de más de 16 MB y los videos y audios de más de 100 MB van como documento. Las carpetas no se pueden enviar: comprímelas antes.
 

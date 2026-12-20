@@ -16,7 +16,6 @@ proc focusDescription(h: HWND): string =
     if idx >= 0: listaTexto(hwndMessageList, idx)
     else: t("Histórico de mensagens", "Message history", "Historial de mensajes")
   elif h == hwndPinnedList: pinnedDescription()
-  elif h == hwndLinkList: t("Links da mensagem", "Links in the message", "Enlaces del mensaje") & ". " & selectedLink()
   elif h == hwndEditMessage: messageFieldLabel()
   elif h == hwndEditSearch: currentSearchLabel()
   elif h == hwndTabs: currentTabName()
