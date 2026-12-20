@@ -14,7 +14,7 @@ var
 
 proc videosDaMsg(m: MsgUi): seq[InfoVideo] =
   ## Só análise local do texto, sem rede. Na ordem do texto, sem repetir o mesmo vídeo.
-  if not config.videoNaConversa() or m.id.len == 0 or '.' notin m.texto or qtdLinksMsg(m) == 0: return
+  if not config.videoNaConversa() or m.id.len == 0 or '.' notin m.texto or linkCount(m) == 0: return
   for l in extrairLinks(m.texto):
     var info: InfoVideo
     if not analisarVideo(l.url, info): continue

@@ -597,7 +597,7 @@ proc carregarAteMsg(ehProcurada: proc (m: MsgUi): bool): bool =
     let corpo = payloadMsgsLocal(chatAbertoId, LIMITE_BUSCA_FIXADA, todasMsgs[0].id)
     let p = corpo.split(SEP_GRUPO, 1)
     if p.len < 2: return false
-    let velhas = msgsDoCorpo(p[1])
+    let velhas = parseMessages(p[1], mapaNomesChatAberto)
     var pos = -1
     for k in countdown(velhas.len - 1, 0):
       if ehProcurada(velhas[k]):
@@ -609,7 +609,7 @@ proc carregarAteMsg(ehProcurada: proc (m: MsgUi): bool): bool =
     for k in pos ..< velhas.len:
       var repetida = false
       for i in 0 ..< comparar:
-        if mesmaMsg(todasMsgs[i], velhas[k]):
+        if sameMessage(todasMsgs[i], velhas[k]):
           repetida = true
           break
       if not repetida: novas.add velhas[k]

@@ -128,10 +128,7 @@ proc closeOpenChat() =
   ## Closes the open conversation, keeping the draft, and goes back to the list it came from.
   sairModoEnvio(false)
   fecharSeletorMencoes(false)
-  if chatAbertoId.len > 0:
-    rascunhos[chatAbertoId] = getWinText(hwndEditMsg)
-    if mencoesAtivas.len > 0: rascunhosMencoes[chatAbertoId] = mencoesAtivas
-    else: rascunhosMencoes.del(chatAbertoId)
+  guardarRascunho()
   mencoesAtivas.setLen(0)
   msgIdAguardandoDownload = ""
   pararReproducao()

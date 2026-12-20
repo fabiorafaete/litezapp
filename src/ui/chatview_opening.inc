@@ -6,16 +6,20 @@ proc abrirTelaComunidade(idx: int)   # chatview_acoes.inc
 var retornoNovaConversa: tuple[chat, chatAntes, nomeAntes, selAntes: string, focoAntes: HWND]
   ## Conversa aberta pelo Ctrl+N e onde o usuário estava antes: ao fechá-la (Esc), o foco volta para lá.
 
+proc guardarRascunho() =
+  ## Text and mentions not sent yet stay for the next time this chat opens. Channels have no message field.
+  if chatAbertoId.len == 0 or chatAbertoId.endsWith("@newsletter"): return
+  rascunhos[chatAbertoId] = getWinText(hwndEditMsg)
+  if mencoesAtivas.len > 0: rascunhosMencoes[chatAbertoId] = mencoesAtivas
+  else: rascunhosMencoes.del(chatAbertoId)
+
 proc abrirChat(id, nome: string) =
   ## Abre uma conversa (da lista ou a partir de uma mensagem de grupo). Conversa particular com quem não está
   ## salvo: o título é o número e o perfil ("~Nome") fica como dado secundário do cabeçalho.
   if id != retornoNovaConversa.chat: retornoNovaConversa = ("", "", "", "", HWND(0))   # foi para outra conversa
   sairModoEnvio(false)
   fecharSeletorMencoes(false)
-  if chatAbertoId.len > 0:
-    rascunhos[chatAbertoId] = getWinText(hwndEditMsg)
-    if mencoesAtivas.len > 0: rascunhosMencoes[chatAbertoId] = mencoesAtivas
-    else: rascunhosMencoes.del(chatAbertoId)
+  guardarRascunho()
   mencoesAtivas.setLen(0)
   msgIdAguardandoDownload = ""
   pararReproducao()
@@ -226,4 +230,3 @@ proc voltarDaNovaConversa(fechada: string): bool =
                 else: hwndListConv
   discard SetFocus(destino)
   true
-

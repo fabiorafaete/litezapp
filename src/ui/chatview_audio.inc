@@ -1,26 +1,13 @@
 ## Parte de chatview.nim (incluída com `include`: mesmo módulo, mesmas variáveis e mesma ordem).
 ## Mensagens de voz e áudio: reprodução, fila de áudios e gravação.
 
-proc msgEhVoz(m: MsgUi): bool =
-  kindOf(m) == "ptt"
-
-proc msgEhImagemVideo(m: MsgUi): bool =
-  m.chave.len == 0 and isVisualKind(kindOf(m))
-
-proc classeMidia(m: MsgUi): MidiaChat =
-  ## Pelo protocolo (tipo + MIME do documento), nunca pela extensão. Envio local ainda sem id: nada.
-  ## Postagem de canal também não: o arquivo dela não é baixado aqui.
-  if m.chave.len != 0 or m.id.len == 0 or ehApagada(m) or chatAbertoId.endsWith("@newsletter"): mcNenhuma
-  else: classificarMidiaComRotulo(m.tipo, m.mime, m.texto)
+proc classeMidia(m: MsgUi): MidiaChat = mediaClass(m, channel = chatAbertoId.endsWith("@newsletter"))
 
 proc msgEhMidiaMpv(m: MsgUi): bool =
   ## Mensagem de áudio (PTT = false) ou vídeo: toca na libmpv (chatview_midia.inc), não no player da voz.
   usaLibMpv(classeMidia(m))
 
-proc msgEhReproduzivel(m: MsgUi): bool =
-  ## Player da voz (miniaudio): mensagem de voz e o que não é mensagem de áudio/vídeo da libmpv.
-  m.chave.len == 0 and kindOf(m) != "video" and not msgEhMidiaMpv(m) and
-    (m.ehAudio or kindOf(m) in ["ptt", "audio"])
+proc msgEhReproduzivel(m: MsgUi): bool = playsAsVoice(m, channel = chatAbertoId.endsWith("@newsletter"))
 
 proc pararMidiaChat*() =
   ## Para a mensagem de áudio/vídeo, oculta o painel de vídeo e destrói a instância da libmpv.
@@ -32,10 +19,6 @@ proc pararMidiaChat*() =
   stopAndDestroy()
   if hwndPainelVideo != 0: discard ShowWindow(hwndPainelVideo, SW_HIDE)
   if antes.len > 0: atualizarLinhaMidia(antes)
-
-proc qtdLinksMsg(m: MsgUi): int =
-  ## Links abríveis no texto (regras em linkregras). Envio local ainda sem mensagem real e mensagem apagada: 0.
-  if m.chave.len != 0 or ehApagada(m): 0 else: contarLinks(m.texto)
 
 proc rotuloBotaoReprod(t: string) =
   if getWinText(hwndBtnReprod) != t:
@@ -205,9 +188,9 @@ proc reproduzirMensagemSelecionada*() =
   filaAudios.setLen(0)
   filaAudios.add(m.id)
 
-  if msgEhVoz(m):
+  if isVoice(m):
     for i in (idx + 1) ..< msgsAtuais.len:
-      if msgEhVoz(msgsAtuais[i]):
+      if isVoice(msgsAtuais[i]):
         filaAudios.add(msgsAtuais[i].id)
       else:
         break

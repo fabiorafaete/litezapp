@@ -4,28 +4,10 @@
 ## comandos ao thread do Neonize (a escolha do menu fica em msgmenu.nim).
 import winim/lean
 import std/[strutils, times, os, tables, sets]
-import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes, i18n, message_kinds
+import acessibilidade, winutil, wppapi, encaminhar, msgstatus, mencoes, i18n, message_kinds, chat_message
+export chat_message
 
 type
-  MsgUi* = object
-    id*, remetente*, texto*, hora*: string
-    euMesmo*: bool
-    ehAudio*: bool
-    ack*: int
-    duracao*: int
-    horaAck*: string
-    chave*: string                     ## só nas mensagens locais ainda em envio
-    mencionados*: seq[string]          ## JIDs mencionados
-    mencoesNomes*: string              ## pares `jid=Nome` serializados
-    citAutor*, citTexto*, citTipo*: string
-    citEu*: bool
-    transcricao*: string
-    transcrevendo*: bool
-    reacoes*: string                   ## pares `emoji:contagem:porMim(0|1)` separados por `|`
-    tipo*, mime*: string               ## tipo do protocolo (ptt, audio, video, document...) e MIME do documento
-    remJid*: string                    ## jid de quem enviou (em grupo, a pessoa; vazio nas suas)
-    citId*: string                     ## id da mensagem citada (vazio nas gravadas antes de existir esta coluna)
-
   ModoEnvio* = enum
     meNormal, meResponder, meEditar   ## o que o Enter do campo de texto faz
 
@@ -52,21 +34,6 @@ proc ehGrupo(id: string): bool = id.endsWith("@g.us")
 # ---------------------------------------------------------------------------------------------
 # Classificação das mensagens (regras puras)
 # ---------------------------------------------------------------------------------------------
-
-proc kindOf*(m: MsgUi): string = messageKind(m.tipo, m.texto)
-proc ehApagada*(m: MsgUi): bool = isDeletedText(m.texto)
-
-proc ehTexto*(m: MsgUi): bool =
-  ## Texto puro (pode ser reenviado com o nome na frente). Mídia vai pelo encaminhamento nativo.
-  not m.ehAudio and not ehApagada(m) and isPlainText(kindOf(m))
-
-proc textoCopiavel*(m: MsgUi): string =
-  ## Texto copiável da mensagem: texto comum ou transcrição salva de mensagem de voz.
-  if ehApagada(m): return ""
-  if ehTexto(m): return m.texto
-  if kindOf(m) == "ptt":
-    return m.transcricao.strip()
-  ""
 
 proc podeCopiar*(m: MsgUi): bool =
   textoCopiavel(m).len > 0

@@ -189,11 +189,11 @@ proc activateMessage(key: KeyPress): KeyOutcome =
           abrirEnquete(msgsAtuais[idx].id, chatAbertoId)
         elif msgEhMidiaMpv(msgsAtuais[idx]):
           reproduzirMidiaMsg(msgsAtuais[idx])   # video and audio message; the preview stays in "View media"
-        elif key.wParam == VK_RETURN and msgEhImagemVideo(msgsAtuais[idx]):
+        elif key.wParam == VK_RETURN and isPicture(msgsAtuais[idx]):
           visualizarMidia(msgsAtuais[idx])
         elif msgEhReproduzivel(msgsAtuais[idx]):
           reproduzirMensagemSelecionada()
-        elif key.wParam == VK_RETURN and qtdLinksMsg(msgsAtuais[idx]) > 0:
+        elif key.wParam == VK_RETURN and linkCount(msgsAtuais[idx]) > 0:
           abrirLinkDaMensagem(msgsAtuais[idx], key.shift)   # Shift+Enter shows the warning even with "don't ask again"
         elif key.wParam == VK_RETURN and podeCopiar(msgsAtuais[idx]):
           lerTextoCompleto(msgsAtuais[idx])

@@ -145,10 +145,10 @@ proc tratarComandoChat*(id, code: int): bool =
     let idx = indiceMsgSelecionada()
     if idx >= 0 and idx < msgsAtuais.len and msgEhMidiaMpv(msgsAtuais[idx]):
       reproduzirMidiaMsg(msgsAtuais[idx])
-    elif idx >= 0 and idx < msgsAtuais.len and msgEhImagemVideo(msgsAtuais[idx]):
+    elif idx >= 0 and idx < msgsAtuais.len and isPicture(msgsAtuais[idx]):
       visualizarMidia(msgsAtuais[idx])
     elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
-         qtdLinksMsg(msgsAtuais[idx]) > 0:
+         linkCount(msgsAtuais[idx]) > 0:
       abrirLinkDaMensagem(msgsAtuais[idx])
     else:
       reproduzirMensagemSelecionada()

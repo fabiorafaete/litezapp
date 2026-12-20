@@ -173,8 +173,8 @@ proc textoAtualizacao(a: AtualizacaoCanalUi): string =
     for r in a.reacoes: rs.add r.emoji & " " & numeroFalado(r.quantos)
     result &= ". " & t("Reações: ", "Reactions: ", "Reacciones: ") & rs.join(", ")
 
-proc mostrarAtualizacoesDoCanalAberto()   # em chatview_mensagens.inc
-proc abrirCanalComoConversa(ix: int)        # em chatview_mensagens.inc
+proc mostrarAtualizacoesDoCanalAberto()   # in chatview_channel_posts.inc
+proc abrirCanalComoConversa(ix: int)        # in chatview_channel_posts.inc
 
 proc aoCanalAtualizacoes*(payload: string) =
   ## EV_CANAL_ATUALIZACOES: idCanal SEP_GRUPO erro SEP_GRUPO regs. A mais recente fica em cima.
