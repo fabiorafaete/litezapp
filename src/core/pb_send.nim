@@ -223,6 +223,37 @@ proc codificarEncaminhada*(raw: string): string =
   ## Mesma mensagem (a mídia continua no servidor: sem baixar nem reenviar o arquivo), marcada como encaminhada.
   refazerContexto(raw, contextoEncaminhada())
 
+proc statusFromMedia*(raw: string, voiceColor: uint32, cleanCaption: proc (s: string): string {.gcsafe.}): string =
+  ## A photo, video or voice message as a status: the file stays in the server, without the context of the chat
+  ## (quote, mentions). "" = it has no such media or it is view once, which is never posted.
+  var pos = 0
+  var field, wt: int
+  while lerTag(raw, pos, field, wt):
+    if wt != 2 or field notin [3, 8, 9]:     # image, audio, video
+      pularCampo(raw, pos, wt)
+      continue
+    let media = lerSlice(raw, pos)
+    var copy = ""
+    var p = 0
+    var f, w: int
+    while p < media.len:
+      let start = p
+      if not lerTag(media, p, f, w): break
+      let isCaption = (field == 3 and f == 3) or (field == 9 and f == 7)
+      let isViewOnce = (field == 3 and f == 25) or (field == 9 and f == 20) or (field == 8 and f == 21)
+      if isCaption and w == 2:
+        addStr(copy, f, cleanCaption(lerSlice(media, p)))
+        continue
+      if isViewOnce and w == 0:
+        if lerVarint(media, p) != 0: return ""
+        continue
+      pularCampo(media, p, w)
+      if f != 17 and not (field == 8 and f == 20): copy.add media[start ..< p]
+    if field == 8: addFixed32(copy, 20, voiceColor)
+    result = ""
+    addMsgField(result, field, copy)
+    return
+
 proc mensagemParaCitacao*(raw: string): string =
   ## A mensagem original como vai dentro da resposta (quotedMessage): sem o contexto dela.
   refazerContexto(raw, "")

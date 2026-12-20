@@ -51,8 +51,9 @@ proc resolverNomeJid*(jid: string,
 
 proc limparMencoesNoTexto*(texto: string,
                            mapaNomes: Table[string, string],
-                           meusIds: HashSet[string]): string =
+                           meusIds: HashSet[string], hidePhones = false): string =
   ## Substitui ocorrências `@numero` (ex.: `@5511999999999`) pelo nome limpo (ou `"Você"`), sem `@`.
+  ## hidePhones: someone without a known name becomes "Contact", for text that other people will read.
   if '@' notin texto: return texto
   result = newStringOfCap(texto.len)
   var i = 0
@@ -76,7 +77,7 @@ proc limparMencoesNoTexto*(texto: string,
             nome = buscarNomeNoMapa(cand, mapaNomes)
             if nome.len > 0: break
           if nome.len == 0:
-            nome = formatarFoneLimpo(tokenDig)
+            nome = if hidePhones: t("Contato", "Contact", "Contacto") else: formatarFoneLimpo(tokenDig)
         result.add nome
         i = j
         continue

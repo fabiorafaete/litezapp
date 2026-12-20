@@ -60,6 +60,11 @@ proc linkCount*(m: MsgUi): int =
   ## Links that can be opened. Local message still being sent, or deleted: 0.
   if m.chave.len != 0 or ehApagada(m): 0 else: contarLinks(m.texto)
 
+proc canGoToStatus*(m: MsgUi): bool =
+  ## What WhatsApp accepts in a status: text, photo, video and voice message.
+  m.id.len > 0 and m.chave.len == 0 and not ehApagada(m) and
+    (ehTexto(m) or kindOf(m) in ["image", "video", "ptt"])
+
 proc textoCopiavel*(m: MsgUi): string =
   ## Text that can be copied: plain text, or the transcript of a voice message.
   if ehApagada(m): ""

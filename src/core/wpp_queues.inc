@@ -101,6 +101,7 @@ const
   CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações
   CMD_CHAMADA_MODERAR* = 97     ## id da ligação SEP_CAMPO jid SEP_CAMPO "mute" ou "remove" (administrador da chamada)
   CMD_TRANCAR_CONVERSA* = 98    ## id da conversa SEP_CAMPO 1 (trancar) / 0 (destrancar): aqui e no WhatsApp (patch "lock")
+  CMD_FORWARD_TO_STATUS* = 100  ## chat id SEP_CAMPO ids of the messages (SEP_REG): posts them to my status
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -355,6 +356,7 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 49: "CMD_SALVAR_CONTATO"
   of 50: "CMD_REMOVER_CONTATO"
   of 51: "CMD_PUBLICAR_STATUS"
+  of 100: "CMD_FORWARD_TO_STATUS"
   of 52: "CMD_REMOVER_STATUS"
   of 53: "CMD_VISTOS_STATUS"
   of 54: "CMD_RESPONDER_STATUS"

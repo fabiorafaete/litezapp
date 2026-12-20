@@ -3,7 +3,7 @@
 ## Sem controles de tela: recebe janela, conversa e mensagens por parâmetro e só dispara
 ## comandos ao thread do Neonize (a escolha do menu fica em message_popup.nim).
 import winim/lean
-import std/[strutils, times, os, tables, sets]
+import std/[strutils, times, os, tables, sets, sequtils]
 import accessibility, winutil, wppapi, forward_dialog, message_status, mentions, i18n, message_kinds, chat_message
 export chat_message
 
@@ -140,6 +140,7 @@ proc apagarMsgs*(pai: HWND, chatId: string, ms: seq[MsgUi], paraTodos: bool): bo
 # Encaminhar
 # ---------------------------------------------------------------------------------------------
 
+const MY_STATUS = "my-status"   ## first option of the Forward window; not a chat
 const MEU_NOME = "\x02"   ## marcador: o worker troca pelo seu nome no WhatsApp
 
 proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
@@ -166,16 +167,27 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
     ultimo = autor
   if total == 0: return false
 
-  let dest = escolherDestinos(pai, hFont, chatIds, chatNomes, resumoItens(ms))
+  # "My status" comes first in the list, when everything chosen can be a status.
+  var options = chatIds
+  var optionNames = chatNomes
+  if ms.allIt(canGoToStatus(it)):
+    options.insert(MY_STATUS, 0)
+    optionNames.insert(t("Meu status, com a privacidade da sua conta", "My status, with your account's privacy",
+                         "Mi estado, con la privacidad de tu cuenta"), 0)
+  let dest = escolherDestinos(pai, hFont, options, optionNames, resumoItens(ms))
   if dest.len == 0:
     falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return false
 
-  enviarComando(CMD_ENCAMINHAR, chatId & SEP_CAMPO & itens.join($SEP_REG) & SEP_CAMPO & dest.join(","))
+  let toChats = dest.filterIt(it != MY_STATUS)
+  if toChats.len > 0:
+    enviarComando(CMD_ENCAMINHAR, chatId & SEP_CAMPO & itens.join($SEP_REG) & SEP_CAMPO & toChats.join(","))
+  if MY_STATUS in dest:
+    enviarComando(CMD_FORWARD_TO_STATUS, chatId & SEP_CAMPO & ms.mapIt(it.id).join($SEP_REG))
   var nomesDest: seq[string]
   for d in dest:
-    let i = chatIds.find(d)
-    if i >= 0 and i < chatNomes.len: nomesDest.add chatNomes[i]
+    let i = options.find(d)
+    if i >= 0: nomesDest.add(if d == MY_STATUS: t("Meu status", "My status", "Mi estado") else: optionNames[i])
   falar(t("Enviando ", "Sending ", "Enviando ") & $total &
         (if total == 1: t(" mensagem", " message", " mensaje") else: t(" mensagens", " messages", " mensajes")) &
         t(" para ", " to ", " a ") & nomesDest.join(", ") & ".")

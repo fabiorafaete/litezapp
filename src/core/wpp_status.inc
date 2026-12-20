@@ -97,16 +97,14 @@ proc statusFailed(kind, msg: string) =
   enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "error", "kind": kind,
     "message": msg & t(" Seu conteúdo continua aqui.", " Your content is still here.", " Tu contenido sigue aquí.")}))
 
-proc publishStatus(e: var Estado, kind, msgBytes: string, audience: seq[string]) =
-  ## Publishes the status that is ready and keeps it as "Meu status".
+proc sendStatus(e: var Estado, kind, msgBytes: string, audience: seq[string], statusId: var string): string =
+  ## Publishes the status that is ready and keeps it as "Meu status". Returns the reason of the failure ("" = posted).
   if e.modo != mConectado or not neonizeConectado():
-    statusFailed(kind, t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp."))
-    return
+    return t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp.")
   let ret = neonizeEnviarStatus(msgBytes, audience)
   if ret.erro.len > 0:
     escreverLog("STATUS: publicar falhou: " & ret.erro)
-    statusFailed(kind, t("Não foi possível publicar o Status.", "Couldn't post the status.", "No se pudo publicar el estado."))
-    return
+    return t("Não foi possível publicar o Status.", "Couldn't post the status.", "No se pudo publicar el estado.")
   # Entra na lista como "Meu status" na hora (com a mensagem original, para tocar a mídia depois).
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let meu = if e.meuUser.len > 0: e.meuUser & "@c.us" else: "eu"
@@ -115,7 +113,16 @@ proc publishStatus(e: var Estado, kind, msgBytes: string, audience: seq[string])
   try: gravarDestinatariosStatusBanco(ret.id, audience)
   except Exception: discard
   statusSinalizar()
-  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": kind, "statusId": ret.id,
+  statusId = ret.id
+
+proc publishStatus(e: var Estado, kind, msgBytes: string, audience: seq[string]) =
+  ## Same, and answers the "New status" window.
+  var statusId = ""
+  let failure = sendStatus(e, kind, msgBytes, audience, statusId)
+  if failure.len > 0:
+    statusFailed(kind, failure)
+    return
+  enviarEvento(EV_STATUS_PUBLICADO, $(%* {"status": "success", "kind": kind, "statusId": statusId,
     "message": t("Status publicado.", "Status posted.", "Estado publicado.")}))
 
 proc publishMediaStatus(e: var Estado, kind, path, caption: string, audience: seq[string]) =
@@ -175,6 +182,65 @@ proc cmdPublicarStatus(e: var Estado, payload: string) =
   of "image", "video": publishMediaStatus(e, kind, j{"path"}.getStr(), j{"caption"}.getStr(), audience)
   of "voice": publishVoiceStatus(e, kind, j{"path"}.getStr(), audience)
   else: statusFailed(kind, t("Conteúdo do Status inválido.", "Invalid status content.", "Contenido del estado no válido."))
+
+proc statusContent(e: var Estado, chatId, msgId: string, kind, failure: var string): string =
+  ## The message ready to be a status. "" = it cannot be one, for the reason in failure.
+  let me = e.meusIds
+  let clean = proc (s: string): string {.gcsafe.} =
+    {.cast(gcsafe).}: limparMencoesNoTexto(s, nomesJidsGlobal, me, hidePhones = true)
+  let stored = carregarMidiaProto(msgId)
+  let em = if stored.achou: decodificarE2EMessage(stored.proto) else: PbE2EMessage()
+  if em.kind in ["image", "video", "ptt"]:
+    kind = if em.kind == "ptt": "voice" else: em.kind
+    if em.kind == "video" and em.seconds > MAX_DURACAO_VIDEO_STATUS_SEG:
+      failure = mensagemVideoLongoStatus(em.seconds)
+      return
+    result = statusFromMedia(stored.proto, argbDeHex(COR_FUNDO_VOZ_STATUS), clean)
+    if result.len == 0:
+      failure = t("Mídia de visualização única não pode ir para o Status.", "View once media can't be posted to your status.",
+                  "Los archivos de visualización única no se pueden publicar en el estado.")
+    return
+  kind = "text"
+  for m in carregarCacheChat(chatId):
+    if m.id != msgId: continue
+    if messageKind(m.tipo, m.texto).isPlainText and not m.ehAudio and not isDeletedText(m.texto):
+      let text = clean(m.texto).strip()
+      if text.len == 0: break
+      if not textoCabeNoLimite(text, MAX_TEXTO_STATUS):
+        failure = t("O texto excede 700 caracteres.", "The text is over 700 characters.", "El texto pasa de 700 caracteres.")
+        return
+      return codificarStatusTexto(text, argbDeHex(CORES_FUNDO_STATUS[0].hex), COR_TEXTO_STATUS_ARGB, fonteWhatsApp(0))
+    break
+  failure = t("Esta mensagem não pode ir para o Status ou não está guardada neste computador.",
+              "This message can't be posted to your status or isn't stored on this computer.",
+              "Este mensaje no se puede publicar en el estado o no está guardado en este equipo.")
+
+proc cmdForwardToStatus(e: var Estado, payload: string) =
+  ## "My status" in the Forward window. Goes to whom the status privacy of the account allows, and never says who
+  ## wrote the message in the chat.
+  let f = campos(payload, 2)
+  if f.len < 2 or offlineAgora(e): return
+  let chatId = normalizarJid(f[0])
+  var posted, failed = 0
+  var firstFailure = ""
+  for msgId in f[1].split(SEP_REG):
+    if msgId.len == 0: continue
+    var kind, failure, statusId = ""
+    let content = statusContent(e, chatId, msgId, kind, failure)
+    if content.len > 0: failure = sendStatus(e, kind, content, @[], statusId)
+    if failure.len == 0: inc posted
+    else:
+      inc failed
+      if firstFailure.len == 0: firstFailure = failure
+  if failed > 0:
+    let count = if failed + posted == 1: ""
+                else: $failed & t(" de ", " of ", " de ") & $(failed + posted) &
+                      t(" mensagens não foram para o Status. ", " messages were not posted to your status. ",
+                        " mensajes no se publicaron en el estado. ")
+    enviarEvento(EV_ERRO, count & firstFailure)
+  elif posted > 0:
+    enviarEvento(EV_ENVIADO, if posted == 1: t("Status publicado.", "Status posted.", "Estado publicado.")
+                             else: $posted & t(" Status publicados.", " statuses posted.", " estados publicados."))
 
 proc cmdRemoverStatus(e: var Estado, statusId: string) =
   let sid = statusId.strip()

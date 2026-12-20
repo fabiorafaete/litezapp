@@ -232,6 +232,7 @@ proc threadWpp*() {.thread.} =
         of CMD_LISTAR_STATUS: cmdListarStatus(e)
         of CMD_MARCAR_STATUS_VISTO: cmdMarcarStatusVisto(e, s)
         of CMD_PUBLICAR_STATUS: cmdPublicarStatus(e, s)
+        of CMD_FORWARD_TO_STATUS: cmdForwardToStatus(e, s)
         of CMD_REMOVER_STATUS: cmdRemoverStatus(e, s)
         of CMD_VISTOS_STATUS: cmdVerVistosStatus(e, s)
         of CMD_RESPONDER_STATUS: cmdResponderStatus(e, s)
