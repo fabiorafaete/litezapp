@@ -1,3 +1,39 @@
+diff --git a/appstate/decode.go b/appstate/decode.go
+index e3e522f..cc6bb0f 100644
+--- a/appstate/decode.go
++++ b/appstate/decode.go
+@@ -276,24 +276,18 @@ func (proc *Processor) decodeSnapshot(
+ 	}
+ 
+ 	var fakeIndexesToRemove map[[32]byte][]byte
+-	var warn []error
+-	warn, err = currentState.updateHash(encryptedMutations, func(indexMAC []byte, maxIndex int) ([]byte, error) {
+-		return nil, nil
+-	})
+-	if err != nil {
+-		err = fmt.Errorf("failed to update state hash: %w", err)
+-		return
+-	}
+-
+ 	if validateMACs {
+-		_, err = proc.validateSnapshotMAC(ctx, name, currentState, ss.GetKeyID().GetID(), ss.GetMac())
++		// LiteZapp: see litezapp_snapshot.go.
++		encryptedMutations, currentState, err = proc.verifySnapshot(ctx, name, ss, currentState, encryptedMutations)
+ 		if err != nil {
+-			if len(warn) > 0 {
+-				proc.Log.Warnf("Warnings while updating hash for %s: %+v", name, warn)
+-			}
+ 			err = fmt.Errorf("failed to verify snapshot: %w", err)
+ 			return
+ 		}
++	} else if _, err = currentState.updateHash(encryptedMutations, func(indexMAC []byte, maxIndex int) ([]byte, error) {
++		return nil, nil
++	}); err != nil {
++		err = fmt.Errorf("failed to update state hash: %w", err)
++		return
+ 	}
+ 
+ 	var out patchOutput
 diff --git a/appstate/encode.go b/appstate/encode.go
 index 88a4110..52335e1 100644
 --- a/appstate/encode.go
@@ -41,10 +77,29 @@ index 88a4110..52335e1 100644
  				Index: &waServerSync.SyncdIndex{Blob: indexMac},
  				Value: &waServerSync.SyncdValue{Blob: append(encryptedContent, valueMac...)},
 diff --git a/appstate.go b/appstate.go
-index b2db962..1093b80 100644
+index b2db962..3cf22c7 100644
 --- a/appstate.go
 +++ b/appstate.go
-@@ -134,7 +134,10 @@ func (cli *Client) handleAppStateRecovery(
+@@ -120,21 +120,26 @@ func (cli *Client) handleAppStateRecovery(
+ 	}
+ 	var eventsToDispatch []any
+ 	eventsToDispatchPtr := &eventsToDispatch
+-	if !cli.EmitAppStateEventsOnFullSync {
+-		eventsToDispatchPtr = nil
+-	}
+ 	snapshot, err := appstate.ParseRecovery(result[0].GetSyncdSnapshotFatalRecoveryResponse())
+ 	if err != nil {
+ 		cli.Log.Warnf("Failed to parse app state recovery blob for %s: %v", reqID, err)
+ 		return true
+ 	}
+ 	name := appstate.WAPatchName(snapshot.GetCollectionName())
++	// LiteZapp: pinned and locked chats (regular_low) and starred messages (regular_high) have to reach the program,
++	// which asked for this copy.
++	if !cli.EmitAppStateEventsOnFullSync && name != appstate.WAPatchRegularLow && name != appstate.WAPatchRegularHigh {
++		eventsToDispatchPtr = nil
++	}
+ 	version := snapshot.GetVersion().GetVersion()
+ 	currentVersion, _, err := cli.Store.AppState.GetAppStateVersion(ctx, string(name))
  	if err != nil {
  		cli.Log.Errorf("Failed to get current app state %s version for %s: %v", name, reqID, err)
  		return true

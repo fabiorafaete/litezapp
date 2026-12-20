@@ -112,7 +112,7 @@ index cbdb341..ee964e8 100644
  google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
  google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 diff --git a/main.go b/main.go
-index 3e40e4d..a69179c 100644
+index 3e40e4d..a62bf77 100644
 --- a/main.go
 +++ b/main.go
 @@ -748,6 +748,7 @@ func StopAll() {
@@ -123,19 +123,28 @@ index 3e40e4d..a69179c 100644
  	sprRetryStores.Delete(C.GoString(id)) // utils.Logger
  	if client, exists := lookupClient(C.GoString(id)); exists {
  		client.Disconnect()
-@@ -814,9 +815,10 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+@@ -814,9 +815,11 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
  		return C.CString(err_device.Error())
  	}
  	proto.Merge(store.DeviceProps, &deviceProps)
 -	clientLog := utils.NewLogger("Client", C.GoString(logLevel), utils.Callback(logCb))
 +	clientLog, despacharReciboStatus := novoLogStatusLz(utils.NewLogger("Client", C.GoString(logLevel), utils.Callback(logCb)))
  	client := whatsmeow.NewClient(deviceStore, clientLog)
++	client.AutomaticMessageRerequestFromPhone = true // LiteZapp: a message that could not be opened is asked from the phone
  	setClient(uuid, client)
 +	registerCallClient(uuid, client)
  	if sprSupported {
  		sprStore := newSPRRetryStore(C.GoString(db))
  		sprRetryStores.Store(uuid, sprStore)
-@@ -1652,11 +1654,22 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+@@ -1412,6 +1415,7 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+ 				eventChan <- messageEvent
+ 			}
+ 		case *events.MediaRetry:
++			mediaRetryArrivedLz(v) // LiteZapp: DownloadToPathOrPhone is waiting for it
+ 			if subscribers[29] {
+ 				mr := defproto.MediaRetry{
+ 					Ciphertext: v.Ciphertext,
+@@ -1652,11 +1656,22 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
  				}
  				eventChan <- MessageEvent{eventType: 76, message: &ev}
  			}
@@ -158,7 +167,7 @@ index 3e40e4d..a69179c 100644
  	qrFuncCb := func(data string) {
  		cstr := C.CString(data)
  		defer C.free(unsafe.Pointer(cstr))
-@@ -2561,7 +2574,13 @@ func MarkRead(id *C.char, ids *C.char, timestamp C.int, chatByte *C.uchar, chatS
+@@ -2561,7 +2576,13 @@ func MarkRead(id *C.char, ids *C.char, timestamp C.int, chatByte *C.uchar, chatS
  	if sender_err != nil {
  		return C.CString(sender_err.Error())
  	}
@@ -173,7 +182,22 @@ index 3e40e4d..a69179c 100644
  	if err != nil {
  		return C.CString(err.Error())
  	}
-@@ -3769,7 +3788,8 @@ func RequestHistorySync(
+@@ -3686,10 +3707,12 @@ func CallbackFunction(ctx context.Context, callback C.ptr_to_python_function_byt
+ 			return nil
+ 		case message := <-channel:
+ 			bufPtr := getBuf()
+-			buff, err := proto.MarshalOptions{}.MarshalAppend((*bufPtr)[:0], message.message)
++			buff, err := marshalEventLz((*bufPtr)[:0], message.message)
+ 			if err != nil {
++				// LiteZapp: one bad event was ending the loop, and nothing else arrived until a restart.
+ 				putBuf(bufPtr)
+-				return err
++				fmt.Fprintf(os.Stderr, "event %d could not be encoded: %v\n", message.eventType, err)
++				continue
+ 			}
+ 			uchars, size := getBytesAndSize(buff)
+ 			C.call_c_func_callback_bytes(callback, uuid, uchars, size, C.int(message.eventType))
+@@ -3769,7 +3792,8 @@ func RequestHistorySync(
  		return_.Error = proto.String("failed to build history sync request")
  		return ProtoReturnV3(&return_)
  	}
@@ -183,7 +207,7 @@ index 3e40e4d..a69179c 100644
  	if err != nil {
  		return_.Error = proto.String(err.Error())
  		return ProtoReturnV3(&return_)
-@@ -3800,7 +3820,7 @@ func SendPeerMessage(id *C.char, messageByte *C.uchar, messageSize C.int) *C.str
+@@ -3800,7 +3824,7 @@ func SendPeerMessage(id *C.char, messageByte *C.uchar, messageSize C.int) *C.str
  		return_.Error = proto.String(err.Error())
  		return ProtoReturnV3(&return_)
  	}
@@ -193,10 +217,63 @@ index 3e40e4d..a69179c 100644
  		return_.Error = proto.String(err.Error())
  		return ProtoReturnV3(&return_)
 diff --git a/utils/encoder.go b/utils/encoder.go
-index 25f1015..aefd017 100644
+index 25f1015..f14e28d 100644
 --- a/utils/encoder.go
 +++ b/utils/encoder.go
-@@ -750,7 +750,7 @@ func EncodeReceipts(receipt *events.Receipt) defproto.Receipt {
+@@ -8,6 +8,7 @@ import (
+ 	"go.mau.fi/whatsmeow"
+ 	waBinary "go.mau.fi/whatsmeow/binary"
+ 	"go.mau.fi/whatsmeow/types"
++	"google.golang.org/protobuf/encoding/protowire"
+ 	"google.golang.org/protobuf/proto"
+ )
+ 
+@@ -134,7 +135,7 @@ func EncodeGroupInfo(info *types.GroupInfo) *defproto.GroupInfo {
+ 	for _, participant := range info.Participants {
+ 		participants = append(participants, EncodeGroupParticipant(participant))
+ 	}
+-	return &defproto.GroupInfo{
++	group := &defproto.GroupInfo{
+ 		JID:                  EncodeJidProto(info.JID),
+ 		OwnerJID:             EncodeJidProto(info.OwnerJID),
+ 		OwnerPN:              EncodeJidProto(info.OwnerPN),
+@@ -151,6 +152,16 @@ func EncodeGroupInfo(info *types.GroupInfo) *defproto.GroupInfo {
+ 		ParticipantVersionID: &info.ParticipantVersionID,
+ 		Participants:         participants,
+ 	}
++	// LiteZapp: settings that GroupInfo of Neonize.proto does not have. 16 = only admins add people, 17 = new people
++	// need the approval of an admin.
++	extraField(group, 16, info.MemberAddMode == types.GroupMemberAddModeAdmin)
++	extraField(group, 17, info.IsJoinApprovalRequired)
++	return group
++}
++
++func extraField(message proto.Message, number protowire.Number, value bool) {
++	raw := protowire.AppendTag(message.ProtoReflect().GetUnknown(), number, protowire.VarintType)
++	message.ProtoReflect().SetUnknown(protowire.AppendVarint(raw, protowire.EncodeBool(value)))
+ }
+ 
+ func EncodeMessageDebugTimings(debugTimings whatsmeow.MessageDebugTimings) *defproto.MessageDebugTimings {
+@@ -520,12 +531,17 @@ func EncodeNewsletterMessage(message *types.NewsletterMessage) *defproto.Newslet
+ 			Count: proto.Int64(int64(count)),
+ 		})
+ 	}
+-	return &defproto.NewsletterMessage{
++	post := &defproto.NewsletterMessage{
+ 		MessageServerID: proto.Int64(int64(message.MessageServerID)),
+ 		ViewsCount:      proto.Int64(int64(message.ViewsCount)),
+ 		Message:         message.Message, // may be nil for deleted messages — field is optional
+ 		ReactionCounts:  reacts,
+ 	}
++	if !message.Timestamp.IsZero() { // LiteZapp: 5 = when it was published
++		raw := protowire.AppendTag(post.ProtoReflect().GetUnknown(), 5, protowire.VarintType)
++		post.ProtoReflect().SetUnknown(protowire.AppendVarint(raw, uint64(message.Timestamp.Unix())))
++	}
++	return post
+ }
+ 
+ func EncodePrivacySetting(privacy types.PrivacySetting) *defproto.PrivacySettings_PrivacySetting {
+@@ -750,7 +766,7 @@ func EncodeReceipts(receipt *events.Receipt) defproto.Receipt {
  	case types.ReceiptTypePlayed:
  		Type = defproto.Receipt_PLAYED.Enum()
  	case types.ReceiptTypePlayedSelf:
@@ -205,3 +282,18 @@ index 25f1015..aefd017 100644
  	case types.ReceiptTypeInactive:
  		Type = defproto.Receipt_INACTIVE.Enum()
  	case types.ReceiptTypePeerMsg:
+@@ -1033,11 +1049,13 @@ func EncodeUndecryptableMessageEvent(undecryptableMessage events.UndecryptableMe
+ 	case "hide":
+ 		failMode = defproto.UndecryptableMessage_DECRYPT_FAIL_HIDE
+ 	}
+-	return &defproto.UndecryptableMessage{
++	event := &defproto.UndecryptableMessage{
+ 		Info:            EncodeMessageInfo(undecryptableMessage.Info),
+ 		IsUnavailable:   &undecryptableMessage.IsUnavailable,
+ 		DecryptFailMode: &failMode,
+ 	}
++	extraField(event, 4, undecryptableMessage.UnavailableType == events.UnavailableTypeViewOnce) // LiteZapp
++	return event
+ }
+ 
+ func EncodeStickerPack(pack *types.StickerPack) *defproto.StickerPack {
