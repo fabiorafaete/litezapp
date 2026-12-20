@@ -27,7 +27,7 @@ type
     icConvidar, icAdicionarGrupos, icSair                             ## parte "Opções"
 
 proc lerComunidade*(payload: string): ComunidadeUI =
-  ## payload = COM ␝ idAvisos ␝ admin ␝ regs ␝ idComunidade ␝ nome ␝ descrição (formato em wpp_grupos.inc).
+  ## payload = COM ␝ idAvisos ␝ admin ␝ regs ␝ idComunidade ␝ nome ␝ descrição (formato em wpp_communities.inc).
   let p = payload.split(SEP_GRUPO)
   if p.len < 4 or p[0] != "COM": return
   result.avisos = p[1]

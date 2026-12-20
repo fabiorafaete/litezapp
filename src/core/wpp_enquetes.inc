@@ -1,5 +1,5 @@
 # LiteZapp — Enquetes pelo Neonize: guardar as que chegam, abrir os votos, votar e criar.
-# Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. As funções que o wpp_sessao.inc
+# Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. As funções que o wpp_incoming.inc
 # usa (registrarEnqueteRecebida, tratarVotoNeonize, meuJidParaEnquete) são declaradas antes, lá.
 #
 # Os votos chegam cifrados (PollUpdateMessage): o DecryptPollVote devolve o SHA-256 do nome de cada opção

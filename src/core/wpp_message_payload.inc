@@ -1,0 +1,131 @@
+# Messages in the form the window receives.
+# Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
+
+proc resolverFoneDeLid(e: var Estado, lid: string): string {.gcsafe.}
+
+proc nomeDoOculto(chatId, nome: string): string =
+  ## Nome gravado como número mascarado (mensagem antiga, sem o jid): acha o @lid pelo mascarado na base do
+  ## whatsmeow (entre os participantes do grupo, quando conhecidos) e mostra o nome de hoje. Só com um candidato.
+  if not ehNumeroOculto(nome): return nome
+  let chave = nome.strip(chars = Whitespace + {'~'})
+  var cands = lidsDoOculto.getOrDefault(chave)
+  if lidsNoGrupo.hasKey(chatId):
+    var noGrupo: seq[string]
+    for l in cands:
+      if l in lidsNoGrupo[chatId]: noGrupo.add l
+      else:
+        let fone = foneDoLidSalvo(l)
+        if fone.len > 0 and fone in lidsNoGrupo[chatId]: noGrupo.add l
+    if noGrupo.len > 0: cands = noGrupo
+  if cands.len == 1:
+    let n = nomeAtualDoJid(cands[0])
+    if n.len > 0: return n
+  let n = ocultoNoGrupo.getOrDefault(chatId).getOrDefault(chave)
+  if n.len > 0: n else: nome
+
+proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string]): string =
+  ## Nome escolhido agora pelo jid (salvo > telefone real); sem isso, o gravado (mascarado trocado no grupo).
+  ## Quem não está salvo mantém o "~perfil" gravado com a mensagem quando o de agora ainda não o conhece
+  ## (mensagem com PushName, base de contatos ainda carregando): o WhatsApp mostra o perfil e o número.
+  if jid.len > 0:
+    if not memo.hasKey(jid): memo[jid] = nomeAtualDoJid(jid)
+    if memo[jid].len > 0:
+      let atual = lerNome(memo[jid])
+      if atual.salvo.len == 0 and atual.perfil.len == 0:
+        let grav = lerNome(gravado)
+        if grav.salvo.len == 0 and grav.perfil.len > 0 and (atual.fone.len == 0 or atual.fone == grav.fone):
+          return nomeComposto(IdentidadeContato(fone: (if atual.fone.len > 0: atual.fone else: grav.fone),
+                                                perfil: grav.perfil))
+      return memo[jid]
+  result = nomeDoOculto(chatId, gravado)
+
+proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =
+  ## Pares "jid=Nome" da mensagem com o nome de hoje de cada mencionado (salvo > telefone real).
+  if m.mencionados.len == 0: return m.mencoesNomes
+  var pares: seq[(string, string)]
+  for item in m.mencoesNomes.split('\x1c'):
+    let eq = item.find('=')
+    if eq > 0: pares.add (item[0 ..< eq], item[eq + 1 .. ^1])
+  for mn in m.mencionados:
+    if not memo.hasKey(mn): memo[mn] = nomeAtualDoJid(mn)
+    let nome = memo[mn]
+    if nome.len == 0: continue
+    var achou = false
+    for p in pares.mitems:
+      if normalizarJid(p[0]) == normalizarJid(mn):
+        p[1] = nome
+        achou = true
+    if not achou: pares.add (mn, nome)
+  var partes: seq[string]
+  for p in pares: partes.add p[0] & "=" & nomeParaMostrar(p[1]).multiReplace(("\x1c", " "), ("=", " "))
+  partes.join("\x1c")
+
+proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
+  var regs: seq[string]
+  var memo = initTable[string, string]()
+  for m in msgs:
+    regs.add(
+      m.id & SEP_CAMPO &
+      (if m.euMesmo: "1" else: "0") & SEP_CAMPO &
+      limpar(if m.euMesmo: m.remetente
+             else: nomeParaMostrar(nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
+      limpar(m.texto) & SEP_CAMPO &
+      m.hora & SEP_CAMPO &
+      (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
+      $m.ack & SEP_CAMPO &
+      $m.duracao & SEP_CAMPO &
+      (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "") & SEP_CAMPO &
+      limpar(m.mencionados.join(",")) & SEP_CAMPO &
+      limpar(mencoesNomesAtuais(chatId, m, memo)) & SEP_CAMPO &
+      limpar(if m.citEu: m.citAutor else: nomeParaMostrar(nomeParaTela(chatId, m.citJid, m.citAutor, memo))) & SEP_CAMPO &
+      limpar(m.citTexto) & SEP_CAMPO &
+      limpar(m.citTipo) & SEP_CAMPO &
+      (if m.citEu: "1" else: "0") & SEP_CAMPO &
+      limpar(m.transcricao) & SEP_CAMPO &
+      limpar(m.reacoes) & SEP_CAMPO &
+      limpar(m.tipo) & SEP_CAMPO &
+      limpar(m.mime) & SEP_CAMPO &
+      limpar(if m.euMesmo: "" else: m.remJid) & SEP_CAMPO &
+      limpar(m.citId)
+    )
+  chatId & SEP_GRUPO & regs.join($SEP_REG)
+
+proc emitirListaMsgsParaGui(chatId: string, msgs: seq[MsgInfo]) =
+  enviarEvento(EV_MSGS, montarPayloadMsgs(chatId, msgs))
+
+const CAUDA_MIN_MSGS = 50
+
+proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
+  ## Só o trecho a partir de `ancora` (mensagem que a tela JÁ tem, antes da 1ª alterada), com no
+  ## mínimo as CAUDA_MIN_MSGS finais. O "+" diz à tela para manter o que vem antes. Evita montar,
+  ## copiar e reprocessar a conversa inteira (até MAX_MSGS_CHAT) a cada mensagem ou recibo.
+  let ini = min(ancora, msgs.len - CAUDA_MIN_MSGS)
+  if ini <= 0:
+    emitirListaMsgsParaGui(chatId, msgs)
+    return
+  enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
+
+proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
+  ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
+  ## Quem enviou, como na prévia da lista (nomecontato.nim): "~perfil" de quem não está salvo; sem
+  ## perfil, o número.
+  var mapa = nomesJidsGlobal
+  preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
+  let quem = nomeParaMostrar(m.remetente)
+  # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
+  let rotulo = displayText(m.tipo, m.texto)
+  let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoPorExtenso(m.duracao) & ")" else: rotulo
+  formatarTextoMsgComContexto(
+    "", quem, texto, m.euMesmo, m.mencionados,
+    (if m.citEu: m.citAutor else: nomeParaMostrar(m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
+    mapa, meusIds
+  )
+
+proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): string =
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
+  try:
+    let msgs = carregarMsgsRecentes(chatId, limite, antesDeId)
+    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs)
+  except Exception:
+    fecharBanco()
+    result = ""

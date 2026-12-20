@@ -45,7 +45,7 @@ const
   CMD_SAIR_GRUPO*     = 40   ## chatId do grupo
   CMD_ADD_MEMBROS*    = 41   ## chatId do grupo, números separados por vírgula
   CMD_COMUNIDADE*     = 42   ## idAvisos SEP_CAMPO idComunidade: lista os grupos da comunidade e se sou admin (volta em EV_FIXADAS com prefixo "COM";
-                             ## formato em enviarComunidade, wpp_grupos.inc)
+                             ## formato em enviarComunidade, wpp_communities.inc)
   CMD_ENTRAR_SUBGRUPO* = 43  ## idSubgrupo SEP_CAMPO idComunidade SEP_CAMPO idAvisos: pede entrada num grupo da comunidade
   CMD_PARTICIPANTES_GRUPO* = 44 ## chatId do grupo: consulta participantes e papel Admin
   CMD_LISTAR_STATUS*  = 45  ## lista os Status ativos sem abrir/visualizar mídia

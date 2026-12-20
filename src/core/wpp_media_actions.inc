@@ -1,0 +1,173 @@
+# Report, view, save and forward.
+# Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
+
+proc cmdDenunciar(e: var Estado, payload: string) =
+  let f = campos(payload, 2)
+  if f.len < 2: return
+  acaoIndisponivel(t("Denunciar mensagem", "Report message", "Denunciar mensaje"))   # Neonize: não exportado (NEONIZE_API_MAP seção 7)
+
+proc pastaDownloads(): string = getHomeDir() / "Downloads"
+
+proc nomeDaPasta(p: string): string =
+  result = extractFilename(p)
+  if result.len == 0: result = p      # raiz de unidade (ex.: D:\)
+
+proc nomeBaseMidia(msgId: string): string =
+  ## Só letras e dígitos do id, no máximo os 40 últimos.
+  for c in msgId:
+    if c in Letters + Digits: result.add c
+  if result.len > 40: result = result[result.len - 40 .. ^1]
+
+proc extensaoParaSalvar(mime, nomeOriginal: string): string =
+  let extM = extensaoDeMime(mime).strip(chars = {'.'}, trailing = false)
+  if extM.len > 0 and extM != "bin":
+    return extM
+  if nomeOriginal.len > 0:
+    let extN = splitFile(nomeOriginal).ext.strip(chars = {'.'}, trailing = false).toLowerAscii()
+    if extN.len in 1 .. 8 and extN.allCharsInSet(Letters + Digits):
+      return extN
+  "bin"
+
+const MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
+
+proc cmdVisualizarMidia(e: var Estado, msgId: string) =
+  ## Abre fotos e vídeos no visualizador padrão do Windows; o app só baixa o arquivo quando necessário.
+  let id = msgId.strip()
+  if id.len == 0: return
+  var caminho = arquivoLocalDaMidia(id)
+  if caminho.len > 0:
+    let ext = splitFile(caminho).ext.toLowerAscii()
+    if ext notin [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".3gp", ".mov", ".m4v"]:
+      caminho = ""
+  if caminho.len == 0:
+    var chatOut, mime, nomeArq, erro = ""
+    let rel = baixarMidiaParaCache(e, id, chatOut, mime, nomeArq, erro, pedidoUsuario = true)
+    if rel.len == 0:
+      enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia para visualizar.",
+                                                                 "Couldn't download this media to preview it.",
+                                                                 "No se pudo descargar este archivo para verlo.")))
+      return
+    if categoriaDoMime(mime) notin {cmImagem, cmVideo}:
+      enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y videos."))
+      return
+    caminho = caminhoAbsoluto(rel)
+  enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": caminho}}))
+
+proc cmdSalvarMidia(e: var Estado, payload: string) =
+  ## payload: msgId [SEP_CAMPO caminho completo escolhido na janela Salvar como]. Sem caminho (ou só uma
+  ## pasta) grava com nome gerado em Downloads/na pasta. Sem cópia local, baixa direto no destino, aos
+  ## pedaços e com progresso na mensagem (nada do arquivo fica inteiro na memória).
+  let f = campos(payload, 2)
+  let msgId = f[0].strip()
+  if msgId.len == 0: return
+  let pedida = if f.len > 1: f[1].strip() else: ""
+  if pedida == MODO_PREVIA_MIDIA:
+    cmdVisualizarMidia(e, msgId)
+    return
+
+  var destino = pedida
+  let semExtensao = destino.len == 0 or dirExists(destino)
+  if semExtensao:
+    destino = (if destino.len > 0: destino else: pastaDownloads()) / ("WhatsApp_" & nomeBaseMidia(msgId))
+  let pasta = parentDir(destino)
+  let origem = arquivoLocalDaMidia(msgId)
+  try:
+    createDir(pasta)
+    if origem.len > 0:
+      if semExtensao: destino.add splitFile(origem).ext
+      copyFile(origem, destino)
+    else:
+      var chatOut, mime, nomeOrig, erro = ""
+      let tmp = destino & ".part"
+      if not baixarMidiaPara(e, msgId, tmp, chatOut, mime, nomeOrig, erro, pedidoUsuario = true):
+        enviarEvento(EV_ERRO, (if erro.len > 0: erro else: t("Não foi possível baixar esta mídia.",
+                                                                 "Couldn't download this media.",
+                                                                 "No se pudo descargar este archivo.")))
+        return
+      if semExtensao: destino.add "." & extensaoParaSalvar(mime, nomeOrig)
+      if fileExists(destino): removeFile(destino)
+      moveFile(tmp, destino)
+  except Exception:
+    try:
+      if fileExists(destino & ".part"): removeFile(destino & ".part")
+    except Exception: discard
+    enviarEvento(EV_ERRO, t("Não foi possível salvar o arquivo na pasta ", "Couldn't save the file in the folder ",
+                            "No se pudo guardar el archivo en la carpeta ") & nomeDaPasta(pasta) & ".")
+    return
+  let rotulo = if pasta == pastaDownloads(): t("Downloads", "Downloads", "Descargas") else: nomeDaPasta(pasta)
+  enviarEvento(EV_ACAO_OK, t("Salvo na pasta ", "Saved in the folder ", "Guardado en la carpeta ") & rotulo & ": " & extractFilename(destino))
+
+proc meuNome(e: var Estado): string =
+  if meuNomeWpp.len == 0:
+    let (okMe, dev) = neonizeGetMe()
+    if okMe and dev.pushName.len > 0:
+      meuNomeWpp = dev.pushName
+  if meuNomeWpp.len > 0: meuNomeWpp else: "Eu"   # i18n-ok: name sent inside forwarded content
+
+proc cmdEncaminhar(e: var Estado, payload: string) =
+  let f = campos(payload, 3)
+  if f.len < 3: return
+  if offlineAgora(e): return
+  let itens = f[1].split(SEP_REG)
+  let eu = meuNome(e)
+  var total, ok, falhas = 0
+  for it in itens:
+    if it.len > 1 and it[0] != 'h': inc total
+  # Monta cada item uma vez só (a mesma mensagem vai para todos os destinos).
+  let origem = normalizarJid(f[0])
+  var msgsOrigem: seq[MsgInfo]
+  var carregou = false
+  var pacotes: seq[string]
+  for it in itens:
+    if it.len < 2: continue
+    let conteudo = it[1 .. ^1].replace("\x02", eu)
+    if it[0] == 'm':
+      let mp = carregarMidiaProto(conteudo)
+      if mp.achou and mp.proto.len > 0:
+        pacotes.add codificarEncaminhada(mp.proto)
+      else:
+        if not carregou:
+          msgsOrigem = carregarCacheChat(origem)
+          carregou = true
+        var texto = ""
+        for m in msgsOrigem:
+          if m.id == conteudo:
+            texto = m.texto
+            break
+        if texto.len == 0:
+          enviarEvento(EV_ERRO, t("Não foi possível encaminhar: a mensagem não está guardada neste computador.",
+                                  "Couldn't forward: the message isn't stored on this computer.",
+                                  "No se pudo reenviar: el mensaje no está guardado en este equipo."))
+          return
+        pacotes.add codificarTextoEncaminhado(texto)
+    else:
+      pacotes.add codificarMensagemTexto(conteudo)
+  for d in f[2].split(','):
+    if d.len == 0: continue
+    let destNorm = normalizarJid(d)
+    let destino = resolverDestinoEnvio(e, destNorm)
+    var deuErro = false
+    for pacote in pacotes:
+      let ret = neonizeSendRawMessage(destino, pacote)
+      if ret.erro.len > 0 or ret.id.len == 0:
+        escreverLog("ENCAMINHAR (" & d & "): " & ret.erro)
+        deuErro = true
+        break
+      let em = decodificarE2EMessage(pacote)
+      if em.kind in ["ptt", "audio", "image", "video", "document", "sticker", "contact"]:
+        try: registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: destNorm, mime: em.mimetype, proto: pacote)])
+        except Exception: discard
+      let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
+      discard registrarEnviada(e, destNorm,
+        pbMsgParaMsgInfo(e, destNorm, ret.id, "", true, ts, ACK_ENVIADA, "", em), "")
+    if deuErro: inc falhas else: inc ok
+  if falhas > 0:
+    enviarEvento(EV_ERRO, t("Falha ao enviar para ", "Failed to send to ", "Error al enviar a ") & $falhas &
+                 t(" de ", " of ", " de ") & $(ok + falhas) & t(" destinatários.", " recipients.", " destinatarios."))
+  else:
+    enviarEvento(EV_ENVIADO, $total & (if total == 1: t(" mensagem enviada", " message sent", " mensaje enviado")
+                                       else: t(" mensagens enviadas", " messages sent", " mensajes enviados")) &
+                 t(" para ", " to ", " a ") & $ok &
+                 (if ok == 1: t(" destinatário.", " recipient.", " destinatario.")
+                  else: t(" destinatários.", " recipients.", " destinatarios.")))
+  e.ultimoMsgs = 0

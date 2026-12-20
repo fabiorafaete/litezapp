@@ -1,0 +1,227 @@
+# Downloads media.
+# Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
+
+proc chatDeMsgId(msgId: string): string =
+  let p = msgId.split('_')
+  if p.len >= 3 and p[1].contains("@"): p[1] else: ""
+
+proc inferirMimeMidia(dados, sugerido: string, tipoFallback: string = ""): string =
+  let sug = sugerido.strip()
+  if sug.len > 0 and sug.toLowerAscii() != "application/octet-stream":
+    return sug
+  if dados.len >= 4 and dados[0 .. 3] == "OggS": return "audio/ogg; codecs=opus"
+  if dados.len >= 12 and dados[0 .. 3] == "RIFF" and dados[8 .. 11] == "WEBP": return "image/webp"
+  if dados.len >= 4 and dados[0 .. 3] == "RIFF": return "audio/wav"
+  if dados.len >= 3 and dados[0 .. 2] == "\xFF\xD8\xFF": return "image/jpeg"
+  if dados.len >= 8 and dados[0 .. 3] == "\x89PNG": return "image/png"
+  if dados.len >= 4 and dados[0 .. 3] == "GIF8": return "image/gif"
+  if dados.len >= 4 and dados[0 .. 3] == "%PDF": return "application/pdf"
+  if dados.len >= 12 and dados[4 .. 7] == "ftyp":
+    return if tipoFallback in ["ptt", "audio"]: "audio/mp4" else: "video/mp4"
+  if dados.len >= 3 and (dados[0 .. 2] == "ID3" or (ord(dados[0]) == 0xFF and (ord(dados[1]) and 0xE0) == 0xE0)):
+    return "audio/mpeg"
+  if dados.len >= 4 and dados[0 .. 3] == "PK\x03\x04":
+    return if sug.len > 0: sug else: "application/zip"
+  if sug.len > 0: return sug
+  if tipoFallback in ["ptt", "audio"]: "audio/ogg; codecs=opus" else: "application/octet-stream"
+
+const MIDIA_ESPERA_FALHA = 600.0   ## falha temporária: o segundo plano espera isto antes de tentar de novo
+
+var midiaFalhaLogada {.threadvar.}: HashSet[string]
+
+proc falhaMidiaDefinitiva(erro: string): bool =
+  ## Erros que não mudam tentando de novo: expirada no servidor, sem URL na mensagem (nunca subiu ou veio
+  ## do histórico sem caminho), chave inválida. Nesses casos o segundo plano desiste da mídia.
+  let l = erro.toLowerAscii()
+  for k in ["404", "410", "expired", "decrypt", "no url present", "media key", "invalid media"]:
+    if k in l: return true
+  false
+
+proc midiaSumiuDoServidor*(erro: string): bool =
+  ## HTTP 404/410: a mídia expirou ou foi removida no servidor do WhatsApp; nunca volta.
+  let l = erro.toLowerAscii()
+  "status code 404" in l or "status code 410" in l or "404 not found" in l or "410 gone" in l
+
+const PREFIXO_MIDIA_INDISPONIVEL = "midia_indisponivel:"  ## meta do banco: mídia 404/410, não tentar no automático
+
+proc midiaExpirada(e: Estado, msgId: string): bool =
+  ## Falha definitiva (404/410/expirada/chave inválida): marcada com tempo no futuro distante.
+  e.midiaFalhou.hasKey(msgId) and e.midiaFalhou[msgId] > epochTime() + 1.0e8
+
+proc midiaEmEspera(e: Estado, msgId: string): bool =
+  e.midiaFalhou.hasKey(msgId) and epochTime() - e.midiaFalhou[msgId] < MIDIA_ESPERA_FALHA
+
+proc cabecalhoArquivo(caminho: string): string =
+  ## Os primeiros bytes do arquivo (para reconhecer o formato sem ler o resto).
+  var f: File
+  if not open(f, caminho, fmRead): return ""
+  try:
+    result = newString(16)
+    result.setLen(readBuffer(f, addr result[0], 16))
+  finally: close(f)
+
+proc tamanhoMidiaBytes(msgId: string): int64 =
+  ## Tamanho anunciado da mídia (fileLength do protobuf), ou 0 se não souber.
+  let mp = carregarMidiaProto(msgId)
+  if not mp.achou: return 0
+  int64(decodificarE2EMessage(mp.proto).fileLength)
+
+proc baixarMidiaPara(e: var Estado, msgId, tmp: string,
+                     chatOut, mimeOut, nomeArqOut, erroOut: var string,
+                     pedidoUsuario = false): bool =
+  ## Baixa e decifra a mídia direto em `tmp`, aos pedaços (nada inteiro na memória). pedidoUsuario: a pessoa
+  ## abriu/salvou/deu play: tenta de novo mesmo após falha temporária recente e mostra o progresso na mensagem.
+  chatOut = ""
+  mimeOut = ""
+  nomeArqOut = ""
+  erroOut = ""
+  if midiaExpirada(e, msgId):
+    erroOut = t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
+    return false
+  if not pedidoUsuario and midiaEmEspera(e, msgId):
+    erroOut = t("Não foi possível baixar esta mídia agora. Tente de novo em instantes.",
+                "Couldn't download this media right now. Try again in a moment.",
+                "No se pudo descargar este archivo ahora. Inténtalo de nuevo en unos instantes.")
+    return false
+  let indisponivel = try: metaLer(PREFIXO_MIDIA_INDISPONIVEL & msgId) == "1" except Exception: false
+  if not pedidoUsuario and indisponivel:
+    # 404/410 numa sessão anterior: o download automático não tenta mais (o pedido do usuário ainda tenta).
+    e.midiaFalhou[msgId] = epochTime() + 1.0e9
+    erroOut = t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
+    return false
+
+  let mp = carregarMidiaProto(msgId)
+  if not mp.achou:
+    e.midiaFalhou[msgId] = epochTime()
+    erroOut = t("Esta mídia ainda não foi sincronizada do celular ou não está disponível.",
+                "This media hasn't been synced from the phone yet or isn't available.",
+                "Este archivo aún no se ha sincronizado desde el teléfono o no está disponible.")
+    return false
+
+  if not midiaTemEndereco(mp.proto):
+    # Sem url nem directPath: a DLL só diria "no url present". Desiste de vez, sem ir à rede nem ao log.
+    e.midiaFalhou[msgId] = epochTime() + 1.0e9
+    erroOut = t("Esta mídia não pode ser baixada: o WhatsApp não enviou o endereço dela. Peça para reenviarem.",
+                "This media can't be downloaded: WhatsApp didn't send its address. Ask them to send it again.",
+                "Este archivo no se puede descargar: WhatsApp no envió su dirección. Pide que lo reenvíen.")
+    return false
+
+  chatOut = mp.chatId
+  let emMeta = decodificarE2EMessage(mp.proto)
+  nomeArqOut = emMeta.filename.strip()
+  let mimeSug = if mp.mime.len > 0: mp.mime else: emMeta.mimetype
+
+  if e.modo != mConectado:
+    erroOut = t("Sem conexão com o WhatsApp para baixar esta mídia.", "No connection to WhatsApp to download this media.",
+                "Sin conexión con WhatsApp para descargar este archivo.")
+    return false
+  if not neonizeTransfPorArquivo():
+    erroOut = t("Esta versão do Neonize não baixa arquivos. Atualize a DLL da pasta bin.",
+                "This version of Neonize can't download files. Update the DLL in the bin folder.",
+                "Esta versión de Neonize no descarga archivos. Actualiza la DLL de la carpeta bin.")
+    return false
+
+  let tag = if pedidoUsuario: upIniciarTransferencia(true, msgId, int64(emMeta.fileLength))
+            else: ""
+  var erro = ""
+  try: erro = neonizeBaixarParaArquivo(mp.proto, tmp, tag)
+  finally:
+    if pedidoUsuario: upEncerrarTransferencia()
+  if erro.len == 0 and (not fileExists(tmp) or getFileSize(tmp) == 0):
+    erro = "arquivo vazio"   # i18n-ok: internal error, only goes to the log
+  if erro.len > 0:
+    try:
+      if fileExists(tmp): removeFile(tmp)
+    except Exception: discard
+    if erroCancelado(erro):
+      erroOut = t("Download cancelado.", "Download canceled.", "Descarga cancelada.")
+      return false
+    e.midiaFalhou[msgId] = if falhaMidiaDefinitiva(erro): epochTime() + 1.0e9 else: epochTime()
+    if midiaSumiuDoServidor(erro):
+      try: metaGravar(PREFIXO_MIDIA_INDISPONIVEL & msgId, "1")   # vale também depois de reabrir o app
+      except Exception: discard
+    if msgId notin midiaFalhaLogada:   # uma linha por mídia: o segundo plano tenta de novo sem encher o log
+      midiaFalhaLogada.incl msgId
+      try: escreverLog("DownloadMidia (" & msgId & "): " & erro)
+      except Exception: discard
+    erroOut = if midiaExpirada(e, msgId): t("Esta mídia não está mais disponível para download no WhatsApp.",
+                "This media is no longer available to download from WhatsApp.",
+                "Este archivo ya no está disponible para descargar en WhatsApp.")
+              else: t("Não foi possível baixar esta mídia agora. Verifique a conexão e tente de novo.",
+                      "Couldn't download this media right now. Check your connection and try again.",
+                      "No se pudo descargar este archivo ahora. Comprueba tu conexión e inténtalo de nuevo.")
+    return false
+
+  mimeOut = inferirMimeMidia(cabecalhoArquivo(tmp), mimeSug, emMeta.kind)
+  true
+
+proc categoriaDoMime(mime: string): CategoriaMidia =
+  let m = mime.toLowerAscii()
+  if m.startsWith("audio/"): cmVoz
+  elif m.startsWith("image/"): cmImagem
+  elif m.startsWith("video/"): cmVideo
+  else: cmDocumento
+
+proc baixarMidiaParaCache(e: var Estado, msgId: string,
+                          chatOut, mimeOut, nomeArqOut, erroOut: var string,
+                          pedidoUsuario = false): string =
+  ## Baixa para a pasta de mídia do app e registra no banco. Devolve o caminho RELATIVO ("" se falhou).
+  let base = nomeArquivoSeguro(msgId)
+  let tmp = pastaMidia() / base & ".part"
+  if not baixarMidiaPara(e, msgId, tmp, chatOut, mimeOut, nomeArqOut, erroOut, pedidoUsuario): return ""
+  let cat = categoriaDoMime(mimeOut)
+  let arquivo = base & extensaoDeMime(mimeOut)
+  let destino = pastaCategoria(cat) / arquivo
+  try:
+    if fileExists(destino): removeFile(destino)
+    moveFile(tmp, destino)
+  except Exception:
+    try: removeFile(tmp)
+    except Exception: discard
+    erroOut = t("Não foi possível guardar a mídia no computador.", "Couldn't save the media on this computer.", "No se pudo guardar el archivo en el equipo.")
+    return ""
+  result = nomePasta(cat) & "/" & arquivo
+  let chatReg = if chatOut.len > 0: chatOut elif e.chatId.len > 0: e.chatId else: chatDeMsgId(msgId)
+  var tam = 0'i64
+  try: tam = getFileSize(destino)
+  except Exception: discard
+  registrarMidias(@[RegMidia(msgId: msgId, chatId: chatReg, categoria: nomePasta(cat), caminho: result, bytes: tam)])
+
+proc emitirAudioIndisponivel(msgId: string, apenasCache: bool, msgErro: string) =
+  if not apenasCache: enviarEvento(EV_ERRO, msgErro)
+  else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
+
+proc cmdBaixarAudio(e: var Estado, payload: string, apenasCache: bool) =
+  let msgId = payload.strip()
+  if msgId.len == 0: return
+
+  let relExist = caminhoMidia(msgId)
+  if relExist.len > 0:
+    let absExist = caminhoAbsoluto(relExist)
+    if fileExists(absExist) and getFileSize(absExist) > 64:
+      enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & (if apenasCache: "1" else: "0") &
+                   SEP_CAMPO & "audio/ogg" & SEP_CAMPO & absExist)
+      return
+
+  var chatOut, mime, nomeArq, erro = ""
+  let rel = baixarMidiaParaCache(e, msgId, chatOut, mime, nomeArq, erro, pedidoUsuario = not apenasCache)
+  if rel.len == 0:
+    emitirAudioIndisponivel(msgId, apenasCache, erro)
+    return
+  enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & (if apenasCache: "1" else: "0") & SEP_CAMPO &
+               mime & SEP_CAMPO & caminhoAbsoluto(rel))
+
+proc cmdMinhaPresenca(e: var Estado, payload: string) =
+  ## O que os outros veem no topo da conversa: digitando, gravando áudio ou nada.
+  let f = campos(payload, 2)
+  if f.len < 2 or f[0].len == 0 or e.modo != mConectado: return
+  let (estado, midia) = case f[1]
+    of "1": (0, 0)
+    of "2": (0, 1)
+    else: (1, 0)
+  let erro = neonizeChatPresence(resolverDestinoEnvio(e, normalizarJid(f[0])), estado, midia)
+  if erro.len > 0: escreverLog("PRESENCA: " & erro)
