@@ -32,6 +32,10 @@ suite "Status data":
   test "two contacts with the same name stay apart":
     load(@[item("a@c.us", "Ana", "a1", now), item("b@c.us", "Ana", "b1", now)])
     check gruposStatus.len == 2
+    check acharGrupoPorChave("a@c.us") != acharGrupoPorChave("b@c.us")
+    for chat in ["a@c.us", "b@c.us"]:
+      localizarStatusPosReagrupamento("", chat)
+      check chatIdGrupoAtivo() == chat
 
   test "expired items leave the list":
     load(@[item("a@c.us", "Ana", "old", now - 25 * 3600), item("b@c.us", "Bia", "new", now)])
@@ -46,7 +50,7 @@ suite "Status data":
     let playing = capturarReproducaoAtiva()
     check playing.msgId == "a1"
     check mesclarStatus(@[item("a@c.us", "Ana", "a2", now)])
-    localizarStatusPosReagrupamento(playing.msgId, playing.contato)
+    localizarStatusPosReagrupamento(playing.msgId, playing.groupKey)
     check statusGrupoAtual == 0
     check chatIdGrupoAtivo() == "a@c.us"
 

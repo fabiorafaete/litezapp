@@ -75,7 +75,6 @@ proc releaseStatusWindow() =
   limparCacheStatus()
   forgetStatusControls()
   resetReplyState()
-  replyRequestFinished()
   carregandoStatus = false
   statusGrupoAtual = -1
   statusIdxAtual = -1
@@ -189,14 +188,14 @@ proc handleReplyFieldKey(key: StatusKey): bool =
   false
 
 proc handleButtonAndDeleteKeys(key: StatusKey): bool =
-  ## Enter and Space press the focused button; Delete removes my Status.
-  if key.wParam in [VK_RETURN.WPARAM, VK_SPACE.WPARAM] and not key.repeated and not key.ctrl and not key.alt and
+  ## Enter and Space press the focused button (once, however long the key is held); Delete removes my Status.
+  if key.wParam in [VK_RETURN.WPARAM, VK_SPACE.WPARAM] and not key.ctrl and not key.alt and
      key.focus in [hwndBtnStatusAnterior, hwndBtnStatusPausar,
                    hwndBtnStatusProximo, hwndBtnStatusVistos, hwndBtnStatusExcluir,
                    hwndBtnStatusResponder, hwndBtnStatusCurtir, hwndBtnRespEmojisStatus, hwndBtnRespVozStatus,
                    hwndBtnRespReprodStatus, hwndBtnRespEnviarStatus, hwndBtnRespCancelarStatus,
                    hwndFecharStatus]:
-    discard SendMessageW(key.focus, BM_CLICK, 0, 0)
+    if not key.repeated: discard SendMessageW(key.focus, BM_CLICK, 0, 0)
     return true
   if key.wParam == VK_DELETE.WPARAM and not key.repeated and not key.ctrl and not key.alt and not key.shift and
      not key.inText and meuStatusAtivo():
@@ -329,7 +328,7 @@ proc handlePlaybackKeys(key: StatusKey): bool =
   if not key.inText and key.wParam == VK_SPACE.WPARAM and
      key.focus notin [hwndBtnStatusAnterior, hwndBtnStatusProximo,
                        hwndBtnStatusVistos, hwndBtnStatusExcluir, hwndBtnStatusResponder, hwndFecharStatus]:
-    alternarPausaStatus()
+    if not key.repeated: alternarPausaStatus()
     return true
   if key.wParam == ord('R').WPARAM and not key.shift and not key.repeated:
     if statusGrupoAtual >= 0 and not meuStatusAtivo() and not statusRespAberta:

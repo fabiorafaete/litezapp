@@ -7,8 +7,6 @@ import status_controls, status_data, status_host, status_player, status_reply, s
 from std/times import epochTime
 
 var
-  statusExcluindoId = ""
-  statusConsultandoVistosId = ""
   statusCurtidaPrev = initTable[string, string]()
 
 proc reagirStatusAtualCom*(emoji: string) =
@@ -50,7 +48,6 @@ proc consultarQuemViuStatusAtual*() =
   if not statusItemEmFoco(it) or not it.fromMe or it.messageId.len == 0:
     falar(t("Selecione um status publicado por você para ver quem visualizou.", "Select a status you posted to see who viewed it.", "Selecciona un estado que hayas publicado para ver quién lo vio."))
     return
-  statusConsultandoVistosId = it.messageId
   falar(t("Consultando visualizações...", "Checking views...", "Consultando visualizaciones..."))
   enviarComando(CMD_VISTOS_STATUS, it.messageId)
 
@@ -64,7 +61,6 @@ proc excluirMeuStatusAtual*() =
       t("Excluir este status? Ele sai para todos que podem vê-lo.", "Delete this status? It will disappear for everyone who can see it.", "¿Eliminar este estado? Desaparece para todos los que pueden verlo."),
       t("Não, manter", "No, keep it", "No, mantener"), t("Sim, excluir", "Yes, delete", "Sí, eliminar")):
     return
-  statusExcluindoId = it.messageId
   falar(t("Excluindo status...", "Deleting status...", "Eliminando estado..."))
   enviarComando(CMD_REMOVER_STATUS, it.messageId)
 
@@ -99,10 +95,10 @@ proc aoResultadoRemoverStatus*(payload: string) =
     sid = j{"statusId"}.getStr()
     msg = j{"message"}.getStr()
   except CatchableError: discard
-  statusExcluindoId = ""
   if not ok:
     falar(if msg.len > 0: msg else: t("Não foi possível excluir este status.", "Could not delete this status.", "No se pudo eliminar este estado."))
     return
+  let rep = capturarReproducaoAtiva()   # before the lists change
   if sid.len > 0:
     ignoreRemovedStatus(sid)
     for i in countdown(itensStatus.high, 0):
@@ -112,7 +108,16 @@ proc aoResultadoRemoverStatus*(payload: string) =
   if chatScreen.tabActive():
     chatScreen.refreshTab("")
   let msgFinal = if msg.len > 0: msg else: t("Status excluído.", "Status deleted.", "Estado eliminado.")
-  if hwndJanelaStatus != 0:
+  let deletedOnScreen = rep.ativa and rep.msgId == sid
+  if hwndJanelaStatus != 0 and gruposStatus.len > 0 and rep.ativa and not deletedOnScreen:
+    # The user already moved to another Status: it keeps playing.
+    localizarStatusPosReagrupamento(rep.msgId, rep.groupKey)
+    renderizarListaStatus(false, chatIdGrupoAtivo())
+    falar(msgFinal, false)
+  elif hwndJanelaStatus != 0 and gruposStatus.len > 0 and not rep.ativa:
+    renderizarListaStatus(true)
+    falar(msgFinal, false)
+  elif hwndJanelaStatus != 0:
     var temMeu = false
     for g in gruposStatus:
       if g.fromMe and g.indices.len > 0:
@@ -164,7 +169,6 @@ proc aoResultadoVistosStatus*(payload: string) =
             reacao: v{"reaction"}.getStr(""), t: v{"t"}.getBiggestInt(0))
   except CatchableError:
     supported = false
-  statusConsultandoVistosId = ""
   if sid.len > 0 and supported:
     var curtV = 0
     for v in viewers:
@@ -183,7 +187,6 @@ proc aoResultadoVistosStatus*(payload: string) =
   abrirVisualizadoresStatusDialogo(paiDlg, chatScreen.font(), viewers, total, supported, msgIndisp, sid)
 
 proc aoResultadoResponderStatus*(payload: string) =
-  replyRequestFinished()
   var ok = false
   var msg = ""
   try:

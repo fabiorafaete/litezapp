@@ -13,9 +13,9 @@ proc requestStatusList*() =
     carregandoStatus = true
     enviarComando(CMD_LISTAR_STATUS)
 
-proc redesenharListasStatus(rep: tuple[ativa: bool, msgId, contato: string]) =
+proc redesenharListasStatus(rep: tuple[ativa: bool, msgId, groupKey: string]) =
   ## Depois de reagrupar: mantém o Status que estava tocando e atualiza a aba Status e a janela de Status.
-  if rep.ativa: localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+  if rep.ativa: localizarStatusPosReagrupamento(rep.msgId, rep.groupKey)
   if chatScreen.tabActive(): chatScreen.refreshTab("")
   if hwndJanelaStatus != 0 and hwndListaStatus != 0:
     renderizarListaStatus(false, chatIdGrupoAtivo())
@@ -84,11 +84,11 @@ proc updateStatusTab(erro: string, estavaCarregando: bool) =
   elif estavaVazioCarregando:
     falar(chatScreen.countText(), false)
 
-proc updateStatusWindow(rep: tuple[ativa: bool, msgId, contato: string], erro, chatIdSelJanela: string,
+proc updateStatusWindow(rep: tuple[ativa: bool, msgId, groupKey: string], erro, chatIdSelJanela: string,
                         estavaCarregando, mudou, onStatusTab: bool) =
   ## The complete list arrived and the Status window is open: keeps the Status that was playing and the selection.
   if rep.ativa:
-    localizarStatusPosReagrupamento(rep.msgId, rep.contato)
+    localizarStatusPosReagrupamento(rep.msgId, rep.groupKey)
   else:
     statusGrupoAtual = -1
     statusIdxAtual = -1

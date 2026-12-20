@@ -107,9 +107,9 @@ proc tocarStatusAtual*(prefixoFala = "") =
   if statusIdxAtual < 0 or statusIdxAtual >= grupo.indices.len: return
   let item = itensStatus[grupo.indices[statusIdxAtual]]
   if item.t > 0 and item.t < int64(epochTime()) - DURACAO_STATUS_SEG:
-    let contatoAlvo = grupo.contato.toLowerAscii()
+    let groupKey = grupo.key
     if podarStatusExpiradosMemoria():
-      localizarStatusPosReagrupamento("", contatoAlvo)
+      localizarStatusPosReagrupamento("", groupKey)
       if statusGrupoAtual < 0 or statusGrupoAtual >= gruposStatus.len or
          gruposStatus[statusGrupoAtual].indices.len == 0:
         falar(t("Este status expirou.", "This status has expired.", "Este estado ha caducado."))
@@ -169,12 +169,12 @@ proc abrirStatusDoGrupo*(grupoIx: int) =
   if grupoIx < 0 or grupoIx >= gruposStatus.len:
     falar(t("Selecione um contato na lista antes de reproduzir.", "Select a contact in the list before playing.", "Selecciona un contacto de la lista antes de reproducir."))
     return
-  let alvoContato = gruposStatus[grupoIx].contato.toLowerAscii()
+  let groupKey = gruposStatus[grupoIx].key
   let alvoChatId =
     if gruposStatus[grupoIx].indices.len > 0: itensStatus[gruposStatus[grupoIx].indices[0]].chatId
     else: ""
   gruposStatus = agruparStatus(itensStatus)
-  var novoIx = acharGrupoPorChave(alvoContato)
+  var novoIx = acharGrupoPorChave(groupKey)
   if novoIx < 0: novoIx = min(grupoIx, gruposStatus.high)
   let gSel = gruposStatus[novoIx]
   filaRecentesSessao.setLen(0)
@@ -183,8 +183,8 @@ proc abrirStatusDoGrupo*(grupoIx: int) =
   if statusGrupoVeioDeRecentes:
     for cg in gruposStatus:
       if not cg.fromMe and naoVistosDoGrupo(cg, itensStatus) > 0:
-        filaRecentesSessao.add cg.contato.toLowerAscii()
-    posFilaRecentesSessao = filaRecentesSessao.find(alvoContato)
+        filaRecentesSessao.add cg.key
+    posFilaRecentesSessao = filaRecentesSessao.find(groupKey)
     statusIdxAtual = primeiroIdxNaoVisto(gSel)
   else:
     statusIdxAtual = 0

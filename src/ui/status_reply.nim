@@ -8,7 +8,6 @@ import status_controls, status_data, status_host, status_webvideo
 var
   statusPausadoParaResposta = false
   statusVozArq = ""
-  statusRespondendoId = ""
 
 proc atualizarBotaoReprodStatus*() =
   if hwndBtnRespReprodStatus == 0 or statusVozEstado != 2: return
@@ -207,7 +206,6 @@ proc enviarVozStatusRevisada() =
   if tocando and msgIdTocandoAtual == "previa_status": pararReproducao()
   statusVozArq = ""
   statusVozEstado = 0
-  statusRespondendoId = it.messageId
   responderStatusVoz(it.chatId, it.messageId, arq)
   finalizarBarraRespostaEnvio()
 
@@ -302,7 +300,6 @@ proc enviarRespostaStatusAtual*() =
     falar(t("Digite a resposta primeiro.", "Type the reply first.", "Escribe la respuesta primero."))
     if hwndEditRespStatus != 0: discard SetFocus(hwndEditRespStatus)
     return
-  statusRespondendoId = it.messageId
   responderStatus(it.chatId, it.messageId, txt)
   finalizarBarraRespostaEnvio()
 
@@ -312,6 +309,3 @@ proc resetReplyState*() =
   statusPausadoParaResposta = false
   statusVozEstado = 0
   statusVozArq = ""
-
-proc replyRequestFinished*() =
-  statusRespondendoId = ""

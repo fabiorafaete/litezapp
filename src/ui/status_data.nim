@@ -23,6 +23,7 @@ type
     corFundo*, corTexto*: uint32
   GrupoStatusUi* = object
     contato*: string
+    key*: string    ## who the group is: the chat id (two contacts may have the same name)
     visto*: bool    ## true só quando TODOS os status dela já foram vistos
     fromMe*: bool   ## grupo "Meu status" (sempre no topo)
     indices*: seq[int]
@@ -34,7 +35,7 @@ var
   statusGrupoAtual* = -1        ## grupo (pessoa) selecionado para reprodução, -1 = nenhum
   statusIdxAtual* = -1          ## índice dentro de gruposStatus[statusGrupoAtual].indices
   statusGrupoVeioDeRecentes* = false ## true se o contato aberto veio de Atualizações Recentes (não lidos)
-  filaRecentesSessao*: seq[string]   ## chaves (minúsculas) dos contatos na fila de não lidos da sessão
+  filaRecentesSessao*: seq[string]   ## GrupoStatusUi.key dos contatos na fila de não lidos da sessão
   posFilaRecentesSessao* = -1        ## posição atual em filaRecentesSessao
   statusVistos: HashSet[string]   ## messageId dos Status já vistos (otimista + legado); sincronizado com SQLite
   statusVistosCarregado = false
@@ -179,7 +180,7 @@ proc agruparStatus*(itens: seq[ItemStatusUi]): seq[GrupoStatusUi] =
     else:
       grupoIx = result.len
       gruposPorNome[chave] = grupoIx
-      result.add GrupoStatusUi(contato: nome, fromMe: item.fromMe, indices: @[])
+      result.add GrupoStatusUi(contato: nome, key: chave, fromMe: item.fromMe, indices: @[])
     result[grupoIx].indices.add i
   for grupo in result.mitems:
     # Ordem cronológica natural (mais antigo -> mais recente) para o player e para a navegação.
@@ -297,9 +298,8 @@ proc mesclarStatus*(novos: seq[ItemStatusUi], reconciliarAusentes = false): bool
   mudou
 
 proc acharGrupoPorChave*(chave: string): int =
-  let k = chave.toLowerAscii()
   for i, g in gruposStatus:
-    if g.contato.toLowerAscii() == k:
+    if g.key == chave:
       return i
   -1
 
@@ -318,9 +318,8 @@ proc proximoContatoNaoLidoNaFila*(): tuple[posFila, grupoIx: int] =
       return (p, gx)
   for gx, g in gruposStatus:
     if not g.fromMe and naoVistosDoGrupo(g, itensStatus) > 0:
-      let ch = g.contato.toLowerAscii()
-      if ch notin filaRecentesSessao:
-        filaRecentesSessao.add ch
+      if g.key notin filaRecentesSessao:
+        filaRecentesSessao.add g.key
         return (filaRecentesSessao.high, gx)
 
 proc proximoItemStatusParaPrefetch*(): tuple[chatId, messageId: string] =
@@ -339,7 +338,7 @@ proc proximoItemStatusParaPrefetch*(): tuple[chatId, messageId: string] =
         if it.media: return (it.chatId, it.messageId)
   ("", "")
 
-proc localizarStatusPosReagrupamento*(msgIdAlvo, contatoAlvo: string) =
+proc localizarStatusPosReagrupamento*(msgIdAlvo, groupKey: string) =
   ## Mantém statusGrupoAtual e statusIdxAtual apontando para o item correto após reordenação.
   if msgIdAlvo.len > 0:
     for gIx, g in gruposStatus:
@@ -348,9 +347,9 @@ proc localizarStatusPosReagrupamento*(msgIdAlvo, contatoAlvo: string) =
           statusGrupoAtual = gIx
           statusIdxAtual = sIx
           return
-  if contatoAlvo.len > 0:
+  if groupKey.len > 0:
     for gIx, g in gruposStatus:
-      if g.contato.toLowerAscii() == contatoAlvo:
+      if g.key == groupKey:
         statusGrupoAtual = gIx
         if statusIdxAtual < 0 or statusIdxAtual >= g.indices.len:
           statusIdxAtual = 0
@@ -358,10 +357,10 @@ proc localizarStatusPosReagrupamento*(msgIdAlvo, contatoAlvo: string) =
   statusGrupoAtual = -1
   statusIdxAtual = -1
 
-proc capturarReproducaoAtiva*(): tuple[ativa: bool, msgId, contato: string] =
+proc capturarReproducaoAtiva*(): tuple[ativa: bool, msgId, groupKey: string] =
   if statusGrupoAtual >= 0 and statusGrupoAtual < gruposStatus.len:
     result.ativa = true
-    result.contato = gruposStatus[statusGrupoAtual].contato.toLowerAscii()
+    result.groupKey = gruposStatus[statusGrupoAtual].key
     if statusIdxAtual >= 0 and statusIdxAtual < gruposStatus[statusGrupoAtual].indices.len:
       result.msgId = itensStatus[gruposStatus[statusGrupoAtual].indices[statusIdxAtual]].messageId
 
