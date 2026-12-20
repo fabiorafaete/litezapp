@@ -1,6 +1,6 @@
 package main
 
-// LiteZapp — mensagem agendada pelo servidor do WhatsApp (o mesmo jeito do app oficial e do WinZapp).
+// LiteZapp — mensagem agendada pelo servidor do WhatsApp (o mesmo jeito do app oficial).
 //
 // A mensagem vai na hora, trancada: o texto é cifrado (AES-GCM, chave aleatória de 32 bytes, IV de 12, sem
 // dados extras) e enviado como conditionalRevealMessage (SCHEDULED_MESSAGE) com um revealKeyID (UUID). O nó

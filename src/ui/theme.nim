@@ -90,21 +90,12 @@ proc recarregarSeSistema*(lParamSettingChange: LPARAM) =
   if lstrcmpW(cast[LPCWSTR](lParamSettingChange), "ImmersiveColorSet") != 0: return
   recalcular()
 
-proc temaEscuro*(): bool =
-  garantirCarregado()
-  escuroEfetivo
 
 proc paleta*(): Paleta =
   garantirCarregado()
   paletaAtual
 
-proc pincelFundoJanela*(): HBRUSH =
-  garantirCarregado()
-  pincelFundo
 
-proc pincelFundoDeControle*(): HBRUSH =
-  garantirCarregado()
-  pincelFundoControle
 
 proc tratarCorControle*(hdc: HDC, deEdicao: bool): HBRUSH =
   ## Usar dentro de WM_CTLCOLORSTATIC (deEdicao=false) / WM_CTLCOLOREDIT (deEdicao=true):

@@ -18,10 +18,6 @@ proc neonizeUpload*(dados: string, tipoMidia: int): PbUploadRet =
   if result.erro.len == 0 and (result.url.len == 0 or result.mediaKey.len == 0):
     result.erro = t("Upload sem URL ou chave da mídia.", "The upload returned no URL or media key.", "La subida no devolvió la URL ni la clave del archivo.")
 
-const
-  NEONIZE_MIDIA_IMAGEM* = 0
-  NEONIZE_MIDIA_VIDEO* = 1
-  NEONIZE_MIDIA_DOCUMENTO* = 3
 
 proc neonizeTransfPorArquivo*(): bool =
   fnUploadFile != nil and fnDownloadToPath != nil and fnTransferProgress != nil and fnCancelTransfer != nil
@@ -52,12 +48,3 @@ proc neonizeBytesTransferidos*(tag: string): int64 =
 proc neonizeCancelarTransferencia*(tag: string) =
   if fnCancelTransfer != nil and tag.len > 0: fnCancelTransfer(cstring(tag))
 
-proc neonizeDownloadAny*(msgBytes: string): PbDownloadRet =
-  if dllHandle == nil or fnDownloadAny == nil:
-    return PbDownloadRet(erro: t("DownloadAny indisponível na DLL.", "DownloadAny unavailable in the DLL.", "DownloadAny no disponible en la DLL."))
-  if msgBytes.len == 0:
-    return PbDownloadRet(erro: t("Conteúdo da mensagem ausente para download.", "The message content is missing for the download.", "Falta el contenido del mensaje para la descarga."))
-  let raw = lerBytesRet(fnDownloadAny(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len)))
-  if raw.len == 0:
-    return PbDownloadRet(erro: t("Resposta vazia ao baixar mídia.", "Empty response when downloading the media.", "Respuesta vacía al descargar el archivo."))
-  decodificarDownloadRet(raw)

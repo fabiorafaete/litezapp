@@ -16,7 +16,6 @@ import neonize_ffi, mpv_lib
 
 const
   WM_VIDEO_CAMERA* = (WM_APP + 62).UINT   ## a thread da câmera terminou: wParam = código, lParam = geração
-  CAM_OK* = 0
   CAM_SEM_CAMERA* = 1
   TUBO_BYTES = 4 * 1024 * 1024
   CAM_FPS = 30

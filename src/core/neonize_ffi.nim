@@ -11,4 +11,4 @@ export neonize_session, neonize_contacts, neonize_messages, neonize_presence, ne
 export neonize_events except winSleep, receptorVideo, initFilaCs, enfileirarRaw, cbChamada,
   cbQr, cbLogin, cbEvent, cbLog
 export neonize_calls except SEM_LIGACAO_NA_DLL, erroDaDll, TipoPedidoCall, pedirCallEmMta
-export BytesReturn, FnSomPcEnviar, carregarDllNeonize, neonizeVersao
+export BytesReturn, FnSomPcEnviar, carregarDllNeonize

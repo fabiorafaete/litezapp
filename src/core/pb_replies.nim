@@ -7,10 +7,6 @@ type
     erro*: string
     msgBytes*: string
 
-  PbDownloadRet* = object
-    dados*: string
-    erro*: string
-
   PbSendMessageRet* = object
     erro*: string
     id*: string
@@ -84,14 +80,3 @@ proc decodificarBuildMessageRet*(buf: string): PbBuildMessageRet =
     else:
       pularCampo(buf, pos, wt)
 
-proc decodificarDownloadRet*(buf: string): PbDownloadRet =
-  var pos = 0
-  var campo, wt: int
-  while lerTag(buf, pos, campo, wt):
-    case campo
-    of 1:
-      if wt == 2: result.dados = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
-    of 2:
-      if wt == 2: result.erro = lerSlice(buf, pos) else: pularCampo(buf, pos, wt)
-    else:
-      pularCampo(buf, pos, wt)

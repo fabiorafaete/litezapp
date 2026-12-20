@@ -1,5 +1,4 @@
 ## Status window: the list of contacts and the playback (open, next, previous, pause, volume, seen).
-import std/strutils
 import winim/lean
 import accessibility, audio, i18n, status_playback, web_video, winutil, wppapi
 import status_controls, status_data, status_host, status_reply, status_webvideo

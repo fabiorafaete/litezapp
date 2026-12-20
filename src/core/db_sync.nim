@@ -1,6 +1,5 @@
 ## Sync progress of each chat, and which chats had their old history requested.
 
-import std/[tables, hashes]
 import db_sqlcipher
 
 proc histCarregar*(): seq[string] =
@@ -17,25 +16,6 @@ proc histMarcar*(chatId: string) =
     try:
       liga(st, 1, chatId)
       executar(st)
-    finally:
-      fim(st)
-
-proc syncCarregar*(): Table[string, int64] =
-  result = initTable[string, int64]()
-  let st = preparar("SELECT chat_id, ultimo_t FROM sync_estado")
-  try:
-    while passo(st) == SQLITE_ROW: result[col(st, 0)] = colI(st, 1)
-  finally:
-    fim(st)
-
-proc syncSalvar*(t: Table[string, int64]) =
-  emTransacao:
-    let st = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
-    try:
-      for id, v in t:
-        liga(st, 1, id)
-        liga(st, 2, v)
-        executar(st)
     finally:
       fim(st)
 

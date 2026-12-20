@@ -38,9 +38,6 @@ proc intervaloFalaConfigurado*(): int =
   except Exception:
     return 10
 
-proc definirIntervaloFala*(valor: string) =
-  try: writeFile(getAppDir() / ARQ_INTERVALO_FALA, valor)
-  except Exception: discard
 
 proc enviarProgresso*(texto: string, falar: bool) =
   acquire(lockFila)

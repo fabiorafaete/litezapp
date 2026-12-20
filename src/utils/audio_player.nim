@@ -1,6 +1,6 @@
 ## Plays voice messages and other audio: pause, position, speed and volume.
 
-import std/[os, strutils, base64]
+import std/[os, strutils]
 import winim/lean, winutil, app_log, config, i18n, opus_decoder, audio_engine, audio_files, audio_native
 
 var
@@ -312,34 +312,3 @@ proc tocarArquivoLocal*(caminho: string, msgId: string = "", erroOut: var string
 
   tocarPcmEmMemoria(pcmPtr, frames, channels, sampleRate, msgId, false, erroOut)
 
-proc salvarNoCacheETocar*(msgId, dadosBase64, mime: string, apenasCache: bool, erroOut: var string): bool =
-  erroOut = ""
-  var limpo = dadosBase64.strip()
-  let idx = limpo.find("base64,")
-  if idx >= 0:
-    limpo = limpo[idx + 7 .. ^1]
-  limpo = limpo.replace("\r", "").replace("\n", "").strip()
-
-  var bytes: string
-  try:
-    bytes = decode(limpo)
-  except Exception:
-    erroOut = t("Áudio inválido.", "Invalid audio.", "Audio no válido.")
-    return false
-
-  if bytes.len < 32:
-    erroOut = t("Áudio vazio ou inválido.", "Empty or invalid audio.", "Audio vacío o no válido.")
-    return false
-
-  let ext = extensaoPorMime(mime)
-  let destino = pastaCacheMidia() / (nomeSeguroId(msgId) & ext)
-  try:
-    writeFile(destino, bytes)
-  except Exception:
-    erroOut = t("Não foi possível salvar o áudio no computador.", "Couldn't save the audio on this computer.", "No se pudo guardar el audio en el equipo.")
-    return false
-
-  if apenasCache:
-    return true
-
-  tocarArquivoLocal(destino, msgId, erroOut)

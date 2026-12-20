@@ -159,7 +159,6 @@ proc threadWpp*() {.thread.} =
             if e.modo in {mConectado, mReconectando, mLogin}: fecharSessao(e, 3000)
             pararServidor(e)
           else: soltarServidor(e)
-          liberarDesktopOculto()
           fecharBanco()
           acquire(lockFilas)
           try: limparFila(filaEv); limparFila(filaCmd)

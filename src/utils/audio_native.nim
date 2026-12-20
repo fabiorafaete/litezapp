@@ -87,10 +87,7 @@ proc ma_sound_get_length_in_pcm_frames*(pSound: ptr ma_sound, pLength: ptr ma_ui
 proc ma_sound_get_data_format*(pSound: ptr ma_sound, pFormat: pointer, pChannels: pointer,
                               pSampleRate: ptr ma_uint32, pChannelMap: pointer, channelMapCap: csize_t): ma_result {.importc, header: "miniaudio.h".}
 
-proc ma_audio_buffer_config_init(format: ma_format, channels: ma_uint32, sizeInFrames: ma_uint64,
-                                  pData: pointer, pAllocationCallbacks: pointer): ma_audio_buffer_config {.importc, header: "miniaudio.h".}
 
-proc ma_audio_buffer_init(pConfig: ptr ma_audio_buffer_config, pAudioBuffer: ptr ma_audio_buffer): ma_result {.importc, header: "miniaudio.h".}
 
 proc ma_audio_buffer_uninit*(pAudioBuffer: ptr ma_audio_buffer) {.importc, header: "miniaudio.h".}
 

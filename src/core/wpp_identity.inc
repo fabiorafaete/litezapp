@@ -5,14 +5,6 @@ var
   meuUsuarioCache {.threadvar.}: string
   meuUsuarioTent {.threadvar.}: int
 
-proc usuarioDeNo(n: JsonNode): string =
-  if n.isNil: return ""
-  case n.kind
-  of JString: result = parteUsuario(n.getStr()).split(':')[0]
-  of JObject:
-    result = n{"user"}.getStr().split(':')[0]
-    if result.len == 0: result = usuarioDeNo(n{"_serialized"})
-  else: result = ""
 
 proc normalizarJid(id: string): string = normalizarJidContato(id)
 

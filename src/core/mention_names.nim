@@ -122,25 +122,6 @@ proc resumoMencionados*(jids: openArray[string],
   if result.nomes.len == 0: return
   result.resumo = listaFalada(result.nomes, if completo: result.nomes.len else: LIMITE_NOMES_VISIVEIS)
 
-proc serializarMapaNomes*(mapa: Table[string, string], jids: openArray[string], meusIds: HashSet[string]): string =
-  ## Compacta apenas os nomes conhecidos dos `jids` referenciados na mensagem (`jid=Nome\x1c...`).
-  if jids.len == 0: return ""
-  var partes: seq[string]
-  var vistos = initHashSet[string]()
-  for raw in jids:
-    let j = normalizarJidContato(raw)
-    if j.len == 0 or j in vistos: continue
-    vistos.incl j
-    if jidEhMeu(j, meusIds): continue
-    var nome = ""
-    if mapa.hasKey(j): nome = mapa[j]
-    else:
-      let u = parteUsuarioJid(j)
-      if u.len > 0 and mapa.hasKey(u): nome = mapa[u]
-    let limpo = nome.replace('\x1c', ' ').replace('\x1d', ' ').replace('\x1e', ' ').replace('\x1f', ' ').replace('=', ' ').strip()
-    if limpo.len > 0:
-      partes.add(j & "=" & limpo)
-  partes.join("\x1c")
 
 proc preencherMapaNomesSerializado*(mapa: var Table[string, string], serializado: string,
                                           apenasAusentes: bool = false, atual: bool = false) =

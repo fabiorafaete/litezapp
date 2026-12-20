@@ -194,12 +194,12 @@ Ao atualizar o meowcaller: reaplique as partes marcadas com "LiteZapp".
     - 1:1 sem mudança: envia por um relay só.
     - Falta confirmar em chamada real.
 
-22. Correções de grupo a partir do WinZapp, que usa o mesmo neonize/meowcaller (issue #1052 e patches 0019, 0028 e 0037 dele).
+22. Correções de grupo.
     - `litezapp_group_heartbeat.go`: `<heartbeat call-id call-creator/>` para `<id>@call` a cada 10 s enquanto a chamada em grupo
-      tem mídia (grupo desde o início, 1:1 que virou grupo e reingresso). Sem ele o WinZapp viu o servidor tirar o participante
+      tem mídia (grupo desde o início, 1:1 que virou grupo e reingresso). Sem ele o servidor tira o participante
       uns 21 s após o início da mídia (`user_invisible`). 1:1 não envia.
     - `rtp/rtp.go`, `group_media_receive.go`, `mlow/decoder.go` (`DecodeRed`): o tipo RTP 121 (`mlow-red`) é sempre SplitRed e
-      era lido como quadro simples, o que dá silêncio (no WinZapp, com quem saiu e reingressou); o 122 (`mlow-1`) era descartado.
+      era lido como quadro simples, o que dá silêncio (com quem saiu e reingressou); o 122 (`mlow-1`) era descartado.
       Log: "participant audio payload type".
     - `signaling/group.go` (`BuildGroupCallInvite`): adicionar alguém a uma chamada que já é grupo usa o formato do WhatsApp Web
       (endereçado à chamada, só com o convidado). O primeiro convite (1:1 -> grupo) e "chamar de novo" não mudaram.
@@ -215,7 +215,7 @@ Ao atualizar o meowcaller: reaplique as partes marcadas com "LiteZapp".
       1098 do whatsapp-rust, sem `<relaylatency>` e `<transport>` (com `id`) o relay não encaminhava a mídia.
     - Ao formar o grupo, a cada alocação nova de relay e a cada pessoa que conecta ou volta: `mute_v2` à chamada, `<transport>`
       tipo 4 a cada pessoa nova, `<relaylatency>` com a latência medida (ping/pong) de cada relay IPv4 e `<transport>` tipo 3 à
-      chamada. Formato: captura do WhatsApp Web no patch 0030 do WinZapp.
+      chamada. Formato: captura do WhatsApp Web.
     - O `<relaylatency>` recebido em grupo só vai para o log; antes era devolvido como se fosse nosso. 1:1 sem mudança.
     - Não confirmado em chamada real que isso faça os relays repassarem a mídia entre si. Testes: `litezapp_group_announce_test.go`.
 
@@ -245,7 +245,7 @@ Ao atualizar o meowcaller: reaplique as partes marcadas com "LiteZapp".
     `litezapp_inbound_stats.go`, `engine.go`, `engine_media.go`).
     - Log de 15/12 15:47: a primeira entrada no grupo ouvia os dois; nos três reingressos os relays aceitavam a alocação e não
       entregavam nenhum RTP. Nos testes anteriores só voltou a ter áudio quem reentrou num relay em que o grupo já era ouvido.
-    - O WhatsApp Web (captura no patch 0004 do WinZapp) pergunta a sala (`<lobby query="1"/>`) e manda um `<accept>` com
+    - O WhatsApp Web (numa captura) pergunta a sala (`<lobby query="1"/>`) e manda um `<accept>` com
       `<capability>`, sem `<preaccept>`. Mandávamos `<preaccept>` e `<accept>` sem capability, a resposta a um convite tocando.
     - Removido o `relaysInUse`/`returnToUnlistedRelays` do item 21: reabria o relay antigo com a alocação da sessão encerrada,
       com o mesmo PID da nova. Estava ativo nos três reingressos mudos e não no que funcionou às 14:14.

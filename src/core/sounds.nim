@@ -209,18 +209,6 @@ proc caminhosSonsNativos*(): seq[string] =
   let toque = acharArquivo(regras[sLigacao].padrao)
   if toque.len > 0: result.add toque
 
-proc atualizarSomNativo*(s: Som, dados: string): bool =
-  ## Para a futura atualização remota: quem baixar o arquivo novo entrega os bytes aqui.
-  ## Só vale para sons nativos; passa a ter prioridade sobre o embutido.
-  if not regras[s].nativo or dados.len < 64: return false
-  try:
-    createDir(pastaSistemaSons() / "atualizados")
-    writeFile(pastaSistemaSons() / "atualizados" / regras[s].padrao, dados)
-    caminhoNativoGuardado[s] = ""
-    true
-  except Exception:
-    registrarExcecao("Erro ao atualizar som nativo")
-    false
 
 proc escolhasPadrao() =
   for s in Som:
@@ -494,4 +482,3 @@ proc somChamadaTick*() =
     beepProx = agora + INTERVALO_BEEP_RESERVA_SEG
     discard MessageBeep(MB_ICONASTERISK)
 
-proc somChamadaTocando*(): SomChamada = somChamadaAtual

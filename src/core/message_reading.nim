@@ -18,13 +18,6 @@ proc rotuloPreviaMidia*(tipo: string): string =
   of "status", "status_reacao": t("Status", "Status", "Estado")
   else: t("Mensagem", "Message", "Mensaje")
 
-proc truncarPreviaUtf8*(s: string, limiteBytes: int = 64): string =
-  result = s.replace("\r", " ").replace("\n", " ").strip()
-  if result.len <= limiteBytes: return
-  var n = limiteBytes
-  while n > 0 and (ord(result[n]) and 0xC0) == 0x80:
-    dec n
-  result = result[0 ..< n] & "..."
 
 proc formatarPreviaCitacao*(cit: InfoCitacao): string =
   ## Trecho da mensagem citada: texto ("chat") vem inteiro, sem cortar; mídia sem legenda vira o nome do

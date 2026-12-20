@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, sets]
-import accessibility, wppapi, call_screen_window, mentions, new_chat, new_status, meta_ai_rules, chat_list,
+import accessibility, wppapi, call_screen_window, mentions, new_chat, new_status, chat_list,
   saved_contacts, i18n
 import chat_list_state, group_state, open_chat_state
 
@@ -35,9 +35,6 @@ proc isChatLocked*(id: string): bool =
   let ix = chatPosition(id)
   ix >= 0 and chats[ix].locked
 
-proc callNotAvailable(): bool =
-  ## Sem "Chamada de voz/vídeo" no cabeçalho: avisos de comunidade, conversa consigo mesmo e robôs (Meta IA).
-  communityNotices or openChatIsOwn or ehRoboWhatsApp(openChatId) or openChatId.endsWith("@newsletter")
 
 proc isReadOnlyChat*(): bool =
   ## Só administrador escreve: avisos de comunidade e qualquer grupo com "só admins enviam". Enquanto não sei

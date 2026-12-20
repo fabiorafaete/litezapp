@@ -96,7 +96,6 @@ type
   FnSomPcParar = proc(alca: cint) {.cdecl, gcsafe.}
   FnFreeBytes = proc(p: ptr BytesReturn) {.cdecl, gcsafe.}
   FnFreePtr = proc(p: pointer) {.cdecl, gcsafe.}
-  FnGetVersion = proc(): cstring {.cdecl, gcsafe.}
 
 const
   LOAD_WITH_ALTERED_SEARCH_PATH = 0x00000008'u32
@@ -141,7 +140,6 @@ var
   fnPutPinned*: FnPutPinned
   fnUpdateBlocklist*: FnUpdateBlocklist
   fnGetBlocklist*: FnGetBlocklist
-  fnDownloadAny*: FnGetBytesPayload
   fnUploadFile*: FnUploadFile
   fnDownloadToPath*: FnDownloadToPath
   fnTransferProgress*: FnTransferProgress
@@ -150,7 +148,6 @@ var
   fnEnviarStatus*: FnEnviarStatus   ## LiteZapp: publicar/apagar Status para a lista de privacidade escolhida
   fnFreeBytesStruct: FnFreeBytes
   fnFreeString: FnFreePtr
-  fnGetVersion: FnGetVersion
   fnGetUserInfo*: FnGetBytesPayload
   fnGetGroupInfo*: FnGetBytesPayload
   fnCreateGroup*: FnGetBytesPayload
@@ -268,7 +265,6 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnPutPinned = cast[FnPutPinned](winGetProcAddress(dllHandle, cstring("PutPinned")))
   fnUpdateBlocklist = cast[FnUpdateBlocklist](winGetProcAddress(dllHandle, cstring("UpdateBlocklist")))
   fnGetBlocklist = cast[FnGetBlocklist](winGetProcAddress(dllHandle, cstring("GetBlocklist")))
-  fnDownloadAny = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("DownloadAny")))
   fnGetUserInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetUserInfo")))
   # Grupos, temporárias e foto do perfil: opcionais, uma DLL sem eles só avisa "indisponível".
   fnGetGroupInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetGroupInfo")))
@@ -303,7 +299,6 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnGetProfilePicture = cast[FnJidBytes](winGetProcAddress(dllHandle, cstring("GetProfilePicture")))
   pega(fnFreeBytesStruct, FnFreeBytes, "FreeBytesStruct")
   pega(fnFreeString, FnFreePtr, "FreeString")
-  fnGetVersion = cast[FnGetVersion](winGetProcAddress(dllHandle, cstring("GetVersion")))
   # Ligações (meowcaller + malgo): opcionais, uma DLL antiga só fica sem ligação.
   fnSetCallCallback = cast[FnSetCallCb](winGetProcAddress(dllHandle, cstring("SetCallCallback")))
   fnCallStart = cast[FnCallStart](winGetProcAddress(dllHandle, cstring("CallStart")))
@@ -345,12 +340,6 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnReagirStatus = cast[FnReagirStatus](winGetProcAddress(dllHandle, cstring("LzReagirStatus")))
   fnEnviarStatus = cast[FnEnviarStatus](winGetProcAddress(dllHandle, cstring("LzEnviarStatus")))
   true
-
-proc neonizeVersao*(): string =
-  var err = ""
-  if not carregarDllNeonize(err): return ""
-  if fnGetVersion == nil: return ""
-  $fnGetVersion()
 
 proc lerBytesRet*(p: ptr BytesReturn): string =
   if p == nil: return ""

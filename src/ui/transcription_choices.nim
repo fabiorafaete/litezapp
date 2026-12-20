@@ -4,7 +4,7 @@
 ## garantindo ID único (HMENU), hInstance válido e estilo limpo (sem WS_GROUP/OWNERDRAW em caixas).
 import winim/lean
 import std/strutils
-import accessibility, winutil, config_rules, transcription_model, transcription, i18n, online_transcription, contact_details, new_status
+import accessibility, winutil, config_rules, transcription_model, transcription, i18n, online_transcription, contact_details
 
 const
   ID_CHAVE_EDIT       = 9541

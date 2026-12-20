@@ -16,11 +16,10 @@ import (
 const groupHeartbeatInterval = 10 * time.Second
 
 // startGroupHeartbeat tells the server every 10 s that this device is still in the group call.
-// WinZapp saw the server drop a group participant that sent none, about 21 s after its media
+// Without it, the server dropped a group participant that sent none, about 21 s after its media
 // started (reason user_invisible). It runs once per call, from the moment the call is a group
 // call with media, and stops with the call. 1:1 calls send none.
 func (e *engine) startGroupHeartbeat(callID string) {
-	// Source of truth: https://github.com/gabrielhhaber/WinZapp_Python/issues/1052
 	e.startGroupHeartbeatWhen(callID, true)
 }
 
@@ -81,7 +80,7 @@ func (e *engine) sendGroupHeartbeat(ctx context.Context, callID string, m *engin
 // participantInviteNode builds the offer that adds someone to a call. The offer sent to the
 // person, with the whole roster, is what turns a 1:1 call into a group call. Once the server
 // holds the group call, WhatsApp Web sends the offer to the call and names only who is invited;
-// WinZapp saw the server ignore the other one then.
+// the server ignores the other one then.
 func (e *engine) participantInviteNode(
 	ctx context.Context, callID string, params signaling.GroupInviteOfferParams,
 ) (waBinary.Node, error) {

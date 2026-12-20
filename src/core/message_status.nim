@@ -14,7 +14,6 @@ const
   ACK_LIDA*         = 3     ## lida (visualizada)
   ACK_REPRODUZIDA*  = 4     ## reproduzida (ouvida no caso de áudio/voz)
 
-  SEP_RODAPE* = ""
 
 proc normalizarAck*(a: int): int =
   if a == ACK_DESCONHECIDO: ACK_DESCONHECIDO
