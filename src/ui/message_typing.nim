@@ -40,11 +40,15 @@ proc onMessageTyped*() =
       if not jaAberto or mentionIndex >= mentionCandidates.len: mentionIndex = 0
       refreshMentionList(true)
       let topoNome = mentionCandidates[0].nomeExibicao
-      if not jaAberto or topoNome != lastAnnouncedMention:
-        lastAnnouncedMention = topoNome
-        falar(topoNome)
-    elif jaAberto:
-      closeMentionPicker(false)
+      if not jaAberto:
+        # The focus stays in the field, so nothing else says that the list is there. It waits for the typed "@".
+        falar(t("Sugestões de menção, ", "Mention suggestions, ", "Sugerencias de mención, ") & $cands.len & ". " & topoNome, false)
+      elif topoNome != lastAnnouncedMention: falar(topoNome)
+      lastAnnouncedMention = topoNome
+    else:
+      if jaAberto: closeMentionPicker(false)
+      if jaAberto or termo.len == 0:
+        falar(t("Nenhuma sugestão de menção.", "No mention suggestions.", "Ninguna sugerencia de mención."), false)
   elif mentionPickerOpen:
     if not (chainedMention and curByte == mentionStartByte):
       closeMentionPicker(false)
