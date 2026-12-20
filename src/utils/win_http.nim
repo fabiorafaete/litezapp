@@ -57,6 +57,11 @@ proc httpRequest*(verb, url: string, headers: openArray[HttpHeader] = [], body =
   discard WinHttpSetTimeouts(request, CONNECT_TIMEOUT_MS, min(CONNECT_TIMEOUT_MS, timeoutMs).int32,
                              timeoutMs.int32, timeoutMs.int32)
 
+  if verb notin ["GET", "HEAD"]:
+    # WinHTTP repeats the headers in a redirect: the key of a service must never reach another address.
+    var never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.DWORD
+    if WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, addr never, sizeof(never).DWORD) == 0: fail()
+
   var lines = ""
   for h in headers: lines.add h.name & ": " & h.value & "\r\n"
   if lines.len > 0 and WinHttpAddRequestHeaders(request, newWideCString(lines), -1, WINHTTP_ADDREQ_FLAG_ADD) == 0:
