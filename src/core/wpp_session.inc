@@ -62,7 +62,6 @@ proc tickReconectando(e: var Estado) =
 
   if not garantirServidor(e, CMD_INICIAR, ""):
     if e.falhaServidor == fsFatal: desistirReconexao(e, t("Não foi possível iniciar o motor Neonize.", "Couldn't start the Neonize engine.", "No se pudo iniciar el motor Neonize."), false)
-    elif e.falhaServidor == fsTransitoria: e.reconProx = agora + 3.0
     return
 
   if e.reconInicial and not temSessaoSalva(e.cfg):

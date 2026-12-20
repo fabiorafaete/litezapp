@@ -14,7 +14,6 @@ proc erroDaDll*(r: string): string =
   ## As funções de ligação devolvem NULL (ok) ou "ERR: motivo".
   if r.startsWith("ERR:"): r[4 .. ^1].strip() else: ""
 
-proc neonizeLigacoesDisponiveis*(): bool = fnCallStart != nil and fnCallHangup != nil
 
 proc winCoInitEx(reservado: pointer, modelo: uint32): int32
   {.stdcall, dynlib: "ole32", importc: "CoInitializeEx".}

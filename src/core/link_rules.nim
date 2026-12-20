@@ -255,20 +255,6 @@ proc esquemaDaUrl*(url: string): string =
   let p = url.find("://")
   if p > 0: url[0 ..< p].toLowerAscii() else: ""
 
-proc hostDaUrl*(url: string): string =
-  ## O site de verdade, sem usuário, senha e porta, em minúsculas. É o que se mostra ao usuário: em
-  ## "https://google.com@outro.com" o site real é outro.com.
-  let p = url.find("://")
-  if p < 0: return ""
-  var aut = autoridadeDe(url[p + 3 .. ^1])
-  let arroba = aut.rfind('@')
-  if arroba >= 0: aut = aut[arroba + 1 .. ^1]
-  if aut.startsWith("["):
-    let f = aut.find(']')
-    return if f > 0: aut[0 .. f] else: aut
-  let dp = aut.rfind(':')
-  if dp >= 0: aut = aut[0 ..< dp]
-  aut.toLowerAscii()
 
 # ---------------------------------------------------------------------------------------------
 # Detecção em texto

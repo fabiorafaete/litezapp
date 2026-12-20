@@ -94,12 +94,6 @@ proc codificarPatchConversasN*(conversas: openArray[ConversaParaLimpar], deleteM
   for c in conversas: muts.add mutacaoConversa(c, deleteMedia, agoraMs)
   codificarPatchInfoN(4'i32, muts, agoraMs)
 
-proc codificarPatchApagarConversa*(chatJid: string, lastMsgId: string, lastFromMe: bool,
-                                   lastParticipantJid: string, lastMsgTsSec: int64,
-                                   deleteMedia: bool, agoraMs: int64): string =
-  ## Apagar uma conversa só (deleteChat).
-  codificarPatchConversasN([(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec, true)],
-                           deleteMedia, agoraMs)
 
 proc codificarPatchContato*(jid, nomeCompleto, primeiroNome, lidJid: string, agoraMs: int64): string =
   ## Salva/edita na agenda do celular: CRITICAL_UNBLOCK_LOW (2), ["contact", jid] versão 2 com
@@ -273,9 +267,3 @@ proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
   codificarPatchInfo(4'i32, @["deleteMessageForMe", chatWa, msgId, fromStr, partWa],
                      3'i32, val, agoraMs)
 
-proc codificarPatchClearChat*(chatJid: string, lastMsgId: string, lastFromMe: bool,
-                              lastParticipantJid: string, lastMsgTsSec: int64,
-                              deleteMedia: bool, agoraMs: int64 = 0): string =
-  ## Limpar uma conversa só (clearChat).
-  codificarPatchConversasN([(chatJid, lastMsgId, lastFromMe, lastParticipantJid, lastMsgTsSec, false)],
-                           deleteMedia, agoraMs)

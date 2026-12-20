@@ -9,8 +9,7 @@ import (
 
 // LiteZapp: what WhatsApp Web sends once a group call has its relays: how far each relay is from
 // this device, and the transport notices to the call and to each person.
-// Source of truth: the WhatsApp Web capture of 2026-11-18 in WinZapp's meowcaller patch 0030
-// (gabrielhhaber/WinZapp_Python, datasheets/voip-call-link-join.md).
+// Source of truth: a WhatsApp Web capture of 2026-11-18.
 
 // MaxRelayLatencyEntries is how many relays one report holds (whatsapp-rust, relay_latency.rs).
 const MaxRelayLatencyEntries = 8

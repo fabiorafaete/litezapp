@@ -247,24 +247,6 @@ proc migrarChatIdBanco*(origemChatId, destinoChatId: string) =
   hashesChat.del(origemChatId)
   hashesChat.del(destinoChatId)
 
-proc gravarLote*(lote: seq[LoteChat]) =
-  ## GRAVAÇÃO EM BLOCO: todas as conversas do lote (mensagens + marca de sincronização) entram
-  ## em UMA transação. Ou grava tudo, ou nada.
-  if lote.len == 0: return
-  emTransacao:
-    var sy: PStmt = nil
-    try:
-      sy = preparar("INSERT OR REPLACE INTO sync_estado (chat_id, ultimo_t) VALUES (?, ?)")
-      for c in lote:
-        let preservadas = mesclarDadosExistentes(c.chatId, c.msgs)
-        apagarMsgsDoChat(c.chatId)
-        inserirMsgs(c.chatId, preservadas)
-        liga(sy, 1, c.chatId)
-        liga(sy, 2, c.ultimoT)
-        executar(sy)
-    finally:
-      if sy != nil: fim(sy)
-  for c in lote: hashesChat.del(c.chatId)
 
 const
   SQL_UPSERT_MSG = "INSERT INTO mensagens " &
@@ -378,13 +360,6 @@ proc perfisGravadosBanco*(): seq[tuple[jid, nome: string]] =
   finally:
     fim(st)
 
-proc chatTemMensagens*(chatId: string): bool =
-  let st = preparar("SELECT 1 FROM mensagens WHERE chat_id = ? LIMIT 1")
-  try:
-    liga(st, 1, chatId)
-    result = passo(st) == SQLITE_ROW
-  finally:
-    fim(st)
 
 proc msgIdExiste*(msgId: string): bool =
   ## Consulta pela chave primária: não lê nem decifra a conversa.
@@ -433,32 +408,3 @@ proc atualizarReacaoMsgBanco*(chatId, msgId, reacoes: string) =
       fim(st)
   if chatId.len > 0: hashesChat.del(chatId)
 
-proc salvarOuRemoverReacaoStatusDmBanco*(idReg, chatId, remetente, texto, hora: string,
-                                         euMesmo: bool, t: int64, citAutor, citTexto: string, citEu: bool) =
-  ## Persiste ou remove na conversa privada o registro vinculado à reação ao status.
-  if db == nil or idReg.len == 0 or chatId.len == 0: return
-  emTransacao:
-    if texto.len == 0:
-      let stDel = preparar("DELETE FROM mensagens WHERE id = ?")
-      try:
-        liga(stDel, 1, idReg)
-        executar(stDel)
-      finally:
-        fim(stDel)
-    else:
-      let m = MsgInfo(
-        id: idReg, remetente: remetente, texto: texto, hora: hora,
-        euMesmo: euMesmo, ehAudio: false, t: t, ack: (if euMesmo: 2 else: -1),
-        tAck: t, duracao: 0, tipo: "status_reacao",
-        citAutor: citAutor, citTexto: citTexto, citTipo: "status_reacao", citEu: citEu
-      )
-      let st = preparar("INSERT OR REPLACE INTO mensagens " &
-        "(id, chat_id, remetente, texto, hora, eu, eh_audio, t, ack, t_ack, duracao, tipo, " &
-        "mencionados, mencoes_nomes, cit_autor, cit_texto, cit_tipo, cit_eu, transcricao, reacoes, rem_jid, cit_jid, cit_id) " &
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      try:
-        ligarMsg(st, chatId, m)
-        executar(st)
-      finally:
-        fim(st)
-  hashesChat.del(chatId)

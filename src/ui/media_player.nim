@@ -85,7 +85,6 @@ proc opt(c: pointer, nome, valor: string) {.inline.} =
 
 proc midiaCarregada*(): bool {.inline.} = ctx != nil
 proc midiaPausada*(): bool {.inline.} = ctx != nil and pausado
-proc midiaEhVideo*(): bool {.inline.} = ctx != nil and ehVideo
 
 proc stopAndDestroy*() =
   ## Para e libera tudo o que a libmpv alocou para esta mídia (decodificadores, buffers, saída de vídeo).

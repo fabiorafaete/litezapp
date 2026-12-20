@@ -6,7 +6,7 @@ type
     mOciosa, mLogin, mConectado, mReconectando, mAtualizando
 
   FalhaServidor = enum
-    fsNenhuma, fsTransitoria, fsFatal
+    fsNenhuma, fsFatal
 
   ResEnvio = enum
     reEnviada, reOffline, reSemResposta, reFalhou

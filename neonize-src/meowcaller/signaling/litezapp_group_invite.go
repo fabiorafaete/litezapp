@@ -22,7 +22,7 @@ type GroupCallInviteParams struct {
 // BuildGroupCallInvite (LiteZapp) addresses the offer to the call and names only the invited
 // person, as WhatsApp Web does.
 func BuildGroupCallInvite(params GroupCallInviteParams) (waBinary.Node, error) {
-	// Source of truth: WhatsApp Web capture of 2026-11-17 in WinZapp's meowcaller patch 0028 (gabrielhhaber/WinZapp_Python)
+	// Source of truth: a WhatsApp Web capture of 2026-11-17.
 	if params.CallID == "" || params.CallCreator.IsEmpty() || params.Target.IsEmpty() || len(params.TargetDevices) == 0 {
 		return waBinary.Node{}, fmt.Errorf("signaling: build group call invite: call identity, target and target devices are required")
 	}

@@ -305,13 +305,6 @@ proc registrarUsoEmoji*(idx: int) =
   recentesIndices.insert(idx, 0)
   salvarRecentes()
 
-template emojisDaCategoria*(catIdx: int): openArray[EmojiItem] =
-  ## Visão sem cópia dos emojis da categoria diretamente de `.rdata`.
-  if catIdx >= 0 and catIdx < CATEGORIAS.len:
-    let c = CATEGORIAS[catIdx]
-    EMOJIS.toOpenArray(c.inicio.int, c.inicio.int + c.quantidade.int - 1)
-  else:
-    EMOJIS.toOpenArray(0, -1)
 
 proc preencherIndicesCategoria*(catIdx: int, destino: var seq[int]) =
   destino.setLen(0)

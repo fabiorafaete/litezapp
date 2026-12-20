@@ -108,17 +108,6 @@ proc mensagemVideoLongoStatus*(duracaoSeg: int): string =
     t(". O limite de um status é ", ". The limit for a status is ", ". El límite de un estado es de ") &
     $MAX_DURACAO_VIDEO_STATUS_SEG & t(" segundos. Escolha outro vídeo.", " seconds. Choose another video.", " segundos. Elige otro video.")
 
-proc hexParaColorRef*(hexStr: string): uint32 =
-  ## Converte "#RRGGBB" para COLORREF BGR do Win32.
-  let s = hexStr.strip().strip(chars = {'#'})
-  if s.len != 6: return 0x00545E07'u32
-  try:
-    let r = parseHexInt(s[0 .. 1]).uint32
-    let g = parseHexInt(s[2 .. 3]).uint32
-    let b = parseHexInt(s[4 .. 5]).uint32
-    return r or (g shl 8) or (b shl 16)
-  except ValueError:
-    0x00545E07'u32
 
 proc detectarFtyp(b: openArray[byte]): tuple[ok, eh3gp: bool] =
   ## Verifica box ISO BMFF `ftyp` aceitando exclusivamente MP4 ou 3GP (rejeita MOV/M4A/AVIF/HEIC).

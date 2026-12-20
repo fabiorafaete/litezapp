@@ -78,20 +78,3 @@ proc categoriaMidiaDe*(tipo: string, ehAudio: bool, cat: var CategoriaMidia): bo
     of "document": cat = cmDocumento
     else: result = false
 
-proc salvarBytes*(msgId, mime, bytes: string, cat: CategoriaMidia): string =
-  ## Grava o arquivo (escrita atômica: .tmp e renomeia). Devolve o caminho RELATIVO
-  ## (ex.: "voice/false_5591..._3EB0.ogg") ou "" se falhar.
-  if bytes.len < 32: return ""
-  let arquivo = nomeArquivoSeguro(msgId) & extensaoDeMime(mime)
-  let destino = pastaCategoria(cat) / arquivo
-  let tmp = destino & ".tmp"
-  try:
-    writeFile(tmp, bytes)
-    if fileExists(destino): removeFile(destino)
-    moveFile(tmp, destino)
-    result = nomePasta(cat) & "/" & arquivo
-  except CatchableError:
-    result = ""
-    try:
-      if fileExists(tmp): removeFile(tmp)
-    except CatchableError: discard

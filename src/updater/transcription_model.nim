@@ -130,9 +130,6 @@ proc caminhoModelo*(indice: int, pasta = ""): string {.gcsafe.} =
   let base = if pasta.len > 0: pasta else: pastaModelosTranscricao()
   base / MODELOS_TRANSCRICAO[max(0, min(MODELOS_TRANSCRICAO.high, indice))].arquivo
 
-proc caminhoModeloPadrao*(pasta = ""): string {.gcsafe.} =
-  ## Modelo da qualidade escolhida.
-  caminhoModelo(qualidadeModelo(), pasta)
 
 proc cabecalhoGgmlValido(caminho: string): bool =
   ## Confere a assinatura binária GGML nos primeiros 4 bytes.

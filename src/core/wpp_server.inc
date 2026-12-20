@@ -142,9 +142,6 @@ proc retomarConectado(e: var Estado) =
   if not e.syncPrimeira and (e.chatsHist.len > 0 or idsChatsLocais().len > 0 or e.contatosAgenda.len > 0 or e.gruposMeta.len > 0):
     atualizarChats(e)
 
-proc liberarDesktopOculto() =
-  discard
-
 proc fecharSessao(e: var Estado, timeoutMs: int = 15000) =
   neonizeParar()
   e.neonizeOnline = false

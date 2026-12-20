@@ -127,12 +127,6 @@ proc falar*(texto: string, interromper: bool = true) =
   if falarNvda(texto, interromper): return
   discard falarJaws(texto, interromper)
 
-proc pararFala*() =
-  if nvdaAtivo() and nvdaCancelar != nil: discard nvdaCancelar()
-  elif jawsParar != nil: jawsParar()
-  elif jawsApiPronto:
-    try: discard jawsApi.invoke("StopSpeech")
-    except CatchableError: discard
 
 proc soletrar*(s: string): string =
   ## "AB12-CD34" -> "A, B, 1, 2, traço, C, D, 3, 4" (para ler códigos de pareamento)

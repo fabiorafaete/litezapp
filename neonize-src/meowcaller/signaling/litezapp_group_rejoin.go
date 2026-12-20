@@ -7,8 +7,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// LiteZapp: joining a group call that is already going on, as WhatsApp Web does it (capture in
-// WinZapp's datasheets/voip-ongoing-group-join.md): the lobby query, then one <accept> carrying
+// LiteZapp: joining a group call that is already going on, as WhatsApp Web does it (from a
+// WhatsApp Web capture): the lobby query, then one <accept> carrying
 // the capability. There is no <preaccept>; that one answers an invite that is ringing.
 
 // BuildLobbyQuery asks the server who is in a group call this account is not in.

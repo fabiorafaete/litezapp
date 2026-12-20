@@ -41,9 +41,6 @@ proc openCallMenu*() =
   if cmd == 1 or cmd == 2: callFromChat(cmd == 2)
   elif IsWindowVisible(hwndBtnCall) != 0: discard SetFocus(hwndBtnCall)
 
-proc focusContactName() =
-  ## Leva o foco ao botão com o nome, no alto da conversa.
-  discard SetFocus(hwndBtnInfo)
 
 proc refreshOpenChatIsOwn*() =
   if openChatId.len == 0: return
