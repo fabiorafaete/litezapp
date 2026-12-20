@@ -1,5 +1,6 @@
 ## Textos da interface em português, inglês e espanhol.
 ## O idioma vem de config.cfg (aba Geral). Nomes de protocolo, ids e rotas não passam por aqui.
+import std/times
 import config
 
 proc t*(pt, en, es: string): string {.inline.} =
@@ -8,6 +9,13 @@ proc t*(pt, en, es: string): string {.inline.} =
   of idEn.ord: en
   of idEs.ord: es
   else: pt
+
+proc dayAndMonth*(d: DateTime): string =
+  ## English uses month first, as in the rest of the interface.
+  if idiomaUi == idEn.ord: d.format("MM/dd") else: d.format("dd/MM")
+
+proc shortDate*(d: DateTime): string =
+  dayAndMonth(d) & "/" & d.format("yyyy")
 
 proc rotuloAudioSistema*(expandido: bool): string =
   ## Nome acessível do botão de áudio do computador: o estado é só recolhido ou expandido.

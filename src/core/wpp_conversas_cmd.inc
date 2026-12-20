@@ -435,7 +435,8 @@ proc cmdExportarConversa(e: var Estado, payload: string) =
     return
   var linhas: seq[string]
   for m in msgs:
-    let quando = if m.t > 0: fromUnix(m.t).local.format("dd/MM/yyyy HH:mm") else: m.hora
+    let sentAt = fromUnix(m.t).local
+    let quando = if m.t > 0: i18n.shortDate(sentAt) & sentAt.format(" HH:mm") else: m.hora
     let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: f[1]
     linhas.add "[" & quando & "] " & autor & ": " & textoExportado(m)
   let base = pastaDownloads() / (t("Conversa do WhatsApp com ", "WhatsApp chat with ", "Chat de WhatsApp con ") & nomeArquivoSeguro(f[1]))

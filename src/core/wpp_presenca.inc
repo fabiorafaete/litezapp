@@ -33,9 +33,9 @@ proc formatarVistoPorUltimo(tUnix: int64): string =
   if dias in 2 .. 6:
     return i18n.t("último visto há " & $dias & " dias às " & hora, "last seen " & $dias & " days ago at " & hora,
                   "última vez hace " & $dias & " días a las " & hora)
-  i18n.t("último visto dia " & dt.format("dd/MM/yyyy") & " às " & hora,
-         "last seen on " & dt.format("MM/dd/yyyy") & " at " & hora,
-         "última vez el " & dt.format("dd/MM/yyyy") & " a las " & hora)
+  i18n.t("último visto dia " & i18n.shortDate(dt) & " às " & hora,
+         "last seen on " & i18n.shortDate(dt) & " at " & hora,
+         "última vez el " & i18n.shortDate(dt) & " a las " & hora)
 
 proc resolverFoneDeLid(e: var Estado, lid: string): string {.gcsafe.} =
   ## Telefone de um @lid pela base local do whatsmeow (GetPNFromLID, sem rede). As rotas HTTP antigas

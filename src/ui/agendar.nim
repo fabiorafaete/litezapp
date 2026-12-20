@@ -37,7 +37,7 @@ proc inicioDoDia(d: DateTime): DateTime =
   dateTime(d.year, d.month, d.monthday, 0, 0, 0, 0, local())
 
 proc nomeDoDia(i: int, d: DateTime): string =
-  let base = nomeDiaSemana(d.weekday) & " " & d.format("dd/MM")
+  let base = nomeDiaSemana(d.weekday) & " " & dayAndMonth(d)
   if i == 0: t("Hoje, ", "Today, ", "Hoy, ") & base
   elif i == 1: t("Amanhã, ", "Tomorrow, ", "Mañana, ") & base
   else: base
@@ -202,7 +202,7 @@ proc textoDaAgendada(a: Agendada): string =
   let d = fromUnix(a.quando).local
   let hoje = inicioDoDia(now())
   let dif = int((inicioDoDia(d).toTime - hoje.toTime).inDays)
-  let dia = if dif in 0 ..< DIAS_NA_LISTA: nomeDoDia(dif, d) else: d.format("dd/MM/yyyy")
+  let dia = if dif in 0 ..< DIAS_NA_LISTA: nomeDoDia(dif, d) else: shortDate(d)
   let quem = if a.nome.len > 0: a.nome else: a.chatId
   quem & ", " & dia & t(" às ", " at ", " a las ") & d.format("HH:mm") & ": " & a.texto.replace("\n", " ") &
     (if a.ack == ACK_FALHA: t(" (o WhatsApp não enviou)", " (WhatsApp did not send it)", " (WhatsApp no lo envió)")

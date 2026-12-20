@@ -12,6 +12,7 @@ Issues and pull requests are welcome in English, Portuguese or Spanish.
 - **Accessibility:** every control has a name, works with the keyboard alone and is announced correctly. Test with NVDA
   when you change the interface.
 - **Translation:** every text the user sees or hears ships in Portuguese, English and Spanish, through `t()`.
+  Run `python tools/check_translations.py` to find texts that were left out.
 - **English code:** new code and comments are in English. Older Portuguese code is renamed only when its area is
   refactored.
 - **Tests:** run `python tools/run_tests.py`, and add tests for rules that do not need a window.

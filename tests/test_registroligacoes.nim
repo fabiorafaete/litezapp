@@ -19,6 +19,14 @@ suite "linhas":
     check textoQuando(t0 - 86400 * 6, agora) == "há 6 dias às 14:30"
     check textoQuando(t0 - 86400 * 7, agora) == "08/12/2026 às 14:30"
 
+  test "dates follow the interface language":
+    let before = idiomaUi
+    idiomaUi = idEn.ord
+    check textoQuando(t0 - 86400 * 7, agora) == "12/08/2026 at 14:30"
+    idiomaUi = idEs.ord
+    check textoQuando(t0 - 86400 * 7, agora) == "08/12/2026 a las 14:30"
+    idiomaUi = before
+
   test "ativas":
     check textoLinhaAtiva(["João", "Paulo", "Ana", "Bia"], false) == "[Ativa • 4 na chamada] João, Paulo e +2 — Voz"
     check textoLinhaAtiva([], true) == "[Ativa • 0 na chamada] — Vídeo"

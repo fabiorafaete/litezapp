@@ -20,7 +20,7 @@ proc agendaCabeNoServidor*(quando, agora: int64): bool =
 
 proc horaAgendadaTexto(quando: int64): string =
   let d = fromUnix(quando).local
-  d.format("dd/MM") & i18n.t(" às ", " at ", " a las ") & d.format("HH:mm")
+  i18n.dayAndMonth(d) & i18n.t(" às ", " at ", " a las ") & d.format("HH:mm")
 
 proc cmdAgendar(e: var Estado, payload: string) =
   let f = campos(payload, 5)

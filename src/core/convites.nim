@@ -81,7 +81,7 @@ proc textoMembros(n: int): string =
 
 proc textoCriadoEm(unix: int64): string =
   if unix <= 0: return ""
-  t("Criado em ", "Created on ", "Creado el ") & fromUnix(unix).local.format("dd/MM/yyyy")
+  t("Criado em ", "Created on ", "Creado el ") & shortDate(fromUnix(unix).local)
 
 proc linhasPreviaGrupo*(p: PreviaGrupo, criador: string, jaParticipa: bool): seq[string] =
   ## Linhas do resumo, na ordem da tela do WhatsApp: o quê, nome, membros, quem criou, descrição, aviso.

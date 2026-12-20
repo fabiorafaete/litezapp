@@ -93,7 +93,7 @@ proc textoQuando*(t: int64, agora: DateTime): string =
    of 0: i18n.t("hoje", "today", "hoy")
    of 1: i18n.t("ontem", "yesterday", "ayer")
    of 2 .. 6: i18n.t("há " & $dias & " dias", $dias & " days ago", "hace " & $dias & " días")
-   else: d.format("dd/MM/yyyy")) & i18n.t(" às ", " at ", " a las ") & d.format("HH:mm")
+   else: shortDate(d)) & i18n.t(" às ", " at ", " a las ") & d.format("HH:mm")
 
 proc textoTipo(video: bool): string = (if video: t("Vídeo", "Video", "Video") else: t("Voz", "Voice", "Voz"))
 

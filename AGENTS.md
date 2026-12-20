@@ -63,9 +63,13 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 ```
 nim c src/main.nim
 python tools/run_tests.py
+python tools/check_translations.py
 ```
 
-- Run both before you finish. Report failures as they are.
+- Run all three before you finish. Report failures as they are.
+- `check_translations.py` lists texts that exist in one language only. Mark a literal that is not shown to the user with
+  `# i18n-ok: reason`.
+- Show dates with `shortDate()` and `dayAndMonth()` from `core/i18n.nim`.
 - `neonize-src/` holds modified copies of Neonize, meowcaller and whatsmeow. Read `neonize-src/meowcaller/README_LITEZAPP_DLL.md` before changing it.
 
 ## 7. Writing and maintaining this file
