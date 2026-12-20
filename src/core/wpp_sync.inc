@@ -82,7 +82,7 @@ proc aplicarChats(e: var Estado, chats: seq[ChatInfo]) =
       salvarListaChats(payloadChats)
     salvarTemposChats(e)
   e.chatsAplicadas = true
-  enviarEvento(EV_CHATS, payloadChats)
+  enviarListaChats(payloadChats)
 
 proc atualizarChats(e: var Estado) =
   var ok = false

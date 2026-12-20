@@ -177,7 +177,7 @@ proc reenviarListaChats(e: var Estado) =
   if p != e.listaSalva:
     e.listaSalva = p
     salvarListaChats(p)
-  enviarEvento(EV_CHATS, p)
+  enviarListaChats(p)
 
 proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] {.gcsafe.}
 

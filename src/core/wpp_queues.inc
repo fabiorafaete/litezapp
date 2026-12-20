@@ -435,7 +435,17 @@ proc gravarLoteAberto() {.gcsafe.} =
                             "Couldn't save received messages. Check that the disk has free space.",
                             "No se pudieron guardar los mensajes recibidos. Comprueba que haya espacio libre en el disco."))
 
+var
+  chatsNaTela {.threadvar.}: string
+    ## Last EV_CHATS that went to the window ("" = the next one always goes). See enviarListaChats.
+  participantesNaTela {.threadvar.}: string
+    ## Last EV_PARTICIPANTES_GRUPO that went to the window ("" = the next one always goes).
+
 proc enviarEvento*(kind: int, s: string = "") {.gcsafe.} =
+  if kind in [EV_CONECTADO, EV_DESCONECTADO, EV_CHATS_CACHE]:
+    # The window starts its list and groups again: the next ones go even when equal to the last.
+    chatsNaTela = ""
+    participantesNaTela = ""
   gravarLoteAberto()
   registrarEvento("evento " & nomeEvento(kind) & " (" & $s.len & " bytes)")
   acquire(lockFilas)
@@ -445,6 +455,13 @@ proc enviarEvento*(kind: int, s: string = "") {.gcsafe.} =
     release(lockFilas)
   if hwndDestino != 0:
     discard PostMessageW(cast[HWND](hwndDestino), WM_WPP_EVENTO, 0, 0)
+
+proc enviarListaChats(p: string) =
+  ## EV_CHATS only when the list changed. A message in a chat that the list does not show (Status, for example)
+  ## rebuilt the same list every few seconds, and the window received 85 KB to find out that nothing changed.
+  if p.len > 0 and p == chatsNaTela: return
+  chatsNaTela = p
+  enviarEvento(EV_CHATS, p)
 
 type
   DownloadStage* = enum   ## payload of EV_DOWNLOAD_STAGE

@@ -14,9 +14,11 @@ proc metaDoGrupo(e: var Estado, groupId: string): string =
 
 proc renovarParticipante(e: var Estado, p: var ParticipanteGrupo): bool {.gcsafe.}
 
-proc emitirParticipantesGrupo(e: var Estado, groupId: string) =
+proc emitirParticipantesGrupo(e: var Estado, groupId: string, forcar = false) =
   ## EV_PARTICIPANTES_GRUPO: groupId SEP_GRUPO souAdmin SEP_GRUPO regs SEP_GRUPO meta (metaDoGrupo).
   ## Vai sempre com os nomes de agora: o grupo pode ter sido lido antes de a agenda e os perfis chegarem.
+  ## Igual à última enviada, não vai de novo (a lista guardada vai ao abrir e a do servidor chega logo depois,
+  ## quase sempre igual): a tela refazia nomes, marcas e cabeçalho à toa. `forcar`: a tela pediu e espera a lista.
   if e.grupoParticipantes.hasKey(groupId):
     for p in e.grupoParticipantes[groupId].mitems: discard renovarParticipante(e, p)
   var regs: seq[string]
@@ -29,9 +31,11 @@ proc emitirParticipantesGrupo(e: var Estado, groupId: string) =
       limpar(p.nomeExibicao) & SEP_CAMPO &
       (if p.ehAdmin: "1" else: "0")
     )
-  enviarEvento(EV_PARTICIPANTES_GRUPO,
-    groupId & SEP_GRUPO & (if e.grupoSouAdmin.getOrDefault(groupId, false): "1" else: "0") & SEP_GRUPO &
-    regs.join($SEP_REG) & SEP_GRUPO & metaDoGrupo(e, groupId))
+  let dados = groupId & SEP_GRUPO & (if e.grupoSouAdmin.getOrDefault(groupId, false): "1" else: "0") & SEP_GRUPO &
+              regs.join($SEP_REG) & SEP_GRUPO & metaDoGrupo(e, groupId)
+  if not forcar and dados == participantesNaTela: return
+  participantesNaTela = dados
+  enviarEvento(EV_PARTICIPANTES_GRUPO, dados)
 
 proc exibicaoParticipante(salvo, push, num, oculto: string, soLid: bool): string =
   ## Nome do participante na lista do grupo: salvo > "telefone ~perfil" > "~perfil" > mascarado > número.
@@ -300,11 +304,13 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   # seconds, and opening a group had to wait for it.
   if e.agendaAtualizadaEm == 0.0: atualizarAgendaContatos(e)
   if e.grupoParticipantes.hasKey(groupId):
-    emitirParticipantesGrupo(e, groupId)
+    emitirParticipantesGrupo(e, groupId, forcar = true)
     # The list of all the groups has no members of the community: for announcements, that is asked the first time.
     let missing = groupId notin communityMembers and e.gruposMeta.getOrDefault(groupId).isDefaultSubGroup
     if not missing and epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
       return
+  else:
+    participantesNaTela = ""   # the window waits for this group: the answer of the server always goes
   if e.modo != mConectado: return
   if groupId notin groupsToReload: groupsToReload.add groupId
 
