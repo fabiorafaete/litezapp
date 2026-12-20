@@ -77,26 +77,27 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
   ## true = agendou (quem chama pode limpar o campo de mensagem).
   if chatId.len == 0: return
   let font = fontePadraoDialogo()
-  let dlg = criarDialogoModal(pai, t("Agendar mensagem para ", "Schedule message to ", "Programar mensaje para ") & nomeConversa, 560, 300)
+  let dlg = criarDialogoModal(pai, t("Agendar mensagem para ", "Schedule message to ", "Programar mensaje para ") & nomeConversa, 560, 350)
   if dlg == 0: return
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let ch = rc.bottom.int
   discard criarControleDlg(dlg, "STATIC", t("Mensagem", "Message", "Mensaje"), SS_LEFT, 12, 10, cw - 24, 20, ID_AG_LBL_TEXTO, font)
-  let edtTexto = criarControleDlg(dlg, "EDIT", textoInicial, WS_TABSTOP or ES_AUTOHSCROLL,
-    12, 32, cw - 24, 28, ID_AG_EDIT_TEXTO, font, WS_EX_CLIENTEDGE)
-  discard criarControleDlg(dlg, "STATIC", t("Dia", "Day", "Día"), SS_LEFT, 12, 72, cw - 24, 20, ID_AG_LBL_DIA, font)
+  let edtTexto = criarControleDlg(dlg, "EDIT", comQuebras(textoInicial),
+    WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_WANTRETURN,
+    12, 32, cw - 24, 76, ID_AG_EDIT_TEXTO, font, WS_EX_CLIENTEDGE)
+  discard criarControleDlg(dlg, "STATIC", t("Dia", "Day", "Día"), SS_LEFT, 12, 120, cw - 24, 20, ID_AG_LBL_DIA, font)
   let cbDia = criarControleDlg(dlg, "COMBOBOX", "", WS_TABSTOP or WS_VSCROLL or CBS_DROPDOWNLIST,
-    12, 94, cw - 24, 300, ID_AG_CB_DIA, font)
+    12, 142, cw - 24, 300, ID_AG_CB_DIA, font)
   let hoje = inicioDoDia(now())
   let sugerida = horaSugerida(now())
   for i in 0 ..< DIAS_NA_LISTA: comboAdicionar(cbDia, nomeDoDia(i, hoje + days(i)))
   discard SendMessageW(cbDia, CB_SETCURSEL, (if sugerida.monthday == hoje.monthday: 0 else: 1), 0)
   discard criarControleDlg(dlg, "STATIC", t("Hora, por exemplo 14:30", "Time, for example 14:30", "Hora, por ejemplo 14:30"),
-    SS_LEFT, 12, 136, cw - 24, 20, ID_AG_LBL_HORA, font)
+    SS_LEFT, 12, 184, cw - 24, 20, ID_AG_LBL_HORA, font)
   let edtHora = criarControleDlg(dlg, "EDIT", sugerida.format("HH:mm"), WS_TABSTOP or ES_AUTOHSCROLL,
-    12, 158, 140, 28, ID_AG_EDIT_HORA, font, WS_EX_CLIENTEDGE)
+    12, 206, 140, 28, ID_AG_EDIT_HORA, font, WS_EX_CLIENTEDGE)
   definirNomeAcessivel(edtTexto, t("Mensagem", "Message", "Mensaje"))
   definirNomeAcessivel(cbDia, t("Dia", "Day", "Día"))
   definirNomeAcessivel(edtHora, t("Hora", "Time", "Hora"))
@@ -108,15 +109,15 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
   discard SetFocus(edtTexto)
-  falar(t("Agendar mensagem. Escreva a mensagem, depois Tab para o dia e a hora. Enter agenda, Esc cancela. " &
+  falar(t("Agendar mensagem. Escreva a mensagem, depois Tab para o dia e a hora. Enter agenda, Shift+Enter quebra a linha, Esc cancela. " &
           "De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado.",
-          "Schedule message. Type the message, then Tab to the day and time. Enter schedules, Esc cancels. " &
+          "Schedule message. Type the message, then Tab to the day and time. Enter schedules, Shift+Enter breaks the line, Esc cancels. " &
           "From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off.",
-          "Programar mensaje. Escribe el mensaje, luego Tab para el día y la hora. Intro programa, Esc cancela. " &
+          "Programar mensaje. Escribe el mensaje, luego Tab para el día y la hora. Intro programa, Mayús+Intro rompe la línea, Esc cancela. " &
           "De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada."), false)
 
   proc tentarAgendar(): bool =
-    let texto = getWinText(edtTexto).strip().replace($SEP_CAMPO, " ")
+    let texto = plainBreaks(getWinText(edtTexto)).strip().replace($SEP_CAMPO, " ")
     if texto.len == 0:
       falar(t("Escreva a mensagem.", "Type the message.", "Escribe el mensaje."))
       discard SetFocus(edtTexto)
@@ -164,6 +165,8 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
       elif (msg.wParam == VK_ESCAPE and not repeticao) or
            (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
         break
+      elif msg.wParam == VK_RETURN and foco == edtTexto and GetKeyState(VK_SHIFT) < 0:
+        discard                        # line break in the message
       elif msg.wParam == VK_RETURN or (msg.wParam == VK_SPACE and foco in [btnOk, btnCancel]):
         if repeticao: continue
         if foco == cbDia and SendMessageW(cbDia, CB_GETDROPPEDSTATE, 0, 0) != 0:

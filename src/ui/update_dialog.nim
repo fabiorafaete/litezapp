@@ -33,6 +33,12 @@ proc centralizar(hwnd, hOwner: HWND, w, h: int) =
   else:
     discard SetWindowPos(hwnd, 0, 200, 200, w.int32, h.int32, SWP_NOZORDER)
 
+proc closeDialog(hwnd: HWND) =
+  ## The owner first: with it still disabled, Windows gives the focus to another program and LiteZapp goes behind it.
+  let owner = GetWindow(hwnd, GW_OWNER)
+  if owner != 0: discard EnableWindow(owner, TRUE)
+  discard DestroyWindow(hwnd)
+
 proc WndProcDialogo(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
   case msg
   of WM_COMMAND:
@@ -42,14 +48,14 @@ proc WndProcDialogo(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRES
     of ID_BTN_DEPOIS: respostaFinal = ruLembrarDepois
     of ID_BTN_PULAR: respostaFinal = ruPularVersao
     else: return 0
-    discard DestroyWindow(hwnd)
+    closeDialog(hwnd)
     return 0
   of WM_NEXTDLGCTL:
     focusNextControl(hwnd, wParam, lParam)
     return 0
   of WM_CLOSE:
     respostaFinal = ruLembrarDepois
-    discard DestroyWindow(hwnd)
+    closeDialog(hwnd)
     return 0
   of WM_KEYDOWN:
     if wParam == VK_ESCAPE:
@@ -78,7 +84,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE) =
   hwndLbl = CreateWindowW("STATIC", "", WS_CHILD or WS_VISIBLE or SS_LEFT,
     16, 12, 420, 40, hwnd, cast[HMENU](ID_LBL_MSG), hInst, nil)
   hwndEdit = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
     16, 56, 420, 160, hwnd, cast[HMENU](ID_EDIT_NOTAS), hInst, nil)
   definirNomeAcessivel(hwndEdit, t("Notas da versão", "Release notes", "Notas de la versión"))
   hwndBtnAtualizar = CreateWindowW("BUTTON", t("&Atualizar agora", "&Update now", "&Actualizar ahora"),
@@ -101,7 +107,7 @@ proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): 
   centralizar(hwndDlg, hwndOwner, 470, 290)
   setWinText(hwndLbl, t("Versão atual: ", "Current version: ", "Versión actual: ") & atual &
     t("   Versão nova disponível: ", "   New version available: ", "   Versión nueva disponible: ") & nova)
-  setWinText(hwndEdit, if notas.len > 0: notas else: t("(sem notas de versão)", "(no release notes)", "(sin notas de la versión)"))
+  setWinText(hwndEdit, if notas.len > 0: comQuebras(notas) else: t("(sem notas de versão)", "(no release notes)", "(sin notas de la versión)"))
   if hwndOwner != 0: discard EnableWindow(hwndOwner, FALSE)
   discard ShowWindow(hwndDlg, SW_SHOW)
   discard SetFocus(hwndBtnAtualizar)
@@ -113,5 +119,7 @@ proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): 
       discard DispatchMessageW(msg.addr)
     if hwndDlg == 0: break
 
-  if hwndOwner != 0: discard EnableWindow(hwndOwner, TRUE)
+  if hwndOwner != 0:
+    discard EnableWindow(hwndOwner, TRUE)
+    discard SetForegroundWindow(hwndOwner)
   respostaFinal

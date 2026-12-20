@@ -58,7 +58,7 @@ proc textoSobre(): string =
 
 proc applyTexts*() =
   if hwndLblVersao != 0: setWinText(hwndLblVersao, t("LiteZapp versão ", "LiteZapp version ", "LiteZapp versión ") & VERSAO_APP)
-  if hwndLblSobre != 0: setWinText(hwndLblSobre, textoSobre())
+  if hwndLblSobre != 0: setWinText(hwndLblSobre, comQuebras(textoSobre()))
   let btnVer = GetDlgItem(settingsWindow, ID_BTN_VERIFICAR_AGORA)
   if btnVer != 0: setWinText(btnVer, t("Verificar atualizações agora", "Check for updates now", "Buscar actualizaciones ahora"))
   for i, dev in DESENVOLVEDORES:
@@ -77,7 +77,7 @@ proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndLblVersao = newLabel(hInst, pai, 16, y0, 560, 20)
   # Caixa só de leitura, com rolagem e parada de Tab: o leitor lê o texto ao entrar nela.
   hwndLblSobre = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    WS_CHILD or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
     16, (y0 + 28).int32, (WINDOW_WIDTH - 48).int32, 280,
     pai, 0, hInst, nil)
   let btnVerificar = newButton(hInst, pai, ID_BTN_VERIFICAR_AGORA, 16, y0 + 320, 240)

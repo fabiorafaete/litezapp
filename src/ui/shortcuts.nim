@@ -413,7 +413,7 @@ proc mostrarAjudaAtalhos*(janelaPai: HWND) =
     janelaPai, 0, inst, nil)
   if hwndAjuda == 0: return
   hwndCampoAjuda = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", textoAtalhosTela(),
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
     12, 12, 720, 500, hwndAjuda, 0, inst, nil)
   hwndBotaoAjuda = CreateWindowExW(0, "BUTTON", t("Fechar", "Close", "Cerrar"),
     WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON,

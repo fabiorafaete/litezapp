@@ -24,6 +24,8 @@ This is an **accessible** client (NVDA, JAWS and other screen readers). Every ne
 
 - Have a clear name, label or description (never a control the screen reader cannot identify).
 - Have a logical focus (tab) order and full keyboard navigation. Nothing may work with the mouse only.
+- A field with several lines never wraps by the width of the window: create it with `ES_AUTOHSCROLL`, so each arrow reads a
+  whole line of the original text. Fill it with `comQuebras(text)`: Windows only breaks the line on CR LF.
 - Never rely only on color or visual position to convey information (a "message in red" also needs a text or state the screen reader can read).
 - Announce relevant state changes (new message, sending status, error) by calling `falar()` from `core/accessibility.nim`. Do not create a parallel speech mechanism.
 - Be checked, mentally or for real, with a screen reader in mind before the task is considered done: "could a blind person use this with only keyboard and audio?"

@@ -20,7 +20,7 @@ proc notificarPublicacaoStatus*(ok: bool, kind, erroMsg: string) =
   postError = erroMsg
 
 proc addTextContent(d: NewStatusDialog, payload: JsonNode): bool =
-  let txt = getWinText(d.ui.edTexto)
+  let txt = plainBreaks(getWinText(d.ui.edTexto))
   if txt.strip().len == 0:
     falar(t("Digite um texto antes de publicar.", "Type some text before posting.", "Escribe un texto antes de publicar."))
     discard SetFocus(d.ui.edTexto)
@@ -41,7 +41,7 @@ proc addMediaContent(d: NewStatusDialog, payload: JsonNode): bool =
     falar(val.erro)
     discard SetFocus(d.ui.btnMidiaTrocar)
     return false
-  let leg = getWinText(d.ui.edLegenda)
+  let leg = plainBreaks(getWinText(d.ui.edLegenda))
   if not textoCabeNoLimite(leg, MAX_LEGENDA_STATUS):
     falar(t("A legenda ultrapassa 1.024 caracteres.", "The caption is over 1,024 characters.", "La leyenda pasa de 1.024 caracteres."))
     discard SetFocus(d.ui.edLegenda)

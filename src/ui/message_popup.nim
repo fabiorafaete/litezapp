@@ -463,7 +463,7 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)
   let cw = rc.right.int
   let ch = rc.bottom.int
   let edt = criarControleDlg(dlg, "EDIT", corpo,
-    WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_NOHIDESEL).DWORD,
+    WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_NOHIDESEL).DWORD,
     12, 12, cw - 24, ch - 70, 9971, font, WS_EX_CLIENTEDGE)
   definirNomeAcessivel(edt, titulo)
   let btnCopiar = criarControleDlg(dlg, "BUTTON", t("Copiar tudo", "Copy all", "Copiar todo"), WS_TABSTOP or BS_PUSHBUTTON,

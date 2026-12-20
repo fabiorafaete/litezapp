@@ -306,6 +306,10 @@ proc comQuebras*(texto: string): string =
   ## Quebras de linha como o campo de texto do Windows espera (CR LF).
   texto.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\r\n")
 
+proc plainBreaks*(text: string): string =
+  ## The line breaks of a text field (CR LF) as WhatsApp uses them (LF).
+  text.replace("\r\n", "\n").replace('\r', '\n')
+
 proc criarDialogoModal*(pai: HWND, titulo: string, larg, alt: int): HWND =
   ## Cria diálogo nativo "#32770" centralizado sobre `pai`.
   var rp: RECT
@@ -331,8 +335,9 @@ proc criarCampoLeitura*(dlg: HWND, rotulo, texto: string, x, y, w, h: int, font:
   ## altura do campo, que fica em y + 20.
   ## Sempre ES_MULTILINE, mesmo com uma linha só: ao abrir um diálogo, o NVDA lê de uma vez todos os campos só de
   ## leitura de uma linha, como se fossem o texto da janela. Assim ele diz só o título e o campo em foco.
+  ## The text never wraps by the width (ES_AUTOHSCROLL): each arrow reads a whole line of the original text.
   result.rotulo = criarControleDlg(dlg, "STATIC", rotulo, 0, x, y + 2, w, 18, 0, font)
-  let estilo = if variasLinhas: ES_AUTOVSCROLL.DWORD or WS_VSCROLL else: ES_AUTOHSCROLL.DWORD
+  let estilo = ES_AUTOHSCROLL.DWORD or (if variasLinhas: ES_AUTOVSCROLL.DWORD or WS_VSCROLL or WS_HSCROLL else: 0)
   result.campo = criarControleDlg(dlg, "EDIT", comQuebras(texto), WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD or estilo,
                                   x, y + 20, w, h, 0, font, WS_EX_CLIENTEDGE)
 

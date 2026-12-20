@@ -24,7 +24,7 @@ proc sendText*() =
   if texto.len == 0 and fila.len == 0 and voiceState != 2:
     return
   if modoEnvio == meEditar:
-    if texto.len > 0: enviarEdicao(openChatId, alvoEnvioId, texto)
+    if texto.len > 0: enviarEdicao(openChatId, alvoEnvioId, plainBreaks(texto))
     leaveSendMode(false)
     discard SetFocus(hwndEditMessage)
     return
@@ -49,6 +49,7 @@ proc sendText*() =
     mencoesEnvioJids = prep.jids
     if prep.jids.len > 0:
       mencoesCsv = prep.jids.join(",")
+  textoEnvio = plainBreaks(textoEnvio)
   for sep in [SEP_CAMPO, SEP_REG, SEP_GRUPO, '\x1c']:
     textoEnvio = textoEnvio.replace(sep, ' ')
 

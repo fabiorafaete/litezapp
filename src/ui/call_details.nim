@@ -40,7 +40,7 @@ proc mostrarDetalhesLigacao*(pai: HWND, atual: proc (): DetalheLigacao): AcaoLig
   let rotuloLista = criarControleDlg(dlg, "STATIC", d.nomeLista, 0, 12, yLista, larg, 18, 0, font)
   let altLista = if informacoes: 110 else: ALT_LISTA
   let lista = if informacoes: criarControleDlg(dlg, "EDIT", comQuebras(d.linhas.join("\n")), WS_TABSTOP or WS_VSCROLL or
-                                (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL).DWORD, 12, yLista + 20, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
+                                (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL).DWORD, 12, yLista + 20, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
               else: criarControleDlg(dlg, "LISTBOX", d.nomeLista, WS_TABSTOP or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
                                      12, yLista + 20, larg, altLista, 0, font, WS_EX_CLIENTEDGE)
   if not informacoes:

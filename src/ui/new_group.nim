@@ -202,7 +202,7 @@ proc pedirNomeEDescricao(pai: HWND, titulo, rotuloNome: string, limiteNome: int,
   if comDescricao:
     discard criarControleDlg(dlg, "STATIC", t("Descrição (opcional)", "Description (optional)", "Descripción (opcional)"), 0, 12, y, cw - 24, 20, 0, font)
     edDesc = criarControleDlg(dlg, "EDIT", descricao.replace("\n", "\r\n"),
-                              WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_WANTRETURN or ES_AUTOVSCROLL).DWORD,
+                              WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_WANTRETURN or ES_AUTOVSCROLL or ES_AUTOHSCROLL).DWORD,
                               12, y + 22, cw - 24, altDesc, ID_NG_DESCRICAO, font, WS_EX_CLIENTEDGE)
     discard SendMessageW(edDesc, EM_LIMITTEXT, LIMITE_DESCRICAO_COMUNIDADE.WPARAM, 0)
     y += 22 + altDesc + 8

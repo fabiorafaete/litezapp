@@ -9,6 +9,7 @@ from phone_numbers import formatarFoneLimpo
 proc setEditTextSilently*(texto: string, cursorByte: int = -1) =
   ## Atualiza o texto e o cursor de `hwndEditMessage` sem disparar reabertura acidental do seletor de `@`.
   ignoreEditChange = true
+  let texto = comQuebras(texto)   # without CR LF the field shows the whole text in one line
   try:
     setWinText(hwndEditMessage, texto)
     let posU16 = if cursorByte >= 0: byteUtf8ParaUtf16(texto, cursorByte) else: byteUtf8ParaUtf16(texto, texto.len)

@@ -93,7 +93,7 @@ proc createChatControls*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndAdminsOnlyNotice = CreateWindowExW(0, "EDIT", TEXTO_SO_ADMINS_ENVIAM,
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL, 0, 0, 0, 0, pai, 0, hInst, nil)
   hwndLblMessage   = rotulo(messageFieldLabel())
-  hwndEditMessage   = campo(ID_EDIT_MESSAGE, (ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN).DWORD)
+  hwndEditMessage   = campo(ID_EDIT_MESSAGE, (ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_WANTRETURN).DWORD)
   
   hwndBtnPlay = btn(t("Reproduzir", "Play", "Reproducir"), ID_BTN_PLAY)
   hwndBtnEmojis = btn(t("Emojis", "Emojis", "Emojis"), ID_BTN_EMOJIS)

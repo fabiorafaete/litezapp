@@ -45,7 +45,7 @@ proc pedirTextoCurto*(pai: HWND, titulo, rotulo, inicial: string, limite: int, t
   let cw = rc.right.int
   let font = fontePadraoDialogo()
   discard criarControleDlg(dlg, "STATIC", rotulo, 0, 12, 12, cw - 24, 20, 0, font)
-  let estilo = if multilinha: WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_WANTRETURN or ES_AUTOVSCROLL).DWORD
+  let estilo = if multilinha: WS_TABSTOP or WS_VSCROLL or (ES_MULTILINE or ES_WANTRETURN or ES_AUTOVSCROLL or ES_AUTOHSCROLL).DWORD
                elif senha: WS_TABSTOP or (ES_AUTOHSCROLL or ES_PASSWORD).DWORD   # o leitor não lê o que se digita
                else: WS_TABSTOP or ES_AUTOHSCROLL.DWORD
   let ed = criarControleDlg(dlg, "EDIT", (if multilinha: inicial.replace("\r\n", "\n").replace("\n", "\r\n") else: inicial),

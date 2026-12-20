@@ -295,7 +295,7 @@ proc enviarRespostaStatusAtual*() =
   if statusGrupoAtual < 0 or not statusItemEmFoco(it) or it.fromMe or it.messageId.len == 0:
     falar(t("Nenhum status válido para responder.", "No valid status to reply to.", "Ningún estado válido para responder."))
     return
-  let txt = if hwndEditRespStatus != 0: getWinText(hwndEditRespStatus).strip() else: ""
+  let txt = if hwndEditRespStatus != 0: plainBreaks(getWinText(hwndEditRespStatus)).strip() else: ""
   if txt.len == 0:
     falar(t("Digite a resposta primeiro.", "Type the reply first.", "Escribe la respuesta primero."))
     if hwndEditRespStatus != 0: discard SetFocus(hwndEditRespStatus)

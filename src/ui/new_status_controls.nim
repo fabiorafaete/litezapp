@@ -73,7 +73,7 @@ proc createTextControls(ui: var NewStatusControls, dlg: HWND, cw: int, font: WPA
   ui.lblTexto = criarControleDlg(dlg, "STATIC", t("Texto do status, limite de 700 caracteres", "Status text, 700 character limit", "Texto del estado, límite de 700 caracteres"), SS_LEFT,
     18, 14, cw - 36, 22, ID_NS_LBL_TEXTO, font)
   ui.edTexto = criarControleDlg(dlg, "EDIT", "",
-    WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN or WS_VSCROLL,
+    WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_WANTRETURN or WS_VSCROLL,
     18, 38, cw - 36, 156, ID_NS_ED_TEXTO, font, WS_EX_CLIENTEDGE)
   discard SendMessageW(ui.edTexto, EM_LIMITTEXT, MAX_TEXTO_STATUS.WPARAM, 0)
   ui.btnTxtEmojis = criarBotaoNs(dlg, t("Emojis", "Emoji", "Emojis"), 18, 204, cw - 36, 32, ID_NS_BTN_EMOJIS_T, font)
@@ -96,7 +96,7 @@ proc createMediaControls(ui: var NewStatusControls, dlg: HWND, cw: int, font: WP
   ui.lblLegenda = criarControleDlg(dlg, "STATIC", t("Legenda opcional, limite de 1.024 caracteres", "Optional caption, 1,024 character limit", "Leyenda opcional, límite de 1.024 caracteres"), SS_LEFT,
     18, 58, cw - 36, 22, ID_NS_LBL_LEGENDA, font)
   ui.edLegenda = criarControleDlg(dlg, "EDIT", "",
-    WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN or WS_VSCROLL,
+    WS_TABSTOP or ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_WANTRETURN or WS_VSCROLL,
     18, 82, cw - 36, 108, ID_NS_ED_LEGENDA, font, WS_EX_CLIENTEDGE)
   discard SendMessageW(ui.edLegenda, EM_LIMITTEXT, MAX_LEGENDA_STATUS.WPARAM, 0)
   ui.btnLegEmojis = criarBotaoNs(dlg, t("Emojis", "Emoji", "Emojis"), 18, 198, cw - 36, 30, ID_NS_BTN_EMOJIS_L, font)

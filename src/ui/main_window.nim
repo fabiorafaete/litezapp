@@ -144,7 +144,7 @@ proc createMainControls(hInst: HINSTANCE) =
   hwndLblStatus = rotulo("Escolha como conectar ao WhatsApp.")
   hwndLblWelcome = rotulo("Boas-vindas")   # name of the field below; applyLoginTexts sets the language
   hwndEditWelcome = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    WS_CHILD or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
   hwndBtnPhone = btn("Conectar por número de telefone", ID_BTN_PHONE)
   hwndBtnQr = btn("Conectar por QR Code", ID_BTN_QRCODE)
@@ -161,7 +161,7 @@ proc createMainControls(hInst: HINSTANCE) =
   hwndBtnBack = btn("Voltar", ID_BTN_BACK)
   hwndLblNotice = rotulo("Termo de aceite")   # nome do campo abaixo (o leitor usa o rótulo anterior)
   hwndEditNotice = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
+    WS_CHILD or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
   hwndBtnAccept = btn("Aceitar", ID_BTN_ACCEPT)
 
