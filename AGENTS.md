@@ -73,8 +73,15 @@ python tools/check_translations.py
 ```
 
 - Use `nim c -d:release src/main.nim` for every copy that someone will install or use. The plain build is for development.
+- While you are editing, run `nim check --hints:off src/main.nim` first: it finds the compile errors without generating the
+  program. It does not replace the build at the end.
 - `get_dlls.py` puts the DLLs of this code in `bin/`. Never commit a DLL. See `docs/dlls.md`.
-- Run all of them before you finish. Report failures as they are.
+- Before you finish, build, run `check_translations.py` and run the tests of what you changed:
+  `python tools/run_tests.py chat_list polls` runs the tests whose name contains one of the words.
+- Pick also the tests of the modules that use what you changed. Say in the summary which ones you ran.
+- Run the whole suite only when the change reaches many areas (build, dependencies, a module used everywhere), before a
+  release, or when the user asks.
+- Report failures as they are.
 - `check_translations.py` lists texts that exist in one language only. Mark a literal that is not shown to the user with
   `# i18n-ok: reason`.
 - Show dates with `shortDate()` and `dayAndMonth()` from `core/i18n.nim`.
