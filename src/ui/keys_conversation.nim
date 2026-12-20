@@ -215,10 +215,9 @@ proc handleActivate*(key: KeyPress): KeyOutcome =
   ## Enter or Space outside the message list: opens the chat, sends the text or presses the focused button.
   ## Shift+Enter in the message field is left to Windows (new line).
   if key.wParam == VK_RETURN or key.wParam == VK_SPACE:
-    if key.focus == hwndChatList:
-      if key.wParam == VK_RETURN:
-        openSelectedChat()
-        return keyHandled
+    if key.focus == hwndChatList and key.activates:
+      if not key.repeated: openSelectedChat()
+      return keyHandled
     if key.focus == hwndEditMessage:
       if key.wParam == VK_RETURN:
         if (GetKeyState(VK_SHIFT) and 0x8000) != 0: return keyPassThrough

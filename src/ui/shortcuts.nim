@@ -20,20 +20,21 @@ Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, ava
 Ctrl+1 a Ctrl+5 — Vai direto à lista de uma guia, na mesma ordem. Ctrl+1 abre Conversas no filtro marcado.
 Alt+1 — Vai para a lista da guia atual, como a de conversas.
 Alt+2 — Vai para a mensagem mais recente da conversa aberta.
-Guia Canais — Enter abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções (Alt+M) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
+Guia Canais — Enter ou Espaço abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções (Alt+M) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
 Contatos na conversa — Anexar, Contato envia um ou mais contatos: Espaço marca, Enter envia. Numa mensagem de contato, tecla Aplicação: Conversar ou Adicionar.
 Mensagens agendadas — Aparece no menu Anexar só enquanto houver alguma pendente. De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado; fora disso, o LiteZapp precisa estar aberto.
 Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
 Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas, Grupos ou Comunidades). As setas trocam o filtro.
 Alt+letra — Aciona o botão ou vai para o campo com aquela letra sublinhada. O leitor de tela diz a letra ao passar pelo controle. Nos menus, basta a letra.
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
-Enter — Abre a conversa selecionada; na mensagem, envia o texto.
+Enter ou Espaço nas listas — Abre a conversa, a ligação, o canal, o status, a mensagem ou a fixada selecionada.
+Enter no campo de mensagem — Envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
 Shift+Tab no campo de mensagem — Volta para as mensagens, na que estava selecionada. Na primeira vez, para na linha que diz quantas não foram lidas; sem não lidas, na mais recente.
 Ctrl+R — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
 Gravar áudio do sistema — Enter, Espaço ou Ctrl+Shift+R abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
 Espaço — Pausa/retoma a gravação de voz.
-M ou Espaço — Marca/desmarca a mensagem selecionada.
+M — Marca/desmarca a mensagem selecionada. Com alguma marcada ou no modo de seleção, Espaço faz o mesmo.
 Ctrl+Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+E — Encaminha as mensagens selecionadas.
 Ctrl+T — Transcreve a mensagem de voz ou o áudio selecionado. De novo na mesma mensagem, refaz a transcrição.
@@ -43,21 +44,21 @@ V / Shift+V — Aumenta / diminui a velocidade dos áudios e vídeos (1x, 1,25x,
 T — Lê a posição atual do áudio.
 R — Responde à mensagem selecionada.
 @ no campo — Abre as menções. Setas escolhem, Enter ou Tab confirma, Esc fecha.
-Mensagens fixadas — Enter vai até a mensagem; Delete desafixa.
+Mensagens fixadas — Enter ou Espaço vai até a mensagem; Delete desafixa.
 Ctrl+V — Cola texto ou arquivo no campo de mensagem.
 1 a 6 — Reage rapidamente (ou remove sua reação) na mensagem selecionada.
 Alt+R — Responde a mensagem selecionada. A mensagem continua selecionada na lista.
 Alt+Shift+Q — Numa resposta, vai para a mensagem respondida (também na tecla Aplicação).
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
-Enter em vídeo ou áudio — Reproduz ou pausa dentro da conversa.
+Enter ou Espaço em vídeo ou áudio — Reproduz ou pausa dentro da conversa.
 Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e outros) — Toca ou pausa o vídeo na própria conversa. Shift+Enter abre o link no navegador. Precisa estar ligado em Configurações, categoria Mídia.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
 Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou do áudio tocando.
 Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
-Conversas trancadas — Trancar conversa, no menu da conversa (tecla Aplicação) ou em Dados do contato, tira a conversa da lista. Ela fica na linha Conversas trancadas, no topo da guia Conversas: Enter entra, Esc volta.
+Conversas trancadas — Trancar conversa, no menu da conversa (tecla Aplicação) ou em Dados do contato, tira a conversa da lista. Ela fica na linha Conversas trancadas, no topo da guia Conversas: Enter ou Espaço entra, Esc volta.
 E (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
 Ctrl+Shift+E — Abre o seletor de emojis na conversa.
 Shift+Tab nas mensagens — Vai para a comunidade, as fixadas ou o nome do contato ou do grupo.
@@ -70,10 +71,10 @@ Alt+M — Abre Mais opções da conversa aberta, de qualquer ponto da conversa.
 Ctrl+I — Abre Dados do contato ou Dados do grupo da conversa aberta.
 
 COMUNIDADES (FILTRO COMUNIDADES, NA GUIA CONVERSAS)
-Enter numa comunidade — Abre os avisos dela, com a lista dos grupos.
+Enter ou Espaço numa comunidade — Abre os avisos dela, com a lista dos grupos.
 Ctrl+I ou Enter no nome da comunidade — Abre Dados da comunidade; Tab passa pelas partes: Informação, Grupos de que você participa, Grupos para participar, Membros e Opções.
-Enter em Avisos ou num grupo de que participa — Abre a conversa.
-Enter num grupo para participar — Pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
+Enter ou Espaço em Avisos ou num grupo de que participa — Abre a conversa.
+Enter ou Espaço num grupo para participar — Pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
 Opções — Sair da comunidade; para admin também Convidar membros, Adicionar grupos existentes e editar nome e descrição.
 
 NOVO GRUPO E NOVA COMUNIDADE (Mais opções da tela inicial)
@@ -99,8 +100,8 @@ Ctrl+Shift+A — Na janela da chamada, aprova todos que estão aguardando (até 
 Aplicações na lista Aguardando aprovação — Aprovar ou Recusar.
 Aplicações num participante — Ver vídeo (só com vídeo na chamada), Silenciar e Remover (se você administra a chamada; vale também para quem entrou pelo navegador), Abrir conversa e Bloquear (não para quem entrou pelo navegador, sem conta). Enter: na chamada de vídeo, mostra o vídeo da pessoa; na de voz, abre este menu.
 Criar link de chamada — Botão da guia Ligações: escolha voz ou vídeo e se é preciso aprovar quem entra; o link fica no topo da guia.
-Enter num link de chamada — Entra na chamada como host. Aplicações: Entrar na chamada, Copiar link e Remover do registro. Ctrl+C copia o link.
-Enter numa mensagem com link do WhatsApp — Convite de grupo, link de chamada ou canal abre uma tela com os detalhes e o botão Entrar no grupo, Pedir para entrar, Entrar na chamada ou Seguir canal. Shift+Enter abre no navegador.
+Enter ou Espaço num link de chamada — Entra na chamada como host. Aplicações: Entrar na chamada, Copiar link e Remover do registro. Ctrl+C copia o link.
+Enter ou Espaço numa mensagem com link do WhatsApp — Convite de grupo, link de chamada ou canal abre uma tela com os detalhes e o botão Entrar no grupo, Pedir para entrar, Entrar na chamada ou Seguir canal. Shift+Enter abre no navegador.
 Mais opções > Abrir link do WhatsApp — Abre o link de grupo, chamada ou canal que estiver copiado (ou pede para colar). Links de convite clicados no navegador também chegam ao LiteZapp se você escolher o LiteZapp para abrir links do WhatsApp.
 
 Na janela de chamada, use Tab para alternar os botões, Enter para ativar e Esc para recusar ou cancelar.
@@ -135,20 +136,21 @@ Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to
 Ctrl+1 to Ctrl+5 — Goes straight to the list of a tab, in the same order. Ctrl+1 opens Chats with the selected filter.
 Alt+1 — Goes to the list of the current tab, such as the chat list.
 Alt+2 — Goes to the latest message of the open chat.
-Channels tab — Enter opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options (Alt+M) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
+Channels tab — Enter or Space opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options (Alt+M) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
 Contacts in a chat — Attach, Contact sends one or more contacts: Space selects, Enter sends. On a contact message, Applications key: Message or Add.
 Scheduled messages — Appears in the Attach menu only while at least one is pending. From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off; otherwise LiteZapp must be open.
 Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
 Filters (Chats tab) — Tab lands on the selected filter (All, Unread, Groups, or Communities). The arrows change the filter.
 Alt+letter — Activates the button or goes to the field with that underlined letter. The screen reader says the letter on each control. In menus, the letter alone is enough.
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
-Enter — Opens the selected chat; on a message, sends the text.
+Enter or Space in the lists — Opens the selected chat, call, channel, status, message or pinned message.
+Enter in the message field — Sends the text.
 Shift+Enter — Inserts a new line in the message field.
 Shift+Tab in the message field — Returns to the messages, at the one that was selected. The first time, it stops at the row that says how many are unread; with none unread, at the newest.
 Ctrl+R — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
 Record system audio — Enter, Space, or Ctrl+Shift+R opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
 Space — Pauses or resumes voice recording.
-M or Space — Checks or unchecks the selected message.
+M — Checks or unchecks the selected message. With any message checked or in selection mode, Space does the same.
 Ctrl+Space — Checks or unchecks the selected message.
 Ctrl+E — Forwards the selected messages.
 Ctrl+T — Transcribes the selected voice message or audio. Again on the same message, redoes the transcript.
@@ -158,21 +160,21 @@ V / Shift+V — Raises / lowers the speed of audio and videos (1x, 1.25x, 1.5x, 
 T — Reads the current audio position.
 R — Replies to the selected message.
 @ in the field — Opens mentions. Arrows choose, Enter or Tab confirms, Esc closes.
-Pinned messages — Enter jumps to the message; Delete unpins it.
+Pinned messages — Enter or Space jumps to the message; Delete unpins it.
 Ctrl+V — Pastes text or a file into the message field.
 1 to 6 — Reacts quickly (or removes your reaction) on the selected message.
 Alt+R — Replies to the selected message. The message stays selected in the list.
 Alt+Shift+Q — On a reply, goes to the quoted message (also in the Application key menu).
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
-Enter on a video or audio — Plays or pauses it inside the chat.
+Enter or Space on a video or audio — Plays or pauses it inside the chat.
 Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and others) — Plays or pauses the video in the chat itself. Shift+Enter opens the link in the browser. Has to be turned on in Settings, Media category.
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio or video.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or video.
 Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio that is playing.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
 Application key on a chat in the list — The first option is Contact info or Group info.
-Locked chats — Lock chat, in the chat menu (Applications key) or in Contact info, takes the chat out of the list. It goes to the Locked chats line, at the top of the Chats tab: Enter goes in, Escape goes back.
+Locked chats — Lock chat, in the chat menu (Applications key) or in Contact info, takes the chat out of the list. It goes to the Locked chats line, at the top of the Chats tab: Enter or Space goes in, Escape goes back.
 E (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
 Ctrl+Shift+E — Opens the emoji picker in the chat.
 Shift+Tab in messages — Goes to the community, the pinned messages, or the contact or group name.
@@ -185,10 +187,10 @@ Alt+M — Opens More options for the open chat, from anywhere in the chat.
 Ctrl+I — Opens Contact info or Group info for the open chat.
 
 COMMUNITIES (COMMUNITIES FILTER, IN THE CHATS TAB)
-Enter on a community — Opens its announcements, with the list of groups.
+Enter or Space on a community — Opens its announcements, with the list of groups.
 Ctrl+I or Enter on the community name — Opens Community info; Tab moves through the parts: Information, Groups you are in, Groups to join, Members, and Options.
-Enter on Announcements or a group you are in — Opens the chat.
-Enter on a group to join — Asks to join (open group: you join; with approval: the request goes to the admins).
+Enter or Space on Announcements or a group you are in — Opens the chat.
+Enter or Space on a group to join — Asks to join (open group: you join; with approval: the request goes to the admins).
 Options — Leave the community; for an admin also Invite members, Add existing groups, and edit the name and description.
 
 NEW GROUP AND NEW COMMUNITY (More options on the home screen)
@@ -214,8 +216,8 @@ Ctrl+Shift+A — In the call window, approves everyone waiting (until the call i
 Applications key in the Waiting for approval list — Approve or Decline.
 Applications key on a participant — View video (only with video in the call), Mute and Remove (if you are the call admin; also for someone who joined from a browser), Open chat and Block (not for someone who joined from a browser without an account). Enter: in a video call, shows the person's video; in a voice call, opens this menu.
 Create call link — Button on the Calls tab: choose voice or video and whether people need approval to join; the link stays at the top of the tab.
-Enter on a call link — Joins the call as host. Applications key: Join call, Copy link and Remove from history. Ctrl+C copies the link.
-Enter on a message with a WhatsApp link — A group invite, call link or channel opens a screen with the details and the Join group, Request to join, Join call or Follow channel button. Shift+Enter opens it in the browser.
+Enter or Space on a call link — Joins the call as host. Applications key: Join call, Copy link and Remove from history. Ctrl+C copies the link.
+Enter or Space on a message with a WhatsApp link — A group invite, call link or channel opens a screen with the details and the Join group, Request to join, Join call or Follow channel button. Shift+Enter opens it in the browser.
 More options > Open WhatsApp link — Opens the copied group, call or channel link (or asks you to paste it). Invite links clicked in the browser also reach LiteZapp if you choose LiteZapp to open WhatsApp links.
 
 In the call window, use Tab to move between buttons, Enter to activate, and Esc to decline or cancel.
@@ -250,20 +252,21 @@ Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lis
 Ctrl+1 a Ctrl+5 — Va directo a la lista de una pestaña, en el mismo orden. Ctrl+1 abre Chats con el filtro marcado.
 Alt+1 — Va a la lista de la pestaña actual, como la de chats.
 Alt+2 — Va al mensaje más reciente del chat abierto.
-Pestaña Canales — Enter abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones (Alt+M) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
+Pestaña Canales — Enter o Espacio abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones (Alt+M) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
 Contactos en el chat — Adjuntar, Contacto envía uno o más contactos: Espacio marca, Intro envía. En un mensaje de contacto, tecla Aplicaciones: Enviar mensaje o Añadir.
 Mensajes programados — Aparece en el menú Adjuntar solo mientras haya alguno pendiente. De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada; si no, LiteZapp debe estar abierto.
 Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
 Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas, Grupos o Comunidades). Las flechas cambian el filtro.
 Alt+letra — Activa el botón o va al campo con esa letra subrayada. El lector de pantalla dice la letra en cada control. En los menús, basta la letra.
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
-Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
+Enter o Espacio en las listas — Abre el chat, la llamada, el canal, el estado, el mensaje o el fijado seleccionado.
+Enter en el campo de mensaje — Envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
 Shift+Tab en el campo de mensaje — Vuelve a los mensajes, en el que estaba seleccionado. La primera vez, se detiene en la línea que dice cuántos no se han leído; sin no leídos, en el más reciente.
 Ctrl+R — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
 Grabar audio del sistema — Enter, Espacio o Ctrl+Shift+R abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.
 Espacio — Pausa o reanuda la grabación de voz.
-M o Espacio — Marca o desmarca el mensaje seleccionado.
+M — Marca o desmarca el mensaje seleccionado. Con alguno marcado o en el modo de selección, Espacio hace lo mismo.
 Ctrl+Espacio — Marca o desmarca el mensaje seleccionado.
 Ctrl+E — Reenvía los mensajes seleccionados.
 Ctrl+T — Transcribe el mensaje de voz o el audio seleccionado. De nuevo en el mismo mensaje, rehace la transcripción.
@@ -273,21 +276,21 @@ V / Shift+V — Aumenta / reduce la velocidad de los audios y videos (1x, 1,25x,
 T — Lee la posición actual del audio.
 R — Responde al mensaje seleccionado.
 @ en el campo — Abre las menciones. Las flechas eligen, Enter o Tab confirma, Esc cierra.
-Mensajes fijados — Enter va hasta el mensaje; Supr lo desfija.
+Mensajes fijados — Enter o Espacio va hasta el mensaje; Supr lo desfija.
 Ctrl+V — Pega texto o un archivo en el campo de mensaje.
 1 a 6 — Reacciona rápido (o quita tu reacción) en el mensaje seleccionado.
 Alt+R — Responde el mensaje seleccionado. El mensaje sigue seleccionado en la lista.
 Alt+Shift+Q — En una respuesta, va al mensaje respondido (también en la tecla Aplicación).
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
-Enter en un video o audio — Reproduce o pausa dentro del chat.
+Enter o Espacio en un video o audio — Reproduce o pausa dentro del chat.
 Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y otros) — Reproduce o pausa el video en el propio chat. Shift+Enter abre el enlace en el navegador. Hay que activarlo en Ajustes, categoría Multimedia.
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio o video.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio o video.
 Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del audio en reproducción.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
-Chats bloqueados — Bloquear chat, en el menú del chat (tecla Aplicación) o en Datos del contacto, saca el chat de la lista. Queda en la línea Chats bloqueados, arriba de la pestaña Chats: Enter entra, Esc vuelve.
+Chats bloqueados — Bloquear chat, en el menú del chat (tecla Aplicación) o en Datos del contacto, saca el chat de la lista. Queda en la línea Chats bloqueados, arriba de la pestaña Chats: Enter o Espacio entra, Esc vuelve.
 E (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.
 Ctrl+Shift+E — Abre el selector de emojis en el chat.
 Shift+Tab en los mensajes — Va a la comunidad, los fijados o el nombre del contacto o del grupo.
@@ -300,10 +303,10 @@ Alt+M — Abre Más opciones del chat abierto, desde cualquier punto del chat.
 Ctrl+I — Abre Datos del contacto o Datos del grupo del chat abierto.
 
 COMUNIDADES (FILTRO COMUNIDADES, EN LA PESTAÑA CHATS)
-Enter en una comunidad — Abre sus avisos, con la lista de los grupos.
+Enter o Espacio en una comunidad — Abre sus avisos, con la lista de los grupos.
 Ctrl+I o Enter en el nombre de la comunidad — Abre Datos de la comunidad; Tab pasa por las partes: Información, Grupos en los que participas, Grupos para unirte, Miembros y Opciones.
-Enter en Avisos o en un grupo en el que participas — Abre el chat.
-Enter en un grupo para unirte — Pide entrar (grupo abierto: entras; con aprobación: la solicitud va a los admins).
+Enter o Espacio en Avisos o en un grupo en el que participas — Abre el chat.
+Enter o Espacio en un grupo para unirte — Pide entrar (grupo abierto: entras; con aprobación: la solicitud va a los admins).
 Opciones — Salir de la comunidad; para un admin también Invitar miembros, Añadir grupos existentes y editar nombre y descripción.
 
 NUEVO GRUPO Y NUEVA COMUNIDAD (Más opciones de la pantalla inicial)
@@ -329,8 +332,8 @@ Ctrl+Shift+A — En la ventana de la llamada, aprueba a todos los que esperan (h
 Aplicaciones en la lista Esperando aprobación — Aprobar o Rechazar.
 Aplicaciones en un participante — Ver video (solo con video en la llamada), Silenciar y Quitar (si administras la llamada; también para quien entró desde el navegador), Abrir chat y Bloquear (no para quien entró desde el navegador, sin cuenta). Enter: en la videollamada, muestra el video de la persona; en la de voz, abre este menú.
 Crear enlace de llamada — Botón de la pestaña Llamadas: elige voz o video y si hay que aprobar a quien entra; el enlace queda arriba en la pestaña.
-Enter en un enlace de llamada — Entra en la llamada como anfitrión. Aplicaciones: Entrar en la llamada, Copiar enlace y Quitar del registro. Ctrl+C copia el enlace.
-Enter en un mensaje con enlace de WhatsApp — Una invitación a grupo, enlace de llamada o canal abre una pantalla con los detalles y el botón Unirse al grupo, Solicitar unirse, Entrar en la llamada o Seguir canal. Shift+Enter lo abre en el navegador.
+Enter o Espacio en un enlace de llamada — Entra en la llamada como anfitrión. Aplicaciones: Entrar en la llamada, Copiar enlace y Quitar del registro. Ctrl+C copia el enlace.
+Enter o Espacio en un mensaje con enlace de WhatsApp — Una invitación a grupo, enlace de llamada o canal abre una pantalla con los detalles y el botón Unirse al grupo, Solicitar unirse, Entrar en la llamada o Seguir canal. Shift+Enter lo abre en el navegador.
 Más opciones > Abrir enlace de WhatsApp — Abre el enlace de grupo, llamada o canal copiado (o pide pegarlo). Los enlaces de invitación pulsados en el navegador también llegan a LiteZapp si eliges LiteZapp para abrir enlaces de WhatsApp.
 
 En la ventana de llamada, usa Tab para cambiar de botón, Enter para activar y Esc para rechazar o cancelar.

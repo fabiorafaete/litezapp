@@ -136,18 +136,18 @@ proc handleHistoryNavigation*(key: KeyPress): KeyOutcome =
 
 proc handlePinnedAndCommunityLists*(key: KeyPress): KeyOutcome =
   ## "Pinned messages" and "Community groups" lists.
-  # "Pinned messages": Enter goes to the message, Delete unpins it.
+  # "Pinned messages": Enter or Space goes to the message, Delete unpins it.
   if key.focus == hwndPinnedList and openChatId.len > 0 and not key.alt and not key.ctrl and not key.shift:
-    if key.wParam == VK_RETURN:
+    if key.activates:
       if not key.repeated: goToSelectedPinned()
       return keyHandled
     if key.wParam == VK_DELETE:
       if not key.repeated: unpinSelectedPinned()
       return keyHandled
 
-  # "Community groups": Enter opens the group or asks to join.
+  # "Community groups": Enter or Space opens the group or asks to join.
   if key.focus == hwndCommunityList and openChatId.len > 0 and not key.alt and not key.ctrl and not key.shift:
-    if key.wParam == VK_RETURN:
+    if key.activates:
       if not key.repeated: openCommunityGroup()
       return keyHandled
   keyNotMine
@@ -186,23 +186,24 @@ proc handleAudioPlaybackKeys*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc activateMessage*(key: KeyPress): KeyOutcome =
-  ## Enter or Space on the message list: plays, opens or reads the selected message, by its type.
+  ## Enter or Space on the message list: plays, opens or reads the selected message, by its type. While messages are
+  ## being marked, Space marks (handleMessageListActions).
   if key.focus == hwndMessageList and (key.wParam == VK_RETURN or key.wParam == VK_SPACE):
     if not key.repeated:
       let idx = selectedMessageIndex()
       if not key.shift and activateVideo(): discard   # message with a link video; Shift+Enter still opens the link
       elif idx >= 0 and idx < shownMessages.len:
-        if key.wParam == VK_RETURN and msgEhEnquete(shownMessages[idx]):
+        if msgEhEnquete(shownMessages[idx]):
           abrirEnquete(shownMessages[idx].id, openChatId)
         elif isMpvMedia(shownMessages[idx]):
           playMediaMessage(shownMessages[idx])   # video and audio message; the preview stays in "View media"
-        elif key.wParam == VK_RETURN and isPicture(shownMessages[idx]):
+        elif isPicture(shownMessages[idx]):
           viewMedia(shownMessages[idx])
         elif isPlayable(shownMessages[idx]):
           playSelectedMessage()
-        elif key.wParam == VK_RETURN and linkCount(shownMessages[idx]) > 0:
+        elif linkCount(shownMessages[idx]) > 0:
           openMessageLink(shownMessages[idx], key.shift)   # Shift+Enter shows the warning even with "don't ask again"
-        elif key.wParam == VK_RETURN and podeCopiar(shownMessages[idx]):
+        elif podeCopiar(shownMessages[idx]):
           readFullText(shownMessages[idx])
         else:
           falar(listaTexto(hwndMessageList, SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int))

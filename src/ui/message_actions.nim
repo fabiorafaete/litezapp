@@ -77,6 +77,7 @@ proc markFocusedMessage*() =
   let ficou = alternarMarca(shownMessages[i].id)
   redrawMarks(i)
   let n = selIds.len
+  if n == 0: modoSel = false   # nothing marked: Space opens the message again
   falar((if ficou: t("Selecionada, ", "Selected, ", "Seleccionada, ") else: t("Desmarcada, ", "Unselected, ", "Desmarcada, ")) & $n & (if n == 1: t(" item na fila", " item in the queue", " elemento en la cola") else: t(" itens na fila", " items in the queue", " elementos en la cola")))
 
 proc deleteTargets*() =

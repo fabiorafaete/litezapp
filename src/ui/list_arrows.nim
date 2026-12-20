@@ -3,8 +3,10 @@
 ## Shift/Ctrl + setas continuam livres (avançar o áudio, trocar o status etc.).
 ## Com um menu aberto elas passam: o foco continua na lista, mas quem anda é o menu.
 ## Um gancho só, no thread da tela, vale também para os diálogos que têm laço próprio.
+## The same hook stops Enter and Space held down after they moved the focus (key_press.heldAfterFocusMoved).
 import winim/lean
 import std/strutils
+import key_press
 
 var gancho: HHOOK
 
@@ -28,6 +30,9 @@ proc aoMensagem(code: int32, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.
        (GetKeyState(VK_SHIFT) and 0x8000) == 0 and (GetKeyState(VK_CONTROL) and 0x8000) == 0 and
        (GetKeyState(VK_MENU) and 0x8000) == 0 and ehListaSimples(m.hwnd) and
        not menuAberto():
+      m.message = WM_NULL
+    elif m.message == WM_KEYDOWN and (m.wParam == VK_RETURN or m.wParam == VK_SPACE) and
+         heldAfterFocusMoved(m.wParam.int, m.hwnd, (m.lParam and (1 shl 30)) != 0, menuAberto()):
       m.message = WM_NULL
   CallNextHookEx(gancho, code, wParam, lParam)
 
