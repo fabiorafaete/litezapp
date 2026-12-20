@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/os
-import i18n, qrview, status_media, status_player_state, winutil
+import i18n, qr_view, status_media, status_player_state, winutil
 
 const
   GDI_HALFTONE = 4'i32

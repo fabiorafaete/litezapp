@@ -1,6 +1,6 @@
 ## Names of people: the address book, the names seen in chats and the phone behind each @lid. No windows here.
 import std/[strutils, tables, sets]
-import contatos, mencoes, separators
+import contact_rules, mentions, separators
 
 var
   savedNames* = initTable[string, string]()     ## only who is in the address book

@@ -1,7 +1,7 @@
 ## Events of the connection and of the chat list.
 
 import winim/lean
-import acessibilidade, winutil, qrview, audio, segundoplano, atualizadorapp, i18n, status_player, status_sync,
+import accessibility, winutil, qr_view, audio, background, app_updater, i18n, status_player, status_sync,
   chat_list_state, chat_list_view, chat_reset, media_playback, media_state, voice_playback
 import incoming_links, login_screen, main_screens, main_window_state, sync_progress, window_return
 
@@ -18,7 +18,7 @@ proc handleError*(s: string) =
 
 proc handleReady*() =
   ## The service is up and there is no session: asks for sign-in.
-  atualizadorapp.confirmarInicializacaoOk()
+  app_updater.confirmarInicializacaoOk()
   if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
     if telaAtual == tChat: limparEstadoChat()
     voltarParaLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",

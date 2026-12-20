@@ -3,13 +3,13 @@
 import std/os
 
 # 1) Onde o compilador procura os módulos .nim (import ...)
-for pasta in ["src/ui", "src/core", "src/updater", "src/updater/atualizadorapp", "src/utils"]:
+for pasta in ["src/ui", "src/core", "src/updater", "src/updater/app_update", "src/utils"]:
   switch("path", thisDir() / pasta)
 
 # Habilita TLS/OpenSSL em todas as compilações (atualizações e download de modelos HTTPS)
 switch("define", "ssl")
 
-# 2) Cabeçalhos em C (miniaudio.h, opus.h, config.h) usados por audio.nim e opusdec.nim.
+# 2) Cabeçalhos em C (miniaudio.h, opus.h, config.h) usados por audio.nim e opus_decoder.nim.
 let utils = thisDir() / "src" / "utils"
 for sub in ["", "opus", "opus/include", "opus/celt", "opus/silk", "opus/src"]:
   let dir = if sub == "": utils else: utils / sub
@@ -27,12 +27,12 @@ switch("out", "LiteZapp.exe")   # nome do executável = nome do aplicativo
 # (caminhos longos). Os dois juntos fazem o ld avisar "multiple non-default manifests".
 # -d:noRes tira o .res do Winim; o specs tira o objeto padrão do GCC; o nosso .res fica com os dois.
 switch("define", "noRes")
-let manifestoRc = utils / "manifesto_app.rc"
-let manifestoRes = utils / "manifesto_app.res"
+let manifestoRc = utils / "app_manifest.rc"
+let manifestoRes = utils / "app_manifest.res"
 # tools/run_tests.py compila em paralelo e passa -d:reuseResources: um teste não reescreve o .res do outro.
 if not defined(reuseResources) or not fileExists(manifestoRes):
   exec("windres -O coff -o \"" & manifestoRes & "\" \"" & manifestoRc & "\"")
-switch("passL", "-specs=\"" & (utils / "sem_manifesto_padrao.specs") & "\" \"" & manifestoRes & "\"")
+switch("passL", "-specs=\"" & (utils / "no_default_manifest.specs") & "\" \"" & manifestoRes & "\"")
 
 # 5) Release: executável pequeno e estável. `nim c -d:release src/main.nim` já aplica tudo isto.
 when defined(release):

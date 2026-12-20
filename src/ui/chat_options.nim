@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, wppapi, convmenu, convregras, dadosgrupo, gruporegras, grupoacoes, i18n
+import accessibility, wppapi, chat_menus, chat_menu_actions, group_details, group_rules, group_actions, i18n
 import channel_screen, channels_tab, chat_contact, chat_list_menu, chat_windows, contact_info, open_chat_state
 
 proc pesquisarNaConversa() =

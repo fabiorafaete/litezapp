@@ -3,10 +3,10 @@
 
 import winim/lean
 import std/[strutils, times]
-import acessibilidade, call_camera, call_records, call_screen, call_session, call_shortcuts, call_state, chamadas,
-  i18n, somdopc, sons, videochamada, wppapi
+import accessibility, call_camera, call_records, call_screen, call_session, call_shortcuts, call_state, calls,
+  i18n, pc_sound, sounds, call_video, wppapi
 from neonize_ffi import neonizeEntrarEmChamadaDisponivel, neonizeLinkChamadaDisponivel
-from mencoes import pareceTelefone
+from mentions import pareceTelefone
 
 var
   requestVideo = false

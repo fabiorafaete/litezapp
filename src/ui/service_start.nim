@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/os
-import winutil, wppapi, atualizadorapp, dialogoatualizacao, config, i18n, chat_list_state, chat_list_view
+import winutil, wppapi, app_updater, update_dialog, config, i18n, chat_list_state, chat_list_view
 import main_screens, main_window_state, notice_screen, sync_progress
 
 proc iniciarServicos*(aposAceite: bool) =
@@ -27,9 +27,9 @@ proc iniciarServicos*(aposAceite: bool) =
       mostrarTela(tChat, focoInicialConversas())
   createThread(thrWpp, threadWpp)
   enviarComando(CMD_INICIAR)
-  atualizadorapp.definirPerguntaUsuario(dialogoatualizacao.perguntarAtualizacaoDialogo)
+  app_updater.definirPerguntaUsuario(update_dialog.perguntarAtualizacaoDialogo)
   if config.verificarAtualizacoesAuto():
-    atualizadorapp.verificarAtualizacoes(hwndMain, false)
+    app_updater.verificarAtualizacoes(hwndMain, false)
 
 proc showFirstScreen*() =
   ## Notice to accept on the first run; otherwise the app connects right away.

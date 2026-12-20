@@ -2,9 +2,9 @@
 
 import winim/lean
 import std/json
-import acessibilidade, wppapi, audio, msgacoes, mediaplayer, midiaregras, i18n
+import accessibility, wppapi, audio, message_tools, media_player, media_rules, i18n
 import chat_layout, chat_windows, media_state, message_rows, open_chat_state, voice_playback
-from linkregras import abrirArquivoMidia
+from link_rules import abrirArquivoMidia
 
 proc iniciarMidiaDoArquivo(msgId, caminho: string) =
   midiaAguardandoId = ""

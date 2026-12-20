@@ -1,27 +1,27 @@
 import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
-import sessao, msgstatus, dados, banco, midia, registro, progressoenvio, mencoes, wppapi_grupos, contatos
+import session_files, message_status, app_data, database, media_storage, app_log, transfer_progress, mentions, contact_book_data, contact_rules
 from config import baixarMidiasAuto
 from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
-import std/math, ../utils/opusdec
-import chamadas                            # regras das ligações de voz e vídeo (e duração por extenso)
-import registroligacoes                     # registro das ligações (aba Ligações)
-import metaiaregras                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
-import statusregras                         # regras dos Status (privacidade, fontes, cores, quem viu)
-from linkregras import extrairLinks
-import linkswhatsapp, convites
-from regras_player import InfoVideo, analisarVideo, limparTitulo
+import std/math, ../utils/opus_decoder
+import calls                            # regras das ligações de voz e vídeo (e duração por extenso)
+import call_log                     # registro das ligações (aba Ligações)
+import meta_ai_rules                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
+import status_rules                         # regras dos Status (privacidade, fontes, cores, quem viu)
+from link_rules import extrairLinks
+import whatsapp_links, invites
+from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
-export registro, separators
+export app_log, separators
 
 
 # Partes do módulo, na ordem em que o código precisa delas (ver cada arquivo .inc).
-include "wpp_filas.inc"
-include "wpp_ligacao_fila.inc"
-include "wpp_comandos.inc"
-include "wpp_estado.inc"
+include "wpp_queues.inc"
+include "wpp_call_queue.inc"
+include "wpp_commands.inc"
+include "wpp_state.inc"
 include "wpp_api.inc"
 include "wpp_chat_cache.inc"
 include "wpp_message_merge.inc"
@@ -34,37 +34,37 @@ include "wpp_chat_restore.inc"
 include "wpp_message_payload.inc"
 include "wpp_local_queries.inc"
 include "wpp_message_store.inc"
-include "wpp_conversas_estado.inc"
-include "wpp_sincronizacao.inc"
-include "wpp_servidor.inc"
+include "wpp_chat_state.inc"
+include "wpp_sync.inc"
+include "wpp_server.inc"
 include "wpp_chat_changes.inc"
 include "wpp_history_sync.inc"
 include "wpp_incoming.inc"
 include "wpp_receipts.inc"
 include "wpp_events.inc"
-include "wpp_sessao.inc"
-include "wpp_presenca.inc"
+include "wpp_session.inc"
+include "wpp_presence.inc"
 include "wpp_webhook.inc"
 include "wpp_ticks.inc"
-include "wpp_envio.inc"
+include "wpp_send.inc"
 include "wpp_download.inc"
-include "wpp_enquetes.inc"
-include "wpp_historico.inc"
-include "wpp_acoes_msg.inc"
-include "wpp_saidas.inc"
-include "wpp_agendadas.inc"
-include "wpp_fixadas.inc"
+include "wpp_polls.inc"
+include "wpp_history.inc"
+include "wpp_message_commands.inc"
+include "wpp_outgoing.inc"
+include "wpp_scheduled.inc"
+include "wpp_pinned.inc"
 include "wpp_media_actions.inc"
 include "wpp_address_book.inc"
 include "wpp_group_data.inc"
 include "wpp_open_chat.inc"
-include "wpp_conversas_cmd.inc"
-include "wpp_grupos.inc"
+include "wpp_chat_commands.inc"
+include "wpp_groups.inc"
 include "wpp_profile_info.inc"
 include "wpp_communities.inc"
-include "wpp_canais.inc"
-include "wpp_ligacoes.inc"
-include "wpp_convites.inc"
+include "wpp_channels.inc"
+include "wpp_calls.inc"
+include "wpp_invites.inc"
 include "wpp_status_receive.inc"
 include "wpp_status.inc"
 

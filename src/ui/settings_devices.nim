@@ -1,7 +1,7 @@
 ## Settings, Sound devices page: output, microphone and the microphone test.
 
 import winim/lean
-import acessibilidade, audio, config, i18n, settings_controls, winutil
+import accessibility, audio, config, i18n, settings_controls, winutil
 
 const
   ID_CB_SAIDA           = 400

@@ -24,10 +24,10 @@ jobs:
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' src/updater/atualizadorapp/versao.nim)
+          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' src/updater/app_update/app_version.nim)
           echo "Tag: $tag — VERSAO_APP: $versao"
           if [ "$tag" != "$versao" ]; then
-            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em src/updater/atualizadorapp/versao.nim."
+            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em src/updater/app_update/app_version.nim."
             exit 1
           fi
 

@@ -1,7 +1,7 @@
 ## Creates the controls of the chat screen.
 
 import winim/lean
-import winutil, wppapi, audio, msgmenu, janelachamada, contatos, gruporegras, saved_contacts, criarlinkchamada,
+import winutil, wppapi, audio, message_popup, call_screen_window, contact_rules, group_rules, saved_contacts, create_call_link,
   i18n
 import chat_access, chat_controls, chat_tab_info, chat_tabs, chat_windows, message_rows, whatsapp_links_screen
 

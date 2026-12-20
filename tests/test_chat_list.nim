@@ -1,7 +1,7 @@
 ## Chat list rules that need no window: reading the list, the text of a row, what each tab shows, the selection
 ## and the count.
 import std/[strutils, unittest]
-import chat_list, config, contatos, msgstatus, separators
+import chat_list, config, contact_rules, message_status, separators
 
 proc record(fields: varargs[string]): string = fields.join($SEP_CAMPO)
 

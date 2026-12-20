@@ -3,7 +3,7 @@
 
 import winim/lean
 import std/[strutils, times]
-import acessibilidade, call_layout, call_shortcuts, call_state, chamadas, i18n, somdopc, videochamada
+import accessibility, call_layout, call_shortcuts, call_state, calls, i18n, pc_sound, call_video
 from winutil import listaAdicionar, listaTexto, listaSubstituir, darTeclas, escaparTecla
 
 const

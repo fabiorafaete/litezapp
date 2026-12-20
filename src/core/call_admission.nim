@@ -1,7 +1,7 @@
 ## Raised hand (Alt+H) and the waiting room of calls joined by link.
 
 import std/[strutils, unicode]
-import i18n, nomecontato, call_group_rules
+import i18n, contact_display, call_group_rules
 
 # Mão levantada (Alt+H) e chamada por link: sala de espera ("Aguardando aprovação")
 const

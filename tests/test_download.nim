@@ -2,7 +2,7 @@
 ## não pode nunca ser instalado nesse caso. Testa a extração do hash esperado e o cálculo local,
 ## sem depender de rede (não há servidor HTTP real nestes testes).
 import std/[unittest, os]
-import criptoffi
+import crypto_ffi
 
 suite "sha256ArquivoHex":
   test "hash local bate com o esperado para o mesmo conteúdo":

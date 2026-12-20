@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, qrview, wppapi, videoweb, menuprincipal, segundoplano, sons, configview,
-  modelo_transcricao, transcricao, atualizadorapp, tema, registro, i18n, mediaplayer, titulosvideo,
+import accessibility, winutil, qr_view, wppapi, web_video, main_menu, background, sounds, transcription_choices,
+  transcription_model, transcription, app_updater, theme, app_log, i18n, media_player, video_title_fetcher,
   chat_opening, chat_tabs, chat_window_creation, chat_windows, chatview, link_video_player, media_playback,
   voice_transcripts
 import app_events, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
@@ -49,11 +49,11 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       if telaAtual == tChat and tratarNotifyChat(lParam): return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_CTLCOLORSTATIC:
-      return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = false))
+      return cast[LRESULT](theme.tratarCorControle(cast[HDC](wParam), deEdicao = false))
     of WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX:
-      return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = true))
+      return cast[LRESULT](theme.tratarCorControle(cast[HDC](wParam), deEdicao = true))
     of WM_SETTINGCHANGE:
-      tema.recarregarSeSistema(lParam)   # ignora trocas de configuração do Windows que não são de tema
+      theme.recarregarSeSistema(lParam)   # ignora trocas de configuração do Windows que não são de tema
       return 0
     of WM_MIDIA_CHAT:
       aoEventoMidiaChat()
@@ -186,7 +186,7 @@ proc createMainWindow*() =
   discard RegisterClassW(wc.addr)
   hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
     WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
-  tema.aplicarFundoJanela(hwndMain)
+  theme.aplicarFundoJanela(hwndMain)
   criarControles(hInst)
   criarMenuPrincipal(hwndMain, hFontUI)
   discard registrarBandeja(hwndMain)

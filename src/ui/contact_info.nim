@@ -2,12 +2,12 @@
 
 import winim/lean
 import std/[strutils, tables, sequtils]
-import acessibilidade, wppapi, msgacoes, msgmenu, janelachamada, convmenu, convregras, mencoes, contatos,
-  dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, chat_list, saved_contacts, i18n
+import accessibility, wppapi, message_tools, message_popup, call_screen_window, chat_menus, chat_menu_actions, mentions, contact_rules,
+  contact_details, group_details, group_rules, group_actions, meta_ai_rules, chat_list, saved_contacts, i18n
 import channel_screen, channels_tab, chat_access, chat_contact, chat_header, chat_list_state, chat_opening,
   chat_windows, group_state, open_chat_state
 from std/times import epochTime
-from telefones import formatarFoneLimpo
+from phone_numbers import formatarFoneLimpo
 
 var dadosGrupoPendente: tuple[id: string, desde: float]   ## grupo pedido pela lista, esperando os membros
 

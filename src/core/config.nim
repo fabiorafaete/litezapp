@@ -1,10 +1,10 @@
 ## LiteZapp — configurações gerais do app (aba "Configurações").
-## Mesmo padrão de core/sons.nim: arquivo texto chave=valor, sem lib de ini. Cada setter grava na
+## Mesmo padrão de core/sounds.nim: arquivo texto chave=valor, sem lib de ini. Cada setter grava na
 ## hora (sem botão "Salvar"); só "Restaurar padrões" volta tudo de uma vez.
 ## Módulo puro (sem Windows): pode ser importado por qualquer outro módulo sem gerar ciclo.
 import std/[os, strutils]
-import dados
-import registro
+import app_data
+import app_log
 
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32

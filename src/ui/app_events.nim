@@ -1,13 +1,13 @@
 ## Sends each event of the WhatsApp thread to the module that handles it.
 
 import winim/lean
-import acessibilidade, winutil, wppapi, convregras, segundoplano, sons, grupoacoes, message_events,
+import accessibility, winutil, wppapi, chat_menu_actions, background, sounds, group_actions, message_events,
   status_actions, status_sync, locked_chats, channel_posts, channels_tab, chat_access, chat_header,
   chat_list_view, chat_reset, chat_search, chat_tabs, group_creation, media_playback, message_actions,
   message_history, outgoing_messages, pinned_messages, voice_transcripts, whatsapp_links_screen
 import connection_events, login_screen, main_window_state, sync_progress, window_return
-from criarlinkchamada import aoLinkChamada
-from linkwhatsapp import aoLinkWhatsApp
+from create_call_link import aoLinkChamada
+from whatsapp_link_dialog import aoLinkWhatsApp
 
 proc tratarEvento*(k: int, s: string) =
   case k

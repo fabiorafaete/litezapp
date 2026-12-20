@@ -2,9 +2,9 @@
 
 import std/strutils
 import winim/lean
-import acessibilidade, i18n
-from cripto import conferirSenhaUsuario
-from dadosgrupo import pedirTextoCurto
+import accessibility, i18n
+from db_key import conferirSenhaUsuario
+from group_details import pedirTextoCurto
 from protobuf_mini import decodificarSenhaUsuario
 
 var secretCode: string   ## WhatsApp's UserPassword, in bytes; empty = the person has no code

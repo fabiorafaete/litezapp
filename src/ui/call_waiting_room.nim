@@ -3,8 +3,8 @@
 
 import winim/lean
 import std/times
-import acessibilidade, call_screen, call_session, call_state, chamadas, i18n, somdopc, sons, videochamada, wppapi
-from msgmenu import mostrarPopup
+import accessibility, call_screen, call_session, call_state, calls, i18n, pc_sound, sounds, call_video, wppapi
+from message_popup import mostrarPopup
 
 proc focusAfterWaiting() =
   ## A fila esvaziou: o foco vai para os participantes (ou para o primeiro botão, sem lista).

@@ -1,7 +1,7 @@
 ## Call records and the names of who was in a call.
 
 import std/strutils
-import registroligacoes, db_open, db_sqlcipher
+import call_log, db_open, db_sqlcipher
 
 proc gravarLigacoesBanco*(regs: openArray[RegistroLigacao]) =
   ## A mesma ligação pode vir daqui e do celular, ou ter mais de uma parte (você saiu e voltou): fica uma linha só.

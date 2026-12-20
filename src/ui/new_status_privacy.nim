@@ -1,7 +1,7 @@
-## "New status": who can view it. The rules are in statusaudience.nim.
+## "New status": who can view it. The rules are in status_audience.nim.
 
 import winim/lean
-import acessibilidade, contatos, i18n, new_status_state, newstatuscontrols, statusaudience, winutil
+import accessibility, contact_rules, i18n, new_status_state, new_status_controls, status_audience, winutil
 
 const
   LBN_SELCHANGE_NS = 1

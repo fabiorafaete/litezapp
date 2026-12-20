@@ -2,12 +2,12 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, winutil, wppapi, msgmenu, janelachamada, mencoes, gruporegras, metaiaregras,
-  comunidaderegras, saved_contacts, i18n
+import accessibility, winutil, wppapi, message_popup, call_screen_window, mentions, group_rules, meta_ai_rules,
+  community_rules, saved_contacts, i18n
 import chat_access, chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows,
   open_chat_state, typing_state
-from chamadas import TEXTO_PROPRIO_NUMERO
-from telefones import formatarFoneLimpo
+from calls import TEXTO_PROPRIO_NUMERO
+from phone_numbers import formatarFoneLimpo
 
 var
   dicaCabecalhoAtual = ""          ## dica que o botão do nome já mostra

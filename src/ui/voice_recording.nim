@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/os
-import acessibilidade, wppapi, audio, sons, i18n
+import accessibility, wppapi, audio, sounds, i18n
 import chat_controls, chat_layout, chat_windows, media_state, open_chat_state, typing_state, voice_playback
 
 proc reproduzirPrevia*() =

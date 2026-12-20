@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, os]
-import segundoplano, linkswhatsapp, whatsapp_links_screen
+import background, whatsapp_links, whatsapp_links_screen
 import main_window_state, window_return
 
 var linkPendente* = ""   ## link do WhatsApp que abriu o programa (linha de comando ou outra cópia), ainda não aberto

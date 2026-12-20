@@ -1,7 +1,7 @@
 ## Records voice messages: microphone, computer sound or chosen programs.
 
 import std/os
-import winim/lean, acessibilidade, registro, sons, i18n, opusdec, audio_native, audio_player
+import winim/lean, accessibility, app_log, sounds, i18n, opus_decoder, audio_native, audio_player
 
 var
   gravando* = false

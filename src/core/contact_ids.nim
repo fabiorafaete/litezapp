@@ -1,7 +1,7 @@
 ## Phone numbers, WhatsApp addresses and hidden numbers: comparing, cleaning and choosing the best name.
 
 import std/[strutils, sets, unicode]
-import telefones, nomecontato, i18n, mention_model
+import phone_numbers, contact_display, i18n, mention_model
 
 # Normalização de texto e JIDs (reutilizável por API, banco e UI)
 proc normalizarTextoBusca*(s: string): string =

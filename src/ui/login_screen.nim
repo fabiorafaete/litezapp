@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, qrview, wppapi, atualizadorapp, config, i18n
+import accessibility, winutil, qr_view, wppapi, app_updater, config, i18n
 import main_screens, main_window_state, sync_progress
 
 proc voltarParaLogin*(fala: string) =
@@ -102,8 +102,8 @@ proc aplicarTextosLogin*() =
 
 proc handleLoginKey*(msg: MSG, foco: HWND): bool =
   if msg.message == WM_KEYDOWN:
-    if msg.wParam == VK_ESCAPE and atualizadorapp.atualizacaoEmAndamento():
-      atualizadorapp.cancelarDownloadAtualizacao()
+    if msg.wParam == VK_ESCAPE and app_updater.atualizacaoEmAndamento():
+      app_updater.cancelarDownloadAtualizacao()
     if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
       enviarComando(CMD_CANCELAR)
       voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))

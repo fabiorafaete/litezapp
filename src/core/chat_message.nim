@@ -2,9 +2,9 @@
 ## the text of its row in the message list.
 
 import std/[sets, strutils, tables]
-import i18n, mencoes, message_kinds, midiaregras, msgstatus, separators
-from dados import formatarReacoesMsg
-from linkregras import contarLinks, rotuloLinksDoTexto
+import i18n, mentions, message_kinds, media_rules, message_status, separators
+from app_data import formatarReacoesMsg
+from link_rules import contarLinks, rotuloLinksDoTexto
 
 type
   MsgUi* = object

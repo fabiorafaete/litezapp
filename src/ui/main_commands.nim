@@ -1,7 +1,7 @@
 ## Buttons and menu of the main window (WM_COMMAND).
 
 import winim/lean
-import acessibilidade, qrview, wppapi, menuprincipal, i18n, chat_commands
+import accessibility, qr_view, wppapi, main_menu, i18n, chat_commands
 import login_screen, main_window_state, notice_screen, service_start, sync_progress
 
 proc handleCommand*(hwnd: HWND, wParam: WPARAM) =

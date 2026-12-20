@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/tables
-import mencoes
+import mentions
 
 var
   mencoesAtivas*: seq[MencaoAtiva]

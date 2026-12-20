@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/os
-import acessibilidade, anexos, i18n, new_status_state, newstatuscontrols, statusmodal, statusregras, winutil
+import accessibility, attachments, i18n, new_status_state, new_status_controls, status_modal, status_rules, winutil
 
 proc mediaDetails*(d: NewStatusDialog): string =
   let nome = extractFilename(d.midiaCaminho)

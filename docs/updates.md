@@ -25,12 +25,12 @@ In *Settings → Secrets and variables → Actions → New repository secret*:
 ## 3. Embed the public key in the app
 
 Paste the base64 line of `minisign.pub` (the one after `untrusted comment:`) into `CHAVE_PUBLICA_MINISIGN`, in
-`src/updater/atualizadorapp/minisign.nim`. Build and publish that version: it is the first one able to verify
+`src/updater/app_update/minisign.nim`. Build and publish that version: it is the first one able to verify
 later updates. While the key is empty, LiteZapp refuses to install any update.
 
 ## 4. Publish a new version
 
-1. Set `VERSAO_APP` in `src/updater/atualizadorapp/versao.nim` (for example `"1.2.0"`).
+1. Set `VERSAO_APP` in `src/updater/app_update/app_version.nim` (for example `"1.2.0"`).
 2. Create and push the matching tag: `git tag v1.2.0 && git push origin v1.2.0`.
 3. `.github/workflows/release.yml` builds the app, creates `SHA256SUMS`, signs it and publishes the files.
 
@@ -38,5 +38,5 @@ The workflow fails before publishing if the tag does not match `VERSAO_APP`.
 
 ## 5. Repository used by the app
 
-The owner and name come from `DONO_REPO` and `NOME_REPO`, in `src/updater/atualizadorapp/atualizadorapp.nim`.
+The owner and name come from `DONO_REPO` and `NOME_REPO`, in `src/updater/app_update/app_updater.nim`.
 Change them if the repository moves.

@@ -1,8 +1,8 @@
 ## "New status": recording the voice, the sound of the computer or of chosen apps, and listening to it.
 
 import winim/lean
-import acessibilidade, audio, i18n, msgmenu, new_status_posting, new_status_state, newstatuscontrols,
-  statusaudiopicker, statusregras, winutil
+import accessibility, audio, i18n, message_popup, new_status_posting, new_status_state, new_status_controls,
+  status_audio_picker, status_rules, winutil
 
 const
   ID_NS_MENU_AUDIO_SISTEMA = 9761

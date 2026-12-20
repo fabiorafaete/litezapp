@@ -1,7 +1,7 @@
 ## Startup steps that do not depend on the state of the main window.
 import winim/lean
-import acessibilidade, audio, config, i18n, modelo_transcricao, protocolowhatsapp, registro, transcricao
-import atualizadorapp
+import accessibility, audio, config, i18n, transcription_model, whatsapp_protocol, app_log, transcription
+import app_updater
 
 proc registerWhatsAppLinks*() =
   let protocolo = registrarProtocoloWhatsApp()
@@ -9,7 +9,7 @@ proc registerWhatsAppLinks*() =
 
 proc warnAboutRolledBackUpdate*() =
   ## The last update failed to start and the earlier version came back: tells the user.
-  if atualizadorapp.verificarRollbackPendente():
+  if app_updater.verificarRollbackPendente():
     falar(t("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.",
       "The previous update couldn't start; the earlier version was restored.",
       "La actualización anterior no pudo iniciar; se restauró la versión anterior."))

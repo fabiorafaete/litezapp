@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, janelachamada, novostatus, status_data, status_sync, chat_list,
-  calls_tab, saved_contacts, criarlinkchamada, i18n
+import accessibility, winutil, wppapi, call_screen_window, new_status, status_data, status_sync, chat_list,
+  calls_tab, saved_contacts, create_call_link, i18n
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_state, chat_list_view, chat_opening,
   chat_tab_info, chat_windows
 

@@ -3,7 +3,7 @@
 
 import winim/lean
 import std/locks
-import regras_player, webview2_api
+import player_rules, webview2_api
 
 const
   WM_VIDEO_WEB* = (WM_APP + 44).UINT  ## the state of the video changed, or the page sent its title

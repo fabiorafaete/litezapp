@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/[atomics, strutils, times]
-import acessibilidade, call_screen, call_shortcuts, call_state, chamadas, i18n, registroligacoes, somdopc, sons,
-  videochamada, wppapi
+import accessibility, call_screen, call_shortcuts, call_state, calls, i18n, call_log, pc_sound, sounds,
+  call_video, wppapi
 
 const
   ANNOUNCEMENT_DELAY_MS = 150   ## a fala sai depois de a janela mudar (título, lista e foco): antes, o leitor a cortava

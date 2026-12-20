@@ -2,7 +2,7 @@
 ## Both live together because each one updates the other.
 import std/[os, strutils]
 import winim/lean
-import acessibilidade, audio, emojiview, i18n, msgacoes, statusplayer, videoweb, winutil
+import accessibility, audio, emoji_picker, i18n, message_tools, status_playback, web_video, winutil
 import status_controls, status_data, status_host, status_webvideo
 
 var

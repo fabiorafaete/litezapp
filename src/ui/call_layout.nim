@@ -1,7 +1,7 @@
 ## Size and position of the call window: compact for voice, larger with the stage when there is video.
 
 import winim/lean
-import call_state, chamadas, somdopc, videochamada
+import call_state, calls, pc_sound, call_video
 from neonize_ffi import neonizeAdicionarParticipanteDisponivel
 
 const

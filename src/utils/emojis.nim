@@ -6,7 +6,7 @@
 ## coluna em NOMES_CATEGORIAS e SINONIMOS.
 import std/[strutils, os, tables]
 from std/unicode import Rune, runes, toUTF8
-import dados
+import app_data
 
 const
   MAX_RECENTES* = 30

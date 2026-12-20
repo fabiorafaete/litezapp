@@ -1,7 +1,7 @@
 ## Downloaded media (only the relative path), media still to download and titles of link videos.
 
 import std/[os, base64]
-import midia, db_open, db_sqlcipher
+import media_storage, db_open, db_sqlcipher
 
 type
   RegMidia* = object

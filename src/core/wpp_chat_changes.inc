@@ -1,20 +1,20 @@
 # Chat list marked as changed, messages piled up while offline, and read receipts.
 # Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
 
-proc registrarPinRecebido(chat, alvoId: string, fixar: bool, quandoSeg, segundos: int64) {.gcsafe.}   # em wpp_fixadas.inc
-proc atualizarBloqueados(e: var Estado) {.gcsafe.}   # em wpp_conversas_cmd.inc
+proc registrarPinRecebido(chat, alvoId: string, fixar: bool, quandoSeg, segundos: int64) {.gcsafe.}   # em wpp_pinned.inc
+proc atualizarBloqueados(e: var Estado) {.gcsafe.}   # em wpp_chat_commands.inc
 proc tratarStatusNeonize(e: var Estado, nm: PbNeonizeMessage, autor: string) {.gcsafe.}   # em wpp_status_receive.inc
 proc tratarStatusHistorico(e: var Estado, wm: PbWebMessage): bool {.gcsafe.}   # em wpp_status_receive.inc
-proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
-proc tratarDigitandoNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presenca.inc
-proc meuJidParaEnquete(): string {.gcsafe.}   # em wpp_enquetes.inc
-proc registrarEnqueteRecebida(chatCanon, msgId: string, m: PbE2EMessage, info: string, substituir: bool) {.gcsafe.}   # em wpp_enquetes.inc
-proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, chatCanon, senderCanon: string) {.gcsafe.}   # em wpp_enquetes.inc
-proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.}   # em wpp_enquetes.inc
-proc registrarVotosDoHistorico(e: Estado, chatCanon, msgId: string, opcoes: seq[string], votos: seq[PbVotoHistorico]) {.gcsafe.}   # em wpp_enquetes.inc
+proc tratarPresencaNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presence.inc
+proc tratarDigitandoNeonize(e: var Estado, payload: string) {.gcsafe.}   # em wpp_presence.inc
+proc meuJidParaEnquete(): string {.gcsafe.}   # em wpp_polls.inc
+proc registrarEnqueteRecebida(chatCanon, msgId: string, m: PbE2EMessage, info: string, substituir: bool) {.gcsafe.}   # em wpp_polls.inc
+proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, chatCanon, senderCanon: string) {.gcsafe.}   # em wpp_polls.inc
+proc votosQueEsperavam(e: var Estado, msgId: string) {.gcsafe.}   # em wpp_polls.inc
+proc registrarVotosDoHistorico(e: Estado, chatCanon, msgId: string, opcoes: seq[string], votos: seq[PbVotoHistorico]) {.gcsafe.}   # em wpp_polls.inc
 
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false,
-                          atualizarLista = true) {.gcsafe.}   # em wpp_conversas_cmd.inc
+                          atualizarLista = true) {.gcsafe.}   # em wpp_chat_commands.inc
 
 var
   histPedidoEm {.threadvar.}: Table[string, float]    ## quando o histórico antigo da conversa foi pedido ao celular

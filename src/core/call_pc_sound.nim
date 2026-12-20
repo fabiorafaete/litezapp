@@ -1,11 +1,11 @@
-## Computer sound in a call (ui/somdopc.nim and litezapp_somdopc.go in the DLL).
+## Computer sound in a call (ui/pc_sound.nim and litezapp_somdopc.go in the DLL).
 ## Protocol limit: a call sends MLow (a voice codec by Meta), 16 kHz mono, in 60 ms frames. The computer sound is
 ## mixed with the microphone in this format, so music arrives with call quality and the bitrate cannot change.
 
 import std/[strutils, algorithm]
 import i18n
 
-# Som do PC na ligação (somdopc.nim + litezapp_somdopc.go na DLL)
+# Som do PC na ligação (pc_sound.nim + litezapp_somdopc.go na DLL)
 # Limite do protocolo: a ligação envia MLow (codec de voz da Meta), 16 kHz mono, quadros de 60 ms. O som do PC é
 # misturado ao microfone nesse formato: música chega com qualidade de ligação, sem ajuste de bitrate possível.
 const

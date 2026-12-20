@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, wppapi, msgacoes, i18n
+import accessibility, wppapi, message_tools, i18n
 import chat_layout, chat_windows, group_state, message_history, message_rows, open_chat_state, voice_playback
 
 const

@@ -2,7 +2,7 @@
 ## only receiving the video.
 
 import winim/lean
-import acessibilidade, call_screen, call_state, chamadas, i18n, registro, somdopc, videochamada, wppapi
+import accessibility, call_screen, call_state, calls, i18n, app_log, pc_sound, call_video, wppapi
 
 proc videoSupport(m: MomentoVideo): RecursoVideo =
   ## DLL com vídeo e câmera presente? O motivo de não poder vai para o log.

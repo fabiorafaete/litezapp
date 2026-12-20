@@ -2,16 +2,16 @@
 ##
 ## Como num Status de vídeo: começa sozinho ao abrir o Status, no mesmo quadro do player, e usa os mesmos controles
 ## (botão Reproduzir/Pausar, Espaço, setas, volume). Ao terminar, passa para o próximo Status (status_player.nim).
-## O player é o mesmo da conversa (videoweb.nim): uma instância só, então abrir um fecha o outro.
+## O player é o mesmo da conversa (web_video.nim): uma instância só, então abrir um fecha o outro.
 ## Chave geral: a mesma da conversa (Configurações, categoria Reprodução, config.videoNaConversa).
 import std/strutils
 import winim/lean
-import acessibilidade, i18n, videoweb, status_controls, status_data, status_host
+import accessibility, i18n, web_video, status_controls, status_data, status_host
 from audio import volumeReproducao
 from config import nil
-from linkregras import extrairLinks
-from mediaplayer import tempoTexto
-from regras_player import InfoVideo, analisarVideo
+from link_rules import extrairLinks
+from media_player import tempoTexto
+from player_rules import InfoVideo, analisarVideo
 
 proc videoDoStatusTexto(item: ItemStatusUi, info: var InfoVideo): bool =
   ## Primeiro vídeo do texto de um Status de texto. Só análise local, sem rede.

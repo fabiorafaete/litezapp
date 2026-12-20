@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, wppapi, audio, msgacoes, status_webvideo, status_reply, mediaplayer, regras_player,
-  videoweb, titulosvideo, i18n
+import accessibility, wppapi, audio, message_tools, status_webvideo, status_reply, media_player, player_rules,
+  web_video, video_title_fetcher, i18n
 import chat_layout, chat_windows, link_video_rows, media_state, message_history, message_rows, open_chat_state,
   voice_playback
 from config import nil

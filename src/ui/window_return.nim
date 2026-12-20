@@ -1,7 +1,7 @@
 ## The window comes back from the tray.
 
 import winim/lean
-import acessibilidade, wppapi, segundoplano, configview, i18n, chat_list_view
+import accessibility, wppapi, background, transcription_choices, i18n, chat_list_view
 import main_window_state
 
 proc reaparecer*() =

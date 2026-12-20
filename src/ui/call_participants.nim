@@ -3,11 +3,11 @@
 
 import winim/lean
 import std/[strutils, times]
-import acessibilidade, call_screen, call_session, call_state, chamadas, contatos, convregras, encaminhar, i18n,
-  registro, somdopc, sons, videochamada, wppapi
+import accessibility, call_screen, call_session, call_state, calls, contact_rules, chat_menu_actions, forward_dialog, i18n,
+  app_log, pc_sound, sounds, call_video, wppapi
 from winutil import escaparTecla
 from neonize_ffi import neonizeAdicionarParticipanteDisponivel, neonizeMaoLevantadaDisponivel
-from msgmenu import mostrarPopup
+from message_popup import mostrarPopup
 
 var
   contatosLigacao*: proc(): seq[ItemContatoUi] {.nimcall.} = nil
@@ -143,7 +143,7 @@ proc openParticipantChat(i: int) =
   abrirConversaLigacao(canonicoLigacao(contactOf(p)), nomeParticipante(p))
 
 proc blockParticipant(i: int) =
-  ## Pede confirmação (convregras): bloqueado, o contato não liga nem manda mensagens para você.
+  ## Pede confirmação (chat_menu_actions): bloqueado, o contato não liga nem manda mensagens para você.
   if i < 0 or i >= participants.len: return
   let p = participants[i]
   alternarBloqueioContato(callWindow, canonicoLigacao(contactOf(p)), nomeParticipante(p))

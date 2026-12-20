@@ -1,7 +1,7 @@
 ## Records the sound of the computer: all of it or the chosen apps.
 
 import winim/lean
-import acessibilidade, winutil, audio, msgmenu, i18n
+import accessibility, winutil, audio, message_popup, i18n
 import chat_access, chat_layout, chat_windows, open_chat_state, typing_state
 
 const

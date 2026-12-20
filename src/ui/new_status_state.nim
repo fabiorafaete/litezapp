@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[os, strutils]
-import acessibilidade, audio, contatos, i18n, newstatuscontrols, statusaudience, statusmodal, statusregras, winutil
+import accessibility, audio, contact_rules, i18n, new_status_controls, status_audience, status_modal, status_rules, winutil
 
 const
   TIMER_VOICE*          = 11.UINT_PTR

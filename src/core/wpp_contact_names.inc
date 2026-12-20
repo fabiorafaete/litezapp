@@ -144,7 +144,7 @@ proc digitosDoChat(e: Estado, id: string, reg: RegistroContato): string =
   if reg.numero.len >= 8 and reg.numero.allCharsInSet(Digits): reg.numero else: ""
 
 proc comPerfil(fone, perfil: string): string =
-  ## Nome guardado de quem não está salvo: "+55 11 99999-0000 ~Nome do perfil" (forma única: nomecontato.nim).
+  ## Nome guardado de quem não está salvo: "+55 11 99999-0000 ~Nome do perfil" (forma única: contact_display.nim).
   ## A tela mostra com nomeParaMostrar; o número guardado serve aos Dados do contato.
   nomeComposto(IdentidadeContato(fone: fone, perfil: limparPerfil(perfil)))
 
@@ -155,7 +155,7 @@ proc nomeDoCelularValido(t, id: string): bool =
   n.len > 0 and n[0] != '~' and not pareceNumero(n) and n != parteUsuario(id)
 
 proc nomeChatPrivado(e: Estado, ci: var ChatInfo, nomeCelular = "", exibicaoCelular = ""): bool =
-  ## Título da conversa particular na lista, no padrão do WhatsApp (nomecontato.nim): nome salvo (agenda do
+  ## Título da conversa particular na lista, no padrão do WhatsApp (contact_display.nim): nome salvo (agenda do
   ## whatsmeow, comercial ou o nome que o celular dá à conversa); senão o "~perfil"; senão o
   ## número real. Sem número nem perfil: o número mascarado legível ou "Contato"
   ## (nunca um @lid cru). true quando o título é um nome de verdade, que pode ir ao mapa de nomes.

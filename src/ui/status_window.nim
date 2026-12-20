@@ -1,9 +1,9 @@
 ## Status window: creation, window messages and keyboard.
 import winim/lean
-import acessibilidade, audio, i18n, msgmenu, statusplayer, videoweb, winutil, wppapi
+import accessibility, audio, i18n, message_popup, status_playback, web_video, winutil, wppapi
 import status_actions, status_controls, status_data, status_host, status_player, status_reply, status_video,
   status_webvideo
-from registro import registrarExcecao
+from app_log import registrarExcecao
 
 proc handleStatusCommand(hwnd: HWND, id, code: int): bool =
   ## WM_COMMAND: buttons, list and reply field. false = not handled here.

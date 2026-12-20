@@ -1,7 +1,7 @@
 ## System sounds: they play over everything and do not touch the voice message being played.
 
 import std/[os, strutils, tables]
-import winim/lean, winutil, registro, sons, opusdec, audio_engine, audio_files, audio_native, audio_player
+import winim/lean, winutil, app_log, sounds, opus_decoder, audio_engine, audio_files, audio_native, audio_player
 
 type
   PcmEfeito = object

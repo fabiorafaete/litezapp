@@ -46,7 +46,7 @@ const
     atAtender: 2,
     atRecusar: 2,
     atMicrofone: 2]
-  ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em janelachamada.nim)
+  ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em call_screen_window.nim)
   ROTULO_ATALHO_CAMERA_JANELA* = "Control E"      ## idem, liga/desliga a câmera (e na conversa, em ligação)
 
 type

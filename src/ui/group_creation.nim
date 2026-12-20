@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, winutil, wppapi, gruporegras, grupoacoes, novogrupo, comunidaderegras, telacomunidade,
+import accessibility, winutil, wppapi, group_rules, group_actions, new_group, community_rules, community_screen,
   chat_list, saved_contacts, i18n
 import chat_list_state, chat_opening, chat_windows, group_state, open_chat_state
 

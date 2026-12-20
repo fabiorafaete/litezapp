@@ -2,7 +2,7 @@
 ## selected. The screen (src/ui) only draws what comes from here.
 
 import std/[strutils, sets]
-import contatos, i18n, mencoes, msgstatus, nomecontato, separators, telefones
+import contact_rules, i18n, mentions, message_status, contact_display, separators, phone_numbers
 
 const
   TAB_CHATS* = 0

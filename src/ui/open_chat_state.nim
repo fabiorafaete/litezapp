@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables, sets]
-import msgacoes
+import message_tools
 
 type
   SaidaMeta* = object

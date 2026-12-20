@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import regras_player, webvideo_state, webview2_api
-from registro import registrarExcecao
+import player_rules, webvideo_state, webview2_api
+from app_log import registrarExcecao
 
 const
   LIGHT_WAIT_MS = 15_000

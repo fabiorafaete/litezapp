@@ -3,8 +3,8 @@ import winim/lean
 import std/strutils
 from winim/inc/commctrl import TTTOOLINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW,
   TTM_UPDATETIPTEXTW, TTM_SETMAXTIPWIDTH
-import teclasacesso
-export teclasacesso
+import access_keys
+export access_keys
 
 proc traduzirShiftF10*(msg: var MSG) =
   ## Shift+F10 é a tecla Aplicação do Windows. O F10 chega como tecla de sistema (WM_SYSKEYDOWN, a que ativa a

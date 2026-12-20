@@ -1,7 +1,7 @@
 ## Plays voice messages, one after the other, and says what is playing.
 
 import winim/lean
-import acessibilidade, winutil, wppapi, audio, msgacoes, sons, status_reply, mediaplayer, videoweb, i18n
+import accessibility, winutil, wppapi, audio, message_tools, sounds, status_reply, media_player, web_video, i18n
 import chat_windows, media_state, message_rows, open_chat_state
 from config import nil
 

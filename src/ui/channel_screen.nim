@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, wppapi, msgacoes, msgmenu, dadoscontato, dadosgrupo, i18n
+import accessibility, wppapi, message_tools, message_popup, contact_details, group_details, i18n
 import channels_tab, chat_tab_info, chat_windows
 
 const BASE_MENU_CANAL = 47100

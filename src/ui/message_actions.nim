@@ -2,11 +2,11 @@
 
 import winim/lean
 import std/[strutils, tables, sequtils]
-import acessibilidade, winutil, wppapi, msgstatus, msgacoes, msgmenu, mencoes, enquete, chat_list, i18n
+import accessibility, winutil, wppapi, message_status, message_tools, message_popup, mentions, poll_dialog, chat_list, i18n
 import chat_access, chat_header, chat_layout, chat_list_open, chat_list_state, chat_windows,
   community_groups_list, group_state, mention_picker, mention_state, message_history, message_rows,
   open_chat_state
-from dados import alternarReacaoMsg
+from app_data import alternarReacaoMsg
 
 proc aoComunidade(payload: string) =
   ## Resposta do CMD_COMUNIDADE (chega pelo EV_FIXADAS com o prefixo "COM").
@@ -156,7 +156,7 @@ proc responderEmParticular*(m: MsgUi) =
 proc abrirLinkDaMensagem*(m: MsgUi, forcarPergunta: bool = false) =
   ## Enter, duplo clique ou menu: abre o link da mensagem no navegador padrão do Windows. A lista de mensagens é
   ## a mesma em qualquer conversa (particular, grupo, comunidade, avisos), então isto vale para todas.
-  ## Regras em linkregras.nim; aviso, botões e escolha entre vários links em msgmenu.abrirLinksDaMensagem.
+  ## Regras em link_rules.nim; aviso, botões e escolha entre vários links em message_popup.abrirLinksDaMensagem.
   if linkCount(m) == 0: return
   discard abrirLinksDaMensagem(hwndPai, m.texto, forcarPergunta)
   discard SetFocus(hwndListMsg)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava

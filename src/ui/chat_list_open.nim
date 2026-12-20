@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, wppapi, msgacoes, contatos, novaconversa, status_data, status_window, chat_list,
+import accessibility, wppapi, message_tools, contact_rules, new_chat, status_data, status_window, chat_list,
   calls_tab, saved_contacts, i18n
 import channel_posts, chat_access, chat_list_state, chat_list_view, chat_opening, chat_tab_info, chat_windows,
   group_creation, open_chat_state

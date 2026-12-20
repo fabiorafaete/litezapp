@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/tables
-import mencoes, gruporegras
+import mentions, group_rules
 
 var
   grupoParticipantesCache* = initTable[string, seq[ParticipanteGrupo]]()

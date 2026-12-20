@@ -1,15 +1,15 @@
 ## LiteZapp: starts the program.
 
-import pastadlls  # first: registers bin/ for the DLLs loaded at startup (OpenSSL)
+import dll_folder  # first: registers bin/ for the DLLs loaded at startup (OpenSSL)
 import winim/lean
 import std/os
-import acessibilidade, qrview, wppapi, audio, segundoplano, sons, setaslistas, config, registro, emojis, startup
+import accessibility, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
 import incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
 
 proc main() =
   garantirPastaDlls()
   try:
-    ## --pos-atualizacao: instalador.nim lança esta cópia nova enquanto a antiga ainda está viva
+    ## --pos-atualizacao: installer.nim lança esta cópia nova enquanto a antiga ainda está viva
     ## (esperando a confirmação de que esta iniciou bem, para poder reverter se não iniciar). As
     ## duas coexistem de propósito por alguns segundos, então não trata como "outra cópia rodando".
     let lancadoPosAtualizacao = (paramCount() >= 1 and paramStr(1) == "--pos-atualizacao")

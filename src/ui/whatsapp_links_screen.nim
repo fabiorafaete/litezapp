@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, wppapi, anexos, janelachamada, dadosgrupo, linkswhatsapp, chat_list, linkwhatsapp,
-  convites, i18n
+import accessibility, wppapi, attachments, call_screen_window, group_details, whatsapp_links, chat_list, whatsapp_link_dialog,
+  invites, i18n
 import channel_screen, channels_tab, chat_access, chat_list_state, chat_opening, chat_windows
 from neonize_ffi import neonizeConvitesDisponivel
 

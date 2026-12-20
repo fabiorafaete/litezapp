@@ -3,7 +3,7 @@
 
 import winim/lean
 import std/[strutils, times]
-import call_state, chamadas, registro, registroligacoes, somdopc, videochamada, wppapi
+import call_state, calls, app_log, call_log, pc_sound, call_video, wppapi
 
 const
   RECORDS_DELAY_MS = 400   ## o histórico do celular chega às centenas: junta tudo num comando só

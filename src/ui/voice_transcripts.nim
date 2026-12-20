@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, os, tables, sets]
-import acessibilidade, winutil, wppapi, audio, msgacoes, transcricao, i18n
+import accessibility, winutil, wppapi, audio, message_tools, transcription, i18n
 import chat_windows, media_state, message_rows, open_chat_state
 
 proc atualizarEstadoTranscricaoUi(msgId, texto: string, emCurso: bool,

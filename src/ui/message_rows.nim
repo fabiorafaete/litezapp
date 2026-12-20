@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import winutil, wppapi, msgacoes, mediaplayer, midiaregras, titulosvideo, i18n
+import winutil, wppapi, message_tools, media_player, media_rules, video_title_fetcher, i18n
 import chat_windows, group_state, link_video_rows, media_state, open_chat_state
 
 var heldRows: seq[string]   ## messages whose row has a newer text, waiting for the selection or the focus to leave it

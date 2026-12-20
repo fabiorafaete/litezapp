@@ -1,12 +1,12 @@
 ## The call in progress and what every part of its window reads: the call itself, who is in it, the
-## controls of the window and the names of people. Rules and texts are in core/chamadas.nim.
+## controls of the window and the names of people. Rules and texts are in core/calls.nim.
 
 import winim/lean
 import std/strutils
-import chamadas, i18n, somdopc, videochamada
+import calls, i18n, pc_sound, call_video
 from winutil import setWinText
 from neonize_ffi import neonizeMaoLevantadaDisponivel
-from mencoes import pareceTelefone
+from mentions import pareceTelefone
 
 const
   ID_TIMER* = 7

@@ -1,7 +1,7 @@
 ## Status lists that arrive from WhatsApp: the complete list, live updates, new names and what was seen on the phone.
 import std/[json, strutils]
 import winim/lean
-import acessibilidade, i18n, statusplayer, wppapi
+import accessibility, i18n, status_playback, wppapi
 import status_controls, status_data, status_host, status_player
 
 var

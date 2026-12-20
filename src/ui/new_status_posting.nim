@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[json, strutils]
-import acessibilidade, audio, i18n, new_status_state, newstatuscontrols, statusaudience, statusmodal, statusregras,
+import accessibility, audio, i18n, new_status_state, new_status_controls, status_audience, status_modal, status_rules,
   winutil
 from wppapi import enviarComando, CMD_PUBLICAR_STATUS
 

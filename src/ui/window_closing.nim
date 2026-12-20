@@ -1,17 +1,17 @@
 ## Closing: to the tray or for good, and what is stopped.
 
 import winim/lean
-import acessibilidade, qrview, wppapi, statusplayer, videoweb, audio, menuprincipal, segundoplano, sons,
-  modelo_transcricao, transcricao, atualizadorapp, config, i18n, voice_playback
+import accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
+  transcription_model, transcription, app_updater, config, i18n, voice_playback
 import main_window_state, window_return
-from somdopc import pararSomPc
+from pc_sound import pararSomPc
 
 proc handleUpdateProgress*(hwnd: HWND) =
   var texto = ""
   var deveFalar = false
-  while atualizadorapp.proximoProgresso(texto, deveFalar):
+  while app_updater.proximoProgresso(texto, deveFalar):
     if deveFalar: falar(texto, false)
-  if atualizadorapp.consumirPedidoFechamento():
+  if app_updater.consumirPedidoFechamento():
     ## A atualização já relançou uma nova instância confirmada: fecha esta (a antiga) de verdade
     ## (mesmo caminho do item de menu "Fechar") para não disputar a porta do servidor local.
     fecharPausando = true

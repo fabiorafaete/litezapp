@@ -3,7 +3,7 @@
 import winim/lean
 import std/[os, strutils]
 import webvideo_state
-from dados import dirDados
+from app_data import dirDados
 
 proc profilesFolder*(): string = dirDados() / "player_video"
 

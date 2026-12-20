@@ -1,7 +1,7 @@
 ## Keys that are only stopped, so that Windows does not act on them.
 
 import winim/lean
-import winutil, mencoes
+import winutil, mentions
 import chat_layout, chat_windows, contact_info, key_press, mention_state, message_composer
 
 proc swallowHandledChars*(msg: MSG, foco: HWND): KeyOutcome =

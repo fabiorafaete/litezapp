@@ -1,7 +1,7 @@
-## Testa a decisão de reverter uma atualização (src/updater/atualizadorapp/instalador.nim), isolada da troca
+## Testa a decisão de reverter uma atualização (src/updater/app_update/installer.nim), isolada da troca
 ## de arquivos de verdade — deveReverter é pura, então não precisa trocar .exe nenhum para testar.
 import std/unittest
-import instalador
+import installer
 
 suite "deveReverter":
   test "nova versão confirmou a tempo: não reverte":

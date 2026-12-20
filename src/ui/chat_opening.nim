@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import wppapi, audio, msgacoes, mencoes, contatos, gruporegras, grupoacoes, metaiaregras, chat_list,
+import wppapi, audio, message_tools, mentions, contact_rules, group_rules, group_actions, meta_ai_rules, chat_list,
   saved_contacts, i18n
 import chat_access, chat_header, chat_layout, chat_list_state, chat_windows, community_groups_list,
   group_state, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,

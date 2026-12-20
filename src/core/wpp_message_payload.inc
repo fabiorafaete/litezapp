@@ -107,7 +107,7 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
 
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
-  ## Quem enviou, como na prévia da lista (nomecontato.nim): "~perfil" de quem não está salvo; sem
+  ## Quem enviou, como na prévia da lista (contact_display.nim): "~perfil" de quem não está salvo; sem
   ## perfil, o número.
   var mapa = nomesJidsGlobal
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)

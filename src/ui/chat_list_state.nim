@@ -1,7 +1,7 @@
 ## The chat list: every chat, what is on screen and the current search.
 
 import winim/lean
-import contatos, chat_list
+import contact_rules, chat_list
 
 var
   chatsPrimeiraCarga* = true

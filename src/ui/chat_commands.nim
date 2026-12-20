@@ -1,7 +1,7 @@
 ## Clicks and notifications (WM_COMMAND) of the controls of the chat screen.
 
 import winim/lean
-import acessibilidade, winutil, wppapi, msgacoes, anexos, i18n
+import accessibility, winutil, wppapi, message_tools, attachments, i18n
 import chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
   chat_windows, contact_info, group_creation, link_video_player, media_playback, mention_picker, mention_state,
   message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording, pinned_messages,

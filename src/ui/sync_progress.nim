@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, segundoplano, sons, config, i18n
+import accessibility, winutil, wppapi, background, sounds, config, i18n
 import main_screens, main_window_state
 
 proc interromperEtapaJanela*() =

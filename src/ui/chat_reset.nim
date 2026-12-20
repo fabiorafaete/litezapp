@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[tables, sets]
-import winutil, wppapi, audio, msgacoes, anexos, gruporegras, status_data, status_player, chat_list, calls_tab,
+import winutil, wppapi, audio, message_tools, attachments, group_rules, status_data, status_player, chat_list, calls_tab,
   locked_chats, saved_contacts, i18n
 import chat_controls, chat_layout, chat_list_state, chat_tab_info, chat_tabs, chat_windows, group_state,
   link_video_rows, media_state, mention_state, message_rows, open_chat_state, typing_state, voice_playback,

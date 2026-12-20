@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, sets]
-import acessibilidade, wppapi, janelachamada, mencoes, novaconversa, novostatus, metaiaregras, chat_list,
+import accessibility, wppapi, call_screen_window, mentions, new_chat, new_status, meta_ai_rules, chat_list,
   saved_contacts, i18n
 import chat_list_state, group_state, open_chat_state
 
@@ -92,7 +92,7 @@ proc aoResultadoContato*(payload: string) =
   notificarResultadoContato(ok, acao, jid, nome, msgErro)
 
 proc nomeDaConversaPorId*(id: string): string =
-  ## Nome mostrado na ligação (janelachamada.nim): prioriza contato salvo; vazio = desconhecido/não salvo.
+  ## Nome mostrado na ligação (call_screen_window.nim): prioriza contato salvo; vazio = desconhecido/não salvo.
   if id.len == 0: return ""
   let salvo = findName(savedNames, id)
   if salvo.len > 0: return salvo

@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, anexos, status_data, status_sync, chat_list, calls_tab,
-  registroligacoes, linkwhatsapp, i18n
+import accessibility, winutil, wppapi, attachments, status_data, status_sync, chat_list, calls_tab,
+  call_log, whatsapp_link_dialog, i18n
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view,
   chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press,
   open_chat_state, pinned_messages

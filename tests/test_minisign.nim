@@ -1,7 +1,7 @@
-## Testa a verificação de assinatura minisign (src/updater/atualizadorapp/minisign.nim) usando um par Ed25519
-## gerado na hora via criptoffi (não depende de ter o executável `minisign` instalado para testar).
+## Testa a verificação de assinatura minisign (src/updater/app_update/minisign.nim) usando um par Ed25519
+## gerado na hora via crypto_ffi (não depende de ter o executável `minisign` instalado para testar).
 import std/[unittest, base64]
-import criptoffi
+import crypto_ffi
 import minisign
 
 proc montarChavePublicaB64(pub: string): string =

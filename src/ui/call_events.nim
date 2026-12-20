@@ -3,9 +3,9 @@
 
 import winim/lean
 import std/[atomics, strutils, times]
-import acessibilidade, call_actions, call_camera, call_participants, call_records, call_screen, call_session,
-  call_shortcuts, call_state, call_waiting_room, chamadas, i18n, registro, somdopc, sons, videochamada, wppapi
-from mencoes import pareceTelefone
+import accessibility, call_actions, call_camera, call_participants, call_records, call_screen, call_session,
+  call_shortcuts, call_state, call_waiting_room, calls, i18n, app_log, pc_sound, sounds, call_video, wppapi
+from mentions import pareceTelefone
 
 const
   REQUEST_TIMEOUT_SEC = 30.0   ## se a oferta não sair (a DLL desiste em 20 s), a janela fecha

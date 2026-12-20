@@ -2,14 +2,14 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, msgacoes, msgmenu, enquete, i18n
+import accessibility, message_tools, message_popup, poll_dialog, i18n
 import chat_layout, chat_list_open, chat_windows, contact_info, group_state, message_actions, message_rows,
   open_chat_state, pinned_messages, voice_transcripts
-from linkregras import definirConfirmarAbertura
-from dados import minhaReacaoNaMsg
+from link_rules import definirConfirmarAbertura
+from app_data import minhaReacaoNaMsg
 
 proc abrirMenuMensagem*() =
-  ## Tecla Aplicação: opções iguais ao WhatsApp (regras em msgmenu.acoesDisponiveis).
+  ## Tecla Aplicação: opções iguais ao WhatsApp (regras em message_popup.acoesDisponiveis).
   let alvos = alvosMsgs()
   if alvos.len == 0: return
   let grupo = ehGrupoId(chatAbertoId)

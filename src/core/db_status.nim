@@ -1,7 +1,7 @@
 ## Status updates received in the last 24 hours.
 
 import std/[os, strutils, sets, times]
-import dados, midia, db_open, db_sqlcipher
+import app_data, media_storage, db_open, db_sqlcipher
 
 const
   DURACAO_STATUS_SEG* = 86400'i64

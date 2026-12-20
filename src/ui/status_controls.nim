@@ -1,6 +1,6 @@
 ## Status window: handles and ids of its controls, where each one goes, and which Status has the focus.
 import winim/lean
-import winutil, videoweb, status_data
+import winutil, web_video, status_data
 
 proc setWindowThemeRaw(hwnd: HWND, pszSubAppName, pszSubIdList: pointer): clong
   {.stdcall, dynlib: "uxtheme", importc: "SetWindowTheme".}

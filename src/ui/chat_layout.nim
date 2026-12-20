@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, msgacoes, anexos, gruporegras, videoweb, i18n
+import accessibility, winutil, message_tools, attachments, group_rules, web_video, i18n
 import chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state, message_rows,
   open_chat_state
 

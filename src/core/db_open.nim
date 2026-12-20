@@ -1,7 +1,7 @@
 ## Opens, updates, closes and clears the encrypted local database.
 
 import std/[os, tables, hashes, sets, json]
-import dados, cripto, midia, i18n, db_meta, db_sqlcipher
+import app_data, db_key, media_storage, i18n, db_meta, db_sqlcipher
 
 const
   NOME_DB = "litezapp.db"

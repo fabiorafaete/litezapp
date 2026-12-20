@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, chat_list, i18n
+import accessibility, winutil, wppapi, chat_list, i18n
 import chat_header, chat_list_state, chat_list_view, chat_tab_info, chat_windows, typing_state
 
 proc aoDigitarBusca*() =

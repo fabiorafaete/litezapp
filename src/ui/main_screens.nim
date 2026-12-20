@@ -1,7 +1,7 @@
 ## The screens of the main window (loading, sign-in, QR code, number, chats, notice): layout, what is visible and the focus.
 
 import winim/lean
-import acessibilidade, winutil, menuprincipal, segundoplano, i18n, chat_controls, chat_layout, chat_windows,
+import accessibility, winutil, main_menu, background, i18n, chat_controls, chat_layout, chat_windows,
   open_chat_state, voice_playback
 import main_window_state
 

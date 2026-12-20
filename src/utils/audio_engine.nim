@@ -1,6 +1,6 @@
 ## The sound engine shared by voice messages and system sounds.
 
-import winim/lean, opusdec, audio_native
+import winim/lean, opus_decoder, audio_native
 
 var
   enginePtr*: ptr ma_engine = nil

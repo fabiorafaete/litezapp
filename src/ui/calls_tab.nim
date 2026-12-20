@@ -3,10 +3,10 @@
 
 import std/[strutils, times]
 import winim/lean
-import acessibilidade, chat_list, i18n, janelachamada, linkwhatsapp, mencoes, msgmenu, registroligacoes, telaligacao,
-  telefones, wppapi
-from banco import lerPerfisLigacao
-from chamadas import ChamadaAtiva, ParticipanteChamada, TEXTO_LIGACAO_TERMINOU, carregarPerfis, listarNomes,
+import accessibility, chat_list, i18n, call_screen_window, whatsapp_link_dialog, mentions, message_popup, call_log, call_details,
+  phone_numbers, wppapi
+from database import lerPerfisLigacao
+from calls import ChamadaAtiva, ParticipanteChamada, TEXTO_LIGACAO_TERMINOU, carregarPerfis, listarNomes,
   nomesCurtos, pessoasDaChamadaAtiva, resumirNomes
 
 type

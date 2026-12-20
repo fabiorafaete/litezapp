@@ -1,7 +1,7 @@
 ## Menus of the chat list.
 
 import winim/lean
-import convmenu, convregras, chat_list, calls_tab, registroligacoes
+import chat_menus, chat_menu_actions, chat_list, calls_tab, call_log
 import channel_screen, chat_contact, chat_list_state, chat_list_view, chat_tab_info, chat_windows,
   contact_info, group_creation, whatsapp_links_screen
 

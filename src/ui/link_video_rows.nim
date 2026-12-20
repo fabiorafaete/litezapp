@@ -2,11 +2,11 @@
 
 import winim/lean
 import std/[tables, sets]
-import msgacoes, regras_player, videoweb, titulosvideo, i18n
+import message_tools, player_rules, web_video, video_title_fetcher, i18n
 import chat_windows, media_state, open_chat_state
-from linkregras import extrairLinks
+from link_rules import extrairLinks
 from config import nil
-from banco import lerTitulosVideo
+from database import lerTitulosVideo
 
 var
   titulosLidos = initHashSet[string]()         ## endereços já procurados no banco

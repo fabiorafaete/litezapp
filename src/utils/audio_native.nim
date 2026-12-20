@@ -1,6 +1,6 @@
 ## The C side of the audio: miniaudio, WASAPI recording, Media Foundation, Opus and Vorbis.
 
-import winim/lean, opusdec
+import winim/lean, opus_decoder
 
 # The folders (-I and -L) are in config.nims.
 {.passC: "-DHAVE_CONFIG_H -DMA_NO_WEBAUDIO -DMA_NO_JACK".}

@@ -1,7 +1,7 @@
 ## What is playing or downloading in the open chat.
 
 import std/[tables, sets]
-import videoweb
+import web_video
 
 var
   msgIdAguardandoDownload* = ""

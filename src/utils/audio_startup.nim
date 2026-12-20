@@ -1,6 +1,6 @@
 ## Prepares the audio when the program opens and releases it when it closes.
 
-import winim/lean, registro, sons, opusdec, audio_devices, audio_effects, audio_engine, audio_native, audio_player,
+import winim/lean, app_log, sounds, opus_decoder, audio_devices, audio_effects, audio_engine, audio_native, audio_player,
   audio_recorder
 
 proc preaquecerMotorAudio*() =

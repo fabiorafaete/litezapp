@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, wppapi, status_data, chat_list, i18n
+import accessibility, winutil, wppapi, status_data, chat_list, i18n
 import chat_controls, chat_list_state, chat_tab_info, chat_windows
 from std/algorithm import sort
 from std/unicode import runeOffset

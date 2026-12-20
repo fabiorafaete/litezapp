@@ -1,7 +1,7 @@
-## Settings, Transcripts page. The choices themselves live in configview.nim; here are the controls.
+## Settings, Transcripts page. The choices themselves live in transcription_choices.nim; here are the controls.
 
 import winim/lean
-import acessibilidade, configview, i18n, settings_controls, winutil
+import accessibility, transcription_choices, i18n, settings_controls, winutil
 
 const
   ID_CHK_TRANSCREVER   = 800

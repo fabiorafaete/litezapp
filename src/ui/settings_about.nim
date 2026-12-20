@@ -1,7 +1,7 @@
 ## Settings, About page: version, what the program is for, update check and who makes it.
 
 import winim/lean
-import atualizadorapp, i18n, settings_controls, versao, winutil
+import app_updater, i18n, settings_controls, app_version, winutil
 
 const
   ID_BTN_VERIFICAR_AGORA = 600
@@ -67,7 +67,7 @@ proc applyTexts*() =
 
 proc handleCommand*(id, code: int) =
   if id == ID_BTN_VERIFICAR_AGORA:
-    if code == BN_CLICKED: atualizadorapp.verificarAtualizacoes(settingsWindow, true)
+    if code == BN_CLICKED: app_updater.verificarAtualizacoes(settingsWindow, true)
     return
   if id >= ID_BTN_DEV_BASE and id < ID_BTN_DEV_BASE + DESENVOLVEDORES.len and code == BN_CLICKED:
     openWithWindows(DESENVOLVEDORES[id - ID_BTN_DEV_BASE][1])

@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, winutil, wppapi, msgacoes, message_kinds, sons, transcricao, i18n
+import accessibility, winutil, wppapi, message_tools, message_kinds, sounds, transcription, i18n
 import chat_windows, group_state, link_video_rows, media_state, message_rows, open_chat_state, voice_playback
 
 const

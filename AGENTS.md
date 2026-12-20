@@ -25,7 +25,7 @@ This is an **accessible** client (NVDA, JAWS and other screen readers). Every ne
 - Have a clear name, label or description (never a control the screen reader cannot identify).
 - Have a logical focus (tab) order and full keyboard navigation. Nothing may work with the mouse only.
 - Never rely only on color or visual position to convey information (a "message in red" also needs a text or state the screen reader can read).
-- Announce relevant state changes (new message, sending status, error) by calling `falar()` from `core/acessibilidade.nim`. Do not create a parallel speech mechanism.
+- Announce relevant state changes (new message, sending status, error) by calling `falar()` from `core/accessibility.nim`. Do not create a parallel speech mechanism.
 - Be checked, mentally or for real, with a screen reader in mind before the task is considered done: "could a blind person use this with only keyboard and audio?"
 
 Any PR or commit that adds UI without this care is considered incomplete.
@@ -34,7 +34,7 @@ Any PR or commit that adds UI without this care is considered incomplete.
 
 The LiteZapp interface is in Portuguese, English and Spanish. Every new or changed text must ship in all three:
 
-- Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`ui/atalhos.nim`).
+- Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`ui/shortcuts.nim`).
 - Never leave text in a single language in a new screen or announcement.
 - When you change an existing text, change the three versions together.
 - Log-only text (`escreverLog`, `registrarEvento`) does not need translation.
@@ -51,11 +51,11 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 
 - `src/core` holds rules, data and the WhatsApp connection. It must not import from `src/ui`.
 - `src/ui` holds windows, dialogs and keyboard handling. `src/utils` holds generic helpers.
-- `src/updater/atualizadorapp` holds the app version and self-update. `tests` holds the tests.
+- `src/updater/app_update` holds the app version and self-update. `tests` holds the tests.
 - Prefer a real module (`.nim` with explicit imports and exports) to a new `.inc` file. `.inc` files share every variable of the including module.
 - In `src/core`, the prefix tells the area: `pb_` protobuf, `db_` local database, `neonize_` DLL bridge, `call_` calls,
-  `video_` link videos, `wpp_` connection. `protobuf_mini`, `banco`, `neonize_ffi`, `chamadas`, `regras_player` and
-  `mencoes` only gather their modules. Add code to the module of the subject, not to them.
+  `video_` link videos, `wpp_` connection. `protobuf_mini`, `database`, `neonize_ffi`, `calls`, `player_rules` and
+  `mentions` only gather their modules. Add code to the module of the subject, not to them.
 - Keep state in the module that owns it. Expose procs instead of exporting variables when possible.
 - Put decisions that do not need a window in a rules module, with tests.
 - Split long procs by responsibility when you work on them.

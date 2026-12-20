@@ -1,7 +1,7 @@
 ## Settings, General page: language, theme, opening and closing, notices and the shortcut that shows the window.
 
 import winim/lean
-import acessibilidade, autostart, config, emojis, i18n, segundoplano, settings_controls, tema, winutil
+import accessibility, autostart, config, emojis, i18n, background, settings_controls, theme, winutil
 
 const
   ID_CB_IDIOMA        = 200
@@ -192,7 +192,7 @@ proc handleCommand*(id, code: int) =
     if code == CBN_SELCHANGE:
       let i = SendMessageW(hwndCbTema, CB_GETCURSEL, 0, 0).int
       config.definirTema(config.Tema(i))
-      tema.recarregar()
+      theme.recarregar()
   of ID_CHK_AUTO_UPDATE:
     if code == BN_CLICKED: config.definirVerificarAtualizacoesAuto(isChecked(hwndChkAutoUpdate))
   of ID_CHK_NOTIFICACAO:
@@ -220,7 +220,7 @@ proc handleCommand*(id, code: int) =
         capturandoAtalho = false
         config.restaurarPadroes()
         if autostart.autostartAtivo(): discard autostart.definirAutostart(false)
-        tema.recarregar()
+        theme.recarregar()
         definirIdiomaEmojis(config.codigoIdioma())
         notificarIdioma()
         loadValues()
@@ -270,7 +270,7 @@ proc restore*(s: GeneralSnapshot) =
   config.definirMinimizarBandejaAoFechar(s.minimizar)
   config.definirConfirmarAntesSair(s.confirmar)
   config.definirTema(s.tema)
-  tema.recarregar()
+  theme.recarregar()
   config.definirVerificarAtualizacoesAuto(s.autoUpdate)
   config.definirMostrarNotificacaoMensagem(s.notificacao)
   capturandoAtalho = false

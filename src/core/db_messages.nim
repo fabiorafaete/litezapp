@@ -1,8 +1,8 @@
 ## Messages: reading, saving, merging, searching and deleting.
 
 import std/[strutils, tables, hashes, algorithm, sets]
-import dados, db_sqlcipher
-from nomecontato import lerNome
+import app_data, db_sqlcipher
+from contact_display import lerNome
 
 type
   LoteChat* = object

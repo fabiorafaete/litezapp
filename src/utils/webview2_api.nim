@@ -3,7 +3,7 @@
 
 import winim/lean
 import i18n
-from registro import registrarExcecao
+from app_log import registrarExcecao
 
 type
   Hr* = HRESULT

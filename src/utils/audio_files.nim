@@ -1,8 +1,8 @@
 ## Audio files: where they are kept, which format they have and how they are decoded.
 
 import std/[os, strutils]
-import winim/lean, i18n, opusdec, audio_native
-from midia import pastaCategoria, cmVoz
+import winim/lean, i18n, opus_decoder, audio_native
+from media_storage import pastaCategoria, cmVoz
 
 proc pastaCacheMidia*(): string =
   ## Áudios ficam em <dados>\media\voice (a mesma pasta da sincronização inicial).

@@ -1,7 +1,7 @@
 ## Settings, App sounds page: volumes, and each sound (on or off, and its file).
 
 import winim/lean
-import acessibilidade, i18n, settings_controls, sons, winutil
+import accessibility, i18n, settings_controls, sounds, winutil
 
 const
   # Trackbar (msctls_trackbar32): winim/lean has no commctrl.nim.
@@ -68,16 +68,16 @@ proc atualizarPainelSomSelecionado() =
   ## Reflete na checkbox lateral e no combo escondido (hwndCbArquivoSel) o som atualmente selecionado
   ## na lista — chamado sempre que a seleção muda, para o painel nunca mostrar o estado do som errado.
   let s = somSelecionado()
-  setChecked(hwndChkSomSel, sons.somAtivo(s))
-  let trocavel = sons.somEhTrocavel(s)
+  setChecked(hwndChkSomSel, sounds.somAtivo(s))
+  let trocavel = sounds.somEhTrocavel(s)
   if trocavel:
-    let arquivos = sons.listarArquivosSons()
+    let arquivos = sounds.listarArquivosSons()
     arquivosDoComboSel = @[""] & arquivos   # índice 0 = "" (volta ao arquivo padrão)
     discard SendMessageW(hwndCbArquivoSel, CB_RESETCONTENT, 0, 0)
     for item in @[textoArquivoPadrao()] & arquivos:
       var w = utf8ToWchar(item)
       discard SendMessageW(hwndCbArquivoSel, CB_ADDSTRING, 0, cast[LPARAM](w[0].addr))
-    let arquivoAtual = sons.arquivoDoSom(s)
+    let arquivoAtual = sounds.arquivoDoSom(s)
     var idx = 0
     for i, nome in arquivosDoComboSel:
       if i > 0 and nome == arquivoAtual: idx = i
@@ -107,8 +107,8 @@ proc applyTexts*() =
   atualizarPainelSomSelecionado()
 
 proc loadValues*() =
-  discard SendMessageW(hwndTrackVolGeral, TBM_SETPOS, 1.WPARAM, sons.volumeSons().LPARAM)
-  discard SendMessageW(hwndTrackVolLigacao, TBM_SETPOS, 1.WPARAM, sons.volumeLigacao().LPARAM)
+  discard SendMessageW(hwndTrackVolGeral, TBM_SETPOS, 1.WPARAM, sounds.volumeSons().LPARAM)
+  discard SendMessageW(hwndTrackVolLigacao, TBM_SETPOS, 1.WPARAM, sounds.volumeLigacao().LPARAM)
   if SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int < 0:
     discard SendMessageW(hwndListaSons, LB_SETCURSEL, 0.WPARAM, 0)
   atualizarPainelSomSelecionado()
@@ -118,8 +118,8 @@ proc hideFilePicker*() =
   if hwndCbArquivoSel != 0: discard ShowWindow(hwndCbArquivoSel, SW_HIDE)
 
 proc handleScroll*(control: HWND) =
-  if control == hwndTrackVolGeral: sons.definirVolume(SendMessageW(control, TBM_GETPOS, 0, 0).int)
-  elif control == hwndTrackVolLigacao: sons.definirVolumeLigacao(SendMessageW(control, TBM_GETPOS, 0, 0).int)
+  if control == hwndTrackVolGeral: sounds.definirVolume(SendMessageW(control, TBM_GETPOS, 0, 0).int)
+  elif control == hwndTrackVolLigacao: sounds.definirVolumeLigacao(SendMessageW(control, TBM_GETPOS, 0, 0).int)
 
 proc extraControls*(): seq[HWND] = @[hwndCbArquivoSel]   ## outside the page (see hideFilePicker), still need the font
 
@@ -132,16 +132,16 @@ proc handleCommand*(id, code: int) =
       let i = SendMessageW(hwndListaSons, LB_GETCURSEL, 0, 0).int
       if i >= 0:
         atualizarPainelSomSelecionado()
-        sons.tocarPrevia(Som(i))   # corta a prévia anterior
+        sounds.tocarPrevia(Som(i))   # corta a prévia anterior
   of ID_CHK_SOM_SEL:
     if code == BN_CLICKED:
-      sons.definirAtivo(somSelecionado(), isChecked(hwndChkSomSel))
-      if not isChecked(hwndChkSomSel): sons.pararPrevia()
+      sounds.definirAtivo(somSelecionado(), isChecked(hwndChkSomSel))
+      if not isChecked(hwndChkSomSel): sounds.pararPrevia()
   of ID_BTN_ALTERAR_SOM:
     # Tab a partir da lista chega aqui. O combo de arquivos fica escondido o resto do tempo; o botão
     # só o mostra e já abre o menu, para o usuário escolher na hora sem precisar de mais um Tab.
     if code == BN_CLICKED:
-      if sons.somEhTrocavel(somSelecionado()):
+      if sounds.somEhTrocavel(somSelecionado()):
         discard ShowWindow(hwndCbArquivoSel, SW_SHOW)
         discard SetFocus(hwndCbArquivoSel)
         discard SendMessageW(hwndCbArquivoSel, CB_SHOWDROPDOWN, TRUE.WPARAM, 0)
@@ -151,7 +151,7 @@ proc handleCommand*(id, code: int) =
     if code == CBN_SELCHANGE:
       let i = SendMessageW(hwndCbArquivoSel, CB_GETCURSEL, 0, 0).int
       if i >= 0 and i < arquivosDoComboSel.len:
-        discard sons.definirSom(somSelecionado(), arquivosDoComboSel[i])   # índice 0 = volta ao padrão
+        discard sounds.definirSom(somSelecionado(), arquivosDoComboSel[i])   # índice 0 = volta ao padrão
     elif code == CBN_CLOSEUP:
       # Dropdown fechado (com ou sem escolha nova): esconde o combo de novo e devolve o foco ao botão,
       # assim ele só aparece durante a escolha, igual um menu.
@@ -204,18 +204,18 @@ proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   result.add [hwndLblListaSons, hwndListaSons, hwndChkSomSel, hwndBtnAlterarSom]
 
 proc takeSnapshot*(): SoundsSnapshot =
-  result.volumeGeral = sons.volumeSons()
-  result.volumeLigacao = sons.volumeLigacao()
+  result.volumeGeral = sounds.volumeSons()
+  result.volumeLigacao = sounds.volumeLigacao()
   for s in Som:
-    result.active[s] = sons.somAtivo(s)
-    if sons.somEhTrocavel(s): result.file[s] = sons.arquivoDoSom(s)
+    result.active[s] = sounds.somAtivo(s)
+    if sounds.somEhTrocavel(s): result.file[s] = sounds.arquivoDoSom(s)
 
 proc restore*(s: SoundsSnapshot) =
-  sons.definirVolume(s.volumeGeral)
-  sons.definirVolumeLigacao(s.volumeLigacao)
-  let files = sons.listarArquivosSons()
+  sounds.definirVolume(s.volumeGeral)
+  sounds.definirVolumeLigacao(s.volumeLigacao)
+  let files = sounds.listarArquivosSons()
   for sound in Som:
-    sons.definirAtivo(sound, s.active[sound])
-    if sons.somEhTrocavel(sound):
-      discard sons.definirSom(sound, (if s.file[sound] in files: s.file[sound] else: ""))
+    sounds.definirAtivo(sound, s.active[sound])
+    if sounds.somEhTrocavel(sound):
+      discard sounds.definirSom(sound, (if s.file[sound] in files: s.file[sound] else: ""))
   loadValues()

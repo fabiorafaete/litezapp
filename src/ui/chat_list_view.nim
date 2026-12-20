@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables, sets, sequtils]
-import acessibilidade, winutil, wppapi, message_kinds, janelachamada, mencoes, status_data, status_sync,
+import accessibility, winutil, wppapi, message_kinds, call_screen_window, mentions, status_data, status_sync,
   chat_list, calls_tab, locked_chats, saved_contacts, i18n
 import channels_tab, chat_access, chat_controls, chat_header, chat_layout, chat_list_state, chat_tab_info,
   chat_windows, message_rows, open_chat_state

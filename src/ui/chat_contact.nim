@@ -2,14 +2,14 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, wppapi, convregras, mencoes, contatos, novaconversa, gruporegras, novogrupo, chat_list,
+import accessibility, wppapi, chat_menu_actions, mentions, contact_rules, new_chat, group_rules, new_group, chat_list,
   saved_contacts, i18n
 import chat_access, chat_list_state, chat_list_view, chat_windows, group_state, open_chat_state
 
 type ConversaAberta = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
 
 proc salvoNaAgenda(id: string): int8 =
-  ## 1 = salvo, 0 = não salvo, -1 = agenda ainda não sincronizada (convregras usa a heurística do nome).
+  ## 1 = salvo, 0 = não salvo, -1 = agenda ainda não sincronizada (chat_menu_actions usa a heurística do nome).
   if savedNames.len == 0: -1'i8
   elif findName(savedNames, id).len > 0: 1'i8
   else: 0'i8

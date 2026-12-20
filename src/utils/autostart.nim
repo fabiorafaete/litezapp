@@ -5,7 +5,7 @@
 ## fora (ex: Gerenciador de Tarefas > Inicialização), a tela de Configurações precisa refletir isso.
 import winim/lean
 import std/os
-import registro
+import app_log
 
 const
   CHAVE_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"

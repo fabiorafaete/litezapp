@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, winutil, msgacoes, mencoes, own_presence, i18n
+import accessibility, winutil, message_tools, mentions, own_presence, i18n
 import chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows, open_chat_state
 
 proc atualizarMinhaPresenca*() =

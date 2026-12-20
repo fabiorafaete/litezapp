@@ -1,7 +1,7 @@
 ## Reactions to message events that do not depend on the screen being shown: a new message arrived
 ## (sound, speech or Windows notification) and an audio file finished downloading (playback).
 import std/strutils
-import acessibilidade, chat_access, media_playback, media_state, open_chat_state, voice_playback, voice_transcripts, segundoplano, sons, config, audio, wppapi, i18n
+import accessibility, chat_access, media_playback, media_state, open_chat_state, voice_playback, voice_transcripts, background, sounds, config, audio, wppapi, i18n
 
 proc notifyNewMessage*(s: string, windowInUse: bool) =
   # chatId, grupo (1/0), nome da conversa, "remetente: texto"
@@ -17,7 +17,7 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
         return
       # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
       # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
-      # Essa opção só controla a notificação visual do Windows — o aviso falado (acessibilidade)
+      # Essa opção só controla a notificação visual do Windows — o aviso falado (accessibility)
       # sempre acontece quando ela não foi mostrada, desligada ou não.
       if windowInUse:
         falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)

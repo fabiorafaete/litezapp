@@ -1,7 +1,7 @@
 ## Keeps, restores and describes the focus of the main window.
 
 import winim/lean
-import acessibilidade, winutil, segundoplano, configview, i18n, chat_controls, chat_layout, chat_tab_info,
+import accessibility, winutil, background, transcription_choices, i18n, chat_controls, chat_layout, chat_tab_info,
   chat_windows, message_rows
 import main_screens, main_window_state
 from status_controls import statusJanelaAberta

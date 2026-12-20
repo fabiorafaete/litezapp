@@ -1,10 +1,10 @@
 ## Settings, Media storage and Playback pages: downloaded files, clearing chats, and videos from links.
 
 import winim/lean
-import acessibilidade, config, i18n, midia, settings_controls, winutil
+import accessibility, config, i18n, media_storage, settings_controls, winutil
 from attachment_rules import formatFileSize
-from convmenu import EscolhaLimparTodas, perguntarLimparTodas
-from convregras import limparTodasConversas
+from chat_menus import EscolhaLimparTodas, perguntarLimparTodas
+from chat_menu_actions import limparTodasConversas
 
 const
   ID_BTN_ABRIR_PASTA_MIDIA = 500
@@ -41,7 +41,7 @@ proc applyTexts*() =
 
 proc perguntarELimparTodas() =
   ## Age na hora, como "Limpar mídia baixada": o Cancelar das Configurações não desfaz.
-  let tamanho = midia.tamanhoMidiaBaixada()
+  let tamanho = media_storage.tamanhoMidiaBaixada()
   var escolha: EscolhaLimparTodas
   if perguntarLimparTodas(settingsWindow, (if tamanho > 0: formatFileSize(tamanho) else: ""), escolha):
     limparTodasConversas(escolha.noWhatsapp, escolha.apagarConversas, escolha.apagarMidias)
@@ -49,7 +49,7 @@ proc perguntarELimparTodas() =
 proc handleCommand*(id, code: int) =
   case id
   of ID_BTN_ABRIR_PASTA_MIDIA:
-    if code == BN_CLICKED: openWithWindows(midia.pastaMidia())
+    if code == BN_CLICKED: openWithWindows(media_storage.pastaMidia())
   of ID_BTN_LIMPAR_MIDIA:
     if code == BN_CLICKED:
       if MessageBoxW(settingsWindow,
@@ -65,7 +65,7 @@ proc handleCommand*(id, code: int) =
             "¿Continuar?"),
           t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
           MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
-        midia.apagarMidiaBaixada()
+        media_storage.apagarMidiaBaixada()
         falar(t("Mídia baixada removida.", "Downloaded media removed.", "Archivos descargados eliminados."))
   of ID_BTN_LIMPAR_TODAS:
     if code == BN_CLICKED: perguntarELimparTodas()
@@ -82,7 +82,7 @@ proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let quadroPasta = newGroup(hInst, pai, gcPastaMidia, 8, y0 + 34, GROUP_WIDTH, 110)
   hwndLblMidia = newLabel(hInst, pai, 16, y0 + 54, 500, 20)
   # Campo só de leitura: entra no Tab, então o caminho pode ser lido e copiado pelo teclado.
-  hwndEditMidia = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", midia.pastaMidia(),
+  hwndEditMidia = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", media_storage.pastaMidia(),
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL,
     16, (y0 + 76).int32, (GROUP_WIDTH - 20).int32, 26, pai, 0, hInst, nil)
   let btnAbrir = CreateWindowW("BUTTON", "", WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,

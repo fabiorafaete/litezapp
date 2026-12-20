@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, emojiview, i18n, new_status_state, newstatuscontrols, statusregras, winutil
+import accessibility, emoji_picker, i18n, new_status_state, new_status_controls, status_rules, winutil
 
 proc syncTextState*(d: NewStatusDialog) =
   if d.telaAtual != stTexto: return

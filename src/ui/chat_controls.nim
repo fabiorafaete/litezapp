@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, msgacoes, anexos, chat_list, i18n
+import accessibility, winutil, message_tools, attachments, chat_list, i18n
 import chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
 
 proc controlesChat*(): seq[HWND] =

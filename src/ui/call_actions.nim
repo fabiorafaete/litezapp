@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/times
-import acessibilidade, call_screen, call_session, call_shortcuts, call_state, chamadas, i18n, somdopc, videochamada,
+import accessibility, call_screen, call_session, call_shortcuts, call_state, calls, i18n, pc_sound, call_video,
   wppapi
 
 proc requestEnd*() =

@@ -1,6 +1,6 @@
 ## Message rows without a window: reading a record, the kind of the message and the text the screen reader speaks.
 import std/[sets, strutils, tables, unittest]
-import chat_message, config, msgstatus, separators
+import chat_message, config, message_status, separators
 
 proc record(fields: varargs[string]): string = fields.join($SEP_CAMPO)
 let noNames = initTable[string, string]()

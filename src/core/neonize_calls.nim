@@ -5,7 +5,7 @@ import std/strutils
 import i18n, neonize_dll, neonize_events
 
 template SEM_LIGACAO_NA_DLL*: string =
-  ## chamadas.nim recognizes this text by the markers "não faz ligações", "doesn't support calls" and "no hace llamadas".
+  ## calls.nim recognizes this text by the markers "não faz ligações", "doesn't support calls" and "no hace llamadas".
   t("Esta versão do Neonize não faz ligações. Atualize a DLL da pasta bin.",
     "This version of Neonize doesn't support calls. Update the DLL in the bin folder.",
     "Esta versión de Neonize no hace llamadas. Actualiza la DLL de la carpeta bin.")

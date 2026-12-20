@@ -2,9 +2,9 @@
 
 import winim/lean
 import std/[strutils, tables]
-import acessibilidade, winutil, mencoes, saved_contacts, i18n
+import accessibility, winutil, mentions, saved_contacts, i18n
 import chat_layout, chat_windows, group_state, mention_state, open_chat_state
-from telefones import formatarFoneLimpo
+from phone_numbers import formatarFoneLimpo
 
 proc definirTextoEditSilencioso*(texto: string, cursorByte: int = -1) =
   ## Atualiza o texto e o cursor de `hwndEditMsg` sem disparar reabertura acidental do seletor de `@`.
@@ -47,7 +47,7 @@ proc digitosDoParticipante*(p: ParticipanteGrupo): string =
 proc reconstruirMapaNomesChatAberto*() =
   mapaNomesChatAberto = knownNames
   for p in grupoParticipantesAberto:
-    # Menção de quem não está salvo, como o remetente no grupo: "~Perfil número" (nomecontato.nim).
+    # Menção de quem não está salvo, como o remetente no grupo: "~Perfil número" (contact_display.nim).
     var pp = p
     let push = if ehNumeroOculto(p.pushname): "" else: p.pushname
     let nm = nomeParaMostrar(identidade(p.nome, push, digitosDoParticipante(p)))

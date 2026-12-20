@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TIMEOUT_SECONDS = 600
 
 # These need a running process, audio hardware or the network, so they are run by hand.
-MANUAL = {"test_captura_compartilhada", "test_enviar_audio_chamada", "test_transcricao_online"}
+MANUAL = {"test_shared_capture", "test_send_call_audio", "test_online_transcription"}
 
 
 def run_test(source: pathlib.Path, cache: pathlib.Path) -> tuple[bool, str]:

@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import wppapi, msgstatus
+import wppapi, message_status
 import message_history, message_rows, open_chat_state
 
 proc aoSaida*(payload: string) =

@@ -3,8 +3,8 @@
 import std/[algorithm, json, os, sets, strutils, tables]
 import i18n, status_host
 from std/times import epochTime
-from dados import dirDados
-from banco import DURACAO_STATUS_SEG
+from app_data import dirDados
+from database import DURACAO_STATUS_SEG
 
 const
   NOME_AUTOR_GENERICO = "Contato"   ## i18n-ok: compared with the name the core sends; autor de Status de quem não se sabe nome nem número (igual ao do serviço)

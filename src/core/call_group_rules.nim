@@ -3,7 +3,7 @@
 import std/[strutils, algorithm, unicode, tables]
 import i18n, call_model, call_texts
 
-# Chamada em grupo: lista "Participantes da ligação" (janelachamada.nim; eventos group/pmute da DLL)
+# Chamada em grupo: lista "Participantes da ligação" (call_screen_window.nim; eventos group/pmute da DLL)
 const
   TEMPO_MAX_CONVITE_SEG* = 60.0   ## convidado que não aparece na lista do servidor nesse tempo: "não atendeu"
   LIMITE_CHAMADA_GRUPO* = 32      ## pessoas numa chamada em grupo, contando você (connected-limit do servidor)
@@ -99,7 +99,7 @@ proc marcarMao*(v: var seq[ParticipanteChamada], i: int, levantada: bool): bool 
 
 var
   perfisNaChamada: Table[string, string]   ## chaveJid -> nome que a pessoa definiu (informado pela DLL)
-  aoNovoPerfil*: proc(chave, nome: string) {.nimcall.}   ## nome novo ou mudado: guardar no banco (janelachamada)
+  aoNovoPerfil*: proc(chave, nome: string) {.nimcall.}   ## nome novo ou mudado: guardar no banco (call_screen_window)
 
 proc lembrarPerfil*(id, pn, perfil: string) =
   ## Guarda o nome que a pessoa definiu (perfil, ou o digitado por quem entra pelo navegador): a aba Ligações e

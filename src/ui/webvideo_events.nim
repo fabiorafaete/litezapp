@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import regras_player, webvideo_page, webvideo_state, webview2_api
+import player_rules, webvideo_page, webvideo_state, webview2_api
 
 const
   AFTER_ERROR_WAIT_MS = 2_000

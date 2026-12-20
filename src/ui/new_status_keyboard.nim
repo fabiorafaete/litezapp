@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, i18n, new_status_media, new_status_posting, new_status_privacy, new_status_state,
-  new_status_text, new_status_voice, newstatuscontrols, winutil
+import accessibility, i18n, new_status_media, new_status_posting, new_status_privacy, new_status_state,
+  new_status_text, new_status_voice, new_status_controls, winutil
 
 type
   KeyPress = object

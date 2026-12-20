@@ -1,7 +1,7 @@
 ## Names of mentioned people, and how they are read.
 
 import std/[strutils, tables, sets, unicode]
-import telefones, i18n, contact_ids, mention_model
+import phone_numbers, i18n, contact_ids, mention_model
 
 # Resolução de JIDs e Formatação Acessível (sem `@` repetido, agrupamento, citações limpas)
 proc adicionarMapaNomes*(mapa: var Table[string, string], jid, nome: string) =

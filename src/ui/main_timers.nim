@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import acessibilidade, winutil, audio, transcricao, i18n, status_player, status_reply, chat_search,
+import accessibility, winutil, audio, transcription, i18n, status_player, status_reply, chat_search,
   voice_playback
 import main_window_state, notice_screen
 

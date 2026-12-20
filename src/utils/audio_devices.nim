@@ -1,6 +1,6 @@
 ## Choice of speaker and microphone, microphone test and warning when one is unplugged.
 
-import winim/lean, acessibilidade, config, i18n, opusdec, audio_effects, audio_engine, audio_native, audio_recorder
+import winim/lean, accessibility, config, i18n, opus_decoder, audio_effects, audio_engine, audio_native, audio_recorder
 
 const
   MAX_DISPOSITIVOS = 32

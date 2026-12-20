@@ -1,7 +1,7 @@
 ## Plays voice messages and other audio: pause, position, speed and volume.
 
 import std/[os, strutils, base64]
-import winim/lean, winutil, registro, config, i18n, opusdec, audio_engine, audio_files, audio_native
+import winim/lean, winutil, app_log, config, i18n, opus_decoder, audio_engine, audio_files, audio_native
 
 var
   tocando* = false

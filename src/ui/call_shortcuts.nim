@@ -1,9 +1,9 @@
 ## Shortcuts of the call that work from any program. They exist only while the call needs them:
 ## Alt A answers, Alt R declines or ends, Control Shift D is the microphone. When another program already
-## owns one of them, the next option of ATALHOS_GLOBAIS (core/chamadas.nim) is used.
+## owns one of them, the next option of ATALHOS_GLOBAIS (core/calls.nim) is used.
 
 import winim/lean
-import call_state, chamadas, somdopc, videochamada
+import call_state, calls, pc_sound, call_video
 
 var
   registeredOption: array[AcaoAtalho, int]      ## índice do conjunto de atalho globais registeredOption; -1 = nenhum
