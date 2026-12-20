@@ -44,6 +44,9 @@ when defined(release):
   #
   # Núcleos para o LTO: no Windows o -flto=auto cai para modo serial (sem jobserver do make).
   let nucleos = (if getEnv("NUMBER_OF_PROCESSORS") != "": getEnv("NUMBER_OF_PROCESSORS") else: "4")
+  # GCC runs the parts of the LTO at the same time through "make". In MinGW it is called mingw32-make, and without
+  # this GCC does them one by one.
+  if getEnv("MAKE") == "" and findExe("make") == "" and findExe("mingw32-make") != "": putEnv("MAKE", "mingw32-make")
   # LTO de verdade: precisa estar na compilação E no link (antes só estava no link e não fazia nada).
   # -flto=N: usa todos os núcleos no link. -fno-fat-lto-objects: .o só com bytecode LTO (build mais rápido).
   # -fno-semantic-interposition: o GCC pode fazer inline entre funções do próprio exe (seguro em .exe).
