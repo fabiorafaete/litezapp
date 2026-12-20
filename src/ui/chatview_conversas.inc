@@ -115,7 +115,7 @@ proc listaInserirEm(lista: HWND, i: int, texto: string) =
 
 var
   ultimaAbaFiltro = -1
-  ultimaChaveLista = -1
+  ultimaChaveLista = TAB_CHATS * 10 + FILTER_ALL   # where the program starts: -1 kept the search on the first tab change
 
 proc selectedRowId(): string =
   ## Id of the selected row: a chat, a contact, a call or the row of the locked chats.

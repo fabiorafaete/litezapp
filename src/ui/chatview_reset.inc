@@ -55,7 +55,7 @@ proc limparEstadoChat*() =
   buscaIds.setLen(0)
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
   marcarFiltro(FILTER_ALL)
-  ultimaChaveLista = -1
+  ultimaChaveLista = chaveListaAtual()
   setWinText(hwndEditBusca, "")
   msgsAtuais.setLen(0)
   linhaMsg.setLen(0)

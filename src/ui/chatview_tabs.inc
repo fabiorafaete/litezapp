@@ -17,7 +17,7 @@ proc chaveListaAtual(): int =
 
 proc limparBuscaAoTrocarAba(chaveNova: int) =
   ## A pesquisa vale só para a guia e o filtro em que foi digitada: ao trocar, o campo é apagado.
-  if ultimaChaveLista < 0 or chaveNova == ultimaChaveLista: return
+  if chaveNova == ultimaChaveLista: return
   if hwndEditBusca == 0 or getWinText(hwndEditBusca).len == 0: return
   buscaIds.setLen(0)
   buscaAnunciar = false
