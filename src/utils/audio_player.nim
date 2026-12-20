@@ -151,7 +151,7 @@ proc formatarTempo(seg: float): string =
 proc textoPosicaoAudio*(): string =
   var p, d: float
   if not posicaoAudio(p, d): return ""
-  if d > 0: formatarTempo(p) & " de " & formatarTempo(d) else: formatarTempo(p)
+  if d > 0: formatarTempo(p) & t(" de ", " of ", " de ") & formatarTempo(d) else: formatarTempo(p)
 
 proc buscarRelativo*(deltaSeg: float): int =
   if not tocando: return -1
