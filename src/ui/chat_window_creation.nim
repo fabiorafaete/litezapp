@@ -58,6 +58,9 @@ proc createChatControls*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndRadGroups = CreateWindowW("BUTTON", t("Grupos", "Groups", "Grupos"),
     WS_CHILD or BS_AUTORADIOBUTTON,
     0, 0, 0, 0, pai, cast[HMENU](ID_RAD_GROUPS), hInst, nil)
+  hwndRadCommunities = CreateWindowW("BUTTON", t("Comunidades", "Communities", "Comunidades"),
+    WS_CHILD or BS_AUTORADIOBUTTON,
+    0, 0, 0, 0, pai, cast[HMENU](ID_RAD_COMMUNITIES), hInst, nil)
   discard SendMessageW(hwndRadAll, BM_SETCHECK, BST_CHECKED.WPARAM, 0)
   hwndBtnNewStatus = CreateWindowW("BUTTON", t("Novo status", "New status", "Nuevo estado"),
     WS_CHILD or WS_TABSTOP or WS_GROUP or BS_PUSHBUTTON,

@@ -6,7 +6,7 @@ import accessibility, winutil, message_tools, attachments, chat_list, i18n
 import chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
 
 proc chatScreenControls*(): seq[HWND] =
-  result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
+  result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
              hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
   result.add ctlItens
   result.add ctlRemover
@@ -53,12 +53,13 @@ proc messagePanelControls*(): seq[HWND] =
   result.add ctlRemover
 
 proc isFilterButton*(h: HWND): bool =
-  h != 0 and h in [hwndRadAll, hwndRadUnread, hwndRadGroups]
+  h != 0 and h in [hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities]
 
 proc focusCheckedFilter*() =
   let alvo =
     if filterIndex() == FILTER_UNREAD: hwndRadUnread
     elif filterIndex() == FILTER_GROUPS: hwndRadGroups
+    elif filterIndex() == FILTER_COMMUNITIES: hwndRadCommunities
     else: hwndRadAll
   if alvo != 0: discard SetFocus(alvo)
 
@@ -67,6 +68,7 @@ proc checkFilter*(indice: int) =
   discard SendMessageW(hwndRadAll, BM_SETCHECK, (if indice == FILTER_ALL: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
   discard SendMessageW(hwndRadUnread, BM_SETCHECK, (if indice == FILTER_UNREAD: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
   discard SendMessageW(hwndRadGroups, BM_SETCHECK, (if indice == FILTER_GROUPS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadCommunities, BM_SETCHECK, (if indice == FILTER_COMMUNITIES: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
 
 proc setSearchLabel*(texto: string) =
   ## Chamado a cada tecla da pesquisa: só mexe no nome do campo quando ele muda de verdade.
@@ -90,7 +92,7 @@ proc activeChatControls*(): seq[HWND] =
   ## Tab: Mais opções -> pesquisa -> guias -> filtros (só em Conversas) -> lista -> painel da conversa.
   result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs]
   if onChatsTab():
-    result.add @[hwndRadAll, hwndRadUnread, hwndRadGroups]
+    result.add @[hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities]
   let botaoAba = tabActionButton()
   if botaoAba != 0: result.add botaoAba
   result.add hwndChatHeader

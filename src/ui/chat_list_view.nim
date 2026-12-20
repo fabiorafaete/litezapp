@@ -152,7 +152,7 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
   # Coming from another tab, a chat that is not in this one does not decide the position.
   if tabChanged and selected notin ids: selected = ""
   let pos = rowToSelect(ids, selected, SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int)
-  showChatRows(ids, texts, pos, emptyListText(tab, chats.len > 0, view.query.len > 0), selected.len == 0)
+  showChatRows(ids, texts, pos, emptyListText(tab, filter, chats.len > 0, view.query.len > 0), selected.len == 0)
 
 proc rowTextNow(c: Chat, withCommunity = true): string =
   let preview = limparMencoesNoTexto(displayPreview(c.lastText), knownNames, myContacts)
@@ -194,7 +194,7 @@ proc chatCountText*(): string =
   let tab = tabIndex()
   if tab == TAB_STATUS: return statusCountText()
   if tab == TAB_CHANNELS: return channelCountText()
-  countText(tab, visibleChats, searchContacts.len, getWinText(hwndEditSearch).strip().len > 0)
+  countText(tab, (if tab == TAB_CHATS: filterIndex() else: FILTER_ALL), visibleChats, searchContacts.len, getWinText(hwndEditSearch).strip().len > 0)
 
 proc prepareUnreadReading*() =
   ## Atalho que traz a janela. Com uma conversa aberta que tem não lidas, entra nela na linha que diz quantas

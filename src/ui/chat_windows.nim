@@ -24,6 +24,7 @@ const
   ID_RAD_ALL* = 235   # filtro Todas (botão de opção)
   ID_RAD_UNREAD* = 236
   ID_RAD_GROUPS* = 237
+  ID_RAD_COMMUNITIES* = 230
   ID_BTN_CALL* = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
   ID_BTN_INFO* = 214   # nome no alto da conversa: abre os dados do contato ou do grupo
   ID_BTN_PC_AUDIO* = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
@@ -64,7 +65,7 @@ var
   hwndAdminsOnlyNotice*: HWND   ## no lugar do campo de escrever, quando só admins enviam (somente leitura, focável)
   hwndLblSearch*, hwndEditSearch*, hwndTabs*: HWND
   hwndFilterGroup*: HWND   ## quadro "Filtros" em volta dos botões de opção
-  hwndRadAll*, hwndRadUnread*, hwndRadGroups*: HWND   ## filtros da guia Conversas (um marcado)
+  hwndRadAll*, hwndRadUnread*, hwndRadGroups*, hwndRadCommunities*: HWND   ## filtros da guia Conversas (um marcado)
   hwndBtnListOptions*: HWND
   hwndBtnNewStatus*: HWND   ## só na guia Status, entre as guias e a lista
   hwndBtnCreateLink*: HWND    ## só na guia Ligações, entre as guias e a lista

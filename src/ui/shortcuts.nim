@@ -15,15 +15,15 @@ F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
 CONVERSAS E MENSAGENS
-Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Comunidades, Ligações e Canais). Nas configurações, troca a categoria.
-Ctrl+1 a Ctrl+6 — Vai direto à lista de uma guia, na mesma ordem. Ctrl+1 abre Conversas no filtro marcado.
+Ctrl+Tab / Ctrl+Shift+Tab — Com o foco nas guias, nos filtros ou na lista, avança ou volta a guia (Conversas, Arquivadas, Status, Ligações e Canais). Nas configurações, troca a categoria.
+Ctrl+1 a Ctrl+5 — Vai direto à lista de uma guia, na mesma ordem. Ctrl+1 abre Conversas no filtro marcado.
 Alt+1 — Vai para a lista da guia atual, como a de conversas.
 Alt+2 — Vai para a mensagem mais recente da conversa aberta.
 Guia Canais — Enter abre o canal como uma conversa: as postagens na lista, a mais nova embaixo. Tecla Aplicação numa postagem copia, abre o link ou reage. Mais opções (Alt+M) mostra os dados do canal, as notificações e deixar de seguir. A última linha segue um canal pelo link. F5 atualiza.
 Contatos na conversa — Anexar, Contato envia um ou mais contatos: Espaço marca, Enter envia. Numa mensagem de contato, tecla Aplicação: Conversar ou Adicionar.
 Mensagens agendadas — Aparece no menu Anexar só enquanto houver alguma pendente. De 10 minutos a 14 dias à frente, o WhatsApp envia mesmo com o computador desligado; fora disso, o LiteZapp precisa estar aberto.
 Enquetes — Anexar, Enquete cria uma (pergunta, de 2 a 12 opções e se aceita várias respostas). Numa mensagem de enquete, tecla Aplicação, Abrir enquete: setas passam pelas opções com os votos, Espaço ou Enter vota ou tira o voto, e Ver quem votou lista os nomes. Só contam os votos que chegam com o LiteZapp aberto.
-Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas ou Grupos). As setas trocam o filtro.
+Filtros (guia Conversas) — Tab cai no filtro marcado (Todas, Não lidas, Grupos ou Comunidades). As setas trocam o filtro.
 Alt+letra — Aciona o botão ou vai para o campo com aquela letra sublinhada. O leitor de tela diz a letra ao passar pelo controle. Nos menus, basta a letra.
 Ctrl+F — Pesquisa conversas e contatos (fora do campo de mensagem). Seta para baixo vai aos resultados; seta para cima na primeira linha volta à pesquisa.
 Enter — Abre a conversa selecionada; na mensagem, envia o texto.
@@ -50,7 +50,7 @@ Alt+Shift+Q — Numa resposta, vai para a mensagem respondida (também na tecla 
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
-Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e outros) — Toca ou pausa o vídeo na própria conversa. Shift+Enter abre o link no navegador. Precisa estar ligado em Configurações, categoria Reprodução.
+Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e outros) — Toca ou pausa o vídeo na própria conversa. Shift+Enter abre o link no navegador. Precisa estar ligado em Configurações, categoria Mídia.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
 Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
@@ -68,8 +68,9 @@ Enter ou Espaço em Mais opções — Abre o menu da conversa (Esc fecha).
 Alt+M — Abre Mais opções da conversa aberta, de qualquer ponto da conversa.
 Ctrl+I — Abre Dados do contato ou Dados do grupo da conversa aberta.
 
-COMUNIDADES (GUIA COMUNIDADES — CTRL+4)
-Enter numa comunidade — Abre a tela da comunidade; Tab passa pelas partes: Comunidade, Grupos de que você participa, Grupos para participar e Opções.
+COMUNIDADES (FILTRO COMUNIDADES, NA GUIA CONVERSAS)
+Enter numa comunidade — Abre os avisos dela, com a lista dos grupos.
+Ctrl+I ou Enter no nome da comunidade — Abre Dados da comunidade; Tab passa pelas partes: Informação, Grupos de que você participa, Grupos para participar, Membros e Opções.
 Enter em Avisos ou num grupo de que participa — Abre a conversa.
 Enter num grupo para participar — Pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
 Opções — Sair da comunidade; para admin também Convidar membros, Adicionar grupos existentes e editar nome e descrição.
@@ -128,15 +129,15 @@ F5 — Refreshes chats (on the chat screen).
 Esc — Goes back to the chat list or cancels the current action.
 
 CHATS AND MESSAGES
-Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Communities, Calls, and Channels). In settings, it changes the category.
-Ctrl+1 to Ctrl+6 — Goes straight to the list of a tab, in the same order. Ctrl+1 opens Chats with the selected filter.
+Ctrl+Tab / Ctrl+Shift+Tab — With focus on the tabs, filters, or list, moves to the next or previous tab (Chats, Archived, Status, Calls, and Channels). In settings, it changes the category.
+Ctrl+1 to Ctrl+5 — Goes straight to the list of a tab, in the same order. Ctrl+1 opens Chats with the selected filter.
 Alt+1 — Goes to the list of the current tab, such as the chat list.
 Alt+2 — Goes to the latest message of the open chat.
 Channels tab — Enter opens the channel like a chat: the posts in the list, newest at the bottom. Applications key on a post copies, opens the link, or reacts. More options (Alt+M) shows the channel details, notifications, and unfollow. The last line follows a channel by link. F5 refreshes.
 Contacts in a chat — Attach, Contact sends one or more contacts: Space selects, Enter sends. On a contact message, Applications key: Message or Add.
 Scheduled messages — Appears in the Attach menu only while at least one is pending. From 10 minutes to 14 days ahead, WhatsApp sends it even with the computer off; otherwise LiteZapp must be open.
 Polls — Attach, Poll creates one (question, 2 to 12 options, and whether it accepts several answers). On a poll message, Applications key, Open poll: arrows move through the options with their votes, Space or Enter votes or removes the vote, and See who voted lists the names. Only votes that arrive while LiteZapp is open are counted.
-Filters (Chats tab) — Tab lands on the selected filter (All, Unread, or Groups). The arrows change the filter.
+Filters (Chats tab) — Tab lands on the selected filter (All, Unread, Groups, or Communities). The arrows change the filter.
 Alt+letter — Activates the button or goes to the field with that underlined letter. The screen reader says the letter on each control. In menus, the letter alone is enough.
 Ctrl+F — Searches chats and contacts (outside the message field). Down arrow goes to the results; up arrow on the first line returns to the search.
 Enter — Opens the selected chat; on a message, sends the text.
@@ -162,7 +163,7 @@ Alt+R — Replies to the selected message. The message stays selected in the lis
 Alt+Shift+Q — On a reply, goes to the quoted message (also in the Application key menu).
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
-Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and others) — Plays or pauses the video in the chat itself. Shift+Enter opens the link in the browser. Has to be turned on in Settings, Playback category.
+Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and others) — Plays or pauses the video in the chat itself. Shift+Enter opens the link in the browser. Has to be turned on in Settings, Media category.
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio or video.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or video.
 Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio message that is playing.
@@ -180,8 +181,9 @@ Enter or Space on More options — Opens the chat menu (Esc closes).
 Alt+M — Opens More options for the open chat, from anywhere in the chat.
 Ctrl+I — Opens Contact info or Group info for the open chat.
 
-COMMUNITIES (COMMUNITIES TAB — CTRL+4)
-Enter on a community — Opens the community screen; Tab moves through the parts: Community, Groups you are in, Groups to join, and Options.
+COMMUNITIES (COMMUNITIES FILTER, IN THE CHATS TAB)
+Enter on a community — Opens its announcements, with the list of groups.
+Ctrl+I or Enter on the community name — Opens Community info; Tab moves through the parts: Information, Groups you are in, Groups to join, Members, and Options.
 Enter on Announcements or a group you are in — Opens the chat.
 Enter on a group to join — Asks to join (open group: you join; with approval: the request goes to the admins).
 Options — Leave the community; for an admin also Invite members, Add existing groups, and edit the name and description.
@@ -240,15 +242,15 @@ F5 — Actualiza los chats (en la pantalla de chats).
 Esc — Vuelve a la lista de chats o cancela la acción actual.
 
 CHATS Y MENSAJES
-Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Comunidades, Llamadas y Canales). En ajustes, cambia la categoría.
-Ctrl+1 a Ctrl+6 — Va directo a la lista de una pestaña, en el mismo orden. Ctrl+1 abre Chats con el filtro marcado.
+Ctrl+Tab / Ctrl+Shift+Tab — Con el foco en las pestañas, los filtros o la lista, avanza o retrocede de pestaña (Chats, Archivados, Estados, Llamadas y Canales). En ajustes, cambia la categoría.
+Ctrl+1 a Ctrl+5 — Va directo a la lista de una pestaña, en el mismo orden. Ctrl+1 abre Chats con el filtro marcado.
 Alt+1 — Va a la lista de la pestaña actual, como la de chats.
 Alt+2 — Va al mensaje más reciente del chat abierto.
 Pestaña Canales — Enter abre el canal como un chat: las publicaciones en la lista, la más nueva abajo. Tecla Aplicaciones en una publicación copia, abre el enlace o reacciona. Más opciones (Alt+M) muestra los datos del canal, las notificaciones y dejar de seguir. La última línea sigue un canal por enlace. F5 actualiza.
 Contactos en el chat — Adjuntar, Contacto envía uno o más contactos: Espacio marca, Intro envía. En un mensaje de contacto, tecla Aplicaciones: Enviar mensaje o Añadir.
 Mensajes programados — Aparece en el menú Adjuntar solo mientras haya alguno pendiente. De 10 minutos a 14 días de antelación, WhatsApp lo envía aunque la computadora esté apagada; si no, LiteZapp debe estar abierto.
 Encuestas — Adjuntar, Encuesta crea una (pregunta, de 2 a 12 opciones y si acepta varias respuestas). En un mensaje de encuesta, tecla Aplicaciones, Abrir encuesta: las flechas recorren las opciones con sus votos, Espacio o Intro vota o quita el voto, y Ver quién votó lista los nombres. Solo cuentan los votos que llegan con LiteZapp abierto.
-Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas o Grupos). Las flechas cambian el filtro.
+Filtros (pestaña Chats) — Tab cae en el filtro marcado (Todas, No leídas, Grupos o Comunidades). Las flechas cambian el filtro.
 Alt+letra — Activa el botón o va al campo con esa letra subrayada. El lector de pantalla dice la letra en cada control. En los menús, basta la letra.
 Ctrl+F — Busca chats y contactos (fuera del campo de mensaje). Flecha abajo va a los resultados; flecha arriba en la primera línea vuelve a la búsqueda.
 Enter — Abre el chat seleccionado; en el mensaje, envía el texto.
@@ -274,7 +276,7 @@ Alt+R — Responde el mensaje seleccionado. El mensaje sigue seleccionado en la 
 Alt+Shift+Q — En una respuesta, va al mensaje respondido (también en la tecla Aplicación).
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
-Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y otros) — Reproduce o pausa el video en el propio chat. Shift+Enter abre el enlace en el navegador. Hay que activarlo en Ajustes, categoría Reproducción.
+Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y otros) — Reproduce o pausa el video en el propio chat. Shift+Enter abre el enlace en el navegador. Hay que activarlo en Ajustes, categoría Multimedia.
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio o video.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio o video.
 Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del mensaje de audio en reproducción.
@@ -292,8 +294,9 @@ Enter o Espacio en Más opciones — Abre el menú del chat (Esc cierra).
 Alt+M — Abre Más opciones del chat abierto, desde cualquier punto del chat.
 Ctrl+I — Abre Datos del contacto o Datos del grupo del chat abierto.
 
-COMUNIDADES (PESTAÑA COMUNIDADES — CTRL+4)
-Enter en una comunidad — Abre la pantalla de la comunidad; Tab pasa por las partes: Comunidad, Grupos en los que participas, Grupos para unirte y Opciones.
+COMUNIDADES (FILTRO COMUNIDADES, EN LA PESTAÑA CHATS)
+Enter en una comunidad — Abre sus avisos, con la lista de los grupos.
+Ctrl+I o Enter en el nombre de la comunidad — Abre Datos de la comunidad; Tab pasa por las partes: Información, Grupos en los que participas, Grupos para unirte, Miembros y Opciones.
 Enter en Avisos o en un grupo en el que participas — Abre el chat.
 Enter en un grupo para unirte — Pide entrar (grupo abierto: entras; con aprobación: la solicitud va a los admins).
 Opciones — Salir de la comunidad; para un admin también Invitar miembros, Añadir grupos existentes y editar nombre y descripción.

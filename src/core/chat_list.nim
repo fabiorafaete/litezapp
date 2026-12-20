@@ -8,15 +8,15 @@ const
   TAB_CHATS* = 0
   TAB_ARCHIVED* = 1
   TAB_STATUS* = 2
-  TAB_COMMUNITIES* = 3
-  TAB_CALLS* = 4
-  TAB_CHANNELS* = 5
-  TAB_TOTAL* = 6
+  TAB_CALLS* = 3
+  TAB_CHANNELS* = 4
+  TAB_TOTAL* = 5
 
   FILTER_ALL* = 0
   FILTER_UNREAD* = 1
   FILTER_GROUPS* = 2
-  FILTER_TOTAL* = 3
+  FILTER_COMMUNITIES* = 3
+  FILTER_TOTAL* = 4
 
   # Rows that are not a position in the chat list.
   ROW_NO_CHAT* = -1        ## Calls tab: the row is a call (its id says which one)
@@ -155,11 +155,11 @@ proc belongsToView(c: Chat, view: ChatListView): bool =
   if view.tab == TAB_ARCHIVED: return c.archived
   if c.archived and view.query.len == 0: return false   # archived ones: own tab, or the search
   case view.tab
-  of TAB_COMMUNITIES: c.communityKind == COMMUNITY_ANNOUNCEMENTS   # one row per community
   of TAB_CHATS:
     case view.filter
     of FILTER_UNREAD: c.unread != 0
     of FILTER_GROUPS: c.isGroup
+    of FILTER_COMMUNITIES: c.communityKind == COMMUNITY_ANNOUNCEMENTS   # one row per community
     else: true
   else: true
 
@@ -174,8 +174,8 @@ proc contactsWithoutChat(chats: openArray[Chat], saved: openArray[ItemContatoUi]
     if query in normalizarTextoBusca(c.nomeCompleto) or (digits.len >= 3 and digits in c.digitos): result.add c
 
 proc visibleRows*(chats: openArray[Chat], saved: openArray[ItemContatoUi], view: ChatListView): VisibleRows =
-  ## Rows of the Chats, Archived and Communities tabs, in list order. The other tabs build their own rows.
-  if view.tab notin [TAB_CHATS, TAB_ARCHIVED, TAB_COMMUNITIES]: return
+  ## Rows of the Chats and Archived tabs, in list order. The other tabs build their own rows.
+  if view.tab notin [TAB_CHATS, TAB_ARCHIVED]: return
   let allChats = view.tab == TAB_CHATS and view.filter == FILTER_ALL
   # Way into (or out of) the locked chats, always first, as in WhatsApp.
   if view.lockedMode: result.rows.add ROW_LOCKED_EXIT
@@ -217,7 +217,7 @@ proc unreadTotal*(chats: openArray[Chat], now: int64): int =
     if c.archived or c.locked or c.mutedUntil == -1 or c.mutedUntil > now: continue
     result += max(0, c.unread)
 
-proc countText*(tab: int, rows: openArray[int], contactCount: int, searching: bool): string =
+proc countText*(tab, filter: int, rows: openArray[int], contactCount: int, searching: bool): string =
   ## "120 chats." The rows that lead to the locked chats are not chats.
   var n = -contactCount
   for r in rows:
@@ -228,17 +228,20 @@ proc countText*(tab: int, rows: openArray[int], contactCount: int, searching: bo
       if contactCount == 1: t("1 contato sem conversa", "1 contact with no chat", "1 contacto sin chat")
       else: $contactCount & t(" contatos sem conversa", " contacts with no chat", " contactos sin chat")
     return chatsText & t(" e ", " and ", " y ") & contactsText & "."
+  if tab == TAB_CHATS and filter == FILTER_COMMUNITIES:
+    return if n == 0 and searching: t("Nenhuma comunidade encontrada.", "No communities found.", "Ninguna comunidad encontrada.")
+           elif n == 0: t("Nenhuma comunidade.", "No communities.", "Ninguna comunidad.")
+           elif n == 1: t("1 comunidade.", "1 community.", "1 comunidad.")
+           else: $n & t(" comunidades.", " communities.", " comunidades.")
+  if tab == TAB_CHATS and n == 0 and not searching:
+    if filter == FILTER_UNREAD: return t("Nenhuma conversa não lida.", "No unread chats.", "Ningún chat sin leer.")
+    if filter == FILTER_GROUPS: return t("Nenhum grupo.", "No groups.", "Ningún grupo.")
   case tab
   of TAB_CALLS:
     if n == 0 and searching: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada.")
     elif n == 0: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
     elif n == 1: t("1 ligação.", "1 call.", "1 llamada.")
     else: $n & t(" ligações.", " calls.", " llamadas.")
-  of TAB_COMMUNITIES:
-    if n == 0 and searching: t("Nenhuma comunidade encontrada.", "No communities found.", "Ninguna comunidad encontrada.")
-    elif n == 0: t("Nenhuma comunidade.", "No communities.", "Ninguna comunidad.")
-    elif n == 1: t("1 comunidade.", "1 community.", "1 comunidad.")
-    else: $n & t(" comunidades.", " communities.", " comunidades.")
   else:
     if n == 0 and tab == TAB_ARCHIVED and not searching:
       t("Nenhuma conversa arquivada.", "No archived chats.", "Ningún chat archivado.")
@@ -246,9 +249,8 @@ proc countText*(tab: int, rows: openArray[int], contactCount: int, searching: bo
     elif n == 1: t("1 conversa.", "1 chat.", "1 chat.")
     else: $n & t(" conversas.", " chats.", " chats.")
 
-proc emptyListText*(tab: int, hasChats, searching: bool): string =
+proc emptyListText*(tab, filter: int, hasChats, searching: bool): string =
   ## The only row of an empty list: a screen reader says "unknown" in a list without rows.
-  if tab == TAB_CALLS: countText(TAB_CALLS, [], 0, searching)
+  if tab == TAB_CALLS: countText(tab, filter, [], 0, searching)
   elif not hasChats: t("Carregando...", "Loading...", "Cargando...")
-  elif searching: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
-  else: t("Nenhuma conversa nesta aba.", "No chats on this tab.", "Ningún chat en esta pestaña.")
+  else: countText(tab, filter, [], 0, searching)

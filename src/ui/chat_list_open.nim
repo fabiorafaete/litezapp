@@ -5,7 +5,7 @@ import std/strutils
 import accessibility, wppapi, message_tools, contact_rules, new_chat, status_data, status_window, chat_list,
   calls_tab, saved_contacts, i18n
 import channel_posts, chat_access, chat_list_state, chat_list_view, chat_opening, chat_tab_info, chat_windows,
-  group_creation, open_chat_state
+  open_chat_state
 
 proc openSelectedChat*() =
   let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
@@ -29,9 +29,6 @@ proc openSelectedChat*() =
     return
   if idx == ROW_NO_CHAT:
     if linha < chatRowIds.len: openCall(hwndChatParent, hwndChatList, chatRowIds[linha])
-    return
-  if idx < chats.len and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_COMMUNITIES:
-    openCommunityScreen(idx)
     return
   if idx >= chats.len:
     let k = idx - chats.len

@@ -43,16 +43,19 @@ proc layoutChatScreen*(w, h: int) =
   if hwndFilterGroup != 0:
     discard ShowWindow(hwndFilterGroup, if naGuiaConv: SW_SHOW else: SW_HIDE)
     if naGuiaConv: mover(hwndFilterGroup, 0, altBusca + altGuia, lw, altFiltro)
-  for i, hb in [hwndRadAll, hwndRadUnread, hwndRadGroups]:
+  # Each filter as wide as its name needs, in percent.
+  var filterX = 0
+  for (hb, percent) in [(hwndRadAll, 18), (hwndRadUnread, 25), (hwndRadGroups, 22), (hwndRadCommunities, 35)]:
     if hb == 0: continue
     discard ShowWindow(hb, if naGuiaConv: SW_SHOW else: SW_HIDE)
     discard EnableWindow(hb, if naGuiaConv: TRUE else: FALSE)
     if naGuiaConv:
-      let larg = if i == 2: lw - largFiltro * 2 else: largFiltro
-      mover(hb, largFiltro * i, altBusca + altGuia + 18, larg, altFiltro - 22)
+      let larg = lw * percent div 100
+      mover(hb, filterX, altBusca + altGuia + 18, larg, altFiltro - 22)
+      filterX += larg
   # HWND_TOP punha os filtros na frente das guias na ordem do Tab. Ficam logo depois da guia.
   if naGuiaConv and hwndTabs != 0:
-    for hb in [hwndRadGroups, hwndRadUnread, hwndRadAll]:
+    for hb in [hwndRadCommunities, hwndRadGroups, hwndRadUnread, hwndRadAll]:
       if hb != 0: discard SetWindowPos(hb, hwndTabs, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE)
   let naAbaLigacoes = callsTabActive()
   if hwndBtnNewStatus != 0:

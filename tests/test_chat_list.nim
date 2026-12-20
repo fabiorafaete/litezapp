@@ -78,7 +78,7 @@ suite "What each tab shows":
     check rowsOf(TAB_CHATS, FILTER_UNREAD).rows == @[0]
     check rowsOf(TAB_CHATS, FILTER_GROUPS).rows == @[1, 4]
     check rowsOf(TAB_ARCHIVED).rows == @[2]
-    check rowsOf(TAB_COMMUNITIES).rows == @[4]
+    check rowsOf(TAB_CHATS, FILTER_COMMUNITIES).rows == @[4]
 
   test "search: archived chats and contacts show, locked ones never do":
     let found = rowsOf(TAB_CHATS, query = "ant")
@@ -117,12 +117,20 @@ suite "Count":
   setup: idiomaUi = idPt.ord
 
   test "the rows of the locked chats are not chats":
-    check countText(TAB_CHATS, [ROW_LOCKED_ENTRY, 0, 1], 0, false) == "2 conversas."
-    check countText(TAB_CHATS, [ROW_LOCKED_EXIT, 3], 0, false) == "1 conversa."
+    check countText(TAB_CHATS, FILTER_ALL, [ROW_LOCKED_ENTRY, 0, 1], 0, false) == "2 conversas."
+    check countText(TAB_CHATS, FILTER_ALL, [ROW_LOCKED_EXIT, 3], 0, false) == "1 conversa."
+
+  test "each filter says what is missing":
+    check countText(TAB_CHATS, FILTER_COMMUNITIES, [4, 7], 0, false) == "2 comunidades."
+    check emptyListText(TAB_CHATS, FILTER_COMMUNITIES, hasChats = true, searching = false) == "Nenhuma comunidade."
+    check emptyListText(TAB_CHATS, FILTER_COMMUNITIES, hasChats = true, searching = true) == "Nenhuma comunidade encontrada."
+    check emptyListText(TAB_CHATS, FILTER_UNREAD, hasChats = true, searching = false) == "Nenhuma conversa não lida."
+    check emptyListText(TAB_CHATS, FILTER_GROUPS, hasChats = true, searching = false) == "Nenhum grupo."
+    check emptyListText(TAB_CHATS, FILTER_UNREAD, hasChats = true, searching = true) == "Nenhuma conversa encontrada."
 
   test "contacts apart, calls and empty tabs":
-    check countText(TAB_CHATS, [0, 5, 6], 2, true) == "1 conversa e 2 contatos sem conversa."
-    check countText(TAB_CALLS, [ROW_NO_CHAT], 0, false) == "1 ligação."
-    check countText(TAB_ARCHIVED, [], 0, false) == "Nenhuma conversa arquivada."
-    check emptyListText(TAB_CHATS, hasChats = false, searching = false) == "Carregando..."
-    check emptyListText(TAB_CALLS, hasChats = false, searching = true) == "Nenhuma ligação encontrada."
+    check countText(TAB_CHATS, FILTER_ALL, [0, 5, 6], 2, true) == "1 conversa e 2 contatos sem conversa."
+    check countText(TAB_CALLS, FILTER_ALL, [ROW_NO_CHAT], 0, false) == "1 ligação."
+    check countText(TAB_ARCHIVED, FILTER_ALL, [], 0, false) == "Nenhuma conversa arquivada."
+    check emptyListText(TAB_CHATS, FILTER_ALL, hasChats = false, searching = false) == "Carregando..."
+    check emptyListText(TAB_CALLS, FILTER_ALL, hasChats = false, searching = true) == "Nenhuma ligação encontrada."

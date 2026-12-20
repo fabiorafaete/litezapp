@@ -8,14 +8,14 @@ proc tabNames*(): array[TAB_TOTAL, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
    t("Status", "Status", "Estados"),
-   t("Comunidades", "Communities", "Comunidades"),
    t("Ligações", "Calls", "Llamadas"),
    t("Canais", "Channels", "Canales")]
 
 proc filterNames*(): array[FILTER_TOTAL, string] =
   [t("Todas", "All", "Todas"),
    t("Não lidas", "Unread", "No leídas"),
-   t("Grupos", "Groups", "Grupos")]
+   t("Grupos", "Groups", "Grupos"),
+   t("Comunidades", "Communities", "Comunidades")]
 
 proc channelsTabActive*(): bool =
   hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_CHANNELS
@@ -30,6 +30,8 @@ proc filterIndex*(): int =
     FILTER_UNREAD
   elif hwndRadGroups != 0 and SendMessageW(hwndRadGroups, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
     FILTER_GROUPS
+  elif hwndRadCommunities != 0 and SendMessageW(hwndRadCommunities, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
+    FILTER_COMMUNITIES
   else:
     FILTER_ALL
 
@@ -46,7 +48,6 @@ proc currentSearchLabel*(): string =
   case tabIndex()
   of TAB_STATUS: t("Pesquisar nos status", "Search status", "Buscar en estados")
   of TAB_CALLS: t("Pesquisar ligações", "Search calls", "Buscar llamadas")
-  of TAB_COMMUNITIES: t("Pesquisar comunidades", "Search communities", "Buscar comunidades")
   of TAB_ARCHIVED: t("Pesquisar conversas arquivadas", "Search archived chats", "Buscar chats archivados")
   of TAB_CHANNELS: t("Pesquisar canais", "Search channels", "Buscar canales")
   else: t("Pesquisar conversas", "Search chats", "Buscar chats")

@@ -108,8 +108,8 @@ proc applyFilterSelection*(anunciarSempre: bool) =
   requestListAnnouncement(anunciarSempre)
 
 proc selectTabByIndex*(idx: int, focoAtual: HWND = 0, irParaLista = false) =
-  ## Seleciona uma guia (Ctrl+1..Ctrl+6) e anuncia a guia, o filtro marcado (em Conversas) e a contagem.
-  ## irParaLista (Ctrl+1..Ctrl+6): o foco sempre cai na lista. Sem ele (Ctrl+Tab), nas guias, na pesquisa ou
+  ## Seleciona uma guia (Ctrl+1..Ctrl+5) e anuncia a guia, o filtro marcado (em Conversas) e a contagem.
+  ## irParaLista (Ctrl+1..Ctrl+5): o foco sempre cai na lista. Sem ele (Ctrl+Tab), nas guias, na pesquisa ou
   ## no filtro que continua na tela o foco fica onde está.
   if hwndTabs == 0 or idx < 0 or idx >= TAB_TOTAL: return
   discard SendMessageW(hwndTabs, TABM_SET_SEL, idx.WPARAM, 0)
@@ -124,7 +124,7 @@ proc selectTabByIndex*(idx: int, focoAtual: HWND = 0, irParaLista = false) =
     discard SetFocus(hwndChatList)
 
 proc handleChatNotify*(lParam: LPARAM): bool =
-  ## WM_NOTIFY: troca de guia ou de filtro (Todas / Não lidas / Grupos).
+  ## WM_NOTIFY: troca de guia ou de filtro (Todas / Não lidas / Grupos / Comunidades).
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
   if cast[int32](nm.code) != TABN_CHANGED: return false

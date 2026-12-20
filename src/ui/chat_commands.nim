@@ -130,7 +130,7 @@ proc handleChatCommand*(id, code: int): bool =
   of ID_BTN_CREATE_LINK:
     openCreateLink()
     return true
-  of ID_RAD_ALL, ID_RAD_UNREAD, ID_RAD_GROUPS:
+  of ID_RAD_ALL, ID_RAD_UNREAD, ID_RAD_GROUPS, ID_RAD_COMMUNITIES:
     if code == BN_CLICKED: applyFilterSelection(anunciarSempre = false)
     return true
   of ID_BTN_PLAY:
