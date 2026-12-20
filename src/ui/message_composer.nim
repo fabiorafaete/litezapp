@@ -169,7 +169,7 @@ proc chooseAttachmentFromMenu*() =
   let hMenu = CreatePopupMenu()
   AppendMenuW(hMenu, MF_STRING, 2001, t("&Foto ou vídeo", "&Photo or video", "&Foto o video"))
   AppendMenuW(hMenu, MF_STRING, 2002, t("&Documento", "&Document", "&Documento"))
-  AppendMenuW(hMenu, MF_STRING, 2003, t("&Áudio", "&Audio", "&Audio"))
+  AppendMenuW(hMenu, MF_STRING, 2003, t("Á&udio", "&Audio", "&Audio"))
   AppendMenuW(hMenu, MF_STRING, 2004, t("&Qualquer arquivo", "&Any file", "&Cualquier archivo"))
   AppendMenuW(hMenu, MF_STRING, 2008, t("&Contato", "&Contact", "Co&ntacto"))
   AppendMenuW(hMenu, MF_STRING, 2005, t("&Enquete", "P&oll", "&Encuesta"))
