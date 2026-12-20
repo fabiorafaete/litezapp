@@ -6,9 +6,6 @@ import std/os
 for pasta in ["src/ui", "src/core", "src/updater", "src/updater/app_update", "src/utils"]:
   switch("path", thisDir() / pasta)
 
-# Habilita TLS/OpenSSL em todas as compilações (atualizações e download de modelos HTTPS)
-switch("define", "ssl")
-
 # 2) Cabeçalhos em C (miniaudio.h, opus.h, config.h) usados por audio.nim e opus_decoder.nim.
 let utils = thisDir() / "src" / "utils"
 for sub in ["", "opus", "opus/include", "opus/celt", "opus/silk", "opus/src"]:

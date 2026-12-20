@@ -4,8 +4,7 @@ import std/[base64, strutils]
 import crypto_ffi
 
 const
-  ## Cole aqui o conteúdo de minisign.pub gerado com `minisign -G` (chave PÚBLICA — não é segredo).
-  ## Formato esperado (uma linha, texto base64 após "untrusted comment:"): "RWQ...."
+  ## Public key made by `go run tools/release_sign.go keygen` (see docs/updates.md). It is not a secret.
   CHAVE_PUBLICA_MINISIGN* = ""
 
 proc decodificarChavePublica(linhaBase64: string): string =
@@ -46,5 +45,5 @@ proc verificarAssinaturaMinisign*(mensagem: string, conteudoSig: string, chavePu
     ## "Ed": Ed25519 puro sobre os bytes da mensagem.
     verificarEd25519(chavePub, mensagem, assinatura)
   else:
-    ## "ED": pré-hash SHA512 — não usado pelo minisign por padrão; não suportado aqui.
+    ## "ED": the prehashed format that recent minisign versions write. tools/release_sign.go writes "Ed".
     false

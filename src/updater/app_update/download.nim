@@ -1,121 +1,106 @@
-## Baixa e verifica os assets de uma release: primeiro o SHA256SUMS + sua assinatura minisign,
-## só depois o binário — e só o usa se o hash local bater com o valor assinado.
-## Nunca executa nada baixado antes da verificação completa (ver installer.nim).
-import std/[httpclient, os, strutils, atomics]
-import app_log
-import crypto_ffi
-import minisign
-import i18n
+## Downloads the files of a new version. The signed list is checked first, and each file only counts when its hash is
+## the one in the list. Nothing downloaded runs or replaces anything here (see installer.nim).
+import std/[atomics, os]
+import app_log, crypto_ffi, github, i18n, minisign, update_manifest, win_http
 
 type
-  FaseDownload* = enum fdBaixando, fdVerificandoAssinatura, fdVerificandoHash
-  CallbackProgresso* = proc(fase: FaseDownload, baixado, total: int64) {.gcsafe.}
+  DownloadPhase* = enum dpDownloading, dpChecking
+  OnPhase* = proc(phase: DownloadPhase, received, total: int64) {.gcsafe.}
 
-  ResultadoDownload* = object
-    ok*: bool
-    caminhoArquivo*: string   ## válido só se ok=true; arquivo temporário já verificado
-    erro*: string             ## mensagem clara para mostrar/falar ao usuário quando ok=false
+  DownloadedUpdate* = object
+    ok*, canceled*: bool
+    files*: seq[tuple[source, target: string]]   ## checked; target is relative to the folder of the app
+    error*: string                               ## for the user, when not ok and not canceled
 
-proc pastaTemp(): string =
-  result = getAppDir() / "atualizacoes_tmp"
-  if not dirExists(result): createDir(result)
+proc stagingFolder*(appFolder: string): string = appFolder / "atualizacoes_tmp"
 
-proc apagarSeExistir(caminho: string) =
+proc assetNamed(release: ReleaseInfo, name: string): ReleaseAsset =
+  for a in release.assets:
+    if a.name == name: return a
+
+proc changedFiles*(manifest: Manifest, appFolder, appName: string): seq[ManifestFile] =
+  ## Files that are missing or different on this computer. The program goes last: while it is the old one, an
+  ## interrupted update can still be undone.
+  var program: seq[ManifestFile]
+  for f in manifest.files:
+    let path = appFolder / (if f.path == APP_FILE: appName else: f.path)
+    if fileExists(path) and sha256ArquivoHex(path) == f.hash: continue
+    if f.path == APP_FILE: program.add f else: result.add f
+  result.add program
+
+proc smallFile(release: ReleaseInfo, name: string): string =
+  let asset = assetNamed(release, name)
+  if asset.url.len == 0: raise newException(IOError, name & " is not in the release")
+  let answer = httpRequest("GET", asset.url)
+  if answer.status != 200: raise newException(IOError, name & ": HTTP " & $answer.status)
+  answer.body
+
+proc removeFolder(path: string) =
+  try: removeDir(path)
+  except CatchableError: discard
+
+proc downloadUpdate*(release: ReleaseInfo, appFolder, appName: string, onPhase: OnPhase, canceled: ptr Atomic[bool],
+                     publicKey = CHAVE_PUBLICA_MINISIGN): DownloadedUpdate =
+  proc refuse(log, error: string): DownloadedUpdate =
+    escreverLog("UPDATE " & release.version & ": " & log)
+    DownloadedUpdate(error: error)
+
+  var list, signature: string
   try:
-    if fileExists(caminho): removeFile(caminho)
-  except Exception: discard
-
-proc baixarTexto(cliente: HttpClient, url: string): string =
-  ## Pequeno (SHA256SUMS / .minisig): cabe inteiro na memória.
-  cliente.getContent(url)
-
-proc baixarArquivoComProgresso(cliente: HttpClient, url, destino: string,
-                                aoProgredir: CallbackProgresso,
-                                cancelamentoPedido: ptr Atomic[bool]): bool =
-  cliente.onProgressChanged =
-    proc(total, baixado, velocidade: BiggestInt) {.gcsafe.} =
-      {.cast(gcsafe).}:
-        if cancelamentoPedido != nil and cancelamentoPedido[].load:
-          try: cliente.close()
-          except Exception: discard
-          return
-        if aoProgredir != nil:
-          try: aoProgredir(fdBaixando, baixado.int64, total.int64)
-          except Exception: discard
-  try:
-    cliente.downloadFile(url, destino)
-    result = true
-  except Exception:
-    result = false
-
-proc extrairHashEsperado(conteudoSums, nomeArquivo: string): string =
-  ## Formato "sha256sum  nome-do-arquivo" (uma linha por asset), igual ao `sha256sum` do coreutils.
-  for linha in conteudoSums.splitLines():
-    let l = linha.strip()
-    if l.len == 0: continue
-    let partes = l.splitWhitespace()
-    if partes.len >= 2 and partes[^1].strip(chars = {'*'}) == nomeArquivo:
-      return partes[0].toLowerAscii()
-  ""
-
-proc baixarEVerificar*(urlSums, urlAssinatura, urlBinario, nomeBinario: string,
-                        aoProgredir: CallbackProgresso = nil,
-                        cancelamentoPedido: ptr Atomic[bool] = nil): ResultadoDownload =
-  var cliente = newHttpClient(timeout = 30_000, userAgent = "LiteZapp-Updater")
-  defer: cliente.close()
-
-  var sums, assinatura: string
-  try:
-    sums = baixarTexto(cliente, urlSums)
-    assinatura = baixarTexto(cliente, urlAssinatura)
-  except Exception as e:
-    escreverLog("Atualização: falha ao baixar SHA256SUMS/assinatura: " & e.msg)
-    return ResultadoDownload(ok: false, erro: t("Não foi possível baixar as informações de verificação. Tente novamente mais tarde.",
+    list = smallFile(release, "SHA256SUMS")
+    signature = smallFile(release, "SHA256SUMS.minisig")
+  except CatchableError as e:
+    return refuse(e.msg, t("Não foi possível baixar as informações de verificação. Tente novamente mais tarde.",
       "Couldn't download the verification info. Try again later.",
       "No se pudo descargar la información de verificación. Inténtalo más tarde."))
 
-  if aoProgredir != nil:
-    try: aoProgredir(fdVerificandoAssinatura, 0, 0)
-    except Exception: discard
-  if minisign.CHAVE_PUBLICA_MINISIGN.len == 0 or not criptoDisponivel():
-    escreverLog("Atualização: verificação de assinatura indisponível (sem chave pública ou sem libcrypto).")
-    return ResultadoDownload(ok: false, erro: t("Não foi possível verificar a segurança da atualização. Atualização cancelada.",
-      "Couldn't verify the update security. Update cancelled.",
-      "No se pudo comprobar la seguridad de la actualización. Actualización cancelada."))
-  if not verificarAssinaturaMinisign(sums, assinatura, minisign.CHAVE_PUBLICA_MINISIGN):
-    escreverLog("Atualização: assinatura do SHA256SUMS é inválida.")
-    return ResultadoDownload(ok: false, erro: t("A assinatura do arquivo de verificação é inválida. Atualização cancelada por segurança.",
-      "The verification file signature is invalid. Update cancelled for safety.",
-      "La firma del archivo de verificación no es válida. Actualización cancelada por seguridad."))
+  onPhase(dpChecking, 0, 0)
+  let manifest = parseManifest(list)
+  if not verificarAssinaturaMinisign(list, signature, publicKey) or manifest.version != release.version or
+     manifest.files.len == 0:
+    return refuse("the signature or the version of SHA256SUMS is wrong",
+      t("A assinatura da atualização é inválida. Atualização cancelada por segurança.",
+        "The update signature is invalid. Update cancelled for safety.",
+        "La firma de la actualización no es válida. Actualización cancelada por seguridad."))
 
-  let hashEsperado = extrairHashEsperado(sums, nomeBinario)
-  if hashEsperado.len == 0:
-    escreverLog("Atualização: " & nomeBinario & " não está listado no SHA256SUMS.")
-    return ResultadoDownload(ok: false, erro: t("O arquivo da atualização não foi encontrado na lista verificada. Atualização cancelada.",
-      "The update file was not in the verified list. Update cancelled.",
-      "El archivo de la actualización no está en la lista verificada. Actualización cancelada."))
+  let wanted = changedFiles(manifest, appFolder, appName)
+  var total = 0'i64
+  for f in wanted: total += assetNamed(release, assetName(f.path)).size
 
-  let destino = pastaTemp() / (nomeBinario & ".tmp")
-  apagarSeExistir(destino)
-  if not baixarArquivoComProgresso(cliente, urlBinario, destino, aoProgredir, cancelamentoPedido):
-    apagarSeExistir(destino)
-    if cancelamentoPedido != nil and cancelamentoPedido[].load:
-      return ResultadoDownload(ok: false, erro: "CANCELADO")
-    escreverLog("Atualização: falha de rede ao baixar " & nomeBinario)
-    return ResultadoDownload(ok: false, erro: t("A conexão caiu durante o download. Tente novamente mais tarde.",
-      "The connection dropped during the download. Try again later.",
-      "Se cayó la conexión durante la descarga. Inténtalo más tarde."))
+  let staging = stagingFolder(appFolder)
+  try:
+    removeDir(staging)
+    createDir(staging)
+  except CatchableError as e:
+    return refuse(e.msg, t("Não foi possível gravar na pasta do LiteZapp. Nada foi alterado.",
+      "Couldn't write to the LiteZapp folder. Nothing was changed.",
+      "No se pudo escribir en la carpeta de LiteZapp. No se cambió nada."))
 
-  if aoProgredir != nil:
-    try: aoProgredir(fdVerificandoHash, 0, 0)
-    except Exception: discard
-  let hashReal = sha256ArquivoHex(destino)
-  if hashReal.len == 0 or hashReal != hashEsperado:
-    apagarSeExistir(destino)
-    escreverLog("Atualização: hash de " & nomeBinario & " não corresponde ao SHA256SUMS (esperado " &
-                hashEsperado & ", obtido " & hashReal & ").")
-    return ResultadoDownload(ok: false, erro: t("O arquivo baixado não corresponde ao esperado (hash diferente). Atualização cancelada por segurança.",
-      "The downloaded file doesn't match (different hash). Update cancelled for safety.",
-      "El archivo descargado no coincide (hash distinto). Actualización cancelada por seguridad."))
-
-  ResultadoDownload(ok: true, caminhoArquivo: destino, erro: "")
+  var before = 0'i64
+  for f in wanted:
+    let asset = assetNamed(release, assetName(f.path))
+    let path = staging / assetName(f.path)
+    let start = before
+    try:
+      if asset.url.len == 0: raise newException(IOError, "not in the release")
+      downloadTo(asset.url, path,
+        onProgress = (proc(received, size: int64) {.gcsafe.} = onPhase(dpDownloading, start + received, total)),
+        canceled = (proc(): bool {.gcsafe.} = canceled[].load))
+    except CatchableError as e:
+      removeFolder(staging)
+      if canceled[].load: return DownloadedUpdate(canceled: true)
+      return refuse(f.path & ": " & e.msg, t("O download não terminou. Tente novamente mais tarde.",
+        "The download didn't finish. Try again later.",
+        "La descarga no terminó. Inténtalo más tarde."))
+    before += asset.size
+    if sha256ArquivoHex(path) != f.hash:
+      removeFolder(staging)
+      return refuse(f.path & ": wrong hash",
+        t("Um arquivo baixado não é o esperado. Atualização cancelada por segurança.",
+          "A downloaded file isn't the expected one. Update cancelled for safety.",
+          "Un archivo descargado no es el esperado. Actualización cancelada por seguridad."))
+    result.files.add (path, if f.path == APP_FILE: appName else: f.path)
+  if canceled[].load:
+    removeFolder(staging)
+    return DownloadedUpdate(canceled: true)
+  result.ok = true

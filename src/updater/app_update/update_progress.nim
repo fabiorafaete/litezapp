@@ -22,6 +22,7 @@ var
 initLock(lockFila)
 
 proc definirJanelaProgresso*(h: HWND) =
+  ## The main window: the only one that speaks the progress.
   hwndDestino = h
 
 proc intervaloFalaConfigurado*(): int =
@@ -39,6 +40,9 @@ proc intervaloFalaConfigurado*(): int =
     return 10
 
 
+proc wakeWindow*() =
+  if hwndDestino != 0: discard PostMessageW(hwndDestino, WM_LZ_ATUALIZACAO, 0, 0)
+
 proc enviarProgresso*(texto: string, falar: bool) =
   acquire(lockFila)
   try:
@@ -49,8 +53,7 @@ proc enviarProgresso*(texto: string, falar: bool) =
     inc filaCnt
   finally:
     release(lockFila)
-  if hwndDestino != 0:
-    discard PostMessageW(hwndDestino, WM_LZ_ATUALIZACAO, 0, 0)
+  wakeWindow()
 
 proc proximoProgresso*(texto: var string, falar: var bool): bool =
   acquire(lockFila)

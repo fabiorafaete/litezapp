@@ -1,78 +1,78 @@
+# Builds, signs and publishes a version. Runs when a tag such as v1.2.0 or v1.2.0-alpha.1 is pushed.
+# See docs/updates.md.
 name: Release
 
 on:
   push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
 
 jobs:
-  build-and-publish:
+  release:
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Instalar Nim
-        uses: jiro4989/setup-nim-action@v2
+      - name: Check that the tag and every file have the same version
+        shell: bash
+        run: python tools/make_release.py check "$GITHUB_REF_NAME"
+
+      - uses: jiro4989/setup-nim-action@v2
         with:
           nim-version: "2.4.2"
 
-      - name: Instalar dependências (winim)
-        run: nimble install -y
-
-      - name: Verificar que a tag corresponde a VERSAO_APP
-        shell: bash
-        run: |
-          tag="${GITHUB_REF_NAME#v}"
-          versao=$(grep -oP '(?<=VERSAO_APP\* = ")[^"]+' src/updater/app_update/app_version.nim)
-          echo "Tag: $tag — VERSAO_APP: $versao"
-          if [ "$tag" != "$versao" ]; then
-            echo "A tag v$tag não corresponde a VERSAO_APP (\"$versao\") em src/updater/app_update/app_version.nim."
-            exit 1
-          fi
-
-      - name: Compilar o LiteZapp (release)
-        run: nim c -d:release -o:LiteZapp.exe src/main.nim
-
-      - name: Montar a pasta da release
-        shell: bash
-        run: |
-          mkdir -p release
-          cp LiteZapp.exe release/
-          # Cópia com o nome antigo: o atualizador das versões anteriores procura o ativo "main.exe".
-          cp LiteZapp.exe release/main.exe
-          # As DLLs não vão na release do app: ficam no pacote litezapp-bin.zip da release bin-dlls.
-          # O autoatualizador só troca o executável (verificado pelo SHA256SUMS assinado).
-
-      - name: Gerar SHA256SUMS
-        shell: bash
-        working-directory: release
-        run: |
-          sha256sum * > SHA256SUMS
-          # (sha256sum não entra nos hashes de si mesmo; refaz sem o próprio arquivo se já existir)
-
-      - name: Assinar SHA256SUMS com minisign
-        shell: bash
-        working-directory: release
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-        run: |
-          curl -L -o minisign.zip https://github.com/jedisct1/minisign/releases/latest/download/minisign-win64.zip
-          unzip -j minisign.zip -d .
-          echo "$MINISIGN_SECRET_KEY" > minisign.key
-          if [ -n "$MINISIGN_PASSWORD" ]; then
-            echo "$MINISIGN_PASSWORD" | ./minisign.exe -S -s minisign.key -m SHA256SUMS
-          else
-            printf "\n" | ./minisign.exe -S -s minisign.key -m SHA256SUMS
-          fi
-          rm -f minisign.key minisign.exe minisign.zip
-
-      - name: Publicar assets na Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/setup-go@v5
         with:
-          files: |
-            release/LiteZapp.exe
-            release/main.exe
-            release/SHA256SUMS
-            release/SHA256SUMS.minisig
+          go-version: "1.27"
+          cache-dependency-path: neonize-src/**/go.sum
+
+      - name: Install Nim packages
+        run: nimble install -y --depsOnly
+
+      - name: Download the DLLs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download bin-dlls --pattern litezapp-bin.zip --dir "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/dlls" bin
+          unzip -q "$RUNNER_TEMP/litezapp-bin.zip" -d "$RUNNER_TEMP/dlls"
+          find "$RUNNER_TEMP/dlls" -name '*.dll' -exec cp {} bin/ \;
+
+      # From the source of this tag, so the program and its DLL always match.
+      - name: Build the Neonize DLL
+        shell: cmd
+        run: neonize-src\build_dll.bat
+
+      - name: Check translations
+        run: python tools/check_translations.py
+
+      - name: Tests
+        run: python tools/run_tests.py
+
+      - name: Build LiteZapp
+        run: nim c -d:release --hints:off src/main.nim
+
+      - name: Gather the files
+        run: python tools/make_release.py pack dist
+
+      - name: Sign
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: go run tools/release_sign.go sign dist/SHA256SUMS
+
+      # A draft until every file is there: the app must never find half a release.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--draft --generate-notes --title "LiteZapp ${GITHUB_REF_NAME#v}")
+          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${options[@]}"
+          gh release upload "$GITHUB_REF_NAME" dist/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false

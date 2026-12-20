@@ -1,20 +1,11 @@
-## Fachada pública do módulo de autoatualização do LiteZapp — separado do resto do programa.
-## main.nim só chama estas procs e trata o WM_LZ_ATUALIZACAO (ver update_progress.nim) e EV_PRONTO.
+## Checks for updates and installs them, in a thread of its own. The window calls these procs and handles
+## WM_LZ_ATUALIZACAO (update_progress.nim).
 import std/[os, strutils, options, atomics]
 import winim/lean
-import app_log
-import github
-import download
-import installer
-from minisign import CHAVE_PUBLICA_MINISIGN
-import update_progress
+import app_log, app_version, config, download, github, i18n, installer, minisign, semver, update_progress
 
 export update_progress
 export installer
-export github
-
-import app_version as versaoApp
-import i18n
 
 const
   DONO_REPO = "fabiorafaete"
@@ -55,125 +46,101 @@ proc marcarVersaoPulada(v: string) =
   try: writeFile(getAppDir() / ARQ_VERSAO_PULADA, v)
   except Exception: discard
 
-proc nomeAtivoBinario(): string = "LiteZapp.exe"
-const NOME_ATIVO_ANTIGO = "main.exe"   ## releases antigas só tinham o executável com este nome
-proc nomeAtivoSums(): string = "SHA256SUMS"
-proc nomeAtivoAssinatura(): string = "SHA256SUMS.minisig"
-
-proc urlDoAtivo(release: github.ReleaseInfo, nome: string): string =
-  for a in release.ativos:
-    if a.nome == nome: return a.urlDownload
-  ""
-
-proc executarFluxo(manual: bool) =
+proc reportDownload(phase: DownloadPhase, received, total: int64) {.gcsafe.} =
   {.cast(gcsafe).}:
-    if atualizacaoEmAndamentoFlag.exchange(true):
-      return   # já havia uma verificação/atualização em andamento
+    case phase
+    of dpDownloading:
+      if total <= 0: return
+      let detail = $(received div 1_000_000) & t(" de ", " of ", " de ") & $(total div 1_000_000) & " MB"
+      update_progress.reportarPercentual(t("Baixando atualização", "Downloading update", "Descargando actualización"),
+                                         int(received * 100 div total), detail)
+    of dpChecking:
+      update_progress.reportarFase(t("Verificando segurança da atualização", "Checking the update security",
+                                     "Comprobando la seguridad de la actualización"))
+
+proc upToDateText(channel: ReleaseChannel): string =
+  if channel == rcStable and isPreRelease(VERSAO_APP):
+    t("Ainda não há uma versão estável mais nova que a sua, que é uma versão alfa.",
+      "There is no stable version newer than yours yet, which is an alpha version.",
+      "Todavía no hay una versión estable más nueva que la tuya, que es una versión alfa.")
+  else:
+    t("Você já está na versão mais recente do LiteZapp.", "You already have the latest LiteZapp version.",
+      "Ya tienes la versión más reciente de LiteZapp.")
+
+proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
+  proc answer(text: string) =
+    if manual: update_progress.enviarProgresso(text, true)
+
+  if manual:
+    update_progress.enviarProgresso(t("Verificando atualizações", "Checking for updates", "Buscando actualizaciones"), true)
+  let releases = fetchReleases(DONO_REPO, NOME_REPO)
+  if releases.isNone:
+    answer(t("Não foi possível verificar atualizações agora. Tente novamente mais tarde.",
+      "Couldn't check for updates now. Try again later.",
+      "No se pudo buscar actualizaciones ahora. Inténtalo más tarde."))
+    return
+  let newest = newestRelease(releases.get(), channel)
+  if newest.isNone or not isNewer(VERSAO_APP, newest.get().version):
+    answer(upToDateText(channel))
+    return
+  let release = newest.get()
+
+  if CHAVE_PUBLICA_MINISIGN.len == 0:
+    # Without the public key no download can be verified, so it would always be refused at the end.
+    escreverLog("UPDATE: " & release.version & " is available, but this program has no public key.")
+    answer(t("Há uma versão nova, ", "There is a new version, ", "Hay una versión nueva, ") & release.version &
+      t(", mas esta cópia não consegue se atualizar sozinha. Baixe pela página do LiteZapp no GitHub.",
+        ", but this copy can't update itself. Download it from the LiteZapp page on GitHub.",
+        ", pero esta copia no puede actualizarse sola. Descárgala de la página de LiteZapp en GitHub."))
+    return
+  if not manual and release.version == versaoPulada(): return
+  if perguntarCb == nil: return
+  case perguntarCb(hwndAtual, VERSAO_APP, release.version, release.notes)
+  of ruLembrarDepois: return
+  of ruPularVersao:
+    marcarVersaoPulada(release.version)
+    return
+  of ruAtualizarAgora: discard
+
+  cancelamentoPedidoFlag.store(false)   # an Esc from before the question does not count
+  let update = downloadUpdate(release, appFolder(), appName(), reportDownload, addr cancelamentoPedidoFlag)
+  if not update.ok:
+    update_progress.enviarProgresso(
+      if update.canceled: t("Atualização cancelada.", "Update cancelled.", "Actualización cancelada.")
+      else: update.error, true)
+    return
+  update_progress.enviarProgresso(t("Instalando. O LiteZapp vai fechar e abrir de novo.",
+    "Installing. LiteZapp will close and open again.",
+    "Instalando. LiteZapp se cerrará y se abrirá de nuevo."), true)
+  let problem = installAndStart(update.files)
+  if problem.len > 0:
+    update_progress.enviarProgresso(problem, true)
+    return
+  # The new version is open and waits for this one to close.
+  pedidoFechamentoFlag.store(true)
+  update_progress.wakeWindow()
+
+proc executarFluxo(manual: bool, channel: ReleaseChannel) =
+  {.cast(gcsafe).}:
+    if atualizacaoEmAndamentoFlag.exchange(true): return
     cancelamentoPedidoFlag.store(false)
+    try: checkAndInstall(manual, channel)
+    except CatchableError: registrarExcecao("UPDATE: unexpected failure")
+    finally: atualizacaoEmAndamentoFlag.store(false)
 
-    try:
-      update_progress.reportarFase(t("Verificando atualizações", "Checking for updates", "Buscando actualizaciones"))
-      let releaseOpt = github.buscarUltimoRelease(DONO_REPO, NOME_REPO)
-      if releaseOpt.isNone:
-        if manual:
-          update_progress.enviarProgresso(t("Não foi possível verificar atualizações agora. Tente novamente mais tarde.",
-            "Couldn't check for updates now. Try again later.",
-            "No se pudo buscar actualizaciones ahora. Inténtalo más tarde."), true)
-        return
-      let release = releaseOpt.get()
+type UpdateCheck = tuple[manual: bool, channel: ReleaseChannel]
 
-      if not github.haNovaVersao(versaoApp.VERSAO_APP, release):
-        if manual:
-          update_progress.enviarProgresso(t("Você já está na versão mais recente do LiteZapp.",
-            "You already have the latest LiteZapp version.",
-            "Ya tienes la versión más reciente de LiteZapp."), true)
-        return
+proc updateThreadMain(check: UpdateCheck) {.thread.} =
+  executarFluxo(check.manual, check.channel)
 
-      if CHAVE_PUBLICA_MINISIGN.len == 0:
-        # Without the public key no download can be verified, so it would always be refused at the end.
-        escreverLog("Atualização: há a versão " & release.versao & ", mas este executável não tem a chave pública.")
-        if manual:
-          update_progress.enviarProgresso(
-            t("Há uma versão nova, ", "There is a new version, ", "Hay una versión nueva, ") & release.versao &
-            t(", mas esta cópia não consegue se atualizar sozinha. Baixe pela página do LiteZapp no GitHub.",
-              ", but this copy can't update itself. Download it from the LiteZapp page on GitHub.",
-              ", pero esta copia no puede actualizarse sola. Descárgala de la página de LiteZapp en GitHub."), true)
-        return
+var updateThread: Thread[UpdateCheck]
 
-      if not manual and release.versao == versaoPulada():
-        return   # o usuário pediu para pular esta versão
-
-      if perguntarCb == nil:
-        escreverLog("Atualização: diálogo de confirmação não registrado; abortando por segurança.")
-        return
-      let resposta = perguntarCb(hwndAtual, versaoApp.VERSAO_APP, release.versao, release.notas)
-      case resposta
-      of ruLembrarDepois:
-        return
-      of ruPularVersao:
-        marcarVersaoPulada(release.versao)
-        return
-      of ruAtualizarAgora:
-        discard
-
-      let urlSums = urlDoAtivo(release, nomeAtivoSums())
-      let urlAssinatura = urlDoAtivo(release, nomeAtivoAssinatura())
-      var nomeBinario = nomeAtivoBinario()
-      var urlBinario = urlDoAtivo(release, nomeBinario)
-      if urlBinario.len == 0:
-        nomeBinario = NOME_ATIVO_ANTIGO
-        urlBinario = urlDoAtivo(release, nomeBinario)
-      if urlSums.len == 0 or urlAssinatura.len == 0 or urlBinario.len == 0:
-        escreverLog("Atualização: a release " & release.tag & " não tem os arquivos esperados.")
-        update_progress.enviarProgresso(t("A atualização não pôde continuar: faltam arquivos na publicação.",
-          "The update couldn't continue: files are missing from the release.",
-          "La actualización no pudo seguir: faltan archivos en la publicación."), true)
-        return
-
-      let cbProgresso = proc(fase: FaseDownload, baixado, total: int64) {.gcsafe.} =
-        {.cast(gcsafe).}:
-          case fase
-          of fdBaixando:
-            let pct = if total > 0: int(baixado * 100 div total) else: 0
-            let detalhe = $(baixado div 1_000_000) & t(" de ", " of ", " de ") & $(max(total, 1) div 1_000_000) & " MB"
-            update_progress.reportarPercentual(t("Baixando atualização", "Downloading update", "Descargando actualización"), pct, detalhe)
-          of fdVerificandoAssinatura, fdVerificandoHash:
-            update_progress.reportarFase(t("Verificando segurança do arquivo", "Checking the file security", "Comprobando la seguridad del archivo"))
-
-      let res = download.baixarEVerificar(urlSums, urlAssinatura, urlBinario, nomeBinario,
-                                           cbProgresso, addr cancelamentoPedidoFlag)
-      if not res.ok:
-        if res.erro == "CANCELADO":
-          update_progress.enviarProgresso(t("Atualização cancelada.", "Update cancelled.", "Actualización cancelada."), true)
-        else:
-          update_progress.enviarProgresso(res.erro, true)
-        return
-
-      update_progress.reportarFase(t("Instalando", "Installing", "Instalando"))
-      let (ok, erro) = installer.instalarEReiniciar(res.caminhoArquivo, versaoApp.VERSAO_APP)
-      if not ok:
-        update_progress.enviarProgresso(erro, true)
-        return
-      update_progress.enviarProgresso(t("Atualização concluída, reinicie o LiteZapp.",
-        "Update finished. Restart LiteZapp.",
-        "Actualización terminada, reinicia LiteZapp."), true)
-      ## A troca já relançou uma nova instância (verificada e confirmada). Avisa main.nim (via
-      ## consumirPedidoFechamento(), lido ao drenar o WM_LZ_ATUALIZACAO) para fechar esta instância
-      ## antiga e não deixar duas disputando a mesma porta do servidor local.
-      pedidoFechamentoFlag.store(true)
-      if hwndAtual != 0: discard PostMessageW(hwndAtual, update_progress.WM_LZ_ATUALIZACAO, 0, 0)
-    finally:
-      atualizacaoEmAndamentoFlag.store(false)
-
-proc verificarAtualizacoesThread(args: tuple[hwnd: HWND, manual: bool]) {.thread.} =
-  update_progress.definirJanelaProgresso(args.hwnd)
-  executarFluxo(args.manual)
-
-var thrAtu: Thread[tuple[hwnd: HWND, manual: bool]]
-
-proc verificarAtualizacoes*(hwnd: HWND, manual: bool) =
-  if atualizacaoEmAndamento(): return
-  hwndAtual = hwnd
-  update_progress.definirJanelaProgresso(hwnd)
-  if thrAtu.running: return
-  createThread(thrAtu, verificarAtualizacoesThread, (hwnd, manual))
+proc verificarAtualizacoes*(owner: HWND, manual: bool) =
+  ## owner is the window behind the question. The progress goes to the main window (definirJanelaProgresso).
+  if atualizacaoEmAndamento() or updateThread.running:
+    if manual:
+      update_progress.enviarProgresso(t("Já há uma verificação de atualização em andamento.",
+        "An update check is already running.", "Ya hay una búsqueda de actualizaciones en curso."), true)
+    return
+  hwndAtual = owner
+  createThread(updateThread, updateThreadMain, (manual, config.updateChannel()))

@@ -1,42 +1,43 @@
-# Publishing releases and self-update
+# Publishing versions and self-update
 
-LiteZapp checks GitHub Releases for new versions, verifies the signature and replaces its own executable.
+LiteZapp looks for new versions in GitHub Releases, checks the signature, replaces its own files and opens again. If the
+new version does not start, the earlier one comes back.
 
-## 1. Create the minisign key pair (once)
+## Channels
 
-Download [minisign](https://jedisct1.github.io/minisign/) and run this on a trusted computer:
+| Channel | Versions | Example |
+|---|---|---|
+| Stable | Final versions only. The default for who installs one. | `1.0.0` |
+| Alpha | Test versions and final ones. The default for who installs a test version. | `1.1.0-alpha.1` |
 
-```
-minisign -G -p minisign.pub -s minisign.key
-```
+The channel is in *Settings → General → Update channel*. Changing from alpha to stable never installs an older version:
+the next final one arrives normally.
 
-It asks for a password to protect the private key (recommended) and creates two files:
+## First time
 
-- `minisign.pub`: the **public** key. It is embedded in the code and is not a secret.
-- `minisign.key`: the **private** key. Never commit it. Keep it only as a GitHub secret.
+The repository must be public: the app reads the releases without signing in.
 
-## 2. Add the repository secrets
+1. On a trusted computer, run `go run tools/release_sign.go keygen release.key`. It prints the public key.
+2. Paste the public key into `CHAVE_PUBLICA_MINISIGN`, in `src/updater/app_update/minisign.nim`, and commit it.
+   It is not a secret. While it is empty, LiteZapp refuses every update.
+3. In *Settings → Secrets and variables → Actions*, create the secret `RELEASE_SIGNING_KEY` with the content of
+   `release.key`.
+4. Keep `release.key` in a safe place outside the repository. Never commit or send it. Without it, installed copies can
+   never update again.
 
-In *Settings → Secrets and variables → Actions → New repository secret*:
+The DLLs that this repository does not build come from `litezapp-bin.zip`, in the `bin-dlls` release.
+`tools/make_release.py` lists all of them and stops if one is missing.
 
-- `MINISIGN_SECRET_KEY`: the whole content of `minisign.key`.
-- `MINISIGN_PASSWORD`: the password from step 1. Leave it out if the key has no password.
+## Each version
 
-## 3. Embed the public key in the app
+1. Set the version in `src/updater/app_update/app_version.nim`, `litezapp.nimble` (numbers only) and
+   `src/utils/app_manifest.rc`. `python tools/make_release.py check` tells what is different.
+2. Merge it into `main`.
+3. Push the tag: `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`.
 
-Paste the base64 line of `minisign.pub` (the one after `untrusted comment:`) into `CHAVE_PUBLICA_MINISIGN`, in
-`src/updater/app_update/minisign.nim`. Build and publish that version: it is the first one able to verify
-later updates. While the key is empty, LiteZapp refuses to install any update.
+`.github/workflows/release.yml` builds, tests, signs and publishes. People download `LiteZapp-<version>.zip`. The other
+files are for the updater, which only downloads the ones that changed.
 
-## 4. Publish a new version
+## Repository used by the app
 
-1. Set `VERSAO_APP` in `src/updater/app_update/app_version.nim` (for example `"1.2.0"`).
-2. Create and push the matching tag: `git tag v1.2.0 && git push origin v1.2.0`.
-3. `.github/workflows/release.yml` builds the app, creates `SHA256SUMS`, signs it and publishes the files.
-
-The workflow fails before publishing if the tag does not match `VERSAO_APP`.
-
-## 5. Repository used by the app
-
-The owner and name come from `DONO_REPO` and `NOME_REPO`, in `src/updater/app_update/app_updater.nim`.
-Change them if the repository moves.
+`DONO_REPO` and `NOME_REPO`, in `src/updater/app_update/app_updater.nim`. Change them if the repository moves.

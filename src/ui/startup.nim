@@ -1,15 +1,28 @@
 ## Startup steps that do not depend on the state of the main window.
+import std/[os, strutils]
 import winim/lean
 import accessibility, audio, config, i18n, transcription_model, whatsapp_protocol, app_log, transcription
-import app_updater
+import app_updater, db_sqlcipher, neonize_dll
 
 proc registerWhatsAppLinks*() =
   let protocolo = registrarProtocoloWhatsApp()
   if protocolo.len > 0: escreverLog("LINKS whatsapp: " & protocolo)
 
+proc finishUpdateIfStartedByIt*(): bool =
+  ## False = this is a new version that cannot run here: it must end, and the earlier one puts itself back.
+  if paramCount() < 2 or paramStr(1) != UPDATED_FLAG: return true
+  let oldPid = try: parseInt(paramStr(2)) except ValueError: return true
+  var problem = carregarApi()
+  if problem.len == 0: discard carregarDllNeonize(problem)
+  if problem.len > 0:
+    escreverLog("UPDATE: this version cannot run: " & problem)
+    return false
+  finishUpdate(oldPid)
+  true
+
 proc warnAboutRolledBackUpdate*() =
   ## The last update failed to start and the earlier version came back: tells the user.
-  if app_updater.verificarRollbackPendente():
+  if paramCount() >= 1 and paramStr(1) == ROLLED_BACK_FLAG:
     falar(t("A atualização anterior não conseguiu iniciar; a versão anterior foi restaurada.",
       "The previous update couldn't start; the earlier version was restored.",
       "La actualización anterior no pudo iniciar; se restauró la versión anterior."))

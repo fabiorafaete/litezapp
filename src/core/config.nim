@@ -5,7 +5,7 @@
 import std/[os, strutils]
 import app_data
 import app_log
-import media_queue, media_storage
+import app_version, media_queue, media_storage, semver
 
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
@@ -49,6 +49,8 @@ proc idiomaDoSistema(): Idioma =
   elif cod.startsWith("es"): result = idEs
   elif cod.startsWith("pt"): result = idPt
 
+const CHANNEL_KEYS: array[ReleaseChannel, string] = ["stable", "alpha"]
+
 type
   Config = object
     idioma: Idioma
@@ -56,6 +58,7 @@ type
     confirmarAntesSair: bool
     tema: Tema
     verificarAtualizacoesAuto: bool
+    updateChannel: ReleaseChannel
     mostrarNotificacaoMensagem: bool
     baixarMidiasAuto: bool
     autoDownloadSkip: set[CategoriaMidia]   ## kinds that do not download by themselves
@@ -83,6 +86,7 @@ proc padroes(): Config =
     confirmarAntesSair: false,
     tema: temSistema,
     verificarAtualizacoesAuto: true,
+    updateChannel: defaultChannel(VERSAO_APP),
     mostrarNotificacaoMensagem: true,
     baixarMidiasAuto: false,
     autoDownloadSkip: DEFAULT_SKIP,
@@ -116,6 +120,7 @@ proc salvarConfig*() =
     t.add "confirmar_antes_sair=" & (if cfg.confirmarAntesSair: "1" else: "0") & "\n"
     t.add "tema=" & TEMA_CHAVES[cfg.tema] & "\n"
     t.add "verificar_atualizacoes_auto=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
+    t.add "update_channel=" & CHANNEL_KEYS[cfg.updateChannel] & "\n"
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
     t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
@@ -161,6 +166,9 @@ proc carregarConfig*() =
         for i in Tema:
           if TEMA_CHAVES[i] == valor: cfg.tema = i
       of "verificar_atualizacoes_auto": cfg.verificarAtualizacoesAuto = valor != "0"
+      of "update_channel":
+        for c in ReleaseChannel:
+          if CHANNEL_KEYS[c] == valor: cfg.updateChannel = c
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
       of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
       of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
@@ -235,6 +243,10 @@ proc tema*(): Tema =
 proc verificarAtualizacoesAuto*(): bool =
   garantirConfig()
   cfg.verificarAtualizacoesAuto
+
+proc updateChannel*(): ReleaseChannel =
+  garantirConfig()
+  cfg.updateChannel
 
 proc mostrarNotificacaoMensagem*(): bool =
   garantirConfig()
@@ -315,6 +327,11 @@ proc definirTema*(v: Tema) =
 proc definirVerificarAtualizacoesAuto*(v: bool) =
   garantirConfig()
   cfg.verificarAtualizacoesAuto = v
+  salvarConfig()
+
+proc setUpdateChannel*(channel: ReleaseChannel) =
+  garantirConfig()
+  cfg.updateChannel = channel
   salvarConfig()
 
 proc definirMostrarNotificacaoMensagem*(v: bool) =

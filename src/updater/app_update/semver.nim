@@ -1,54 +1,61 @@
-## Comparação de versionamento semântico (ex: 1.10.0 > 1.9.3). Puro, sem I/O.
+## Semantic versions (1.10.0 > 1.9.3) and the two update channels. No I/O.
 import std/strutils
 
 type
-  VersaoSemver* = object
-    partes*: seq[int]
-    preLancamento*: string   ## "" = versão final; senão ex. "beta.1" (conta como menor que a final)
-    valida*: bool
+  Version* = object
+    numbers*: seq[int]
+    preRelease*: string   ## "" = final version; otherwise e.g. "alpha.1", which is older than the final one
+    valid*: bool
 
-proc parseVersao*(s: string): VersaoSemver =
-  ## Aceita "v1.2.3", "1.2.3-beta.1" etc. `valida=false` se não conseguir extrair nenhum número.
-  var t = s.strip()
-  if t.len > 0 and (t[0] == 'v' or t[0] == 'V'): t = t[1 .. ^1]
-  var base = t
-  var pre = ""
-  let i = t.find('-')
-  if i >= 0:
-    base = t[0 ..< i]
-    pre = t[i + 1 .. ^1]
-  for campo in base.split('.'):
-    let n = campo.strip()
-    if n.len == 0 or not n.allCharsInSet(Digits):
-      return VersaoSemver(partes: @[], preLancamento: "", valida: false)
-    try:
-      result.partes.add parseInt(n)
-    except ValueError:
-      return VersaoSemver(partes: @[], preLancamento: "", valida: false)
-  if result.partes.len == 0:
-    return VersaoSemver(partes: @[], preLancamento: "", valida: false)
-  result.preLancamento = pre
-  result.valida = true
+  ReleaseChannel* = enum
+    rcStable   ## final versions only
+    rcAlpha    ## also the test versions
 
-proc compararVersoes*(a, b: string): int =
-  ## -1 se a < b, 0 se iguais, 1 se a > b. Versão inválida é tratada como menor que qualquer válida.
-  let va = parseVersao(a)
-  let vb = parseVersao(b)
-  if not va.valida and not vb.valida: return 0
-  if not va.valida: return -1
-  if not vb.valida: return 1
+proc parseVersion*(s: string): Version =
+  ## Accepts "v1.2.3" and "1.2.3-alpha.1".
+  var text = s.strip()
+  if text.len > 0 and text[0] in {'v', 'V'}: text = text[1 .. ^1]
+  let dash = text.find('-')
+  let base = if dash >= 0: text[0 ..< dash] else: text
+  for part in base.split('.'):
+    if part.len == 0 or part.len > 9 or not part.allCharsInSet(Digits): return Version()
+    result.numbers.add parseInt(part)
+  if dash >= 0:
+    result.preRelease = text[dash + 1 .. ^1]
+    if result.preRelease.len == 0: return Version()
+  result.valid = true
 
-  let n = max(va.partes.len, vb.partes.len)
-  for idx in 0 ..< n:
-    let xa = if idx < va.partes.len: va.partes[idx] else: 0
-    let xb = if idx < vb.partes.len: vb.partes[idx] else: 0
-    if xa != xb: return (if xa < xb: -1 else: 1)
+proc comparePreRelease(a, b: string): int =
+  ## Rules of semver.org: numbers compare as numbers, so alpha.10 is newer than alpha.9.
+  let x = a.split('.')
+  let y = b.split('.')
+  for i in 0 ..< min(x.len, y.len):
+    let xNumber = x[i].len in 1 .. 9 and x[i].allCharsInSet(Digits)
+    let yNumber = y[i].len in 1 .. 9 and y[i].allCharsInSet(Digits)
+    let order = if xNumber and yNumber: cmp(parseInt(x[i]), parseInt(y[i]))
+                elif xNumber: -1
+                elif yNumber: 1
+                else: cmp(x[i], y[i])
+    if order != 0: return (if order < 0: -1 else: 1)
+  cmp(x.len, y.len)
 
-  # Mesmos números: pré-lançamento é menor que a versão final; entre dois pré-lançamentos, compara o texto.
-  if va.preLancamento == vb.preLancamento: return 0
-  if va.preLancamento == "": return 1
-  if vb.preLancamento == "": return -1
-  if va.preLancamento < vb.preLancamento: -1 else: 1
+proc compareVersions*(a, b: string): int =
+  ## -1, 0 or 1. An invalid version is older than any valid one.
+  let x = parseVersion(a)
+  let y = parseVersion(b)
+  if not x.valid or not y.valid: return ord(x.valid) - ord(y.valid)
+  for i in 0 ..< max(x.numbers.len, y.numbers.len):
+    let order = cmp(if i < x.numbers.len: x.numbers[i] else: 0, if i < y.numbers.len: y.numbers[i] else: 0)
+    if order != 0: return order
+  if x.preRelease == y.preRelease: 0
+  elif x.preRelease == "": 1
+  elif y.preRelease == "": -1
+  else: comparePreRelease(x.preRelease, y.preRelease)
 
-proc versaoMaisNova*(atual, remota: string): bool =
-  compararVersoes(remota, atual) > 0
+proc isNewer*(current, remote: string): bool = compareVersions(remote, current) > 0
+
+proc isPreRelease*(version: string): bool = parseVersion(version).preRelease.len > 0
+
+proc defaultChannel*(version: string): ReleaseChannel =
+  ## Who installed a test version keeps getting them, until another channel is chosen in Settings.
+  if isPreRelease(version): rcAlpha else: rcStable

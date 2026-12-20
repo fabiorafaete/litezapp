@@ -1,7 +1,7 @@
 ## Settings, General page: language, theme, opening and closing, notices and the shortcut that shows the window.
 
 import winim/lean
-import accessibility, autostart, config, emojis, i18n, background, settings_controls, theme, winutil
+import accessibility, autostart, config, emojis, i18n, background, semver, settings_controls, theme, winutil
 
 const
   ID_CB_IDIOMA        = 200
@@ -15,6 +15,7 @@ const
   ID_EDIT_ATALHO      = 208
   ID_BTN_DEFINIR_ATALHO = 209
   ID_BTN_LIMPAR_ATALHO  = 210
+  ID_CB_UPDATE_CHANNEL  = 211
   MOD_ALT_MOSTRAR = 0x0001
   MOD_CTRL_MOSTRAR = 0x0002
   MOD_SHIFT_MOSTRAR = 0x0004
@@ -26,6 +27,7 @@ var
   hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar: HWND
   hwndLblIdioma, hwndLblTema, hwndLblAtalho, hwndEditAtalho: HWND
   hwndBtnDefinirAtalho, hwndBtnLimparAtalho: HWND
+  channelLabel, channelCombo: HWND
   capturandoAtalho = false
   afterDefaults*: proc () {.nimcall.} = nil   ## "Restore defaults" also changed the other pages: the window fills them again
 
@@ -33,12 +35,18 @@ type GeneralSnapshot* = object
   idioma: config.Idioma
   autostart, minimizar, confirmar, autoUpdate, notificacao: bool
   tema: config.Tema
+  channel: ReleaseChannel
   atalhoMods, atalhoTecla: int
 
 proc nomesTemas(): array[3, string] =
   [t("Claro", "Light", "Claro"),
    t("Escuro", "Dark", "Oscuro"),
    t("Seguir o sistema", "Match the system", "Seguir el sistema")]
+
+proc channelNames(): array[2, string] =
+  [t("Estável", "Stable", "Estable"),
+   t("Alfa, com novidades ainda em teste", "Alpha, with features still being tested",
+     "Alfa, con novedades todavía en prueba")]
 
 proc nomeTeclaVirtual(vk: int): string =
   var scan = MapVirtualKeyW(vk.UINT, 0).int32   # MAPVK_VK_TO_VSC
@@ -82,6 +90,8 @@ proc applyTexts*() =
   if hwndLblTema != 0: setWinText(hwndLblTema, t("Tema", "Theme", "Tema"))
   if hwndCbTema != 0: fillCombo(hwndCbTema, nomesTemas(), config.tema().ord)
   if hwndChkAutoUpdate != 0: setWinText(hwndChkAutoUpdate, t("Verificar atualizações automaticamente", "Check for updates automatically", "Buscar actualizaciones automáticamente"))
+  if channelLabel != 0: setWinText(channelLabel, t("Canal de atualização", "Update channel", "Canal de actualización"))
+  if channelCombo != 0: fillCombo(channelCombo, channelNames(), config.updateChannel().ord)
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
   if hwndLblAtalho != 0: setWinText(hwndLblAtalho, t("Atalho atual", "Current shortcut", "Atajo actual"))
@@ -157,6 +167,7 @@ proc loadValues*() =
   setChecked(hwndChkConfirmar, config.confirmarAntesSair())
   discard SendMessageW(hwndCbTema, CB_SETCURSEL, config.tema().ord.WPARAM, 0)
   setChecked(hwndChkAutoUpdate, config.verificarAtualizacoesAuto())
+  discard SendMessageW(channelCombo, CB_SETCURSEL, config.updateChannel().ord.WPARAM, 0)
   setChecked(hwndChkNotificacao, config.mostrarNotificacaoMensagem())
   if not capturandoAtalho:
     atualizarCampoAtalho()
@@ -195,6 +206,10 @@ proc handleCommand*(id, code: int) =
       theme.recarregar()
   of ID_CHK_AUTO_UPDATE:
     if code == BN_CLICKED: config.definirVerificarAtualizacoesAuto(isChecked(hwndChkAutoUpdate))
+  of ID_CB_UPDATE_CHANNEL:
+    if code == CBN_SELCHANGE:
+      let i = SendMessageW(channelCombo, CB_GETCURSEL, 0, 0).int
+      if i in 0 .. ord(high(ReleaseChannel)): config.setUpdateChannel(ReleaseChannel(i))
   of ID_CHK_NOTIFICACAO:
     if code == BN_CLICKED: config.definirMostrarNotificacaoMensagem(isChecked(hwndChkNotificacao))
   of ID_BTN_DEFINIR_ATALHO:
@@ -238,27 +253,30 @@ proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndChkAutostart = newCheckbox(hInst, pai, ID_CHK_AUTOSTART, 16, y0 + 112, 440)
   hwndChkMinimizar = newCheckbox(hInst, pai, ID_CHK_MINIMIZAR, 16, y0 + 140, 440)
   hwndChkConfirmar = newCheckbox(hInst, pai, ID_CHK_CONFIRMAR, 16, y0 + 168, 440)
-  let quadroAvisos = newGroup(hInst, pai, gcAvisos, 8, y0 + 206, GROUP_WIDTH, 78)
+  let quadroAvisos = newGroup(hInst, pai, gcAvisos, 8, y0 + 206, GROUP_WIDTH, 110)
   hwndChkAutoUpdate = newCheckbox(hInst, pai, ID_CHK_AUTO_UPDATE, 16, y0 + 226, 440)
-  hwndChkNotificacao = newCheckbox(hInst, pai, ID_CHK_NOTIFICACAO, 16, y0 + 254, 440)
-  let quadroAtalho = newGroup(hInst, pai, gcAtalho, 8, y0 + 292, GROUP_WIDTH, 92)
-  hwndLblAtalho = newLabel(hInst, pai, 16, y0 + 316, 140, 20)
+  channelLabel = newLabel(hInst, pai, 16, y0 + 256, 140, 20)
+  channelCombo = newCombo(hInst, pai, ID_CB_UPDATE_CHANNEL, 160, y0 + 254, 300, channelNames())
+  hwndChkNotificacao = newCheckbox(hInst, pai, ID_CHK_NOTIFICACAO, 16, y0 + 286, 440)
+  let quadroAtalho = newGroup(hInst, pai, gcAtalho, 8, y0 + 324, GROUP_WIDTH, 92)
+  hwndLblAtalho = newLabel(hInst, pai, 16, y0 + 348, 140, 20)
   hwndEditAtalho = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_TABSTOP or ES_READONLY or ES_AUTOHSCROLL,
-    160, (y0 + 312).int32, 400, 26, pai, cast[HMENU](ID_EDIT_ATALHO), hInst, nil)
-  hwndBtnDefinirAtalho = newButton(hInst, pai, ID_BTN_DEFINIR_ATALHO, 160, y0 + 346, 140)
-  hwndBtnLimparAtalho = newButton(hInst, pai, ID_BTN_LIMPAR_ATALHO, 308, y0 + 346, 140)
-  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 396, 170, WS_GROUP)
+    160, (y0 + 344).int32, 400, 26, pai, cast[HMENU](ID_EDIT_ATALHO), hInst, nil)
+  hwndBtnDefinirAtalho = newButton(hInst, pai, ID_BTN_DEFINIR_ATALHO, 160, y0 + 378, 140)
+  hwndBtnLimparAtalho = newButton(hInst, pai, ID_BTN_LIMPAR_ATALHO, 308, y0 + 378, 140)
+  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 428, 170, WS_GROUP)
   for h in [hwndLblIdioma, hwndChkAutostart, hwndChkAutoUpdate, hwndLblAtalho]: startGroup(h)
   result = @[quadroAparencia, hwndLblIdioma, hwndCbIdioma, hwndLblTema, hwndCbTema,
              quadroInicio, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
-             quadroAvisos, hwndChkAutoUpdate, hwndChkNotificacao,
+             quadroAvisos, hwndChkAutoUpdate, channelLabel, channelCombo, hwndChkNotificacao,
              quadroAtalho, hwndLblAtalho, hwndEditAtalho, hwndBtnDefinirAtalho, hwndBtnLimparAtalho, hwndBtnRestaurar]
 
 proc takeSnapshot*(): GeneralSnapshot =
   let atalho = config.atalhoMostrar()
   GeneralSnapshot(idioma: config.idioma(), autostart: autostart.autostartAtivo(),
     minimizar: config.minimizarBandejaAoFechar(), confirmar: config.confirmarAntesSair(), tema: config.tema(),
+    channel: config.updateChannel(),
     autoUpdate: config.verificarAtualizacoesAuto(), notificacao: config.mostrarNotificacaoMensagem(),
     atalhoMods: atalho.mods, atalhoTecla: atalho.tecla)
 
@@ -272,6 +290,7 @@ proc restore*(s: GeneralSnapshot) =
   config.definirTema(s.tema)
   theme.recarregar()
   config.definirVerificarAtualizacoesAuto(s.autoUpdate)
+  config.setUpdateChannel(s.channel)
   config.definirMostrarNotificacaoMensagem(s.notificacao)
   capturandoAtalho = false
   config.definirAtalhoMostrar(s.atalhoMods, s.atalhoTecla)

@@ -6,6 +6,8 @@ import accessibility, qr_view, wppapi, status_playback, web_video, audio, main_m
 import main_window_state, window_return
 from pc_sound import pararSomPc
 
+var closingForUpdate = false   ## the person already agreed to update: no second question
+
 proc handleUpdateProgress*(hwnd: HWND) =
   var texto = ""
   var deveFalar = false
@@ -15,6 +17,7 @@ proc handleUpdateProgress*(hwnd: HWND) =
     ## A atualização já relançou uma nova instância confirmada: fecha esta (a antiga) de verdade
     ## (mesmo caminho do item de menu "Fechar") para não disputar a porta do servidor local.
     fecharPausando = true
+    closingForUpdate = true
     discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 proc handleTrayClick*(hwnd: HWND, lParam: LPARAM) =
@@ -46,7 +49,7 @@ proc mayClose*(hwnd: HWND): bool =
      currentScreen in {tChat, tSync} and ocultarJanela(hwnd):
     stopChatMedia()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
     return false
-  if config.confirmarAntesSair():
+  if config.confirmarAntesSair() and not closingForUpdate:
     if MessageBoxW(hwnd,
         t("Tem certeza que deseja sair do LiteZapp?",
           "Are you sure you want to leave LiteZapp?",

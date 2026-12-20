@@ -1,7 +1,7 @@
 ## Bindings diretos para libcrypto-1_1-x64.dll (OpenSSL), que já vem junto do .exe (usada pelo sqlcipher).
 ## Só o necessário para a verificação de atualização: SHA256 e assinatura Ed25519 (via EVP).
 ## Mesmo padrão de core/accessibility.nim para a NVDA DLL: carrega com std/dynlib, nunca lança se faltar.
-import std/[dynlib, os, random]
+import std/[dynlib, os, random, strutils]
 
 const dllCrypto = "libcrypto-1_1-x64.dll"
 
@@ -77,6 +77,12 @@ proc criptoDisponivel*(): bool =
   carregar()
   disponivel
 
+proc finishHex(ctx: EvpMdCtx): string =
+  var digest = newString(32)
+  var size: cuint = 0
+  if pDigestFinal(ctx, digest[0].addr, size.addr) != 1 or size != 32: return ""
+  digest.toHex().toLowerAscii()
+
 proc sha256Hex*(dados: string): string =
   ## Hash SHA256 em hexadecimal minúsculo. String vazia se a DLL não estiver disponível.
   carregar()
@@ -87,19 +93,26 @@ proc sha256Hex*(dados: string): string =
   if pDigestInit(ctx, pSha256(), nil) != 1: return ""
   if dados.len > 0:
     if pDigestUpdate(ctx, dados[0].unsafeAddr, csize_t(dados.len)) != 1: return ""
-  var buf: array[32, byte]
-  var tam: cuint = 0
-  if pDigestFinal(ctx, buf[0].addr, tam.addr) != 1: return ""
-  const hexDig = "0123456789abcdef"
-  result = newStringOfCap(int(tam) * 2)
-  for i in 0 ..< int(tam):
-    result.add hexDig[int(buf[i] shr 4)]
-    result.add hexDig[int(buf[i] and 0x0F)]
+  finishHex(ctx)
 
 proc sha256ArquivoHex*(caminho: string): string =
-  ## Lê o arquivo todo na memória: os binários do LiteZapp são pequenos (dezenas de MB), não gigabytes.
-  try: sha256Hex(readFile(caminho))
-  except Exception: ""
+  ## In pieces, because libmpv has more than 100 MB. "" = the file or the DLL is not available.
+  carregar()
+  if not disponivel: return ""
+  let ctx = pMdCtxNew()
+  if ctx == nil: return ""
+  defer: pMdCtxFree(ctx)
+  if pDigestInit(ctx, pSha256(), nil) != 1: return ""
+  try:
+    let file = open(caminho, fmRead)
+    defer: file.close()
+    var piece = newString(1024 * 1024)
+    while true:
+      let count = file.readBuffer(addr piece[0], piece.len)
+      if count <= 0: break
+      if pDigestUpdate(ctx, addr piece[0], csize_t(count)) != 1: return ""
+  except CatchableError: return ""
+  finishHex(ctx)
 
 proc verificarEd25519*(chavePublica32: string, mensagem: string, assinatura64: string): bool =
   ## chavePublica32: 32 bytes brutos. assinatura64: 64 bytes brutos (formato Ed25519, não DER).

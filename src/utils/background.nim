@@ -274,26 +274,19 @@ proc entregarLinkAOutraCopia(h: HWND, link: string): bool =
   discard AllowSetForegroundWindow(ASFW_ANY)   # deixa a outra cópia vir para a frente
   SendMessageTimeoutW(h, WM_COPYDATA, 0, cast[LPARAM](addr cds), SMTO_ABORTIFHUNG, 3000, addr res) != 0 and res == 1
 
-proc instanciaUnica*(esperandoAntigaEncerrar = false, link = ""): bool =
+proc instanciaUnica*(link = ""): bool =
   ## Chamar no começo do programa. false = já existe outra cópia rodando (talvez escondida na bandeja):
   ## ela foi chamada para reaparecer e esta deve encerrar.
-  ## `esperandoAntigaEncerrar=true` (relançada por app_update/installer.nim com "--pos-atualizacao"):
-  ## a cópia antiga ainda está de propósito viva por alguns segundos (esperando esta confirmar que
-  ## iniciou bem, para poder reverter se não iniciar) — não trata a janela dela como "outra cópia",
-  ## só espera o mutex liberar (a antiga fecha assim que esta confirma), mantendo a proteção de
-  ## instância única para o resto da vida desta cópia.
   ## `link`: link do WhatsApp recebido na linha de comando (protocolo "whatsapp:"); vai para a cópia que já roda.
   mutexInstancia = CreateMutexW(nil, FALSE, NOME_MUTEX)
   if mutexInstancia == 0: return true                        # sem mutex não dá para saber: segue
   if GetLastError() != ERROR_ALREADY_EXISTS: return true
-  if not esperandoAntigaEncerrar:
-    let h = FindWindowW(CLASSE_JANELA, nil)
-    if h != 0:
-      if link.len == 0 or not entregarLinkAOutraCopia(h, link):
-        discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
-      return false
-  # Existe a outra cópia mas sem janela (ou é a antiga, de propósito, durante uma atualização):
-  # espera ela terminar; se não terminar, segue como antes.
+  let h = FindWindowW(CLASSE_JANELA, nil)
+  if h != 0:
+    if link.len == 0 or not entregarLinkAOutraCopia(h, link):
+      discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
+    return false
+  # Existe a outra cópia mas sem janela: espera ela terminar; se não terminar, segue como antes.
   discard WaitForSingleObject(mutexInstancia, 10_000)
   true
 

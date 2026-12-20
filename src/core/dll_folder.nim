@@ -1,9 +1,7 @@
 ## dll_folder.nim — faz o Windows achar as DLLs da pasta bin/ já na inicialização.
 ##
-## O OpenSSL do `-d:ssl` (libcrypto-1_1-x64.dll / libssl-1_1-x64.dll) é carregado pelo
-## runtime do Nim antes de qualquer código do app rodar, só pela busca padrão do Windows
-## (pasta do .exe, System32, PATH). Sem isto, com as DLLs só em bin/, o app abre com
-## "could not load: (libcrypto-1_1-x64|libeay64).dll".
+## As DLLs ficam só em bin/, fora da busca padrão do Windows (pasta do .exe, System32, PATH). Sem isto, uma DLL
+## que depende de outra, como a do SQLCipher (libcrypto-1_1-x64.dll), não carrega.
 ##
 ## O construtor em C abaixo roda antes do main() e registra bin/ com SetDllDirectoryW.
 ## Procura bin/ ao lado do .exe e, se não houver, na pasta de cima (mesma ordem de

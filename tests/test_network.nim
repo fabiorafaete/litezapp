@@ -1,19 +1,15 @@
-## Testa que uma falha de rede nunca derruba o programa: buscarUltimoRelease deve devolver `none`
-## (nunca lançar) quando o host é inalcançável, e não travar além do timeout configurado.
-## Usa `baseUrl` (só para teste) para não depender de acesso real à internet.
+## A network failure never takes the program down: fetchReleases answers "none" and does not hang.
 import std/[unittest, options, times]
 import github
 
-suite "buscarUltimoRelease com rede indisponível":
-  test "host inalcançável devolve none sem lançar excessão":
-    let inicio = epochTime()
-    let r = github.buscarUltimoRelease("qualquer", "repo", timeoutMs = 2000,
-                                        baseUrl = "http://10.255.255.1:1")
-    let duracao = epochTime() - inicio
-    check r.isNone
-    check duracao < 40.0   # não deve travar indefinidamente (o timeout de conexão TCP pode exceder timeoutMs)
+suite "fetchReleases without network":
+  test "unreachable host":
+    let start = epochTime()
+    check fetchReleases("any", "repo", timeoutMs = 2000, baseUrl = "http://10.255.255.1:1").isNone
+    check epochTime() - start < 40.0
 
-  test "host que não resolve (DNS) devolve none sem lançar excessão":
-    let r = github.buscarUltimoRelease("qualquer", "repo", timeoutMs = 2000,
-                                        baseUrl = "http://host-que-nao-existe.invalido")
-    check r.isNone
+  test "name that does not exist":
+    check fetchReleases("any", "repo", timeoutMs = 2000, baseUrl = "http://host-que-nao-existe.invalido").isNone
+
+  test "invalid address":
+    check fetchReleases("any", "repo", baseUrl = "ftp://x").isNone

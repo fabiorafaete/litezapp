@@ -8,6 +8,15 @@ inglês e espanhol.
 
 O LiteZapp é um projeto independente, sem ligação com o WhatsApp ou a Meta.
 
+## Instalar
+
+1. Em [Releases](https://github.com/fabiorafaete/litezapp/releases), baixe `LiteZapp-<versão>.zip`.
+2. Extraia numa pasta do seu usuário, como Documentos. Não use Arquivos de Programas: o LiteZapp se atualiza na própria pasta.
+3. Abra o `LiteZapp.exe`.
+
+Precisa do Windows de 64 bits. Versões com `alpha` no nome são para teste. As versões novas chegam pelo próprio LiteZapp,
+e o canal (estável ou alfa) fica em Configurações, Geral.
+
 ## Estrutura
 
 - `src/`: código do app (`main.nim`, `core/`, `ui/`, `updater/`, `utils/`).
