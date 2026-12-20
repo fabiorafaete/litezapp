@@ -16,6 +16,7 @@ var
   hwndLblSaida, hwndLblEntrada: HWND
   dispositivosSaidaCombo, dispositivosEntradaCombo: seq[string]   ## index 0 = "" (default)
   testandoMic = false
+  listed = false   ## asking Windows for the devices is slow, so it waits until the page is shown
 
 type DevicesSnapshot* = object
   output, input: string
@@ -32,6 +33,7 @@ proc indiceDoNome(combo: seq[string], nome: string): int =
   0   # "" ou não encontrado (pode ter sido desconectado): mostra "(padrão do sistema)"
 
 proc loadValues*() =
+  listed = true
   let saidas = audio.listarDispositivosSaida()
   let entradas = audio.listarDispositivosEntrada()
   dispositivosSaidaCombo = @[""] & saidas
@@ -40,6 +42,10 @@ proc loadValues*() =
     indiceDoNome(dispositivosSaidaCombo, config.dispositivoSaidaId()))
   fillCombo(hwndCbEntrada, nomesComTextoPadrao(entradas),
     indiceDoNome(dispositivosEntradaCombo, config.dispositivoEntradaId()))
+
+proc listOnce*() =
+  ## The page is being shown: fills the lists, the first time.
+  if not listed: loadValues()
 
 proc micTestText(): string =
   if testandoMic: t("Parar teste", "Stop test", "Detener prueba")
@@ -51,7 +57,13 @@ proc applyTexts*() =
   if hwndLblEntrada != 0: setWinText(hwndLblEntrada, t("Dispositivo de entrada (microfone)", "Input device (microphone)", "Dispositivo de entrada (micrófono)"))
   if hwndBtnAtualizarDisp != 0: setWinText(hwndBtnAtualizarDisp, t("Atualizar dispositivos", "Refresh devices", "Actualizar dispositivos"))
   if hwndBtnTestarMic != 0: setWinText(hwndBtnTestarMic, micTestText())
-  loadValues()   # "(system default)" is in the lists
+  definirDica(hwndBtnAtualizarDisp, t("Use depois de ligar ou desligar um fone ou microfone.",
+    "Use it after plugging or unplugging headphones or a microphone.",
+    "Úsalo después de conectar o desconectar unos auriculares o un micrófono."))
+  definirDica(hwndBtnTestarMic, t("Você ouve a própria voz. Use fone de ouvido para não dar eco.",
+    "You hear your own voice. Use headphones to avoid echo.",
+    "Oyes tu propia voz. Usa auriculares para evitar eco."))
+  if listed: loadValues()   # "(system default)" is in the lists
 
 proc categoriaNivelMic(nivel: int): string =
   if nivel <= 2: t("sem som", "no sound", "sin sonido")
@@ -106,6 +118,7 @@ proc handleCommand*(id, code: int) =
   else: discard
 
 proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
+  listed = false
   let y0 = CONTENT_TOP
   let quadro = newGroup(hInst, pai, gcDispositivos, 8, y0, GROUP_WIDTH, 172)
   hwndLblSaida = newLabel(hInst, pai, 16, y0 + 20, 260, 20)
@@ -123,13 +136,15 @@ proc useSystemDevices*() =
   ## "Restore defaults" already cleared both in config.cfg: puts it to work and shows it.
   discard audio.definirDispositivoSaida("")
   audio.definirDispositivoEntrada("")
-  loadValues()
+  if listed: loadValues()
 
 proc takeSnapshot*(): DevicesSnapshot =
   DevicesSnapshot(output: config.dispositivoSaidaId(), input: config.dispositivoEntradaId())
 
 proc restore*(s: DevicesSnapshot) =
-  if audio.definirDispositivoSaida(s.output): config.definirDispositivoSaidaId(s.output)
-  audio.definirDispositivoEntrada(s.input)
-  config.definirDispositivoEntradaId(s.input)
-  loadValues()
+  ## Only what changed: opening a sound device again takes time and would stop what is ready to play.
+  let now = takeSnapshot()
+  if now.output != s.output and audio.definirDispositivoSaida(s.output): config.definirDispositivoSaidaId(s.output)
+  if now.input != s.input:
+    audio.definirDispositivoEntrada(s.input)
+    config.definirDispositivoEntradaId(s.input)

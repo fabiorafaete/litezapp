@@ -13,7 +13,7 @@ const
 type
   GrupoCfg* = enum   ## the screen reader says the name of the group when entering its controls
     gcAparencia, gcInicio, gcAvisos, gcAtalho, gcVolumes, gcSons, gcDispositivos, gcTesteMic,
-    gcPastaMidia, gcLimpeza, gcTranscricao, gcCreditos
+    gcDownload, gcLinkVideo, gcPastaMidia, gcLimpeza, gcTranscricao, gcCreditos
 
 var
   settingsWindow*: HWND = 0
@@ -29,6 +29,8 @@ proc nomeGrupo(g: GrupoCfg): string =
   of gcSons: t("Sons do programa", "Program sounds", "Sonidos del programa")
   of gcDispositivos: t("Dispositivos", "Devices", "Dispositivos")
   of gcTesteMic: t("Teste do microfone", "Microphone test", "Prueba del micrófono")
+  of gcDownload: t("Download automático", "Automatic download", "Descarga automática")
+  of gcLinkVideo: t("Vídeos de links", "Videos from links", "Videos de enlaces")
   of gcPastaMidia: t("Pasta das mídias", "Media folder", "Carpeta de archivos")
   of gcLimpeza: t("Limpeza", "Cleanup", "Limpieza")
   of gcTranscricao: t("Como transcrever", "How to transcribe", "Cómo transcribir")

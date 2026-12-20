@@ -1,4 +1,4 @@
-## Settings, App sounds page: volumes, and each sound (on or off, and its file).
+## Settings, Program sounds page: volumes, and each sound (on or off, and its file).
 
 import winim/lean
 import accessibility, i18n, settings_controls, sounds, winutil
@@ -212,6 +212,7 @@ proc takeSnapshot*(): SoundsSnapshot =
     if sounds.somEhTrocavel(s): result.file[s] = sounds.arquivoDoSom(s)
 
 proc restore*(s: SoundsSnapshot) =
+  if takeSnapshot() == s: return
   sounds.definirVolume(s.volumeGeral)
   sounds.definirVolumeLigacao(s.volumeLigacao)
   let files = sounds.listarArquivosSons()

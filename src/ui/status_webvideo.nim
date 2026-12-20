@@ -3,7 +3,7 @@
 ## Como num Status de vídeo: começa sozinho ao abrir o Status, no mesmo quadro do player, e usa os mesmos controles
 ## (botão Reproduzir/Pausar, Espaço, setas, volume). Ao terminar, passa para o próximo Status (status_player.nim).
 ## O player é o mesmo da conversa (web_video.nim): uma instância só, então abrir um fecha o outro.
-## Chave geral: a mesma da conversa (Configurações, categoria Reprodução, config.videoNaConversa).
+## Chave geral: a mesma da conversa (Configurações, categoria Mídia, config.videoNaConversa).
 import std/strutils
 import winim/lean
 import accessibility, i18n, web_video, status_controls, status_data, status_host

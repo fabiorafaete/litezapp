@@ -46,6 +46,8 @@ proc loadValues*() =
 
 proc applyTexts*() =
   if hwndChkTranscrever != 0:
+    setChecked(hwndChkTranscrever, transcricaoLigada())
+    setChecked(hwndChkTransAuto, transcreverTodasSozinho())
     setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz", "Transcribe voice messages", "Transcribir mensajes de voz"))
     setWinText(hwndLblTransMotor, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"))
     setWinText(hwndLblTransQualid, t("Qualidade no computador", "On-computer quality", "Calidad en el equipo"))
@@ -58,6 +60,15 @@ proc applyTexts*() =
     setWinText(hwndChkTransAuto, t("Transcrever automaticamente todas as mensagens de voz",
       "Automatically transcribe all voice messages",
       "Transcribir automáticamente todos los mensajes de voz"))
+    definirDica(hwndCbTransMotor, t("No computador, o áudio não sai daqui. Online, ele vai para o serviço escolhido.",
+      "On the computer, the audio never leaves it. Online, it goes to the chosen service.",
+      "En el equipo, el audio no sale de aquí. En línea, va al servicio elegido."))
+    definirDica(hwndCbTransQualid, t("Quanto maior, mais acerta, mais demora e mais espaço ocupa.",
+      "The higher it is, the more accurate, the slower and the more space it takes.",
+      "Cuanto mayor, más acierta, más tarda y más espacio ocupa."))
+    definirDica(hwndChkTransAuto, t("Deixa o computador mais pesado, principalmente com grupos movimentados.",
+      "Makes the computer heavier, mostly with busy groups.",
+      "Hace más pesado el equipo, sobre todo con grupos con mucho movimiento."))
 
 proc downloadPendingQuality*() =
   ## O download do modelo só começa quando o foco sai da caixa de qualidade (ou no OK),
@@ -153,5 +164,4 @@ proc extraControls*(): seq[HWND] =
 
 proc undo*() =
   qualidadePendente = false
-  desfazerTranscricao()
-  loadValues()
+  desfazerTranscricao()   # only writes what changed

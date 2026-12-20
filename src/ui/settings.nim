@@ -18,14 +18,13 @@ const
   ID_TAB = 1
   ID_BTN_OK = 700
   ID_BTN_CANCELAR = 701
-  N_ABAS = 7
+  N_ABAS = 6
   ABA_GERAL = 0
   ABA_SONS = 1
   ABA_DISPOSITIVOS = 2
   ABA_MIDIA = 3
-  ABA_REPRODUCAO = 4
-  ABA_TRANSCRICAO = 5
-  ABA_SOBRE = 6
+  ABA_TRANSCRICAO = 4
+  ABA_SOBRE = 5
   # Tab control (SysTabControl32): winim/lean has no commctrl.nim.
   TABM_INSERIR = 0x133E   # TCM_INSERTITEMW
   TABM_TEXTO   = 0x133F   # TCM_SETITEMW
@@ -53,10 +52,9 @@ var
 
 proc nomesAbas(): array[N_ABAS, string] =
   [t("Geral", "General", "General"),
-   t("Sons do Aplicativo", "App sounds", "Sonidos de la app"),
-   t("Dispositivos de Som", "Sound devices", "Dispositivos de sonido"),
-   t("Armazenamento de mídia", "Media storage", "Almacenamiento"),
-   t("Reprodução", "Playback", "Reproducción"),
+   t("Sons do programa", "Program sounds", "Sonidos del programa"),
+   t("Dispositivos de som", "Sound devices", "Dispositivos de sonido"),
+   t("Mídia", "Media", "Multimedia"),
    t("Transcrições", "Transcripts", "Transcripciones"),
    t("Sobre", "About", "Acerca de")]
 
@@ -96,6 +94,7 @@ proc mostrarAba(indice: int) =
     for h in pagina:
       discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
   showChoices(indice == ABA_TRANSCRICAO)
+  if indice == ABA_DISPOSITIVOS: settings_devices.listOnce()
   if indice != ABA_SONS:
     pararPrevia()
     hideFilePicker()
@@ -197,6 +196,9 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
       return 0
     return DefWindowProc(hwnd, msg, wParam, lParam)
   of WM_CLOSE:
+    # The owner first: with it still disabled, Windows gives the focus to another program and LiteZapp goes behind it.
+    let owner = GetWindow(hwnd, GW_OWNER)
+    if owner != 0: discard EnableWindow(owner, TRUE)
     discard DestroyWindow(hwnd)
     return 0
   of WM_DESTROY:
@@ -239,7 +241,6 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   paginas[ABA_SONS] = settings_sounds.createPage(hInst, hwnd)
   paginas[ABA_DISPOSITIVOS] = settings_devices.createPage(hInst, hwnd)
   paginas[ABA_MIDIA] = createMediaPage(hInst, hwnd)
-  paginas[ABA_REPRODUCAO] = createPlaybackPage(hInst, hwnd)
   paginas[ABA_TRANSCRICAO] = settings_transcription.createPage(hInst, hwnd)
   paginas[ABA_SOBRE] = settings_about.createPage(hInst, hwnd)
 
@@ -256,11 +257,10 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   setFont(hwndBtnOk, hFont)
   setFont(hwndBtnCancelar, hFont)
   for h in settings_sounds.extraControls() & settings_transcription.extraControls(): setFont(h, hFont)
-  settings_transcription.loadValues()
   settings_general.loadValues()
   settings_sounds.loadValues()
   settings_media.loadValues()
-  aplicarTextosConfiguracoes()   # also fills the device lists
+  aplicarTextosConfiguracoes()   # also loads the values of the Transcripts page
 
 proc refreshAfterDefaults() {.nimcall.} =
   useSystemDevices()

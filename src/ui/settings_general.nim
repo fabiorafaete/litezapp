@@ -1,7 +1,7 @@
 ## Settings, General page: language, theme, opening and closing, notices and the shortcut that shows the window.
 
 import winim/lean
-import accessibility, autostart, config, emojis, i18n, background, semver, settings_controls, theme, winutil
+import accessibility, autostart, config, emojis, i18n, background, question_dialog, semver, settings_controls, theme, winutil
 
 const
   ID_CB_IDIOMA        = 200
@@ -99,6 +99,16 @@ proc applyTexts*() =
   if hwndBtnDefinirAtalho != 0: setWinText(hwndBtnDefinirAtalho, t("Definir atalho", "Set shortcut", "Definir atajo"))
   if hwndBtnLimparAtalho != 0: setWinText(hwndBtnLimparAtalho, t("Limpar atalho", "Clear shortcut", "Quitar atajo"))
   atualizarCampoAtalho()
+  definirDica(hwndChkMinimizar, t("O programa continua aberto e avisando as mensagens novas.",
+    "The program stays open and keeps telling you about new messages.",
+    "El programa sigue abierto y avisando de los mensajes nuevos."))
+  definirDica(hwndChkNotificacao, t("Conversas silenciadas não mostram notificação.",
+    "Muted chats do not show a notification.", "Los chats silenciados no muestran notificación."))
+  definirDica(hwndBtnDefinirAtalho, t("Funciona mesmo com outro programa na frente.",
+    "Works even with another program in front.", "Funciona incluso con otro programa delante."))
+  definirDica(hwndBtnRestaurar, t("Inclui dispositivos de som e mídia. Sons e transcrições ficam como estão.",
+    "Includes sound devices and media. Sounds and transcripts stay as they are.",
+    "Incluye dispositivos de sonido y multimedia. Los sonidos y las transcripciones quedan como están."))
 
 proc modsAtalhoAgora(): int =
   if (GetKeyState(VK_CONTROL) and 0x8000) != 0: result = result or MOD_CTRL_MOSTRAR
@@ -226,12 +236,17 @@ proc handleCommand*(id, code: int) =
       gravarAtalhoMostrar(0, 0)
   of ID_BTN_RESTAURAR:
     if code == BN_CLICKED:
-      if MessageBoxW(settingsWindow,
-          t("Isso vai voltar todas as opções da aba Geral para o padrão.\n\nContinuar?",
-            "This resets every option on the General tab.\n\nContinue?",
-            "Esto vuelve todas las opciones de la pestaña General al valor inicial.\n\n¿Continuar?"),
+      if askQuestion(settingsWindow,
           t("Restaurar padrões", "Restore defaults", "Restaurar valores"),
-          MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) == IDYES:
+          t("Voltar as opções para o padrão?", "Put the options back to the defaults?",
+            "¿Volver las opciones a los valores iniciales?"),
+          t("Voltam ao padrão as opções das abas Geral, Dispositivos de som e Mídia.\n\n" &
+            "Os sons do programa, as transcrições e as suas conversas não mudam.",
+            "The options on the General, Sound devices and Media tabs go back to the defaults.\n\n" &
+            "The program sounds, the transcripts and your chats do not change.",
+            "Vuelven a los valores iniciales las opciones de las pestañas General, Dispositivos de sonido y Multimedia.\n\n" &
+            "Los sonidos del programa, las transcripciones y tus chats no cambian."),
+          t("Restaurar", "Restore", "Restaurar"), t("Cancelar", "Cancel", "Cancelar")):
         capturandoAtalho = false
         config.restaurarPadroes()
         if autostart.autostartAtivo(): discard autostart.definirAutostart(false)
@@ -281,17 +296,22 @@ proc takeSnapshot*(): GeneralSnapshot =
     atalhoMods: atalho.mods, atalhoTecla: atalho.tecla)
 
 proc restore*(s: GeneralSnapshot) =
-  config.definirIdioma(s.idioma)
-  definirIdiomaEmojis(config.codigoIdioma())
-  notificarIdioma()
-  if autostart.autostartAtivo() != s.autostart: discard autostart.definirAutostart(s.autostart)
+  ## Only what changed: the language writes every text of the program again, and the theme paints every window.
+  capturandoAtalho = false
+  let now = takeSnapshot()
+  if now == s: return
+  if now.idioma != s.idioma:
+    config.definirIdioma(s.idioma)
+    definirIdiomaEmojis(config.codigoIdioma())
+    notificarIdioma()
+  if now.autostart != s.autostart: discard autostart.definirAutostart(s.autostart)
   config.definirMinimizarBandejaAoFechar(s.minimizar)
   config.definirConfirmarAntesSair(s.confirmar)
-  config.definirTema(s.tema)
-  theme.recarregar()
+  if now.tema != s.tema:
+    config.definirTema(s.tema)
+    theme.recarregar()
   config.definirVerificarAtualizacoesAuto(s.autoUpdate)
   config.setUpdateChannel(s.channel)
   config.definirMostrarNotificacaoMensagem(s.notificacao)
-  capturandoAtalho = false
   config.definirAtalhoMostrar(s.atalhoMods, s.atalhoTecla)
   loadValues()
