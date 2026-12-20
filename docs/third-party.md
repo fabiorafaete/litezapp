@@ -12,7 +12,7 @@ https://github.com/fabiorafaete/litezapp. The package also has these components,
 | `libmpv-2.dll` | [mpv](https://github.com/mpv-player/mpv), with [FFmpeg](https://ffmpeg.org) | GPL 2.0 or later |
 | `whisper.dll`, `ggml*.dll` | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT |
 | `sqlcipher.dll` | [SQLCipher](https://github.com/sqlcipher/sqlcipher) | BSD 3-Clause |
-| `libcrypto-1_1-x64.dll` | [OpenSSL 1.1](https://www.openssl.org) | OpenSSL License |
+| `libcrypto-3-x64.dll` | [OpenSSL 3.5](https://openssl-library.org) | Apache 2.0 |
 | `nvdaControllerClient64.dll` | [NVDA Controller Client](https://github.com/nvaccess/nvda) | LGPL 2.1 |
 | `WebView2Loader.dll` | [Microsoft WebView2](https://aka.ms/webview) | Microsoft WebView2 SDK license |
 | `LiteZapp.exe` | [Opus](https://opus-codec.org) | BSD 3-Clause |

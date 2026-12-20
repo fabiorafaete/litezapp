@@ -25,8 +25,8 @@ The repository must be public: the app reads the releases without signing in.
 4. Keep `release.key` in a safe place outside the repository. Never commit or send it. Without it, installed copies can
    never update again.
 
-The DLLs that this repository does not build come from `litezapp-bin.zip`, in the `bin-dlls` release.
-`tools/make_release.py` lists all of them and stops if one is missing.
+The DLLs come from the list in `tools/dlls.json`, and Neonize is built from the tag. See [dlls.md](dlls.md).
+`tools/make_release.py` stops if one is missing or different.
 
 ## Each version
 

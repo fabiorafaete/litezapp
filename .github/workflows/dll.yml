@@ -1,5 +1,5 @@
-# Builds neonize-windows-amd64.dll from the source in neonize-src and keeps it as a workflow artifact.
-# Publishing it in the bin-dlls release is still a manual step.
+# Tests and builds neonize-windows-amd64.dll from neonize-src. On main, it publishes the DLL in the bin-dlls release, where
+# tools/get_dlls.py finds it by the code that made it. See docs/dlls.md.
 name: Neonize DLL
 
 on:
@@ -29,18 +29,36 @@ jobs:
         run: python neonize-src/meowcaller/litezapp_patches/litezapp_patches.py check
 
       - name: Test and build
-        shell: cmd
-        run: neonize-src\build_dll.bat
+        run: python tools/build_neonize.py
 
-      - name: Checksum
+      - name: Pack
         shell: bash
         working-directory: bin
-        run: sha256sum neonize-windows-amd64.dll | tee neonize-windows-amd64.dll.sha256
+        run: |
+          code=$(python -c "import json; print(json.load(open('neonize-windows-amd64.json'))['code'])")
+          python -m zipfile -c "neonize-$code.zip" neonize-windows-amd64.dll
+          sha256sum "neonize-$code.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: neonize-windows-amd64
-          path: |
-            bin/neonize-windows-amd64.dll
-            bin/neonize-windows-amd64.dll.sha256
+          path: bin/neonize-*.zip
           if-no-files-found: error
+
+  publish:
+    needs: dll
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: neonize-windows-amd64
+
+      # --clobber: the same code can be built again, and the new file has the same name.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload bin-dlls neonize-*.zip --clobber

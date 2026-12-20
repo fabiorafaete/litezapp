@@ -1,0 +1,48 @@
+# Builds sqlcipher.dll and the DLL of OpenSSL from the official source code, when the recipe changes.
+# By hand, it also publishes them in the bin-dlls release. See docs/dlls.md.
+name: SQLCipher DLL
+
+on:
+  pull_request:
+    paths: ["tools/build_sqlcipher.sh", ".github/workflows/sqlcipher.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: bash tools/build_sqlcipher.sh "$(cygpath -u "$RUNNER_TEMP")/sqlcipher"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sqlcipher
+          path: ${{ runner.temp }}/sqlcipher/sqlcipher-*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sqlcipher
+
+      # Never replaces a published file: tools/dlls.json of older versions has its SHA-256.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum sqlcipher-*.zip
+          gh release upload bin-dlls sqlcipher-*.zip

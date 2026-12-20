@@ -172,7 +172,7 @@ suite "swap of files":
 
 suite "list of files":
   test "only the program and the DLLs of bin":
-    for path in ["LiteZapp.exe", "bin/whisper.dll", "bin/libcrypto-1_1-x64.dll"]: check isUpdatable(path)
+    for path in ["LiteZapp.exe", "bin/whisper.dll", "bin/libcrypto-3-x64.dll"]: check isUpdatable(path)
     for path in ["../a.dll", "bin/../a.dll", "bin/..dll", "bin/a/b.dll", "bin\\a.dll", "C:/a.dll", "bin/a.exe",
                  "sounds/sons.cfg", "bin/a:b.dll", "LiteZapp-1.0.0.zip"]: check not isUpdatable(path)
 

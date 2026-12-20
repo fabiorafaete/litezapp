@@ -17,6 +17,8 @@ import sys
 import tempfile
 import time
 
+import get_dlls
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TIMEOUT_SECONDS = 600
 
@@ -57,6 +59,10 @@ def main() -> int:
     if not tests:
         print("No test matches.")
         return 2
+    outdated = get_dlls.problems()
+    if outdated:
+        print("WARNING: the DLLs of bin/ are not the ones of this code, so tests may fail.\n  " + "\n  ".join(outdated)
+              + "\n  To solve it: python tools/get_dlls.py\n", flush=True)
     # One folder per checkout: two worktrees testing at once would delete each other's object files.
     checkout = hashlib.sha1(str(ROOT).lower().encode()).hexdigest()[:8]
     cache = pathlib.Path(tempfile.gettempdir()) / f"litezapp_tests_{checkout}"

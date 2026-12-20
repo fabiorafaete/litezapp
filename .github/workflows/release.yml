@@ -32,20 +32,14 @@ jobs:
       - name: Install Nim packages
         run: nimble install -y --depsOnly
 
-      - name: Download the DLLs
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download bin-dlls --pattern litezapp-bin.zip --dir "$RUNNER_TEMP"
-          mkdir -p "$RUNNER_TEMP/dlls" bin
-          unzip -q "$RUNNER_TEMP/litezapp-bin.zip" -d "$RUNNER_TEMP/dlls"
-          find "$RUNNER_TEMP/dlls" -name '*.dll' -exec cp {} bin/ \;
-
       # From the source of this tag, so the program and its DLL always match.
       - name: Build the Neonize DLL
-        shell: cmd
-        run: neonize-src\build_dll.bat
+        run: python tools/build_neonize.py
+
+      - name: Get the other DLLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/get_dlls.py
 
       - name: Check translations
         run: python tools/check_translations.py

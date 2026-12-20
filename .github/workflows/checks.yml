@@ -31,16 +31,11 @@ jobs:
       - name: Install Nim packages
         run: nimble install -y --depsOnly
 
-      # The tests that open the database or the DLL need the files of the bin-dlls release.
-      - name: Download the DLLs
-        shell: bash
+      # The tests that open the database or the DLL need them. Neonize is built here when this code has no published DLL.
+      - name: Get the DLLs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download bin-dlls --pattern litezapp-bin.zip --dir "$RUNNER_TEMP"
-          mkdir -p "$RUNNER_TEMP/dlls" bin
-          unzip -q "$RUNNER_TEMP/litezapp-bin.zip" -d "$RUNNER_TEMP/dlls"
-          find "$RUNNER_TEMP/dlls" -name '*.dll' -exec cp {} bin/ \;
+        run: python tools/get_dlls.py --build
 
       - name: Build
         run: nim c --hints:off src/main.nim

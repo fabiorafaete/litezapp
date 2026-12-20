@@ -1,9 +1,9 @@
-## Bindings diretos para libcrypto-1_1-x64.dll (OpenSSL), que já vem junto do .exe (usada pelo sqlcipher).
+## Bindings diretos para libcrypto-3-x64.dll (OpenSSL 3), que já vem junto do .exe (usada pelo sqlcipher).
 ## Só o necessário para a verificação de atualização: SHA256 e assinatura Ed25519 (via EVP).
 ## Mesmo padrão de core/accessibility.nim para a NVDA DLL: carrega com std/dynlib, nunca lança se faltar.
 import std/[dynlib, os, random, strutils]
 
-const dllCrypto = "libcrypto-1_1-x64.dll"
+const dllCrypto = "libcrypto-3-x64.dll"
 
 type
   EvpMdCtx = pointer

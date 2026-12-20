@@ -1,0 +1,69 @@
+{
+  "whisper.cpp": {
+    "version": "1.9.6",
+    "urls": [
+      "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip"
+    ],
+    "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+    "files": {
+      "ggml.dll": ["Release/ggml.dll", "854b3c776bf7b5dfe12dc64206a81fece241582d49adff87346b934e1f006361"],
+      "ggml-base.dll": ["Release/ggml-base.dll", "8d39c07aa87336605b9f635a620dca54717a05ee469a0a8360a98548c13f79f0"],
+      "ggml-cpu-alderlake.dll": ["Release/ggml-cpu-alderlake.dll", "ad8f82b0844638d32ae3430164253c2959c6ced3df91dfe537bf4a4659a78192"],
+      "ggml-cpu-cannonlake.dll": ["Release/ggml-cpu-cannonlake.dll", "ee77279108cabd969f343d59e1b276cd4865e253fd9a95ff2964a3ffc8deb1e1"],
+      "ggml-cpu-cascadelake.dll": ["Release/ggml-cpu-cascadelake.dll", "5fc36128c3fd4bdd9695a15a6fb107f0ddae8dfdfff5ebeb2c164cb86fab6c44"],
+      "ggml-cpu-haswell.dll": ["Release/ggml-cpu-haswell.dll", "4f73242546d21ac9d969d7f0b65b59425b6735f200a282217e4bcdb1241b7412"],
+      "ggml-cpu-icelake.dll": ["Release/ggml-cpu-icelake.dll", "0c81fb0c1eb667d16704db6769746452204765948e0acccf5a4ac0c24d48de87"],
+      "ggml-cpu-sandybridge.dll": ["Release/ggml-cpu-sandybridge.dll", "7359322839c10611644a5f4905ae2bf94727f0d75199f7952c0156bbc07428a4"],
+      "ggml-cpu-skylakex.dll": ["Release/ggml-cpu-skylakex.dll", "1677c24c9dfc47e78af1a23151c39d7275198bc6195c6d3c6b303ab845527d48"],
+      "ggml-cpu-sse42.dll": ["Release/ggml-cpu-sse42.dll", "12750ca1f363f89aac65897eec07e263f529fd4935d0ee12922663c7904b95e2"],
+      "ggml-cpu-x64.dll": ["Release/ggml-cpu-x64.dll", "c693e520294a5c4c664676d32a5adbd4dd4afc737abd7f722299833d46807ad1"],
+      "whisper.dll": ["Release/whisper.dll", "9b97c86cc0980bf630c673916b2ab7a3f8f591bc8ed59361210d21d111b61e79"]
+    }
+  },
+  "mpv": {
+    "version": "0.42.0-248-g97f1d5071",
+    "urls": [
+      "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261204/mpv-dev-x86_64-20261204-git-97f1d50712.7z",
+      "https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/mpv-dev-x86_64-20261204-git-97f1d50712.7z"
+    ],
+    "sha256": "eab23d8f7ccdc68e09c12372338a23fee8e279e6f74ddccc5b449cf2919ad201",
+    "files": {
+      "libmpv-2.dll": ["libmpv-2.dll", "c9df787df3da482524d5156819b5dbd348fc7daa9b93f2d35f5dad234b1eb1ea"]
+    }
+  },
+  "speech through NVDA (only the DLL)": {
+    "version": "2026.3.2",
+    "urls": [
+      "https://download.nvaccess.org/releases/2026.3.2/nvda_2026.3.2_controllerClient.zip"
+    ],
+    "sha256": "6ce5e351429a0c992ccfaf3526fee32f2ef13dfa53c5a7189fda11c1f82c957b",
+    "files": {
+      "nvdaControllerClient64.dll": ["x64/nvdaControllerClient.dll", "41160c1a1b2cf753d9fa51075eef9da0ca48415d59b1d0015affe5fcea42285c"],
+      "licenses/nvda-controller-client.txt": ["license.txt", "36b6d3fa47916943fd5fec313c584784946047ec1337a78b440e5992cb595f89"]
+    }
+  },
+  "WebView2": {
+    "version": "1.0.4402.50",
+    "urls": [
+      "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg"
+    ],
+    "sha256": "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b",
+    "files": {
+      "WebView2Loader.dll": ["build/native/x64/WebView2Loader.dll", "aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3"],
+      "licenses/webview2.txt": ["LICENSE.txt", "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"]
+    }
+  },
+  "SQLCipher and OpenSSL": {
+    "version": "4.22.0 and 3.5.10",
+    "urls": [
+      "https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/sqlcipher-4.22.0-openssl-3.5.10-x64.zip"
+    ],
+    "sha256": "2eac52896440634a2d9c799144f41d38b34f54cd2a04ea604c546400e1cfa7f2",
+    "files": {
+      "sqlcipher.dll": ["sqlcipher.dll", "572873be313237efbd2219b6c53eca983d2f72c8352195d562fe67b010daa03c"],
+      "libcrypto-3-x64.dll": ["libcrypto-3-x64.dll", "9e874ff2331fda79d6b41a2c8b4cc893eeaedde81b67f52cd10410ac3fdbfcb6"],
+      "licenses/sqlcipher.txt": ["sqlcipher.txt", "2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e"],
+      "licenses/openssl.txt": ["openssl.txt", "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"]
+    }
+  }
+}

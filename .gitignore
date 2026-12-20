@@ -9,6 +9,9 @@ src/utils/app_manifest.res
 log_run.txt
 aceite.ok
 
+# Go baixado por tools/build_neonize.py
+/.tools/
+
 # Temporários
 *.tmp
 *.part

@@ -66,12 +66,15 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 ## 6. Build and test
 
 ```
+python tools/get_dlls.py
 nim c src/main.nim
 python tools/run_tests.py
 python tools/check_translations.py
 ```
 
-- Run all three before you finish. Report failures as they are.
+- Use `nim c -d:release src/main.nim` for every copy that someone will install or use. The plain build is for development.
+- `get_dlls.py` puts the DLLs of this code in `bin/`. Never commit a DLL. See `docs/dlls.md`.
+- Run all of them before you finish. Report failures as they are.
 - `check_translations.py` lists texts that exist in one language only. Mark a literal that is not shown to the user with
   `# i18n-ok: reason`.
 - Show dates with `shortDate()` and `dayAndMonth()` from `core/i18n.nim`.

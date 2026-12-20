@@ -31,12 +31,20 @@ Você precisa do [Nim](https://nim-lang.org) 2.4.2 ou mais novo, com o GCC MinGW
 
 ```
 nimble install -d
+python tools/get_dlls.py
 nim c src/main.nim
 ```
 
-Os binários não ficam no repositório, exceto `src/utils/libopus.a`. Baixe as DLLs em
-[litezapp-bin.zip](https://github.com/fabiorafaete/litezapp/releases/download/bin-dlls/litezapp-bin.zip) e extraia
-todas na pasta `bin/`, ao lado do executável.
+Essa versão é para desenvolver: compila mais rápido e mostra mais detalhes dos erros. Para instalar ou publicar o
+LiteZapp, use a otimizada:
+
+```
+nim c -d:release src/main.nim
+```
+
+Você também precisa do [Python](https://www.python.org) 3.12 ou mais novo. O `get_dlls.py` coloca as DLLs na pasta `bin/`.
+Rode de novo depois de atualizar o código: ele só baixa o que mudou. Para mudar a DLL da conexão, veja
+[docs/dlls.md](docs/dlls.md) (em inglês).
 
 ## Testar
 

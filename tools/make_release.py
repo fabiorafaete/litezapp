@@ -14,13 +14,9 @@ import subprocess
 import sys
 import zipfile
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+import get_dlls
 
-# Every DLL of the package. A missing one stops the release: the app would open with something broken.
-DLLS = ["ggml.dll", "ggml-base.dll", "ggml-cpu-alderlake.dll", "ggml-cpu-cannonlake.dll", "ggml-cpu-cascadelake.dll",
-        "ggml-cpu-haswell.dll", "ggml-cpu-icelake.dll", "ggml-cpu-sandybridge.dll", "ggml-cpu-skylakex.dll",
-        "ggml-cpu-sse42.dll", "ggml-cpu-x64.dll", "libcrypto-1_1-x64.dll", "libmpv-2.dll", "neonize-windows-amd64.dll",
-        "nvdaControllerClient64.dll", "sqlcipher.dll", "WebView2Loader.dll", "whisper.dll"]
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 TEXTS = {"LICENSE": "LICENSE.txt", "README.md": "README.md", "README.pt-BR.md": "README.pt-BR.md",
          "docs/third-party.md": "licenses/third-party.md",
@@ -62,9 +58,13 @@ def sha256(path: pathlib.Path) -> str:
 
 def pack(out: pathlib.Path) -> list[str]:
     program = ROOT / "LiteZapp.exe"
-    missing = [str(p.relative_to(ROOT)) for p in [program, *(ROOT / "bin" / d for d in DLLS)] if not p.is_file()]
-    if missing:
-        return ["Missing files: " + ", ".join(missing)]
+    if not program.is_file():
+        return ["LiteZapp.exe is missing: build it first"]
+    # A missing or old DLL stops the release: the app would open with something broken.
+    wrong = get_dlls.problems()
+    if wrong:
+        return wrong
+    dlls = get_dlls.required_dlls()
     if out.exists():
         return [f"{out} already exists"]
     out.mkdir(parents=True)
@@ -72,13 +72,15 @@ def pack(out: pathlib.Path) -> list[str]:
     sums = [f"# LiteZapp {version}"]
     package = out / f"LiteZapp-{version}.zip"
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in ["LiteZapp.exe", *(f"bin/{d}" for d in DLLS)]:
+        for path in ["LiteZapp.exe", *(f"bin/{d}" for d in dlls)]:
             source = ROOT / path
             shutil.copyfile(source, out / source.name)
             archive.write(source, f"LiteZapp/{path}")
             sums.append(f"{sha256(source)}  {path}")
         for source, target in TEXTS.items():
             archive.write(ROOT / source, f"LiteZapp/{target}")
+        for path in get_dlls.license_files():
+            archive.write(get_dlls.BIN / path, f"LiteZapp/{path}")
         # From the commit, not from the folder: sounds/sons.cfg changes when the app runs.
         sounds = subprocess.run(["git", "ls-files", "sounds"], cwd=ROOT, capture_output=True, text=True, check=True)
         for path in sounds.stdout.split("\n"):
