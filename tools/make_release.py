@@ -3,7 +3,7 @@
     python tools/make_release.py check [tag]     every place has the same version (and the tag, when given)
     python tools/make_release.py pack <folder>   writes the release files in a new folder
 
-The release has the package (LiteZapp-<version>.zip), for people and for the updater, and SHA256SUMS, signed by
+The release has the package (LiteZapp.zip), for people and for the updater, and SHA256SUMS, signed by
 release_sign.go. It lists the package, the program and each DLL: the updater only replaces the files that changed.
 release-notes.md is the text of the release, with the three languages.
 """
@@ -103,7 +103,7 @@ def pack(out: pathlib.Path) -> list[str]:
     out.mkdir(parents=True)
     version = app_version()
     sums = [f"# LiteZapp {version}"]
-    package = out / f"LiteZapp-{version}.zip"
+    package = out / "LiteZapp.zip"
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in ["LiteZapp.exe", *(f"bin/{d}" for d in dlls)]:
             source = ROOT / path

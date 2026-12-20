@@ -70,5 +70,5 @@ jobs:
           latest=(--latest)
           case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease); latest=() ;; esac
           gh release create "$GITHUB_REF_NAME" "${options[@]}"
-          gh release upload "$GITHUB_REF_NAME" dist/LiteZapp-*.zip dist/SHA256SUMS dist/SHA256SUMS.minisig
+          gh release upload "$GITHUB_REF_NAME" dist/LiteZapp.zip dist/SHA256SUMS dist/SHA256SUMS.minisig
           gh release edit "$GITHUB_REF_NAME" --draft=false "${latest[@]}"

@@ -10,7 +10,7 @@ LiteZapp is an independent project, not affiliated with WhatsApp or Meta.
 
 ## Install
 
-1. In [Releases](https://github.com/fabiorafaete/litezapp/releases), download `LiteZapp-<version>.zip`.
+1. Download [LiteZapp.zip](https://github.com/fabiorafaete/litezapp/releases/latest/download/LiteZapp.zip), the newest version.
 2. Extract it into a folder of your user, such as Documents. Don't use Program Files: LiteZapp updates itself in its own folder.
 3. Open `LiteZapp.exe`.
 

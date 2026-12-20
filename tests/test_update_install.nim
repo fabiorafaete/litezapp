@@ -15,7 +15,7 @@ proc quietPhase(phase: DownloadPhase, received, total: int64) {.gcsafe.} = disca
 
 proc releaseAt(port: string): ReleaseInfo =
   result = ReleaseInfo(version: VERSION, preRelease: true)
-  for name in [packageName(VERSION), "SHA256SUMS", "SHA256SUMS.minisig"]:
+  for name in [PACKAGE_NAME, "SHA256SUMS", "SHA256SUMS.minisig"]:
     result.assets.add ReleaseAsset(name: name, url: "http://127.0.0.1:" & port & "/" & name, size: 10)
 
 if paramCount() == 3 and paramStr(1) == "old":
@@ -82,7 +82,7 @@ proc pack() =
                              ["-a", "-cf", "new.zip", PACKAGE_FOLDER], options = {poDaemon})
   doAssert process.waitForExit() == 0
   process.close()
-  moveFile(content.parentDir / "new.zip", served / packageName(VERSION))
+  moveFile(content.parentDir / "new.zip", served / PACKAGE_NAME)
 
 proc publish(version = VERSION, wrongEngineHash = false) =
   ## The new program is this one with one more byte: another hash, and it still runs.
@@ -96,7 +96,7 @@ proc publish(version = VERSION, wrongEngineHash = false) =
   for path in ["LiteZapp.exe", "bin/engine.dll", "bin/added.dll", "bin/same.dll"]:
     let hash = if wrongEngineHash and path == "bin/engine.dll": sha256Hex("other") else: sha256ArquivoHex(content / path)
     list.add hash & "  " & path & "\n"
-  list.add sha256ArquivoHex(served / packageName(VERSION)) & "  " & packageName(version) & "\n"
+  list.add sha256ArquivoHex(served / PACKAGE_NAME) & "  " & PACKAGE_NAME & "\n"
   writeFile(served / "SHA256SUMS", list)
   writeFile(served / "SHA256SUMS.minisig",
             "untrusted comment: x\n" & encode("Ed" & "12345678" & assinarEd25519ParaTeste(secret, list)) & "\n")
@@ -190,7 +190,7 @@ suite "list of files":
   test "only the program and the DLLs of bin":
     for path in ["LiteZapp.exe", "bin/whisper.dll", "bin/libcrypto-3-x64.dll"]: check isUpdatable(path)
     for path in ["../a.dll", "bin/../a.dll", "bin/..dll", "bin/a/b.dll", "bin\\a.dll", "C:/a.dll", "bin/a.exe",
-                 "sounds/sons.cfg", "bin/a:b.dll", "LiteZapp-1.0.0.zip"]: check not isUpdatable(path)
+                 "sounds/sons.cfg", "bin/a:b.dll", "LiteZapp.zip"]: check not isUpdatable(path)
 
 suite "channels":
   const releases = """[

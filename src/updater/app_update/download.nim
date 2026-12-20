@@ -36,10 +36,10 @@ proc smallFile(release: ReleaseInfo, name: string): string =
   if answer.status != 200: raise newException(IOError, name & ": HTTP " & $answer.status)
   answer.body
 
-proc extract(folder, package: string, files: seq[ManifestFile]) =
+proc extract(folder: string, files: seq[ManifestFile]) =
   ## With the tar of Windows, which opens zip files. It runs inside the folder and gets only names without accents: it
   ## does not understand every letter that a path can have.
-  var args = @["-xf", package]
+  var args = @["-xf", PACKAGE_NAME]
   for f in files: args.add PACKAGE_FOLDER & "/" & f.path
   let process = startProcess(getEnv("SystemRoot", r"C:\Windows") / "System32" / "tar.exe", folder, args,
                              options = {poDaemon, poStdErrToStdOut})
@@ -85,8 +85,7 @@ proc downloadUpdate*(release: ReleaseInfo, appFolder, appName: string, onPhase: 
       "Couldn't write to the LiteZapp folder. Nothing was changed.",
       "No se pudo escribir en la carpeta de LiteZapp. No se cambió nada."))
 
-  let package = packageName(release.version)
-  let asset = assetNamed(release, package)
+  let asset = assetNamed(release, PACKAGE_NAME)
   proc unexpected(log: string): DownloadedUpdate =
     removeFolder(staging)
     refuse(log, t("Um arquivo baixado não é o esperado. Atualização cancelada por segurança.",
@@ -94,23 +93,23 @@ proc downloadUpdate*(release: ReleaseInfo, appFolder, appName: string, onPhase: 
       "Un archivo descargado no es el esperado. Actualización cancelada por seguridad."))
   try:
     if asset.url.len == 0: raise newException(IOError, "not in the release")
-    downloadTo(asset.url, staging / package,
+    downloadTo(asset.url, staging / PACKAGE_NAME,
       onProgress = (proc(received, size: int64) {.gcsafe.} = onPhase(dpDownloading, received, asset.size)),
       canceled = (proc(): bool {.gcsafe.} = canceled[].load))
   except CatchableError as e:
     removeFolder(staging)
     if canceled[].load: return DownloadedUpdate(canceled: true)
-    return refuse(package & ": " & e.msg, t("O download não terminou. Tente novamente mais tarde.",
+    return refuse(PACKAGE_NAME & ": " & e.msg, t("O download não terminou. Tente novamente mais tarde.",
       "The download didn't finish. Try again later.",
       "La descarga no terminó. Inténtalo más tarde."))
 
   onPhase(dpChecking, 0, 0)
-  if sha256ArquivoHex(staging / package) != manifest.packageHash: return unexpected(package & ": wrong hash")
+  if sha256ArquivoHex(staging / PACKAGE_NAME) != manifest.packageHash: return unexpected(PACKAGE_NAME & ": wrong hash")
   try:
-    if wanted.len > 0: extract(staging, package, wanted)
+    if wanted.len > 0: extract(staging, wanted)
   except CatchableError as e:
     removeFolder(staging)
-    return refuse(package & ": " & e.msg, t("Não foi possível abrir o pacote da atualização. Nada foi alterado.",
+    return refuse(PACKAGE_NAME & ": " & e.msg, t("Não foi possível abrir o pacote da atualização. Nada foi alterado.",
       "Couldn't open the update package. Nothing was changed.",
       "No se pudo abrir el paquete de la actualización. No se cambió nada."))
   for f in wanted:

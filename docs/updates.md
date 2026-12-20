@@ -37,7 +37,7 @@ The DLLs come from the list in `tools/dlls.json`, and Neonize is built from the 
 4. Push the tag: `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`.
 
 `.github/workflows/release.yml` builds, tests, signs and publishes. A release has three files:
-`LiteZapp-<version>.zip`, for people and for the updater, and `SHA256SUMS` with its signature. The updater downloads the
+`LiteZapp.zip`, for people and for the updater, and `SHA256SUMS` with its signature. The updater downloads the
 package, checks it and only replaces the files that changed.
 
 ## Notes of each version
