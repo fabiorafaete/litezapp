@@ -2,7 +2,7 @@
 
 import std/[os, strutils]
 import winim/lean, i18n, opus_decoder, audio_native
-from media_storage import pastaCategoria, cmVoz
+from media_storage import pastaCategoria, cmVoz, cachedAudio
 
 proc pastaCacheMidia*(): string =
   ## Áudios ficam em <dados>\media\voice (a mesma pasta da sincronização inicial).
@@ -19,13 +19,7 @@ proc nomeSeguroId*(msgId: string): string =
     result = result[^120 .. ^1]
 
 proc caminhoCacheParaId*(msgId: string): string =
-  let dir = pastaCacheMidia()
-  let prefixo = nomeSeguroId(msgId)
-  for ext in [".ogg", ".opus", ".mp3", ".m4a", ".wav", ".mp4", ".aac"]:
-    let cand = dir / (prefixo & ext)
-    if fileExists(cand) and getFileSize(cand) > 64:
-      return cand
-  ""
+  cachedAudio(msgId)
 
 proc arquivoEhOggOpus*(caminho: string): bool =
   try:

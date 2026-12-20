@@ -40,11 +40,11 @@ suite "rótulos":
   test "3 estados do botão":
     check rotuloBotaoMidia(mcVideo, false) == "Reproduzir vídeo"
     check rotuloBotaoMidia(mcVideo, true) == "Pausar vídeo"
-    check rotuloBotaoMidia(mcAudio, false) == "Reproduzir mensagem de áudio"
-    check rotuloBotaoMidia(mcAudio, true) == "Pausar mensagem de áudio"
+    check rotuloBotaoMidia(mcAudio, false) == "Reproduzir áudio"
+    check rotuloBotaoMidia(mcAudio, true) == "Pausar áudio"
   test "texto na lista":
-    check textoExibicaoMidia(mcAudio, "Áudio: show") == "Mensagem de áudio: show"
-    check textoExibicaoMidia(mcAudio, "Documento musica.mp3 (3 MB)") == "Mensagem de áudio musica.mp3 (3 MB)"
+    check textoExibicaoMidia(mcAudio, "Áudio: show") == "Áudio: show"
+    check textoExibicaoMidia(mcAudio, "Documento musica.mp3 (3 MB)") == "Áudio musica.mp3 (3 MB)"
     check textoExibicaoMidia(mcVideo, "Documento clipe.mp4") == "Vídeo clipe.mp4"
     check textoExibicaoMidia(mcVideo, "Vídeo: praia") == "Vídeo: praia"
     check textoExibicaoMidia(mcNenhuma, "Documento a.pdf") == "Documento a.pdf"

@@ -463,7 +463,9 @@ proc textoExportado(m: MsgInfo): string =
   let midiaOculta = t("<Mídia oculta>", "<Media omitted>", "<Multimedia omitido>")
   if m.tipo in ["chat", "", "text"] or texto.len > 0 and m.tipo notin ["ptt", "audio"]:
     return (if texto.len > 0: texto else: midiaOculta)
-  if m.ehAudio and m.transcricao.len > 0: t("<Áudio> ", "<Audio> ", "<Audio> ") & m.transcricao
+  if m.ehAudio and m.transcricao.len > 0:
+    (if m.tipo == "audio": t("<Áudio> ", "<Audio> ", "<Audio> ")
+     else: t("<Mensagem de voz> ", "<Voice message> ", "<Mensaje de voz> ")) & m.transcricao
   else: midiaOculta
 
 proc cmdExportarConversa(e: var Estado, payload: string) =

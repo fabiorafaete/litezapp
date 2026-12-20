@@ -184,14 +184,21 @@ proc downloadMedia(e: var Estado, msgId, tmp: string, lane: TransferLane, userRe
 
 proc categoriaDoMime(mime: string): CategoriaMidia =
   let m = mime.toLowerAscii()
-  if m.startsWith("audio/"): cmVoz
+  if m.startsWith("audio/"): cmAudio
   elif m.startsWith("image/"): cmImagem
   elif m.startsWith("video/"): cmVideo
   else: cmDocumento
 
+proc downloadedKind(msgId, mime: string): CategoriaMidia =
+  ## Voice messages and audio files have the same MIME: the message tells which one it is.
+  result = categoriaDoMime(mime)
+  if result == cmAudio:
+    let source = carregarMidiaProto(msgId)
+    if source.achou and decodificarE2EMessage(source.proto).kind in ["ptt", "audio_sticker"]: result = cmVoz
+
 proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime: string, error: var string): string =
   ## Puts the file in the media folder and in the database. Returns the relative path ("" = it failed).
-  let cat = categoriaDoMime(mime)
+  let cat = downloadedKind(msgId, mime)
   let arquivo = nomeArquivoSeguro(msgId) & extensaoDeMime(mime)
   let destino = pastaCategoria(cat) / arquivo
   try:

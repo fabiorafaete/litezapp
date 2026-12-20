@@ -1,14 +1,19 @@
 ## Armazenamento híbrido: o SQLite guarda só o caminho RELATIVO; os arquivos reais ficam em
-## %LOCALAPPDATA%\liteZapp\media\{images,voice,video,docs}\<id-seguro>.<ext>
+## %LOCALAPPDATA%\liteZapp\media\{images,voice,audio,video,docs}\<id-seguro>.<ext>
 ## Módulo puro (sem Windows e sem banco): usado pelo banco e pelo thread do Neonize.
 import std/[os, strutils]
 import app_data
 
 type
   CategoriaMidia* = enum
-    cmImagem, cmVoz, cmVideo, cmDocumento
+    cmImagem
+    cmVoz        ## voice message, recorded in WhatsApp
+    cmAudio      ## audio file that somebody sent
+    cmVideo, cmDocumento
 
-const NOMES_PASTA = ["images", "voice", "video", "docs"]
+const
+  NOMES_PASTA = ["images", "voice", "audio", "video", "docs"]   ## also written in config.cfg and in the database
+  AUDIO_EXTENSIONS = [".ogg", ".opus", ".mp3", ".m4a", ".wav", ".mp4", ".aac"]
 
 proc nomePasta*(c: CategoriaMidia): string = NOMES_PASTA[ord(c)]
 
@@ -21,7 +26,7 @@ proc pastaCategoria*(c: CategoriaMidia): string =
     except CatchableError: discard
 
 proc tamanhoMidiaBaixada*(): int64 =
-  ## Quanto as mídias baixadas ocupam no disco, somando as quatro pastas.
+  ## Quanto as mídias baixadas ocupam no disco, somando todas as pastas.
   for c in CategoriaMidia:
     try:
       for arquivo in walkFiles(pastaCategoria(c) / "*"):
@@ -36,7 +41,7 @@ proc removePartialDownloads*(folder = pastaMidia()) =
     except OSError: discard
 
 proc apagarMidiaBaixada*() =
-  ## Apaga os arquivos das quatro pastas; as pastas ficam (pastaCategoria as recria se faltar).
+  ## Apaga os arquivos de todas as pastas; as pastas ficam (pastaCategoria as recria se faltar).
   for c in CategoriaMidia:
     try:
       for arquivo in walkFiles(pastaCategoria(c) / "*"):
@@ -49,6 +54,15 @@ proc nomeArquivoSeguro*(msgId: string): string =
   for c in msgId:
     result.add(if c in {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}: c else: '_')
   if result.len > 120: result = result[^120 .. ^1]
+
+proc cachedAudio*(msgId: string): string =
+  ## File of a voice message or audio already on this computer ("" = none). Both folders: old versions kept the audio
+  ## files with the voice messages.
+  let name = nomeArquivoSeguro(msgId)
+  for c in [cmVoz, cmAudio]:
+    for ext in AUDIO_EXTENSIONS:
+      let path = pastaCategoria(c) / (name & ext)
+      if fileExists(path) and getFileSize(path) > 64: return path
 
 proc caminhoAbsoluto*(rel: string): string =
   pastaMidia() / rel.replace('/', DirSep)
@@ -75,12 +89,15 @@ proc extensaoDeMime*(mime: string): string =
 
 proc categoriaMidiaDe*(tipo: string, ehAudio: bool, cat: var CategoriaMidia): bool =
   ## true se a mensagem tem mídia baixável. Figurinha, localização, contato etc. não têm.
+  ## The type decides. ehAudio is also true for videos, so it only counts for the old messages without a type.
   result = true
-  if ehAudio: cat = cmVoz
+  case tipo
+  of "image": cat = cmImagem
+  of "ptt", "audio_sticker": cat = cmVoz
+  of "audio": cat = cmAudio
+  of "video", "ptv": cat = cmVideo
+  of "document": cat = cmDocumento
   else:
-    case tipo
-    of "image": cat = cmImagem
-    of "video": cat = cmVideo
-    of "document": cat = cmDocumento
-    else: result = false
+    cat = cmVoz
+    result = ehAudio
 

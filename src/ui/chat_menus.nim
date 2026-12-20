@@ -41,7 +41,7 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
                   else: t("Marcar como não lida", "Mark as unread", "Marcar como no leído"))
   of acAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of acSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
-  of acTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
+  of acTranscreverSozinha: t("Transcrever mensagens de voz automaticamente", "Transcribe voice messages automatically", "Transcribir mensajes de voz automáticamente")
   of acTrancar: (if info.trancada: t("Destrancar conversa", "Unlock chat", "Desbloquear chat")
                  else: t("Trancar conversa", "Lock chat", "Bloquear chat"))
   of acNenhuma: ""
@@ -57,7 +57,7 @@ proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
   of amoPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
   of amoAdicionarComunidade: t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad")
   of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
-  of amoTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
+  of amoTranscreverSozinha: t("Transcrever mensagens de voz automaticamente", "Transcribe voice messages automatically", "Transcribir mensajes de voz automáticamente")
   of amoAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
   of amoPesquisar: t("Pesquisar", "Search", "Buscar")
   of amoSilenciar: (if estaSilenciada(info): t("Reativar notificações", "Turn notifications back on", "Volver a activar notificaciones")

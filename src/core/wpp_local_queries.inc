@@ -35,7 +35,8 @@ proc nomeSugeridoMidia*(msgId: string): string =
         tipo = case em.kind
                of "image", "sticker": t("Imagem", "Image", "Imagen")
                of "video": t("Vídeo", "Video", "Video")
-               of "ptt", "audio", "audio_sticker": t("Áudio", "Audio", "Audio")
+               of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz")
+               of "audio", "audio_sticker": t("Áudio", "Audio", "Audio")
                of "document": t("Documento", "Document", "Documento")
                else: tipo
         if ext.len == 0:

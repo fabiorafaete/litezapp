@@ -175,10 +175,11 @@ const
   MAX_CONVERSAS         = 5000
 
   BOOT_CHATS_MIDIA      = 60
-  AUTO_MAX_PER_CHAT: array[CategoriaMidia, int] = [10, 30, 5, 5]   ## images, voice, videos, documents
-  ## Mensagem de voz ou vídeo maior que isto baixa apenas quando a pessoa abre, salva ou dá play.
+  AUTO_MAX_PER_CHAT: array[CategoriaMidia, int] = [10, 30, 5, 5, 5]   ## images, voice, audio, videos, documents
+  ## Mensagem de voz, áudio ou vídeo maior que isto baixa apenas quando a pessoa abre, salva ou dá play.
   AUTO_MAX_VIDEO_BYTES  = 100 * 1024 * 1024
   BOOT_MAX_BYTES_VOZ    = 5 * 1024 * 1024
+  AUTO_MAX_AUDIO_BYTES  = 20 * 1024 * 1024
   BOOT_MAX_FALHAS_SEGUIDAS = 8
 
   HIST_PAUSA_SEG        = 3.0    ## respiro entre um passo e outro do histórico em segundo plano

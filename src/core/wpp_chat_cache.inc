@@ -34,12 +34,7 @@ proc apagarEstadoSync() = syncLimpar()
 proc midiaJaNoCache(msgId: string): bool =
   let rel = caminhoMidia(msgId)
   if rel.len > 0 and fileExists(caminhoAbsoluto(rel)): return true
-  let dir = pastaCategoria(cmVoz)
-  let prefixo = nomeArquivoSeguro(msgId)
-  for ext in [".ogg", ".opus", ".mp3", ".m4a", ".wav", ".mp4", ".aac"]:
-    let cand = dir / (prefixo & ext)
-    if fileExists(cand) and getFileSize(cand) > 64: return true
-  false
+  cachedAudio(msgId).len > 0
 
 proc arquivoLocalDaMidia(msgId: string): string =
   ## Caminho completo do arquivo desta mídia se ela já foi baixada para o computador ("" = não há).
@@ -47,9 +42,4 @@ proc arquivoLocalDaMidia(msgId: string): string =
   if rel.len > 0:
     let a = caminhoAbsoluto(rel)
     if fileExists(a) and getFileSize(a) > 0: return a
-  let dir = pastaCategoria(cmVoz)
-  let prefixo = nomeArquivoSeguro(msgId)
-  for ext in [".ogg", ".opus", ".mp3", ".m4a", ".wav", ".mp4", ".aac"]:
-    let cand = dir / (prefixo & ext)
-    if fileExists(cand) and getFileSize(cand) > 64: return cand
-  ""
+  cachedAudio(msgId)

@@ -87,16 +87,6 @@ proc limparSel*() =
   modoSel = false
   selIds.setLen(0)
 
-proc resumoItens(ms: seq[MsgUi]): string =
-  var aud = 0
-  for m in ms:
-    if m.ehAudio: inc aud
-  let txt = ms.len - aud
-  var partes: seq[string]
-  if aud > 0: partes.add $aud & (if aud == 1: t(" áudio", " audio", " audio") else: t(" áudios", " audios", " audios"))
-  if txt > 0: partes.add $txt & (if txt == 1: t(" texto", " text", " texto") else: t(" textos", " texts", " textos"))
-  $ms.len & (if ms.len == 1: t(" item", " item", " elemento") else: t(" itens", " items", " elementos")) & " (" & partes.join(", ") & ")"
-
 proc chaveMsg*(id: string): string =
   ## Chave estável da mensagem. O mesmo id chega como "true_<chat>_<HASH>_out" (tela), sem o sufixo (servidor) e com
   ## o chat em @lid ou @c.us: só o HASH do meio identifica a mensagem de verdade.
@@ -174,7 +164,7 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
     options.insert(MY_STATUS, 0)
     optionNames.insert(t("Meu status, com a privacidade da sua conta", "My status, with your account's privacy",
                          "Mi estado, con la privacidad de tu cuenta"), 0)
-  let dest = escolherDestinos(pai, hFont, options, optionNames, resumoItens(ms))
+  let dest = escolherDestinos(pai, hFont, options, optionNames, selectionText(ms))
   if dest.len == 0:
     falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return false

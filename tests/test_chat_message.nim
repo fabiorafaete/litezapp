@@ -47,6 +47,20 @@ suite "Row text":
     m.transcrevendo = true
     check "Transcrevendo" in row(m) and "bom dia" notin row(m)
 
+  test "an audio file is not a voice message":
+    let m = MsgUi(id: "1", remetente: "Ana", texto: "Áudio", tipo: "audio", ehAudio: true, duracao: 5, hora: "10:00")
+    check not isVoice(m) and row(m) == "Ana: Áudio, 5 segundos [Reproduzir áudio] — 10:00"
+
+  test "what is selected, by type":
+    let voice = MsgUi(id: "1", texto: "Mensagem de voz", tipo: "ptt", ehAudio: true)
+    let audio = MsgUi(id: "2", texto: "Áudio", tipo: "audio", ehAudio: true)
+    let text = MsgUi(id: "3", texto: "Oi", tipo: "chat")
+    let photo = MsgUi(id: "4", texto: "Imagem", tipo: "image")
+    check selectionText([voice, audio, text, photo]) == "4 itens (1 mensagem de voz, 1 áudio, 1 texto, 1 outro)"
+    let song = MsgUi(id: "5", texto: "Documento musica.mp3 (3 MB)", tipo: "document", mime: "audio/mpeg")
+    check selectionText([song]) == "1 item (1 áudio)"
+    check selectionText([voice, voice]) == "2 itens (2 mensagens de voz)"
+
   test "video: the button follows what is playing; a channel post has none":
     let m = MsgUi(id: "1", remetente: "Ana", texto: "Vídeo", tipo: "video", hora: "10:00")
     check "[Reproduzir vídeo]" in row(m)

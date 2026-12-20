@@ -157,7 +157,8 @@ proc collectMedia(e: var Estado, chatId: string, msgs: seq[MsgInfo], policy: Dow
   for i in countdown(msgs.high, 0):
     let m = msgs[i]
     var cat: CategoriaMidia
-    if m.id.len == 0 or m.id.startsWith("sint:") or not categoriaMidiaDe(m.tipo, m.ehAudio, cat): continue
+    if m.id.len == 0 or m.id.startsWith("sint:") or
+       not categoriaMidiaDe(messageKind(m.tipo, m.texto), m.ehAudio, cat): continue
     if not policy.allows(cat) or counts[cat] >= AUTO_MAX_PER_CHAT[cat]: continue
     if countSaved: inc counts[cat]
     if m.id in midiaDesistidas or midiaEmEspera(e, m.id) or m.id == autoVoice.id or m.id == autoFile.id or
@@ -255,6 +256,7 @@ proc tickMidias(e: var Estado) =
   if midiaJaNoCache(item.id): return
   let limit = case item.cat
     of cmVoz: BOOT_MAX_BYTES_VOZ
+    of cmAudio: AUTO_MAX_AUDIO_BYTES
     of cmVideo: AUTO_MAX_VIDEO_BYTES
     else: 0
   if limit > 0 and tamanhoMidiaBytes(item.id) > limit:

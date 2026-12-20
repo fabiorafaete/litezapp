@@ -24,7 +24,7 @@ suite "linha com menção e resposta":
       "João mencionou Maria, e respondeu a Maria: sim, Maria! Mensagem respondida: tudo certo"
   test "resposta a áudio sem texto citado":
     check linha("Você", "ok", euMesmo = true, citTipo = "ptt", citEu = true) ==
-      "Você respondeu a você: ok. Mensagem respondida: Áudio"
+      "Você respondeu a você: ok. Mensagem respondida: Mensagem de voz"
   test "resposta a status":
     check linha("João", "valeu", citTexto = "foto legal", citTipo = "status", citEu = true) ==
       "João respondeu ao seu status: valeu. Status: foto legal"

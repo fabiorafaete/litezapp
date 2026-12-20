@@ -54,16 +54,16 @@ proc rotuloBotaoMidia*(c: MidiaChat, tocando: bool): string =
   ## Os 2 rótulos do botão de cada mídia: reproduzir (parada, pausada ou no fim) e pausar (tocando).
   case c
   of mcVideo: (if tocando: t("Pausar vídeo", "Pause video", "Pausar video") else: t("Reproduzir vídeo", "Play video", "Reproducir video"))
-  of mcAudio: (if tocando: t("Pausar mensagem de áudio", "Pause audio message", "Pausar mensaje de audio") else: t("Reproduzir mensagem de áudio", "Play audio message", "Reproducir mensaje de audio"))
+  of mcAudio: (if tocando: t("Pausar áudio", "Pause audio", "Pausar audio") else: t("Reproduzir áudio", "Play audio", "Reproducir audio"))
   else: ""
 
 proc textoExibicaoMidia*(c: MidiaChat, texto: string): string =
-  ## Como a mensagem aparece na lista. Mensagem de áudio se chama "Mensagem de áudio" (como no WhatsApp);
+  ## Como a mensagem aparece na lista. O arquivo de áudio se chama "Áudio", para não confundir com a mensagem de voz;
   ## documento de vídeo aparece como "Vídeo". A legenda / nome do arquivo que vem depois é mantido.
   case c
   of mcAudio:
     for p in ["Mensagem de áudio", "Áudio", "Documento"]:   # i18n-ok: stored labels
-      if texto.startsWith(p): return t("Mensagem de áudio", "Audio message", "Mensaje de audio") & texto[p.len .. ^1]
+      if texto.startsWith(p): return t("Áudio", "Audio", "Audio") & texto[p.len .. ^1]
     texto
   of mcVideo:
     for p in ["Vídeo", "Documento"]:   # i18n-ok: stored labels

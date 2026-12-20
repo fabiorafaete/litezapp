@@ -26,7 +26,8 @@ type MediaSnapshot* = object
 proc kindName(c: CategoriaMidia): string =
   case c
   of cmImagem: t("Imagens", "Images", "Imágenes")
-  of cmVoz: t("Mensagens de voz e áudios", "Voice messages and audio", "Mensajes de voz y audios")
+  of cmVoz: t("Mensagens de voz", "Voice messages", "Mensajes de voz")
+  of cmAudio: t("Áudios", "Audio files", "Audios")
   of cmVideo: t("Vídeos", "Videos", "Videos")
   of cmDocumento: t("Documentos", "Documents", "Documentos")
 
@@ -124,12 +125,12 @@ proc handleCommand*(id, code: int) =
       if askQuestion(settingsWindow,
           t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
           t("Limpar toda a mídia baixada?", "Clear all downloaded media?", "¿Borrar todos los archivos descargados?"),
-          t("Isso vai apagar todas as fotos, vídeos, áudios e documentos baixados do WhatsApp.\n\n" &
+          t("Isso vai apagar todas as fotos, vídeos, mensagens de voz, áudios e documentos baixados do WhatsApp.\n\n" &
             "As conversas continuam, só a mídia já baixada é removida (o que ainda não foi aberto " &
             "precisa ser baixado de novo quando você for ver). Esta ação não pode ser desfeita.",
-            "This deletes every photo, video, audio and document already downloaded from WhatsApp.\n\n" &
+            "This deletes every photo, video, voice message, audio file and document already downloaded from WhatsApp.\n\n" &
             "Chats stay. Only downloaded media is removed (anything not opened yet has to be downloaded again). This cannot be undone.",
-            "Esto borra todas las fotos, videos, audios y documentos ya descargados de WhatsApp.\n\n" &
+            "Esto borra todas las fotos, videos, mensajes de voz, audios y documentos ya descargados de WhatsApp.\n\n" &
             "Los chats siguen. Solo se quitan los archivos descargados (lo que todavía no se abrió hay que bajarlo de nuevo). No se puede deshacer."),
           t("Limpar", "Clear", "Borrar"), t("Cancelar", "Cancel", "Cancelar")):
         media_storage.apagarMidiaBaixada()

@@ -51,7 +51,8 @@ proc shortPostText*(tipo, texto, arquivo: string): string =
   case tipo
   of "image": t("Foto", "Photo", "Foto") & (if texto.len > 0: ". " & texto else: "")
   of "video": t("Vídeo", "Video", "Video") & (if texto.len > 0: ". " & texto else: "")
-  of "ptt", "audio": t("Áudio", "Audio", "Audio") & (if texto.len > 0: ". " & texto else: "")
+  of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz") & (if texto.len > 0: ". " & texto else: "")
+  of "audio": t("Áudio", "Audio", "Audio") & (if texto.len > 0: ". " & texto else: "")
   of "document": t("Documento", "Document", "Documento") & (if arquivo.len > 0: " " & arquivo else: "") &
                  (if texto.len > 0: ". " & texto else: "")
   of "sticker": t("Figurinha", "Sticker", "Sticker")

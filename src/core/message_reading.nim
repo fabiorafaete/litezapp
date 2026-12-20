@@ -6,7 +6,8 @@ import i18n, message_kinds, contact_ids, mention_model, mention_names
 proc rotuloPreviaMidia*(tipo: string): string =
   ## Nome do tipo de mídia, sem símbolos (o leitor de tela lê exatamente isto).
   case tipo.strip().toLowerAscii()
-  of "ptt", "audio": t("Áudio", "Audio", "Audio")
+  of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz")
+  of "audio": t("Áudio", "Audio", "Audio")
   of "audio_sticker": t("Figurinha de áudio", "Audio sticker", "Sticker de audio")
   of "image": t("Imagem", "Image", "Imagen")
   of "video", "ptv": t("Vídeo", "Video", "Video")

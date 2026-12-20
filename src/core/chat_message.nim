@@ -40,6 +40,7 @@ type
 proc kindOf*(m: MsgUi): string = messageKind(m.tipo, m.texto)
 proc ehApagada*(m: MsgUi): bool = isDeletedText(m.texto)
 proc isVoice*(m: MsgUi): bool = kindOf(m) == "ptt"
+proc canHaveTranscript*(m: MsgUi): bool = kindOf(m) in ["ptt", "audio"]   ## voice message or audio file
 proc isPicture*(m: MsgUi): bool = m.chave.len == 0 and isVisualKind(kindOf(m))   ## image or video
 
 proc ehTexto*(m: MsgUi): bool =
@@ -66,12 +67,29 @@ proc canGoToStatus*(m: MsgUi): bool =
     (ehTexto(m) or kindOf(m) in ["image", "video", "ptt"])
 
 proc textoCopiavel*(m: MsgUi): string =
-  ## Text that can be copied: plain text, or the transcript of a voice message.
+  ## Text that can be copied: plain text, or the transcript of a voice message or audio.
   if ehApagada(m): ""
   elif ehTexto(m): m.texto
-  elif isVoice(m): m.transcricao.strip()
+  elif canHaveTranscript(m): m.transcricao.strip()
   elif carriesText(kindOf(m)): displayText(m.tipo, m.texto)
   else: ""
+
+proc selectionText*(ms: openArray[MsgUi]): string =
+  ## "4 items (1 voice message, 1 audio, 2 texts)".
+  var voice, audio, text, other: int
+  for m in ms:
+    if isVoice(m): inc voice
+    elif kindOf(m) == "audio" or mediaClass(m) == mcAudio: inc audio
+    elif ehTexto(m): inc text
+    else: inc other
+  var parts: seq[string]
+  if voice > 0: parts.add $voice & (if voice == 1: t(" mensagem de voz", " voice message", " mensaje de voz")
+                                    else: t(" mensagens de voz", " voice messages", " mensajes de voz"))
+  if audio > 0: parts.add $audio & (if audio == 1: t(" áudio", " audio", " audio") else: t(" áudios", " audio files", " audios"))
+  if text > 0: parts.add $text & (if text == 1: t(" texto", " text", " texto") else: t(" textos", " texts", " textos"))
+  if other > 0: parts.add $other & (if other == 1: t(" outro", " other", " otro") else: t(" outros", " others", " otros"))
+  $ms.len & (if ms.len == 1: t(" item", " item", " elemento") else: t(" itens", " items", " elementos")) &
+    " (" & parts.join(", ") & ")"
 
 proc sameMessage*(a, b: MsgUi): bool =
   if a.id.len > 0 or b.id.len > 0: a.id == b.id
@@ -146,7 +164,7 @@ proc marksText(m: MsgUi, s: RowState): string =
   if s.pinned: marks.add t("fixada", "pinned", "fijada")
   if s.starred: marks.add t("favoritada", "starred", "destacada")
   if marks.len > 0: result = " (" & marks.join(", ") & ")"
-  if not isVoice(m): return
+  if not canHaveTranscript(m) or ehApagada(m): return
   # Transcribing (also again, with another model) wins over the old text; if it fails, the old one comes back.
   if m.transcrevendo: result &= t(" - Transcrevendo...", " - Transcribing...", " - Transcribiendo...")
   elif m.transcricao.len > 0: result &= t(" | Transcrição: ", " | Transcript: ", " | Transcripción: ") & m.transcricao
@@ -155,7 +173,7 @@ proc footerText(m: MsgUi, s: RowState): string =
   ## Progress while there is one; otherwise the state (yours) or the time.
   if s.progress.len > 0: s.progress
   elif m.euMesmo:
-    textoStatus(m.ehAudio or isVoice(m), m.ack, (if m.horaAck.len > 0: m.horaAck else: m.hora), s.group)
+    textoStatus(isVoice(m), m.ack, (if m.horaAck.len > 0: m.horaAck else: m.hora), s.group)
   else: m.hora
 
 proc messageRowText*(m: MsgUi, s: RowState, names: Table[string, string], ownIds: HashSet[string]): string =

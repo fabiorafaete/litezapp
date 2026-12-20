@@ -15,6 +15,10 @@ const DEFAULT_SKIP* = {cmVideo}    ## videos are large: they only download by th
 proc allows*(p: DownloadPolicy, cat: CategoriaMidia): bool =
   if p.everything: cat notin p.skip else: cat == cmVoz
 
+proc withAudioSplit*(skip: set[CategoriaMidia], knowsAudio: bool): set[CategoriaMidia] =
+  ## Settings saved when voice messages and audio files were one item: the choice goes on for both.
+  if not knowsAudio and cmVoz in skip: skip + {cmAudio} else: skip
+
 proc afterPolicyChange*(queue: seq[PendingMedia], p: DownloadPolicy, openChat: string): seq[PendingMedia] =
   ## What stays in the queue when the setting changes. On: nothing, because the queue is made again from zero.
   ## Off: the voice messages of the open chat.

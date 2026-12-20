@@ -138,16 +138,11 @@ proc cmdEnviar(e: var Estado, payload: string, messageId = ""): ResEnvio =
                           t("Falha ao enviar mensagem.", "Failed to send message.", "Error al enviar el mensaje."),
                           t("Mensagem enviada.", "Message sent.", "Mensaje enviado."), messageId = messageId)
 
-proc guardarCopiaEnviada(chatId, msgId, arq, cat: string) =
+proc guardarCopiaEnviada(chatId, msgId, arq: string, c: CategoriaMidia) =
   ## Mídia que EU enviei: o servidor costuma não conseguir baixá-la de volta ("Salvar mídia" falhava).
   ## Guarda uma cópia local ligada ao id da mensagem, como as mídias recebidas, e o Salvar passa a
   ## usar o arquivo daqui sem falar com o servidor.
   if msgId.len == 0: return
-  let c = case cat
-    of CATEGORY_IMAGE: cmImagem
-    of CATEGORY_VIDEO: cmVideo
-    of CATEGORY_AUDIO: cmVoz
-    else: cmDocumento
   try:
     let nome = nomeArquivoSeguro(msgId) & splitFile(arq).ext
     let destino = pastaCategoria(c) / nome
@@ -164,6 +159,14 @@ type
   SendDone = proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.}   ## r is never reUploading
   StillWanted = proc (e: var Estado): bool {.closure, gcsafe.}
     ## Called when the upload ends, before sending. false: the account was disconnected meanwhile
+
+proc sentFileKind(uploadType: int): CategoriaMidia =
+  ## By what the message became (see uploadKind): media over its limit goes as a document.
+  case uploadType
+  of 0: cmImagem
+  of 1: cmVideo
+  of 2: cmAudio
+  else: cmDocumento
 
 proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, cat, mime, legenda: string,
                       tipo: int, tam: int64): ResEnvio =
@@ -186,7 +189,7 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
   if tam <= LIMITE_COPIA_LOCAL:
-    guardarCopiaEnviada(chatNorm, ret.id, arq, (if tipo == 3: CATEGORY_DOCUMENT else: cat))
+    guardarCopiaEnviada(chatNorm, ret.id, arq, sentFileKind(tipo))
   try:
     registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, mime: mime, proto: msgBytes)])
   except Exception: discard
@@ -281,7 +284,7 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
     e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
   # Cópia local (tocar sem baixar) e a mensagem com as chaves (baixar de novo se a cópia sumir).
-  guardarCopiaEnviada(chatNorm, ret.id, arq, CATEGORY_AUDIO)
+  guardarCopiaEnviada(chatNorm, ret.id, arq, cmVoz)
   try:
     registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm,
                                          mime: "audio/ogg; codecs=opus", proto: msgBytes)])

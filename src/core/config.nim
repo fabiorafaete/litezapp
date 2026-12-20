@@ -124,6 +124,7 @@ proc salvarConfig*() =
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
     t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
+    t.add "audio_split=1\n"   # the list above knows audio files apart from voice messages
     t.add "video_na_conversa=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
@@ -147,7 +148,7 @@ proc carregarConfig*() =
     if not fileExists(arquivoConfig()):
       salvarConfig()
       return
-    var jaEscolheu = false
+    var jaEscolheu, audioSplit = false
     for linha in readFile(arquivoConfig()).splitLines():
       let l = linha.strip()
       if l.len == 0 or l[0] == '#': continue
@@ -172,6 +173,7 @@ proc carregarConfig*() =
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
       of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
       of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
+      of "audio_split": audioSplit = valor == "1"
       of "video_na_conversa": cfg.videoNaConversa = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
@@ -192,6 +194,7 @@ proc carregarConfig*() =
               cfg.atalhoMostrarTecla = tecla
           except ValueError: discard
       else: discard
+    cfg.autoDownloadSkip = withAudioSplit(cfg.autoDownloadSkip, audioSplit)
     if not jaEscolheu:
       cfg.idioma = idiomaDoSistema()
       salvarConfig()
