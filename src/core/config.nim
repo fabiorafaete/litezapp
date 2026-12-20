@@ -5,6 +5,7 @@
 import std/[os, strutils]
 import app_data
 import app_log
+import media_queue, media_storage
 
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
@@ -57,6 +58,7 @@ type
     verificarAtualizacoesAuto: bool
     mostrarNotificacaoMensagem: bool
     baixarMidiasAuto: bool
+    autoDownloadSkip: set[CategoriaMidia]   ## kinds that do not download by themselves
     videoNaConversa: bool        ## chave geral do vídeo de link tocado dentro da conversa
     dispositivoSaidaId: string
     dispositivoEntradaId: string
@@ -68,7 +70,7 @@ type
 var
   cfg: Config
   carregada = false
-  baixarMidiasAutoLigado = false   ## cópia sem memória do GC: a thread do WhatsApp só lê este bool
+  currentPolicy: DownloadPolicy    ## cópia sem memória do GC: a thread do WhatsApp só lê esta
   ouvinteVideo: proc () {.closure.}  ## a conversa aberta: mostra ou tira os botões de vídeo na hora
   idiomaUi* = 0                    ## 0 pt, 1 en, 2 es. Inteiro, para a tradução ser lida fora da thread da interface.
 
@@ -83,11 +85,25 @@ proc padroes(): Config =
     verificarAtualizacoesAuto: true,
     mostrarNotificacaoMensagem: true,
     baixarMidiasAuto: false,
+    autoDownloadSkip: DEFAULT_SKIP,
     videoNaConversa: false,
     dispositivoSaidaId: "",
     dispositivoEntradaId: "",
     velocidadeAudio: 1.0,
     velocidadeMidia: 1.0)
+
+proc updatePolicy() =
+  currentPolicy = DownloadPolicy(everything: cfg.baixarMidiasAuto, skip: cfg.autoDownloadSkip)
+
+proc skipToText(skip: set[CategoriaMidia]): string =
+  for c in skip:
+    if result.len > 0: result.add ","
+    result.add nomePasta(c)
+
+proc textToSkip(text: string): set[CategoriaMidia] =
+  for part in text.split(','):
+    for c in CategoriaMidia:
+      if nomePasta(c) == part.strip(): result.incl c
 
 proc salvarConfig*() =
   ## Grava config.cfg. Nunca levanta erro: falha só vai para o log.
@@ -102,6 +118,7 @@ proc salvarConfig*() =
     t.add "verificar_atualizacoes_auto=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
     t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
     t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
+    t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
     t.add "video_na_conversa=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
     t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
@@ -110,7 +127,7 @@ proc salvarConfig*() =
     if cfg.atalhoMostrarTecla > 0:
       t.add "atalho_mostrar=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
     writeFile(arquivoConfig(), t)
-    baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+    updatePolicy()
     idiomaUi = cfg.idioma.ord
   except Exception:
     registrarExcecao("Erro ao salvar config.cfg")
@@ -146,6 +163,7 @@ proc carregarConfig*() =
       of "verificar_atualizacoes_auto": cfg.verificarAtualizacoesAuto = valor != "0"
       of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
       of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
+      of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
       of "video_na_conversa": cfg.videoNaConversa = valor != "0"
       of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
       of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
@@ -170,7 +188,7 @@ proc carregarConfig*() =
       cfg.idioma = idiomaDoSistema()
       salvarConfig()
       return
-    baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+    updatePolicy()
     idiomaUi = cfg.idioma.ord
   except Exception:
     registrarExcecao("Erro ao ler config.cfg")
@@ -187,7 +205,7 @@ proc avisarVideoNaConversa(antes: bool) =
 proc restaurarPadroes*() =
   let videoAntes = cfg.videoNaConversa
   cfg = padroes()
-  baixarMidiasAutoLigado = cfg.baixarMidiasAuto
+  updatePolicy()
   idiomaUi = cfg.idioma.ord
   salvarConfig()
   avisarVideoNaConversa(videoAntes)
@@ -222,9 +240,15 @@ proc mostrarNotificacaoMensagem*(): bool =
   garantirConfig()
   cfg.mostrarNotificacaoMensagem
 
-proc baixarMidiasAuto*(): bool {.gcsafe.} =
+proc downloadPolicy*(): DownloadPolicy {.gcsafe.} =
   ## Não lê `cfg`: a thread do WhatsApp chama isto dentro de tickMidias.
-  baixarMidiasAutoLigado
+  currentPolicy
+
+proc baixarMidiasAuto*(): bool {.gcsafe.} = currentPolicy.everything
+
+proc autoDownloadSkip*(): set[CategoriaMidia] =
+  garantirConfig()
+  cfg.autoDownloadSkip
 
 proc videoNaConversa*(): bool =
   ## Configurações, categoria Reprodução (video_na_conversa no config.cfg). Desligada, o padrão: sem botão "Reproduzir vídeo", sem busca de título e sem player.
@@ -301,6 +325,11 @@ proc definirMostrarNotificacaoMensagem*(v: bool) =
 proc definirBaixarMidiasAuto*(v: bool) =
   garantirConfig()
   cfg.baixarMidiasAuto = v
+  salvarConfig()
+
+proc setAutoDownloadSkip*(kinds: set[CategoriaMidia]) =
+  garantirConfig()
+  cfg.autoDownloadSkip = kinds
   salvarConfig()
 
 proc definirVideoNaConversa*(v: bool) =

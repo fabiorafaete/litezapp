@@ -1,7 +1,6 @@
 ## Keys of the open chat, outside the message list.
 
 import winim/lean
-import std/tables
 import accessibility, wppapi, audio, message_tools, attachments, call_screen_window, i18n
 import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
   chat_options, chat_tab_info, chat_windows, contact_info, key_press, media_state, mention_picker,
@@ -171,11 +170,10 @@ proc handleEscape*(key: KeyPress): KeyOutcome =
     if key.focus == hwndChatList and lockedMode:
       leaveLockedChats()
       return keyHandled
-    if key.focus == hwndMessageList and mediaProgress.len > 0:
+    if key.focus == hwndMessageList:
       # Esc on the message being sent or downloaded cancels the transfer (the partial file is deleted).
       let idx = selectedMessageIndex()
-      if idx >= 0 and idx < shownMessages.len and messageProgressText(shownMessages[idx]).len > 0 and
-         cancelTransferOfMessage(shownMessages[idx]):
+      if idx >= 0 and idx < shownMessages.len and cancelTransferOfMessage(shownMessages[idx]):
         falar(t("Cancelando.", "Canceling.", "Cancelando."))
         return keyHandled
     if modoEnvio != meNormal:

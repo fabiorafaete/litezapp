@@ -155,7 +155,7 @@ proc guardarCopiaEnviada(chatId, msgId, arq, cat: string) =
 
 const LIMITE_COPIA_LOCAL = 64'i64 * 1024 * 1024   ## acima disso não duplica o arquivo enviado na pasta de mídia
 
-proc erroCancelado(erro: string): bool = "context canceled" in erro
+proc erroCancelado(erro: string): bool = CANCELED_ERROR in erro
 
 type
   SendDone = proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.}   ## r is never reUploading
@@ -263,6 +263,9 @@ proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
 
 proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, onda: string, segundos: int): ResEnvio =
   if uploadError.len > 0:
+    if erroCancelado(uploadError):
+      enviarEvento(EV_ACAO_OK, t("Envio da mensagem de voz cancelado.", "Sending the voice message was canceled.", "Envío del mensaje de voz cancelado."))
+      return reGiveUp
     if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
     escreverLog("VOZ: upload falhou: " & uploadError)
     enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & uploadError)
@@ -284,7 +287,7 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, chatNorm, ar
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado."))
 
-proc sendVoice(e: var Estado, chatId, arq: string, wanted: StillWanted, done: SendDone): ResEnvio =
+proc sendVoice(e: var Estado, chatId, arq, target: string, wanted: StillWanted, done: SendDone): ResEnvio =
   ## Like sendFile, for a recorded voice message.
   if not goRodando or not neonizeConectado(): return reUnsent
   var dados: string
@@ -300,7 +303,8 @@ proc sendVoice(e: var Estado, chatId, arq: string, wanted: StillWanted, done: Se
   metadadosVoz(dados, segundos, onda)
   let chatNorm = normalizarJid(chatId)
   let (seconds, wave) = (segundos, onda)
-  startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, mediaKind: NEONIZE_MIDIA_AUDIO),
+  startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, mediaKind: NEONIZE_MIDIA_AUDIO,
+                            target: target, quiet: true),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if not wanted(e): return
       var sent = reFalhou

@@ -63,6 +63,30 @@ proc announceSaved(target: string) =
   let rotulo = if folder == pastaDownloads(): t("Downloads", "Downloads", "Descargas") else: nomeDaPasta(folder)
   enviarEvento(EV_ACAO_OK, t("Salvo na pasta ", "Saved in the folder ", "Guardado en la carpeta ") & rotulo & ": " & extractFilename(target))
 
+const PARTIAL_SAVES = "partial_saves"   ## database entry: "Save as" downloads that did not end yet
+
+proc notePartialSave(path: string, running: bool) =
+  try:
+    var paths: seq[string]
+    for p in metaLer(PARTIAL_SAVES).split('\n'):
+      if p.len > 0 and p != path: paths.add p
+    if running: paths.add path
+    metaGravar(PARTIAL_SAVES, paths.join("\n"))
+  except Exception: registrarExcecao("Save as: could not note the partial file")
+
+proc removePartialFiles() =
+  ## When the program starts: what was being downloaded when it was closed by force.
+  removePartialDownloads()
+  try:
+    let saved = metaLer(PARTIAL_SAVES)
+    if saved.len == 0: return
+    for p in saved.split('\n'):
+      if p.endsWith(".part"):
+        try: removeFile(p)
+        except OSError: discard
+    metaGravar(PARTIAL_SAVES, "")
+  except Exception: registrarExcecao("Save as: could not delete the partial files")
+
 proc cmdSalvarMidia(e: var Estado, payload: string) =
   ## payload: msgId [SEP_CAMPO caminho completo escolhido na janela Salvar como]. Sem caminho (ou só uma
   ## pasta) grava com nome gerado em Downloads/na pasta. Sem cópia local, baixa direto no destino, aos
@@ -93,8 +117,10 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
     return
   let target = destino
   let tmp = target & ".part"
+  notePartialSave(tmp, running = true)
   downloadMedia(e, msgId, tmp, tlFileDownload, true,
     proc (e: var Estado, ok: bool, chat, mime, fileName, error: string) {.closure, gcsafe.} =
+      defer: notePartialSave(tmp, running = false)
       if not ok:
         enviarEvento(EV_ERRO, (if error.len > 0: error else: t("Não foi possível baixar esta mídia.",
                                                                "Couldn't download this media.",

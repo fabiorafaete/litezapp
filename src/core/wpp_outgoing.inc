@@ -51,7 +51,7 @@ proc executarSaida(e: var Estado, s: Saida): ResEnvio =
     let f = campos(payload, 3)
     if f.len < 3: return reGiveUp
     let file = f[2]
-    result = sendVoice(e, f[0], file, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+    result = sendVoice(e, f[0], file, key, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
       # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
       if r == reEnviada:
         try: removeFile(file)

@@ -195,17 +195,23 @@ proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime: string, error: var st
   except Exception: discard
   registrarMidias(@[RegMidia(msgId: msgId, chatId: chatReg, categoria: nomePasta(cat), caminho: result, bytes: tam)])
 
+proc partialPath(msgId: string): string = pastaMidia() / nomeArquivoSeguro(msgId) & ".part"
+
+proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userRequest: bool, done: MediaDone) {.gcsafe.}
+
 proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userRequest: bool, done: MediaDone) =
   ## Downloads to the media folder of the app. A second request for the same message waits for the first one.
   if mediaWaiting.hasKey(msgId):
     mediaWaiting[msgId].add done
     return
   mediaWaiting[msgId] = @[done]
-  let tmp = pastaMidia() / nomeArquivoSeguro(msgId) & ".part"
+  let tmp = partialPath(msgId)
   let finish: DownloadDone =
     proc (e: var Estado, ok: bool, chat, mime, fileName, error: string) {.closure, gcsafe.} =
       var waiting: seq[MediaDone]
       discard mediaWaiting.pop(msgId, waiting)
+      let stopped = msgId in stoppedDownloads
+      stoppedDownloads.excl msgId
       var failure = error
       var path = ""
       if ok:
@@ -213,7 +219,11 @@ proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userReque
         except Exception:
           registrarExcecao("Download: failure when keeping the file")
           failure = t("Não foi possível guardar a mídia no computador.", "Couldn't save the media on this computer.", "No se pudo guardar el archivo en el equipo.")
-      for next in waiting:
+      for i, next in waiting:
+        if stopped and path.len == 0 and i > 0:
+          # The automatic one (the first) was stopped, but meanwhile the person asked for it.
+          downloadToCache(e, msgId, (if lane == tlAutoDownload: tlFileDownload else: lane), true, next)
+          continue
         try: next(e, path, mime, failure)
         except Exception: registrarExcecao("Download: failure after it finished")
   try: downloadMedia(e, msgId, tmp, lane, userRequest, finish)

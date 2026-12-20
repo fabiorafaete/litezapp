@@ -9,7 +9,9 @@ type
 var
   transfersWaiting {.threadvar.}: Table[int, TransferDone]    ## id -> what continues in this thread when it finishes
   mediaWaiting {.threadvar.}: Table[string, seq[MediaDone]]   ## message -> who wants the download that is running
-  mediaDownloading {.threadvar.}: bool                        ## an automatic download is running
+  autoVoice {.threadvar.}: PendingMedia                       ## automatic download of a voice message (id "" = none)
+  autoFile {.threadvar.}: PendingMedia                        ## the same, of another kind of media
+  stoppedDownloads {.threadvar.}: HashSet[string]             ## automatic ones stopped because the setting changed
 
 proc showTransferProgress(target: string, percent: int, text: string) {.nimcall, gcsafe.} =
   enviarEvento(EV_MIDIA_PROG, target & SEP_CAMPO & $percent & SEP_CAMPO & text)
@@ -30,7 +32,8 @@ proc finishTransfers(e: var Estado) =
     if transfersWaiting.pop(r.id, done):
       try: done(e, r)
       except Exception: registrarExcecao("Transfer: failure after it finished")
-    elif r.lane.isDownload:     # forgotten (account disconnected): nobody will use the file
+    elif r.lane.isDownload or r.lane == tlVoiceUpload:
+      # Forgotten (account disconnected): nobody will use the downloaded file or the recording.
       try: removeFile(r.path)
       except Exception: discard
 
@@ -38,4 +41,6 @@ proc forgetTransfers() =
   cancelAllTransfers()
   transfersWaiting.clear()
   mediaWaiting.clear()
-  mediaDownloading = false
+  autoVoice.id = ""
+  autoFile.id = ""
+  stoppedDownloads.clear()

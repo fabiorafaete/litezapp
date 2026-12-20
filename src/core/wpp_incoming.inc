@@ -130,6 +130,8 @@ proc noteDisappearingTimer(e: var Estado, chatCanon: string, nm: PbNeonizeMessag
   elif nm.msg.ctx.expiracao > 0'u32:
     registrarTemporarias(e, chatCanon, int64(nm.msg.ctx.expiracao), tsMsg)
 
+proc queueMedia(e: var Estado, chatId: string, msgs: seq[MsgInfo]) {.gcsafe.}
+
 proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeMessage, mi: MsgInfo) =
   ## Saves the message, shows it when the chat is open and asks for old history when the chat has almost nothing.
   # Conversa fechada e mensagem inédita: grava só ela (UPSERT), sem ler/decifrar a conversa inteira.
@@ -154,6 +156,7 @@ proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeM
     try:
       registrarMidiaProtos(@[RegMidiaProto(msgId: mi.id, chatId: chatCanon,
                                            mime: nm.msg.mimetype, proto: nm.rawE2E)])
+      queueMedia(e, chatCanon, @[mi])
     except Exception: discard
   if chatCanon == e.chatId:
     e.emitirMsgsPendente = false

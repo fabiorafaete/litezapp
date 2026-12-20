@@ -89,6 +89,8 @@ proc cmdAbrir(e: var Estado, payload: string) =
     # se a consulta tiver mais de 30 s (cmdParticipantesGrupo).
     cmdParticipantesGrupo(e, e.chatId)
 
+  queueMedia(e, e.chatId, emCache)
+
   if e.modo != mConectado: return
 
   garantirMeusIdsWpp(e)

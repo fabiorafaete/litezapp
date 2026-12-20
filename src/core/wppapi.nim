@@ -1,7 +1,7 @@
 import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
-import session_files, message_status, app_data, database, message_changes, media_storage, app_log, media_transfers, message_search, outgoing_rules, mentions, contact_book_data, contact_rules
-from config import baixarMidiasAuto
+import session_files, message_status, app_data, database, message_changes, media_storage, app_log, media_transfers, message_search, media_queue, outgoing_rules, mentions, contact_book_data, contact_rules
+from config import baixarMidiasAuto, downloadPolicy
 from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
@@ -73,6 +73,7 @@ proc cmdSair(e: var Estado) =
   esquecerMemoriaChat()
   e.saidas.setLen(0)
   forgetTransfers()
+  midiaFila.setLen(0)
   stopSearch()   # its connection would not let the database be deleted
   fixadasPorChat.clear()
   fixadasOcultas.clear()
@@ -147,6 +148,7 @@ proc threadWpp*() {.thread.} =
     escreverLog("BANCO: " & erroBanco)
     enviarEvento(EV_ERRO, erroBanco)
     return
+  removePartialFiles()
   var e = Estado(cfg: carregarConfig(), modo: mOciosa, naoLidas: initTable[string, int](),
                  primeiraLista: true, confirmacaoLeitura: true)
   while true:

@@ -155,6 +155,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     if nm != nil and nm.hwndFrom == hwndTabs and cast[int32](nm.code) == TABN_MUDOU:
       mostrarAba(SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int)
       return 0
+    if settings_media.handleNotify(lParam): return 0
     return DefWindowProc(hwnd, msg, wParam, lParam)
   of WM_COMMAND:
     let id = (wParam and 0xFFFF).int

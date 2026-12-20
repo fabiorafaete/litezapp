@@ -136,22 +136,45 @@ proc cmdMaisAntigas(e: var Estado) =
 
 # ---------------------------------------------------------------- mídias em segundo plano (Neonize)
 
-type MidiaPendente = tuple[t: int64, id, chatId: string, cat: CategoriaMidia]
-
 var
-  midiaFila {.threadvar.}: seq[MidiaPendente]
+  midiaFila {.threadvar.}: seq[PendingMedia]
   midiaProxMontagem {.threadvar.}: float
   midiaPasso {.threadvar.}: float
   midiaFalhasSeguidas {.threadvar.}: int
   midiaDesistidas {.threadvar.}: HashSet[string]   ## expiradas no servidor: não tenta de novo em segundo plano
   midiaConexaoVista {.threadvar.}: int
+  policySeen {.threadvar.}: DownloadPolicy
 
-proc montarFilaMidias(e: var Estado) =
-  ## Só com "Baixar mídias automaticamente" marcada: mensagens de voz (até BOOT_MAX_BYTES_VOZ cada), imagens e
-  ## documentos ainda não baixados, das conversas mais recentes. Vídeo só quando a pessoa pede. Ordem: conversa
-  ## aberta primeiro; depois todas por data da mensagem, da mais recente para a mais antiga.
+const
+  VOICE_PAUSE = 0.2   ## seconds between two automatic downloads of voice messages
+  FILE_PAUSE = 1.5
+
+proc collectMedia(e: var Estado, chatId: string, msgs: seq[MsgInfo], policy: DownloadPolicy,
+                  countSaved: bool): seq[PendingMedia] =
+  ## What may download by itself, from the newest to the oldest, up to a limit of each kind.
+  ## countSaved: what is already on the computer also counts in the limit.
+  var counts: array[CategoriaMidia, int]
+  for i in countdown(msgs.high, 0):
+    let m = msgs[i]
+    var cat: CategoriaMidia
+    if m.id.len == 0 or m.id.startsWith("sint:") or not categoriaMidiaDe(m.tipo, m.ehAudio, cat): continue
+    if not policy.allows(cat) or counts[cat] >= AUTO_MAX_PER_CHAT[cat]: continue
+    if countSaved: inc counts[cat]
+    if m.id in midiaDesistidas or midiaEmEspera(e, m.id) or m.id == autoVoice.id or m.id == autoFile.id or
+       midiaJaNoCache(m.id): continue
+    if not countSaved: inc counts[cat]
+    result.add (m.t, m.id, chatId, cat)
+
+proc queueMedia(e: var Estado, chatId: string, msgs: seq[MsgInfo]) =
+  ## What just arrived and the latest of the chat that was opened go first. Voice messages are ready before the
+  ## person plays them, like in WhatsApp. msgs: from the oldest to the newest.
+  midiaFila.putFirst(collectMedia(e, chatId, msgs, downloadPolicy(), countSaved = true))
+
+proc montarFilaMidias(e: var Estado, policy: DownloadPolicy) =
+  ## Só com "Baixar mídias automaticamente" marcada: o que ainda não foi baixado das conversas mais recentes. Ordem:
+  ## conversa aberta primeiro; depois todas por data da mensagem, da mais recente para a mais antiga.
   midiaFila.setLen(0)
-  var abertas, demais: seq[MidiaPendente]
+  var abertas, demais: seq[PendingMedia]
   var ids: seq[string]
   if e.chatId.len > 0: ids.add e.chatId
   for c in e.chatsSync:
@@ -159,79 +182,85 @@ proc montarFilaMidias(e: var Estado) =
   var comMsgs = 0
   for chatId in ids:
     if comMsgs >= BOOT_CHATS_MIDIA: break
-    var voz, imagens, docs = 0
     let msgs = try: carregarCacheChat(chatId) except Exception: @[]
     if msgs.len == 0: continue          # conversa sem mensagens guardadas não ocupa a cota
     inc comMsgs
-    for i in countdown(msgs.high, 0):
-      let m = msgs[i]
-      if m.id.len == 0 or m.id.startsWith("sint:") or m.id in midiaDesistidas or midiaEmEspera(e, m.id): continue
-      var cat: CategoriaMidia
-      if not categoriaMidiaDe(m.tipo, m.ehAudio, cat): continue
-      case cat
-      of cmVoz: (if voz >= BOOT_MAX_VOZ: continue)
-      of cmImagem: (if imagens >= BOOT_MAX_IMAGENS: continue)
-      of cmDocumento: (if docs >= BOOT_MAX_DOCS: continue)
-      else: continue                    # vídeo só sob demanda (arquivos grandes travariam a fila)
-      if midiaJaNoCache(m.id): continue
-      case cat
-      of cmVoz: inc voz
-      of cmImagem: inc imagens
-      else: inc docs
-      let item: MidiaPendente = (m.t, m.id, chatId, cat)
-      if chatId == e.chatId: abertas.add item else: demais.add item
-  demais.sort(proc (a, b: MidiaPendente): int = cmp(b.t, a.t))
+    let found = collectMedia(e, chatId, msgs, policy, countSaved = false)
+    if chatId == e.chatId: abertas.add found else: demais.add found
+  demais.sort(proc (a, b: PendingMedia): int = cmp(b.t, a.t))
   midiaFila = abertas & demais
 
+proc stopUnwanted(policy: DownloadPolicy) =
+  ## Stops the automatic download that the setting no longer allows. What the person also asked for goes on.
+  for item in [autoVoice, autoFile]:
+    if item.id.len == 0 or policy.allows(item.cat): continue
+    if item.id notin stoppedDownloads and mediaWaiting.getOrDefault(item.id).len != 1: continue
+    stoppedDownloads.incl item.id
+    cancelDownloadTo(partialPath(item.id))
+
+proc startAutoDownload(e: var Estado, item: PendingMedia) =
+  let voice = item.cat == cmVoz
+  let pause = if voice: VOICE_PAUSE else: FILE_PAUSE
+  let id = item.id
+  if voice: autoVoice = item else: autoFile = item
+  downloadToCache(e, id, (if voice: tlAudioDownload else: tlAutoDownload), false,
+    proc (e: var Estado, path, mime, error: string) {.closure, gcsafe.} =
+      if voice: autoVoice.id = "" else: autoFile.id = ""
+      midiaPasso = epochTime() + pause
+      if voice: audioDownloaded(id, true, path, mime, error)   # avisa a interface (transcrição/fila de áudio)
+      if path.len > 0: midiaFalhasSeguidas = 0
+      elif midiaExpirada(e, id): midiaDesistidas.incl id       # expired: says nothing about the network
+      else: inc midiaFalhasSeguidas
+      if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
+        midiaFila.setLen(0)             # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
+        midiaFalhasSeguidas = 0
+        midiaPasso = epochTime() + 30.0)
+
 proc tickMidias(e: var Estado) =
-  ## Um download por vez, com pausa, para não atrasar envio e recebimento.
-  ## Desligado nas Configurações (padrão): nada baixa sozinho; abrir a mídia continua baixando.
-  if not baixarMidiasAuto():
-    midiaFila.setLen(0)
-    return
-  if e.modo != mConectado or e.syncPrimeira or not temInternet() or haComandoPendente() or mediaDownloading: return
+  ## Um download de voz e um de arquivo por vez, com pausa, para não atrasar envio e recebimento.
+  ## Desligado nas Configurações (padrão): só as mensagens de voz de queueMedia baixam sozinhas.
+  let policy = downloadPolicy()
+  if policy != policySeen:
+    policySeen = policy
+    midiaFila = afterPolicyChange(midiaFila, policy, e.chatId)
+    midiaProxMontagem = epochTime() + 1.0   # the person may still be changing other items
+    midiaPasso = 0
+    midiaFalhasSeguidas = 0
+  stopUnwanted(policy)
+  if e.modo != mConectado or e.syncPrimeira or not temInternet() or haComandoPendente(): return
   let agora = epochTime()
   if e.conexaoSeq != midiaConexaoVista:
     midiaConexaoVista = e.conexaoSeq
-    # Reconectou (ConnectedEv): falhas temporárias da queda não valem mais; remonta a fila já.
+    # Reconectou (ConnectedEv): falhas temporárias da queda não valem mais. A fila continua (o que chegou com o
+    # programa fechado já está nela) e é remontada assim que esvaziar.
     var temporarias: seq[string]
     for id, t in e.midiaFalhou:
       if t <= agora + 1.0e8: temporarias.add id
     for id in temporarias: e.midiaFalhou.del id
-    midiaFila.setLen(0)
     midiaProxMontagem = 0
     midiaPasso = 0
     midiaFalhasSeguidas = 0
   if agora < midiaPasso: return
   if midiaFila.len == 0:
-    if agora < midiaProxMontagem: return
+    if not policy.everything or agora < midiaProxMontagem: return
     midiaProxMontagem = agora + 120.0
     midiaFalhasSeguidas = 0
-    montarFilaMidias(e)
+    montarFilaMidias(e, policy)
     if midiaFila.len == 0: return
-  let item = midiaFila[0]
-  midiaFila.delete(0)
-  midiaPasso = epochTime() + 1.5
+  let next = nextDownload(midiaFila, autoVoice.id.len > 0, autoFile.id.len > 0)
+  if next < 0: return
+  let item = midiaFila[next]
+  midiaFila.delete(next)
+  midiaPasso = epochTime() + (if item.cat == cmVoz: VOICE_PAUSE else: FILE_PAUSE)
   if midiaJaNoCache(item.id): return
-  if item.cat == cmVoz:
-    if tamanhoMidiaBytes(item.id) > BOOT_MAX_BYTES_VOZ:
-      midiaDesistidas.incl item.id      # áudio grande: só baixa quando a pessoa der play
-      return
-  let voice = item.cat == cmVoz
-  let id = item.id
-  mediaDownloading = true
-  downloadToCache(e, id, (if voice: tlAudioDownload else: tlFileDownload), false,
-    proc (e: var Estado, path, mime, error: string) {.closure, gcsafe.} =
-      mediaDownloading = false
-      midiaPasso = epochTime() + 1.5
-      if voice: audioDownloaded(id, true, path, mime, error)   # avisa a interface (transcrição/fila de áudio)
-      if path.len == 0:
-        if midiaExpirada(e, id): midiaDesistidas.incl id
-        inc midiaFalhasSeguidas
-      else: midiaFalhasSeguidas = 0
-      if midiaFalhasSeguidas >= BOOT_MAX_FALHAS_SEGUIDAS:
-        midiaFila.setLen(0)             # muitas falhas seguidas (rede ruim): tenta de novo na próxima montagem
-        midiaPasso = epochTime() + 30.0)
+  let limit = case item.cat
+    of cmVoz: BOOT_MAX_BYTES_VOZ
+    of cmVideo: AUTO_MAX_VIDEO_BYTES
+    else: 0
+  if limit > 0 and tamanhoMidiaBytes(item.id) > limit:
+    midiaDesistidas.incl item.id        # grande: só baixa quando a pessoa der play
+    return
+  startAutoDownload(e, item)
 
 var
   etapaMidiaAtiva {.threadvar.}: bool
@@ -248,7 +277,7 @@ proc avisarEtapaDownload(e: var Estado) =
   if not e.histAnunciar and not (e.histFila.len > 0) and e.histIniciado and not etapaDownloadAvisada:
     etapaDownloadAvisada = true
     reportDownloadStage(dsChatsDone)
-  let midiaAtiva = baixarMidiasAuto() and (midiaFila.len > 0 or mediaDownloading)
+  let midiaAtiva = baixarMidiasAuto() and (midiaFila.len > 0 or autoVoice.id.len > 0 or autoFile.id.len > 0)
   if midiaAtiva and not etapaMidiaAtiva:
     etapaMidiaAtiva = true
     reportDownloadStage(dsMediaStarted)

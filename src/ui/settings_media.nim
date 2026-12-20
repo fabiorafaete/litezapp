@@ -1,6 +1,6 @@
 ## Settings, Media storage and Playback pages: downloaded files, clearing chats, and videos from links.
 
-import winim/lean
+import winim/[lean, inc/commctrl]
 import accessibility, config, i18n, media_storage, settings_controls, winutil
 from attachment_rules import formatFileSize
 from chat_menus import EscolhaLimparTodas, perguntarLimparTodas
@@ -9,23 +9,81 @@ from chat_menu_actions import limparTodasConversas
 const
   ID_BTN_ABRIR_PASTA_MIDIA = 500
   ID_BTN_LIMPAR_MIDIA      = 501
-  ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: mídia só baixa quando o usuário abre
+  ID_CHK_BAIXAR_MIDIAS     = 502   ## desmarcado por padrão: fora a voz nova, mídia só baixa quando o usuário abre
   ID_BTN_LIMPAR_TODAS      = 503   ## acts at once, does not wait for OK
+  ID_SKIP_LIST             = 504
+  SKIP_LIST_HEIGHT         = 92
   ID_CHK_VIDEO_LINK        = 550   ## desmarcado por padrão: vídeo de link tocado dentro da conversa
 
 var
-  hwndChkVideoLink, hwndChkBaixarMidias, hwndLblMidia, hwndEditMidia: HWND
+  hwndChkVideoLink, hwndChkBaixarMidias, hwndLblMidia, hwndEditMidia, skipLabel, skipList: HWND
+  fillingSkipList = false   ## the list is being written by the program, not by the person
 
 type MediaSnapshot* = object
   autoDownload, linkVideo: bool
+  skip: set[CategoriaMidia]
+
+proc kindName(c: CategoriaMidia): string =
+  case c
+  of cmImagem: t("Imagens", "Images", "Imágenes")
+  of cmVoz: t("Mensagens de voz e áudios", "Voice messages and audio", "Mensajes de voz y audios")
+  of cmVideo: t("Vídeos", "Videos", "Videos")
+  of cmDocumento: t("Documentos", "Documents", "Documentos")
+
+proc fillSkipList() =
+  ## One row per kind of media, in the order of CategoriaMidia. Checked = does not download by itself.
+  if skipList == 0: return
+  fillingSkipList = true
+  defer: fillingSkipList = false
+  let skip = config.autoDownloadSkip()
+  for c in CategoriaMidia:
+    var text = utf8ToWchar(kindName(c))
+    var item = LVITEMW(mask: LVIF_TEXT, iItem: ord(c).int32, pszText: cast[LPWSTR](text[0].addr))
+    if SendMessageW(skipList, LVM_GETITEMCOUNT, 0, 0).int <= ord(c):
+      discard SendMessageW(skipList, LVM_INSERTITEMW, 0, cast[LPARAM](item.addr))
+    else:
+      discard SendMessageW(skipList, LVM_SETITEMW, 0, cast[LPARAM](item.addr))
+    var state = LVITEMW(stateMask: LVIS_STATEIMAGEMASK.UINT, state: (if c in skip: 0x2000 else: 0x1000).UINT)
+    discard SendMessageW(skipList, LVM_SETITEMSTATE, ord(c).WPARAM, cast[LPARAM](state.addr))
+  if SendMessageW(skipList, LVM_GETNEXTITEM, cast[WPARAM](-1), LVNI_FOCUSED.LPARAM).int < 0:
+    var first = LVITEMW(stateMask: (LVIS_FOCUSED or LVIS_SELECTED).UINT, state: (LVIS_FOCUSED or LVIS_SELECTED).UINT)
+    discard SendMessageW(skipList, LVM_SETITEMSTATE, 0, cast[LPARAM](first.addr))
+
+proc enableSkipList() =
+  ## The list only matters with the automatic download on.
+  discard EnableWindow(skipList, (if config.baixarMidiasAuto(): TRUE else: FALSE))
+
+proc handleNotify*(lParam: LPARAM): bool =
+  ## WM_NOTIFY: an item was checked or unchecked. Applies at once, like the other settings.
+  let nm = cast[ptr NMHDR](lParam)
+  if nm == nil or skipList == 0 or nm.hwndFrom != skipList: return false
+  if cast[int32](nm.code) == LVN_ITEMCHANGED and not fillingSkipList:
+    let change = cast[LPNMLISTVIEW](lParam)
+    let before = change.uOldState and LVIS_STATEIMAGEMASK.UINT
+    let now = change.uNewState and LVIS_STATEIMAGEMASK.UINT
+    if before != now and now != 0 and change.iItem >= 0 and change.iItem <= ord(high(CategoriaMidia)):
+      var skip = config.autoDownloadSkip()
+      if now == 0x2000: skip.incl CategoriaMidia(change.iItem)
+      else: skip.excl CategoriaMidia(change.iItem)
+      config.setAutoDownloadSkip(skip)
+  true
 
 proc loadValues*() =
   setChecked(hwndChkBaixarMidias, config.baixarMidiasAuto())
   setChecked(hwndChkVideoLink, config.videoNaConversa())
+  fillSkipList()
+  enableSkipList()
 
 proc applyTexts*() =
   if hwndChkBaixarMidias == 0: return
-  if hwndChkBaixarMidias != 0: setWinText(hwndChkBaixarMidias, t("Baixar mídias automaticamente", "Download media automatically", "Descargar archivos automáticamente"))
+  if hwndChkBaixarMidias != 0: setWinText(hwndChkBaixarMidias, t("Baixar mídias automaticamente (desmarcado: só mensagens de voz)",
+    "Download media automatically (unchecked: voice messages only)",
+    "Descargar archivos automáticamente (sin marcar: solo mensajes de voz)"))
+  if skipLabel != 0:
+    let name = t("Não baixar automaticamente:", "Don't download automatically:", "No descargar automáticamente:")
+    setWinText(skipLabel, name)
+    setWinText(skipList, name)
+    fillSkipList()
   if hwndChkVideoLink != 0: setWinText(hwndChkVideoLink, t("Tentar reproduzir vídeos pelo link (YouTube, TikTok e outros)", "Try to play videos from links (YouTube, TikTok, and others)", "Intentar reproducir videos desde el enlace (YouTube, TikTok y otros)"))
   if hwndLblMidia != 0: setWinText(hwndLblMidia, t(
     "Onde ficam as mídias baixadas do WhatsApp",
@@ -72,13 +130,22 @@ proc handleCommand*(id, code: int) =
   of ID_CHK_BAIXAR_MIDIAS:
     if code == BN_CLICKED:
       config.definirBaixarMidiasAuto(isChecked(hwndChkBaixarMidias))
+      enableSkipList()
   of ID_CHK_VIDEO_LINK:
     if code == BN_CLICKED: config.definirVideoNaConversa(isChecked(hwndChkVideoLink))
   else: discard
 
 proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
-  let y0 = CONTENT_TOP
-  hwndChkBaixarMidias = newCheckbox(hInst, pai, ID_CHK_BAIXAR_MIDIAS, 16, y0, 440)
+  hwndChkBaixarMidias = newCheckbox(hInst, pai, ID_CHK_BAIXAR_MIDIAS, 16, CONTENT_TOP, 580)
+  skipLabel = newLabel(hInst, pai, 16, CONTENT_TOP + 30, 500, 20)
+  skipList = CreateWindowExW(WS_EX_CLIENTEDGE, "SysListView32", "",
+    WS_CHILD or WS_TABSTOP or LVS_REPORT or LVS_NOCOLUMNHEADER or LVS_SINGLESEL or LVS_SHOWSELALWAYS,
+    16, (CONTENT_TOP + 52).int32, 360, SKIP_LIST_HEIGHT, pai, cast[HMENU](ID_SKIP_LIST), hInst, nil)
+  let styles = (LVS_EX_CHECKBOXES or LVS_EX_FULLROWSELECT).LPARAM
+  discard SendMessageW(skipList, LVM_SETEXTENDEDLISTVIEWSTYLE, styles.WPARAM, styles)
+  var column = LVCOLUMNW(mask: LVCF_WIDTH, cx: 330)
+  discard SendMessageW(skipList, LVM_INSERTCOLUMNW, 0, cast[LPARAM](column.addr))
+  let y0 = CONTENT_TOP + SKIP_LIST_HEIGHT + 30
   let quadroPasta = newGroup(hInst, pai, gcPastaMidia, 8, y0 + 34, GROUP_WIDTH, 110)
   hwndLblMidia = newLabel(hInst, pai, 16, y0 + 54, 500, 20)
   # Campo só de leitura: entra no Tab, então o caminho pode ser lido e copiado pelo teclado.
@@ -91,7 +158,7 @@ proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let btnLimpar = newButton(hInst, pai, ID_BTN_LIMPAR_MIDIA, 16, y0 + 176, 220, WS_GROUP)
   let btnLimparTodas = newButton(hInst, pai, ID_BTN_LIMPAR_TODAS, 246, y0 + 176, 220)
   startGroup(hwndLblMidia)
-  result = @[hwndChkBaixarMidias, quadroPasta, hwndLblMidia, hwndEditMidia, btnAbrir,
+  result = @[hwndChkBaixarMidias, skipLabel, skipList, quadroPasta, hwndLblMidia, hwndEditMidia, btnAbrir,
              quadroLimpeza, btnLimpar, btnLimparTodas]
 
 proc createPlaybackPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
@@ -99,9 +166,11 @@ proc createPlaybackPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   result = @[hwndChkVideoLink]
 
 proc takeSnapshot*(): MediaSnapshot =
-  MediaSnapshot(autoDownload: config.baixarMidiasAuto(), linkVideo: config.videoNaConversa())
+  MediaSnapshot(autoDownload: config.baixarMidiasAuto(), linkVideo: config.videoNaConversa(),
+                skip: config.autoDownloadSkip())
 
 proc restore*(s: MediaSnapshot) =
   config.definirBaixarMidiasAuto(s.autoDownload)
   config.definirVideoNaConversa(s.linkVideo)
+  config.setAutoDownloadSkip(s.skip)
   loadValues()

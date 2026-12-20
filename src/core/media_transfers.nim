@@ -8,7 +8,8 @@ import neonize_ffi, protobuf_mini, transfer_progress, app_log
 
 type
   TransferLane* = enum
-    tlFileUpload, tlVoiceUpload, tlFileDownload, tlAudioDownload   ## voice never waits for a large file
+    ## Voice never waits for a large file, and what the person opens never waits for an automatic download.
+    tlFileUpload, tlVoiceUpload, tlFileDownload, tlAudioDownload, tlAutoDownload
 
   TransferJob* = object
     id*: int                ## given by queueTransfer
@@ -18,6 +19,7 @@ type
     proto*: string          ## download: the original message
     target*: string         ## message on the screen that shows the progress ("" = none)
     total*: int64
+    quiet*: bool            ## the message does not show the progress, but the transfer can be canceled
 
   TransferResult* = object
     id*: int
@@ -27,8 +29,8 @@ type
     error*: string
 
   ProgressState = object
-    active: bool
-    tag, target: string
+    active, canceled, quiet: bool
+    tag, target, path: string
     startedAt: float
     estimator: Estimador
     phase: TransferPhase
@@ -37,6 +39,8 @@ type
   ProgressHook* = proc (target: string, percent: int, text: string) {.nimcall, gcsafe.}
     ## percent -1 = finished
   FinishedHook* = proc () {.nimcall, gcsafe.}
+
+const CANCELED_ERROR* = "context canceled"   ## the same text that the DLL gives
 
 const READ_INTERVAL_MS = 300   ## the screen only changes when the percentage or the remaining time do
 
@@ -60,7 +64,7 @@ proc setTransferHooks*(progressHook: ProgressHook, finishedHook: FinishedHook) =
   onProgress = progressHook
   onFinished = finishedHook
 
-proc isDownload*(lane: TransferLane): bool = lane in {tlFileDownload, tlAudioDownload}
+proc isDownload*(lane: TransferLane): bool = lane in {tlFileDownload, tlAudioDownload, tlAutoDownload}
 
 proc show(target: string, percent: int, text: string) =
   ## With stateLock held: a late reading never comes after the final notice.
@@ -68,17 +72,22 @@ proc show(target: string, percent: int, text: string) =
 
 proc beginProgress(job: TransferJob, tag: string) =
   withLock stateLock:
-    progress[job.lane] = ProgressState(active: true, tag: tag, target: job.target, startedAt: epochTime(), shownEta: -1)
+    progress[job.lane] = ProgressState(active: true, tag: tag, target: job.target, path: job.path, quiet: job.quiet, startedAt: epochTime(), shownEta: -1)
     iniciarEstimador(progress[job.lane].estimator, epochTime())
-    show(job.target, 0, textoProgresso(job.lane.isDownload, 0, ""))
+    if not job.quiet: show(job.target, 0, textoProgresso(job.lane.isDownload, 0, ""))
 
-proc endProgress(lane: TransferLane) =
+proc endProgress(lane: TransferLane): bool =
+  ## true: someone canceled it.
   withLock stateLock:
-    if progress[lane].active: show(progress[lane].target, -1, "")
+    result = progress[lane].canceled
+    if progress[lane].active and not progress[lane].quiet: show(progress[lane].target, -1, "")
     progress[lane] = ProgressState()
 
 proc isRunning(lane: TransferLane, tag: string): bool =
   withLock stateLock: result = progress[lane].active and progress[lane].tag == tag
+
+proc isCanceled(lane: TransferLane): bool =
+  withLock stateLock: result = progress[lane].canceled
 
 proc readProgress(lane: TransferLane, tag: string, done, total: int64) =
   let now = epochTime()
@@ -111,6 +120,10 @@ proc monitorMain(arg: (TransferLane, string, int64)) {.thread.} =
     sleep(READ_INTERVAL_MS)
     {.cast(gcsafe).}:
       if not isRunning(lane, tag): break
+      if isCanceled(lane):   # again: the DLL may not have known the tag yet at the first time
+        neonizeCancelarTransferencia(tag)
+        continue
+      if total <= 0: continue
       let done = neonizeBytesTransferidos(tag)
       if done >= 0: readProgress(lane, tag, done, total)
 
@@ -121,9 +134,10 @@ proc transfer(job: TransferJob, tag: string): TransferResult =
     result.upload = neonizeUploadArquivo(job.path, job.mediaKind, tag)
     result.error = result.upload.erro
   of tlVoiceUpload:
-    result.upload = neonizeUpload(readFile(job.path), job.mediaKind)
+    result.upload = if neonizeTransfPorArquivo(): neonizeUploadArquivo(job.path, job.mediaKind, tag)
+                    else: neonizeUpload(readFile(job.path), job.mediaKind)
     result.error = result.upload.erro
-  of tlFileDownload, tlAudioDownload:
+  of tlFileDownload, tlAudioDownload, tlAutoDownload:
     result.error = neonizeBaixarParaArquivo(job.proto, job.path, tag)
 
 proc takeLane(job: TransferJob): bool =
@@ -139,13 +153,13 @@ proc workerMain(lane: TransferLane) {.thread.} =
       if not takeLane(job): continue
       let tag = "litezapp-" & $job.id
       var res = TransferResult(id: job.id, lane: lane, path: job.path)
-      let monitored = job.target.len > 0 and job.total > 0
+      let monitored = job.target.len > 0
       beginProgress(job, tag)
       try:
-        if monitored: createThread(monitors[lane], monitorMain, (lane, tag, job.total))
-        res = transfer(job, tag)
+        if monitored: createThread(monitors[lane], monitorMain, (lane, tag, (if job.quiet: 0'i64 else: job.total)))
+        if not isCanceled(lane): res = transfer(job, tag)
       except CatchableError as ex: res.error = ex.msg
-      endProgress(lane)
+      if endProgress(lane) and res.error.len == 0: res.error = CANCELED_ERROR   # it ended before the DLL knew
       if monitored: joinThread(monitors[lane])
       withLock stateLock: busy[lane] = false
       finished.send(res)
@@ -177,10 +191,23 @@ proc cancelTransferOf*(isTarget: proc (target: string): bool): bool =
   ## Called by the window: stops the transfer shown on a message. false = none is running for it.
   var tags: seq[string]
   withLock stateLock:
-    for st in progress:
-      if st.active and st.target.len > 0 and isTarget(st.target): tags.add st.tag
+    for st in progress.mitems:
+      if st.active and st.target.len > 0 and isTarget(st.target):
+        st.canceled = true
+        tags.add st.tag
   for tag in tags: neonizeCancelarTransferencia(tag)
   tags.len > 0
+
+proc cancelDownloadTo*(path: string) =
+  ## Stops the download that is writing to this file. Safe to repeat until it ends.
+  {.cast(gcsafe).}:
+    var tags: seq[string]
+    withLock stateLock:
+      for st in progress.mitems:
+        if st.active and st.path == path:
+          st.canceled = true
+          tags.add st.tag
+    for tag in tags: neonizeCancelarTransferencia(tag)
 
 proc cancelAllTransfers*(waitSeconds = 2.0) =
   ## The account or the program is closing: what is running stops, and what is waiting does not start.
@@ -193,7 +220,9 @@ proc cancelAllTransfers*(waitSeconds = 2.0) =
       var downloading = false
       withLock stateLock:
         for lane in TransferLane:
-          if progress[lane].active: tags.add progress[lane].tag
+          if progress[lane].active:
+            progress[lane].canceled = true
+            tags.add progress[lane].tag
           if lane.isDownload and busy[lane]: downloading = true
       for tag in tags: neonizeCancelarTransferencia(tag)   # again each time: the DLL may not know the tag yet
       if not downloading: break

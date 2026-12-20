@@ -29,6 +29,12 @@ proc tamanhoMidiaBaixada*(): int64 =
         except OSError: discard
     except OSError: discard
 
+proc removePartialDownloads*(folder = pastaMidia()) =
+  ## Files of downloads that were running when the program was closed by force.
+  for path in walkFiles(folder / "*.part"):
+    try: removeFile(path)
+    except OSError: discard
+
 proc apagarMidiaBaixada*() =
   ## Apaga os arquivos das quatro pastas; as pastas ficam (pastaCategoria as recria se faltar).
   for c in CategoriaMidia:

@@ -170,11 +170,9 @@ const
   MAX_CONVERSAS         = 5000
 
   BOOT_CHATS_MIDIA      = 60
-  BOOT_MAX_VOZ          = 30
-  BOOT_MAX_IMAGENS      = 10
-  BOOT_MAX_DOCS         = 5
-  ## Só com "Baixar mídias automaticamente" marcada. Mensagem de voz maior que isto e vídeo baixam apenas
-  ## quando a pessoa abre, salva ou dá play.
+  AUTO_MAX_PER_CHAT: array[CategoriaMidia, int] = [10, 30, 5, 5]   ## images, voice, videos, documents
+  ## Mensagem de voz ou vídeo maior que isto baixa apenas quando a pessoa abre, salva ou dá play.
+  AUTO_MAX_VIDEO_BYTES  = 100 * 1024 * 1024
   BOOT_MAX_BYTES_VOZ    = 5 * 1024 * 1024
   BOOT_MAX_FALHAS_SEGUIDAS = 8
 
