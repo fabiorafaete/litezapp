@@ -5,7 +5,7 @@ import crypto_ffi
 
 const
   ## Public key made by `go run tools/release_sign.go keygen` (see docs/updates.md). It is not a secret.
-  CHAVE_PUBLICA_MINISIGN* = ""
+  CHAVE_PUBLICA_MINISIGN* = "RWQDfgX+ELI5lnbYR8APdbXMJ+MqM7IY4CVgLptQ/yHGJfZvzvKWBHBP"
 
 proc decodificarChavePublica(linhaBase64: string): string =
   ## minisign.pub codifica: 2 bytes "Ed", 8 bytes key id, 32 bytes chave pública Ed25519.

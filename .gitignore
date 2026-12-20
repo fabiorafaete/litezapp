@@ -38,3 +38,15 @@ lib/
 
 # Instruções locais do Claude Code (não vão para o servidor)
 CLAUDE.md
+
+# Chaves privadas: nunca no repositório (as públicas ficam em docs/keys e minisign.nim)
+*.key
+*.pem
+*.p12
+*.pfx
+*.minisig.key
+litezapp_sign
+litezapp_release*
+*CHAVE_PRIVADA*
+id_ed25519
+id_rsa
