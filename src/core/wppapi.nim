@@ -104,6 +104,8 @@ proc cmdSair(e: var Estado) =
   e.histContatos.clear()
   e.ultimasHist.clear()
   e.gruposMeta.clear()
+  myMembership.clear()
+  groupsToReload.setLen(0)
   e.gruposAtualizadosEm = 0
   e.chatsDirty = false
   try: metaGravar("chats_tempos", "")

@@ -47,6 +47,8 @@ proc vigiarHistoricoInicial(e: var Estado, agora: float) =
   e.reconForcar = true
 
 
+proc tickGroupReload(e: var Estado) {.gcsafe.}   # wpp_group_data.inc
+
 proc tickConectado(e: var Estado) =
   let agora = epochTime()
   if e.retomou:
@@ -101,6 +103,7 @@ proc tickConectado(e: var Estado) =
     # que concluirBootstrapNeonize roda (isso só zera chatsDirty sem nunca atualizar a tela antes dela).
     atualizarChats(e)
     if haComandoPendente(): return
+  tickGroupReload(e)
 
   if e.chatId.len > 0 and agora - e.ultimoMsgs > 5.0 and e.emitirMsgsPendente:
     e.ultimoMsgs = agora

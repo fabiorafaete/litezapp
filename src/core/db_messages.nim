@@ -192,11 +192,19 @@ proc apagarConversaLocal*(chatId: string) =
 
 proc idsChatsLocais*(): seq[string] =
   ## Conversas que têm mensagens guardadas neste computador.
-  let st = preparar("SELECT DISTINCT chat_id FROM mensagens")
+  ## Jumps from one chat to the next in the index: DISTINCT would read the entry of every message.
+  let st = preparar("WITH RECURSIVE c(id) AS (SELECT min(chat_id) FROM mensagens UNION ALL " &
+                    "SELECT (SELECT min(chat_id) FROM mensagens WHERE chat_id > c.id) FROM c WHERE c.id IS NOT NULL) " &
+                    "SELECT id FROM c WHERE id IS NOT NULL")
   try:
     while passo(st) == SQLITE_ROW: result.add col(st, 0)
   finally:
     fim(st)
+
+proc hasSavedMessages*(): bool =
+  let st = preparar("SELECT 1 FROM mensagens LIMIT 1")
+  try: result = passo(st) == SQLITE_ROW
+  finally: fim(st)
 
 proc msgMaisAntiga*(chatId: string): tuple[achou: bool, id: string, euMesmo: bool, t: int64] =
   ## Retorna a mensagem real (com id do servidor) mais antiga salva para `chatId`.

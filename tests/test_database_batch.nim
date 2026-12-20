@@ -69,6 +69,15 @@ suite "lote do banco":
     gravarMsgsAlteradas("c7@c.us", @[], removed = carregarMsgs("c7@c.us"))
     check contarMsgsChat("c7@c.us") == 0
 
+  test "chats with messages: each one once, in an empty database too":
+    check idsChatsLocais() == @["c1@c.us", "c2@c.us", "c3@c.us", "c4@c.us", "c6@c.us", "c8@c.us"]
+    check hasSavedMessages()
+    execSql("BEGIN")
+    execSql("DELETE FROM mensagens")
+    check idsChatsLocais().len == 0 and not hasSavedMessages()
+    execSql("ROLLBACK")
+    check idsChatsLocais().len == 6
+
   test "regravar uma mensagem preserva a transcrição e o perfil já salvos":
     var m = msg("f1", 1)
     m.transcricao = "bom dia"

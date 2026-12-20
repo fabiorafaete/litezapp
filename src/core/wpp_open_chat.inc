@@ -115,4 +115,4 @@ proc cmdAbrir(e: var Estado, payload: string) =
     c.unreadCount = 0'u32
     c.markedAsUnread = false
     e.chatsHist[chatNorm] = c
-    atualizarChats(e)
+    marcarChatsDirty(e)

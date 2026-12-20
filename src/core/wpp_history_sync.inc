@@ -191,6 +191,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
     var final = c
     final.id = idCanon
     if e.chatsHist.hasKey(idCanon): keepKnownData(final, e.chatsHist[idCanon], onDemand = hs.syncType == 6)
+    final.messages.setLen(0)     # saved below, from `c`: here they would stay in memory until the program closes
     e.chatsHist[idCanon] = final
 
     # Extrai mensagens da conversa para gravação em lote numa única transação SQLite

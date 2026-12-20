@@ -72,6 +72,28 @@ proc preencherUltimaChat(e: Estado, ci: var ChatInfo, aliases: seq[string] = @[]
         zerarNaoLidasSeEnviei(e, ci)
     except Exception: discard
 
+var
+  myMembership {.threadvar.}: Table[string, tuple[member, admin: bool]]
+    ## group -> whether I am in it and manage it. Looking for me among all participants of all groups took most of
+    ## the time of each rebuild of the chat list.
+  membershipBasis {.threadvar.}: tuple[ids, lids: int, user: string]   ## what was known about me for the above
+
+proc membershipIn(e: Estado, gId: string, g: PbGroupInfo): tuple[member, admin: bool] =
+  let basis = (e.meusIds.len, e.lidFone.len, e.meuUser)
+  if basis != membershipBasis:
+    myMembership.clear()
+    membershipBasis = basis
+  if myMembership.hasKey(gId): return myMembership[gId]
+  for p in g.participants:
+    let pj = normalizarJid(jidParaString(p.jid))
+    let pl = normalizarJid(jidParaString(p.lid))
+    let pp = normalizarJid(jidParaString(p.phoneNumber))
+    if (pj.len > 0 and ehMeuContato(e, pj)) or (pl.len > 0 and ehMeuContato(e, pl)) or
+       (pp.len > 0 and ehMeuContato(e, pp)):
+      result = (true, p.isAdmin or p.isSuperAdmin)
+      break
+  myMembership[gId] = result
+
 proc indexGroups(e: var Estado) =
   ## Groups and communities: parent groups go to comOculta, with the name in comNomePai, before their subgroups.
   for gId, g in e.gruposMeta:
@@ -86,20 +108,11 @@ proc indexGroups(e: var Estado) =
       if pai.len > 0:
         e.srvCom[gId] = (if g.isDefaultSubGroup: "C" else: "S") & "|" & pai
         if g.isAnnounce: e.comAnuncio.incl gId
-    var acheiEu = false
-    var souAdm = e.grupoSouAdmin.getOrDefault(gId, false)
-    for p in g.participants:
-      let pj = normalizarJid(jidParaString(p.jid))
-      let pl = normalizarJid(jidParaString(p.lid))
-      let pp = normalizarJid(jidParaString(p.phoneNumber))
-      if (pj.len > 0 and ehMeuContato(e, pj)) or (pl.len > 0 and ehMeuContato(e, pl)) or
-         (pp.len > 0 and ehMeuContato(e, pp)):
-        acheiEu = true
-        if p.isAdmin or p.isSuperAdmin: souAdm = true
-        break
+    let me = membershipIn(e, gId, g)
+    let souAdm = me.admin or e.grupoSouAdmin.getOrDefault(gId, false)
     # "1" só para admin: a DLL não informa se membros comuns podem adicionar (MemberAddMode), então quem não é
     # admin fica com "2" (participa, sem Adicionar membros), o caso seguro.
-    e.srvGrupo[gId] = if souAdm: "1" elif not acheiEu and g.participants.len > 0: "0" else: "2"
+    e.srvGrupo[gId] = if souAdm: "1" elif not me.member and g.participants.len > 0: "0" else: "2"
 
   for rawId, c in e.chatsHist:
     let idCanon = normalizarJid(rawId)

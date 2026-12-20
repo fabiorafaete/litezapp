@@ -102,6 +102,7 @@ proc registrarGrupoNeonize(e: var Estado, g: PbGroupInfo, agora: float) {.gcsafe
   let gId = normalizarJid(jidParaString(g.jid))
   if gId.len == 0 or not ehGrupo(gId): return
   e.gruposMeta[gId] = g
+  myMembership.del gId
   let parentId = normalizarJid(jidParaString(g.linkedParentJid))
   var parts: seq[ParticipanteGrupo]
   var souAdmin = false
@@ -215,14 +216,25 @@ proc recarregarGrupo(e: var Estado, groupId: string) {.gcsafe.} =
     atualizarGruposNeonize(e, forcar = true)
   if e.grupoParticipantes.hasKey(groupId): emitirParticipantesGrupo(e, groupId)
 
+var groupsToReload {.threadvar.}: seq[string]   ## opened groups whose data will be asked to the server
+
 proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   let groupId = payload.strip()
   if groupId.len == 0 or not ehGrupo(groupId): return
   garantirMeusIdsWpp(e)
-  atualizarAgendaContatos(e)
+  # Only when the address book was never read: each change of a contact already schedules a new reading, which takes
+  # seconds, and opening a group had to wait for it.
+  if e.agendaAtualizadaEm == 0.0: atualizarAgendaContatos(e)
   if e.grupoParticipantes.hasKey(groupId):
     emitirParticipantesGrupo(e, groupId)
     if epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
       return
   if e.modo != mConectado: return
+  if groupId notin groupsToReload: groupsToReload.add groupId
+
+proc tickGroupReload(e: var Estado) {.gcsafe.} =
+  ## Asks the server for the data of an opened group, when nothing that the person did is waiting.
+  if groupsToReload.len == 0 or haComandoPendente(): return
+  let groupId = groupsToReload[0]
+  groupsToReload.delete(0)
   recarregarGrupo(e, groupId)

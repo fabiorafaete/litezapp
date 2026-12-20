@@ -37,7 +37,7 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   e.syncPrimeira = false
   # Com conversas já gravadas, o bootstrap não se repete ao abrir de novo: o restante chega
   # como mensagens novas / histórico sob demanda, a partir do que já está no banco.
-  if completo or e.chatsHist.len > 0 or idsChatsLocais().len > 0:
+  if completo or e.chatsHist.len > 0 or hasSavedMessages():
     try: marcarBootstrapConcluido()
     except Exception: discard
   if completo:
@@ -78,7 +78,7 @@ proc entrarConectado(e: var Estado) =
   e.histProgConcluidos = false
   e.chatsAplicadas = false
   e.syncAvisaFim = false
-  e.syncPrimeira = bancoPrecisaBootstrap() and idsChatsLocais().len == 0
+  e.syncPrimeira = bancoPrecisaBootstrap() and not hasSavedMessages()
   e.histAnunciar = e.syncPrimeira
   e.bootPctAtual = 0
   e.bootConectadoEm = epochTime()
@@ -97,7 +97,7 @@ proc entrarConectado(e: var Estado) =
   atualizarAgendaContatos(e, forcar = true)
   atualizarGruposNeonize(e, forcar = true)
   e.ultimoChats = epochTime()
-  if not e.syncPrimeira and (e.chatsHist.len > 0 or idsChatsLocais().len > 0 or e.contatosAgenda.len > 0 or e.gruposMeta.len > 0):
+  if not e.syncPrimeira and (e.chatsHist.len > 0 or hasSavedMessages() or e.contatosAgenda.len > 0 or e.gruposMeta.len > 0):
     atualizarChats(e)
 
 proc retomarConectado(e: var Estado) =
@@ -122,7 +122,7 @@ proc retomarConectado(e: var Estado) =
   e.histIniciado = false
   e.histProgIniciado = false
   e.histProgConcluidos = false
-  e.syncPrimeira = bancoPrecisaBootstrap() and idsChatsLocais().len == 0
+  e.syncPrimeira = bancoPrecisaBootstrap() and not hasSavedMessages()
   e.histAnunciar = e.syncPrimeira
   e.bootPctAtual = 0
   e.bootConectadoEm = epochTime()
@@ -139,7 +139,7 @@ proc retomarConectado(e: var Estado) =
   atualizarPrivacidadeLeitura(e, forcar = false)
   atualizarAgendaContatos(e, forcar = true)
   atualizarGruposNeonize(e, forcar = true)
-  if not e.syncPrimeira and (e.chatsHist.len > 0 or idsChatsLocais().len > 0 or e.contatosAgenda.len > 0 or e.gruposMeta.len > 0):
+  if not e.syncPrimeira and (e.chatsHist.len > 0 or hasSavedMessages() or e.contatosAgenda.len > 0 or e.gruposMeta.len > 0):
     atualizarChats(e)
 
 proc fecharSessao(e: var Estado, timeoutMs: int = 15000) =

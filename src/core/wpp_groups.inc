@@ -61,6 +61,7 @@ proc cmdSairGrupo(e: var Estado, payload: string) =
                 ehMeuContato(e, normalizarJid(jidParaString(p.phoneNumber)))
       if not meu: restantes.add p
     e.gruposMeta[id].participants = restantes
+    myMembership.del id
   if e.grupoParticipantes.hasKey(id):
     var restantes: seq[ParticipanteGrupo]
     for p in e.grupoParticipantes[id]:

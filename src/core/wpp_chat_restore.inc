@@ -173,7 +173,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
     except Exception: discard
 
   if (cache.len == 0 or mesclouSessaoDb or reparouTempos) and
-     (e.chatsHist.len > 0 or e.contatosAgenda.len > 0 or idsChatsLocais().len > 0):
+     (e.chatsHist.len > 0 or e.contatosAgenda.len > 0 or hasSavedMessages()):
     var okAux = false
     let chatsRec = listarChats(e, okAux, exigirRodando = false)
     if okAux and chatsRec.len > 0:
