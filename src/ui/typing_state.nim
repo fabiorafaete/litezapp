@@ -5,69 +5,69 @@ import std/[strutils, tables]
 import accessibility, winutil, message_tools, mentions, own_presence, i18n
 import chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows, open_chat_state
 
-proc atualizarMinhaPresenca*() =
-  updateOwnPresence(hwndPai, TIMER_MINHA_PRESENCA_ID, chatAbertoId, recording = estadoVoz == 1,
-                    hasText = getWinText(hwndEditMsg).strip().len > 0)
+proc refreshOwnPresence*() =
+  updateOwnPresence(hwndChatParent, TIMER_OWN_PRESENCE_ID, openChatId, recording = voiceState == 1,
+                    hasText = getWinText(hwndEditMessage).strip().len > 0)
 
-proc aoDigitarMsg*() =
-  if ignorarMudancaEdit: return
+proc onMessageTyped*() =
+  if ignoreEditChange: return
   if modoEnvio != meEditar:
     noteTyping()
-    atualizarMinhaPresenca()
-  sincronizarBotaoEnviar()
-  if modoEnvio == meEditar or chatAbertoId.len == 0 or not ehGrupoId(chatAbertoId):
+    refreshOwnPresence()
+  syncSendButton()
+  if modoEnvio == meEditar or openChatId.len == 0 or not isGroupId(openChatId):
     if modoEnvio != meEditar:
-      sincronizarMencoesNoTexto(mencoesAtivas, getWinText(hwndEditMsg))
-    if mencoesAberto: fecharSeletorMencoes(false)
+      sincronizarMencoesNoTexto(activeMentions, getWinText(hwndEditMessage))
+    if mentionPickerOpen: closeMentionPicker(false)
     return
-  let texto = getWinText(hwndEditMsg)
-  sincronizarMencoesNoTexto(mencoesAtivas, texto)
+  let texto = getWinText(hwndEditMessage)
+  sincronizarMencoesNoTexto(activeMentions, texto)
   var selIni, selFim: DWORD
-  discard SendMessageW(hwndEditMsg, EM_GETSEL, cast[WPARAM](selIni.addr), cast[LPARAM](selFim.addr))
+  discard SendMessageW(hwndEditMessage, EM_GETSEL, cast[WPARAM](selIni.addr), cast[LPARAM](selFim.addr))
   let curByte = utf16ParaByteUtf8(texto, selFim.int)
   var iniArroba = -1
   var termo = ""
   if capturarTermoMencao(texto, curByte, iniArroba, termo):
-    let jaAberto = mencoesAberto
-    mencaoEncadeada = false
-    mencaoInicioByte = iniArroba
-    mencaoCursorByte = curByte
+    let jaAberto = mentionPickerOpen
+    chainedMention = false
+    mentionStartByte = iniArroba
+    mentionCursorByte = curByte
     let cands = filtrarCandidatos(
-      grupoParticipantesAberto, termo, mencoesAtivas, meusContatos, grupoSouAdminAberto
+      openGroupMembers, termo, activeMentions, myContacts, openGroupIAmAdmin
     )
     if cands.len > 0:
-      candidatosMencao = cands
-      if not jaAberto or indiceMencao >= candidatosMencao.len: indiceMencao = 0
-      atualizarListaMencoesUI(true)
-      let topoNome = candidatosMencao[0].nomeExibicao
-      if not jaAberto or topoNome != ultimoAnunciadoMencao:
-        ultimoAnunciadoMencao = topoNome
+      mentionCandidates = cands
+      if not jaAberto or mentionIndex >= mentionCandidates.len: mentionIndex = 0
+      refreshMentionList(true)
+      let topoNome = mentionCandidates[0].nomeExibicao
+      if not jaAberto or topoNome != lastAnnouncedMention:
+        lastAnnouncedMention = topoNome
         falar(topoNome)
     elif jaAberto:
-      fecharSeletorMencoes(false)
-  elif mencoesAberto:
-    if not (mencaoEncadeada and curByte == mencaoInicioByte):
-      fecharSeletorMencoes(false)
+      closeMentionPicker(false)
+  elif mentionPickerOpen:
+    if not (chainedMention and curByte == mentionStartByte):
+      closeMentionPicker(false)
 
-proc sairModoEnvio*(avisar: bool = true) =
+proc leaveSendMode*(avisar: bool = true) =
   ## Cancela "responder" ou "editar": devolve o rótulo e o texto que estava no campo.
   if modoEnvio == meNormal: return
   let eraEdicao = modoEnvio == meEditar
   cancelarModoEnvio()
   if not eraEdicao:
-    alvoCitMeta = ("", "", "", false)
-    alvoOrigemChat = ""
-  setWinText(hwndLblEdit, rotuloCampoMsg())
+    replyMeta = ("", "", "", false)
+    replyOriginChat = ""
+  setWinText(hwndLblMessage, messageFieldLabel())
   if eraEdicao:
-    mencoesAtivas = rascunhoMencoesPreEdicao
-    rascunhoMencoesPreEdicao.setLen(0)
-    definirTextoEditSilencioso(rascunhoPreEdicao)
-    sincronizarMencoesNoTexto(mencoesAtivas, rascunhoPreEdicao)
+    activeMentions = draftMentionsBeforeEdit
+    draftMentionsBeforeEdit.setLen(0)
+    setEditTextSilently(draftBeforeEdit)
+    sincronizarMencoesNoTexto(activeMentions, draftBeforeEdit)
   if avisar: falar(if eraEdicao: t("Edição cancelada.", "Edit canceled.", "Edición cancelada.") else: t("Resposta cancelada.", "Reply canceled.", "Respuesta cancelada."))
 
-proc guardarRascunho*() =
+proc saveDraft*() =
   ## Text and mentions not sent yet stay for the next time this chat opens. Channels have no message field.
-  if chatAbertoId.len == 0 or chatAbertoId.endsWith("@newsletter"): return
-  rascunhos[chatAbertoId] = getWinText(hwndEditMsg)
-  if mencoesAtivas.len > 0: rascunhosMencoes[chatAbertoId] = mencoesAtivas
-  else: rascunhosMencoes.del(chatAbertoId)
+  if openChatId.len == 0 or openChatId.endsWith("@newsletter"): return
+  drafts[openChatId] = getWinText(hwndEditMessage)
+  if activeMentions.len > 0: draftMentions[openChatId] = activeMentions
+  else: draftMentions.del(openChatId)

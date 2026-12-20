@@ -8,68 +8,68 @@ import chat_controls, chat_layout, chat_list_state, chat_tab_info, chat_tabs, ch
   link_video_rows, media_state, mention_state, message_rows, open_chat_state, typing_state, voice_playback,
   voice_recording
 
-proc limparEstadoChat*() =
+proc clearChatState*() =
   liberarLeituraLocal()    # chamado no fim do logout (EV_DESCONECTADO): o banco novo já existe
   forgetCalls()
-  msgIdAguardandoDownload = ""
+  awaitingDownloadId = ""
   pararReproducao()
-  pararMidiaChat()
-  descartarVoz(false, false)
-  sairModoEnvio(false)
-  fecharSeletorMencoes(false)
-  chatAbertoId = ""
-  chatAbertoProprio = false
-  meusContatos.clear()
-  grupoParticipantesCache.clear()
-  grupoAdminCache.clear()
-  grupoParticipantesAberto.setLen(0)
-  grupoSouAdminAberto = false
-  grupoMetaAberto = MetaGrupoUI()
-  grupoMetaCache.clear()
-  mencoesAtivas.setLen(0)
-  rascunhoMencoesPreEdicao.setLen(0)
-  rascunhosMencoes.clear()
+  stopChatMedia()
+  discardVoice(false, false)
+  leaveSendMode(false)
+  closeMentionPicker(false)
+  openChatId = ""
+  openChatIsOwn = false
+  myContacts.clear()
+  groupMembersCache.clear()
+  groupAdminCache.clear()
+  openGroupMembers.setLen(0)
+  openGroupIAmAdmin = false
+  openGroupMeta = MetaGrupoUI()
+  groupMetaCache.clear()
+  activeMentions.setLen(0)
+  draftMentionsBeforeEdit.setLen(0)
+  draftMentions.clear()
   knownNames.clear()
   savedNames.clear()
   lidPhones.clear()
   addressBook.setLen(0)
-  mapaNomesChatAberto.clear()
-  comAvisos = false
-  chatSoAdmin = false
-  comPaiAberta = ""
-  comAdmin = ""
-  comCache.clear()
+  openChatNames.clear()
+  communityNotices = false
+  chatAdminsOnly = false
+  openCommunityParent = ""
+  communityAdmin = ""
+  communityCache.clear()
   limparFila()
-  resetarHistorico()
-  painelMsgAberto = false
-  saidas.setLen(0)
-  proxSaidasMeta.setLen(0)
-  alvoCitMeta = ("", "", "", false)
-  progMidia.clear()
-  aguardandoAudioTranscricao.clear()
-  transcricoesAutomaticas.clear()
+  resetHistory()
+  messagePanelOpen = false
+  outgoingRows.setLen(0)
+  nextOutgoingMeta.setLen(0)
+  replyMeta = ("", "", "", false)
+  mediaProgress.clear()
+  awaitingTranscriptAudio.clear()
+  automaticTranscripts.clear()
   fecharJanelaStatus()
   resetStatusData()
-  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_CHATS])
-  definirRotuloBusca(rotuloBuscaAtual())
-  ultimoPayloadMsgs = ""
+  if hwndChatHeader != 0: setWinText(hwndChatHeader, tabNames()[TAB_CHATS])
+  setSearchLabel(currentSearchLabel())
+  lastMessagesPayload = ""
   chats.setLen(0)
-  modoTrancadas = false
+  lockedMode = false
   setSecretCode("")              # the next account must not inherit this one's code
-  chatVisiveis.setLen(0)
-  listaConvIds.setLen(0)
-  listaConvLinhas.setLen(0)
-  buscaIds.setLen(0)
-  discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
-  marcarFiltro(FILTER_ALL)
-  ultimaChaveLista = chaveListaAtual()
-  setWinText(hwndEditBusca, "")
-  msgsAtuais.setLen(0)
-  linhaMsg.setLen(0)
-  linhasTela.setLen(0)
-  esquecerTitulosVideo()
-  discard SendMessageW(hwndListConv, LB_RESETCONTENT, 0, 0)
-  listaAdicionar(hwndListConv, t("Carregando...", "Loading...", "Cargando..."))
-  listaAviso(t("Carregando...", "Loading...", "Cargando..."))
+  visibleChats.setLen(0)
+  chatRowIds.setLen(0)
+  chatRowTexts.setLen(0)
+  searchIds.setLen(0)
+  discard SendMessageW(hwndTabs, TABM_SET_SEL, 0, 0)
+  checkFilter(FILTER_ALL)
+  lastListKey = currentListKey()
+  setWinText(hwndEditSearch, "")
+  shownMessages.setLen(0)
+  messageOfRow.setLen(0)
+  screenRows.setLen(0)
+  forgetVideoTitles()
+  discard SendMessageW(hwndChatList, LB_RESETCONTENT, 0, 0)
+  listaAdicionar(hwndChatList, t("Carregando...", "Loading...", "Cargando..."))
+  showListNotice(t("Carregando...", "Loading...", "Cargando..."))
   fixadasChat.setLen(0)
-  atualizarFixadasUI()
+  refreshPinnedUi()

@@ -39,7 +39,7 @@ var
   posFilaRecentesSessao* = -1        ## posição atual em filaRecentesSessao
   statusVistos: HashSet[string]   ## messageId dos Status já vistos (otimista + legado); sincronizado com SQLite
   statusVistosCarregado = false
-  statusGruposVisiveis*: seq[int] ## índices de gruposStatus mostrados em hwndListConv na aba Status
+  statusGruposVisiveis*: seq[int] ## índices de gruposStatus mostrados em hwndChatList na aba Status
   ultimoErroStatusLista* = ""
   statusSincronizadoUmaVez* = false
   statusRemovidosRecentes = initTable[string, float]()

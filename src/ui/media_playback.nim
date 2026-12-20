@@ -6,87 +6,87 @@ import accessibility, wppapi, audio, message_tools, media_player, media_rules, i
 import chat_layout, chat_windows, media_state, message_rows, open_chat_state, voice_playback
 from link_rules import abrirArquivoMidia
 
-proc iniciarMidiaDoArquivo(msgId, caminho: string) =
-  midiaAguardandoId = ""
+proc startMediaFromFile(msgId, caminho: string) =
+  mediaAwaitingId = ""
   var cm = mcNenhuma
-  for m in msgsAtuais:
+  for m in shownMessages:
     if m.id == msgId:
-      cm = classeMidia(m)
+      cm = mediaClassOf(m)
       break
   if not usaLibMpv(cm) or caminho.len == 0:
-    atualizarLinhaMidia(msgId)
+    refreshMediaRow(msgId)
     return
   let video = cm == mcVideo
-  if video: posicionarPainelVideo()
+  if video: placeVideoPanel()
   var erro = ""
-  if not playMedia(caminho, video, hwndPainelVideo, erro):
-    midiaMsgId = ""
-    discard ShowWindow(hwndPainelVideo, SW_HIDE)
-    atualizarLinhaMidia(msgId)
+  if not playMedia(caminho, video, hwndVideoPanel, erro):
+    mediaMessageId = ""
+    discard ShowWindow(hwndVideoPanel, SW_HIDE)
+    refreshMediaRow(msgId)
     falar(t("Erro ao reproduzir: ", "Playback error: ", "Error al reproducir: ") & erro)
     return
-  midiaMsgId = msgId
-  discard ShowWindow(hwndPainelVideo, if video: SW_SHOW else: SW_HIDE)
-  if cm == mcAudio: notificarAudioReproduzido(msgId)
-  atualizarLinhaMidia(msgId)
+  mediaMessageId = msgId
+  discard ShowWindow(hwndVideoPanel, if video: SW_SHOW else: SW_HIDE)
+  if cm == mcAudio: reportAudioPlayed(msgId)
+  refreshMediaRow(msgId)
   announcePlayback(paused = false)
 
-proc reproduzirMidiaMsg*(m: MsgUi) =
+proc playMediaMessage*(m: MsgUi) =
   ## Enter na mensagem de áudio/vídeo: Reproduzir -> Pausar -> Reproduzir (pausa sem recriar nada).
-  if not msgEhMidiaMpv(m): return
-  if midiaMsgId == m.id and midiaCarregada():
+  if not isMpvMedia(m): return
+  if mediaMessageId == m.id and midiaCarregada():
     let paused = togglePause()
-    atualizarLinhaMidia(m.id)
+    refreshMediaRow(m.id)
     announcePlayback(paused)
     return
-  if midiaAguardandoId == m.id:   # ainda baixando: Enter desiste
-    pararMidiaChat()
+  if mediaAwaitingId == m.id:   # ainda baixando: Enter desiste
+    stopChatMedia()
     announceDownloadCancelled()
     return
-  pararMidiaChat()
+  stopChatMedia()
   # Uma fonte de som por vez: a voz (e a fila de vozes) do miniaudio para.
-  msgIdAguardandoDownload = ""
+  awaitingDownloadId = ""
   filaAudios.setLen(0)
   indiceFilaAtual = -1
   pararReproducao()
-  atualizarBotaoReproduzir()
+  refreshPlayButton()
   usarVelocidadeSalva()
   let arqCache = caminhoCacheParaId(m.id)
   if arqCache.len > 0:
-    iniciarMidiaDoArquivo(m.id, arqCache)
+    startMediaFromFile(m.id, arqCache)
     return
-  midiaAguardandoId = m.id
-  midiaEsperaDesde = int64(GetTickCount64())
-  midiaEsperaAnunciada = false
-  atualizarLinhaMidia(m.id)
+  mediaAwaitingId = m.id
+  mediaWaitingSince = int64(GetTickCount64())
+  mediaWaitAnnounced = false
+  refreshMediaRow(m.id)
   enviarComando(CMD_BAIXAR_AUDIO, m.id)
 
-proc aoMidiaChatPronta*(msgId, caminho: string): bool =
+proc onChatMediaReady*(msgId, caminho: string): bool =
   ## EV_AUDIO_PRONTO: true se o arquivo era da mensagem de áudio/vídeo que esperava o download.
-  if msgId.len == 0 or msgId != midiaAguardandoId: return false
-  iniciarMidiaDoArquivo(msgId, caminho)
+  if msgId.len == 0 or msgId != mediaAwaitingId: return false
+  startMediaFromFile(msgId, caminho)
   true
 
-proc aoErroMidiaChat*() =
+proc onChatMediaError*() =
   ## EV_ERRO enquanto esperava o download: a linha volta a "Reproduzir ...".
-  if midiaAguardandoId.len == 0: return
-  let id = midiaAguardandoId
-  midiaAguardandoId = ""
-  atualizarLinhaMidia(id)
+  if mediaAwaitingId.len == 0: return
+  let id = mediaAwaitingId
+  mediaAwaitingId = ""
+  refreshMediaRow(id)
 
-proc aoEventoMidiaChat*() =
+proc onChatMediaEvent*() =
   ## WM_MIDIA_CHAT (a libmpv avisou): no fim ou erro, para tudo e libera a memória da libmpv.
   case processarEventosMidia()
   of fmNada: discard
-  of fmTerminou: pararMidiaChat()
+  of fmTerminou: stopChatMedia()
   of fmErro:
-    pararMidiaChat()
+    stopChatMedia()
     falar(t("Erro ao reproduzir a mídia.", "Couldn't play the media.", "Error al reproducir el archivo."))
 
-proc tratarTeclaMidia*(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
+proc handleMediaKey*(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
   ## Atalhos só enquanto há mensagem de áudio/vídeo carregada; fora disso as setas seguem como sempre.
   ## Nos campos de texto, Shift/Ctrl+setas continuam selecionando e movendo o cursor.
-  if not midiaCarregada() or altOn or foco == hwndEditMsg or foco == hwndEditBusca: return false
+  if not midiaCarregada() or altOn or foco == hwndEditMessage or foco == hwndEditSearch: return false
   if shiftOn and wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM]:
     let passo = if ctrlOn: 30.0 else: 5.0
     seekRelative(if wParam == VK_RIGHT: passo else: -passo)
@@ -94,17 +94,17 @@ proc tratarTeclaMidia*(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool)
   if ctrlOn and not shiftOn and wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM]:
     falar(t("Volume ", "Volume ", "Volumen ") & $adjustVolume(if wParam == VK_UP: 5 else: -5) & "%")
     return true
-  if foco == hwndListMsg and not ctrlOn and wParam == ord('V').WPARAM:
+  if foco == hwndMessageList and not ctrlOn and wParam == ord('V').WPARAM:
     falar(mudarVelocidadeMidia(if shiftOn: -1 else: 1))
     return true
-  if foco == hwndListMsg and not ctrlOn and not shiftOn:
+  if foco == hwndMessageList and not ctrlOn and not shiftOn:
     if wParam == ord('T').WPARAM:
       let t = textoPosicaoMidia()
       if t.len > 0: falar(t)
       return true
   false
 
-proc aoMidiaPronta*(payload: string) =
+proc onMediaReady*(payload: string) =
   try:
     let resposta = parseJson(payload)
     if resposta{"status"}.getStr() != "success":
@@ -114,7 +114,7 @@ proc aoMidiaPronta*(payload: string) =
     if caminho.len == 0:
       falar(t("O WhatsApp não retornou o arquivo para visualização.", "WhatsApp did not return the file to view.", "WhatsApp no devolvió el archivo para verlo."))
       return
-    let abriu = abrirArquivoMidia(hwndPai, caminho)
+    let abriu = abrirArquivoMidia(hwndChatParent, caminho)
     if abriu.ok: falar(t("Mídia aberta no aplicativo padrão.", "Media opened in the default app.", "Archivo abierto en la aplicación predeterminada."))
     else: falar(abriu.mensagem)
   except CatchableError:

@@ -5,47 +5,47 @@ import std/strutils
 import accessibility, winutil, qr_view, wppapi, app_updater, config, i18n
 import main_screens, main_window_state, sync_progress
 
-proc voltarParaLogin*(fala: string) =
-  interromperEtapaJanela()
-  somCarregandoTocado = false       # a próxima conta toca de novo os sons de carregar e de conversas prontas
-  somConversasTocado = false
-  bootUltimaFala = 0
-  bootUltimoPct = 0
-  progUltimoMarco = 0
-  progUltimoPct = 0
-  aguardandoFone = false
+proc backToLogin*(fala: string) =
+  stopWindowStage()
+  loadingSoundPlayed = false       # a próxima conta toca de novo os sons de carregar e de conversas prontas
+  chatsSoundPlayed = false
+  bootLastSpeech = 0
+  bootLastPercent = 0
+  progressLastMilestone = 0
+  progressLastPercent = 0
+  awaitingPairingCode = false
   offlineCache = false
-  aguardandoConversas = false
-  qrJaMostrado = false
+  awaitingChats = false
+  qrAlreadyShown = false
   limparQr()
   setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
     "Choose how to connect to WhatsApp.",
     "Elige cómo conectarte a WhatsApp."))
-  mostrarTela(tLogin, hwndBtnNum, fala)
+  showScreen(tLogin, hwndBtnPhone, fala)
 
-proc iniciarQr*(forcar: bool) =
-  qrJaMostrado = false
-  aguardandoFone = false
+proc startQrLogin*(forcar: bool) =
+  qrAlreadyShown = false
+  awaitingPairingCode = false
   limparQr()
   setWinText(hwndLblStatus, t("Solicitando o QR Code ao servidor. Aguarde.",
     "Requesting the QR code from the server. Please wait.",
     "Pidiendo el código QR al servidor. Espera."))
-  mostrarTela(tQr, hwndBtnVoltar, t("Aguarde, gerando QR Code.", "Please wait, generating the QR code.", "Espera, generando el código QR."))
+  showScreen(tQr, hwndBtnBack, t("Aguarde, gerando QR Code.", "Please wait, generating the QR code.", "Espera, generando el código QR."))
   enviarComando(CMD_QR, if forcar: "1" else: "")
 
-proc irParaNumero*() =
-  aguardandoFone = false
+proc goToPhoneLogin*() =
+  awaitingPairingCode = false
   setWinText(hwndLblStatus, t("Conectar por número", "Connect with a number", "Conectar con número"))
-  mostrarTela(tNumero, hwndEditNum, t("Digite seu telefone com código do país e DDD. Fora do Brasil, comece com +.",
+  showScreen(tNumero, hwndEditPhone, t("Digite seu telefone com código do país e DDD. Fora do Brasil, comece com +.",
     "Enter your phone number with country code and area code, starting with +.",
     "Escribe tu teléfono con código de país y área, empezando con +."))
 
-proc gerarCodigo*() =
-  let digitado = getWinText(hwndEditNum).strip()
+proc requestPairingCode*() =
+  let digitado = getWinText(hwndEditPhone).strip()
   var fone = apenasDigitos(digitado)
   if fone.len < 10:
     falar(t("Número incompleto.", "Incomplete number.", "Número incompleto."))
-    discard SetFocus(hwndEditNum)
+    discard SetFocus(hwndEditPhone)
     return
   # Com "+" o número já vem com o código do país. Sem "+":
   # - 11 dígitos: celular brasileiro sem o 55 tem o 3º dígito 9 (DDD + 9); EUA/Canadá (1 + 10 dígitos)
@@ -54,84 +54,84 @@ proc gerarCodigo*() =
   if not digitado.startsWith("+"):
     if fone.len == 11 and fone[2] == '9': fone = "55" & fone
     elif fone.len == 10 and windowsDoBrasil(): fone = "55" & fone
-  aguardandoFone = true
-  codigoAtual = ""
-  setWinText(hwndEditCod, "")
+  awaitingPairingCode = true
+  currentCode = ""
+  setWinText(hwndEditCode, "")
   setWinText(hwndLblStatus, t("Gerando código...", "Generating code...", "Generando código..."))
   enviarComando(CMD_FONE, fone)
 
 proc showQrCode*(s: string) =
-  if telaAtual == tNumero and not aguardandoFone: return
+  if currentScreen == tNumero and not awaitingPairingCode: return
   if definirQrPng(s):
-    let primeira = not qrJaMostrado
-    if telaAtual != tQr: mostrarTela(tQr, hwndBtnVoltar)
+    let primeira = not qrAlreadyShown
+    if currentScreen != tQr: showScreen(tQr, hwndBtnBack)
     setWinText(hwndLblStatus, t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))
-    qrJaMostrado = true
+    qrAlreadyShown = true
     if primeira:
-      trazerParaFrente()
+      bringToFront()
       falar(t("Aponte a câmera para a tela.", "Point the camera at the screen.", "Apunta la cámara a la pantalla."))   # renovação automática é silenciosa
 
 proc showPairingCode*(s: string) =
-  if telaAtual == tNumero:
-    codigoAtual = s
-    setWinText(hwndEditCod, s)
+  if currentScreen == tNumero:
+    currentCode = s
+    setWinText(hwndEditCode, s)
     setWinText(hwndLblStatus, t("Código: ", "Code: ", "Código: ") & s)
-    discard SetFocus(hwndEditCod)
-    discard SendMessageW(hwndEditCod, EM_SETSEL, 0, 0)   # setas começam no 1º caractere
+    discard SetFocus(hwndEditCode)
+    discard SendMessageW(hwndEditCode, EM_SETSEL, 0, 0)   # setas começam no 1º caractere
     falar(t("Código: ", "Code: ", "Código: ") & soletrar(s))
 
-proc aplicarTextosLogin*() =
-  if hwndBtnNum == 0: return
-  if telaAtual == tLogin:
+proc applyLoginTexts*() =
+  if hwndBtnPhone == 0: return
+  if currentScreen == tLogin:
     setWinText(hwndLblStatus, t("Escolha como conectar ao WhatsApp.",
       "Choose how to connect to WhatsApp.",
       "Elige cómo conectarte a WhatsApp."))
-  setWinText(hwndBtnNum, t("Conectar por número de telefone", "Connect with a phone number", "Conectar con número de teléfono"))
+  setWinText(hwndBtnPhone, t("Conectar por número de telefone", "Connect with a phone number", "Conectar con número de teléfono"))
   setWinText(hwndBtnQr, t("Conectar por QR Code", "Connect with QR code", "Conectar con código QR"))
-  setWinText(hwndBtnQrNum, t("Conectar por número", "Connect with a number", "Conectar con número"))
-  setWinText(hwndLblNum, t("Número de telefone", "Phone number", "Número de teléfono"))
-  setWinText(hwndBtnGerar, t("Gerar código", "Generate code", "Generar código"))
-  setWinText(hwndLblCod, t("Código de pareamento", "Pairing code", "Código de vinculación"))
-  setWinText(hwndBtnRepetir, t("Repetir código", "Repeat code", "Repetir código"))
-  setWinText(hwndBtnVoltar, t("Voltar", "Back", "Volver"))
-  setWinText(hwndLblAviso, t("Termo de aceite", "Acceptance notice", "Término de aceptación"))
-  setWinText(hwndBtnAceitar, t("Aceitar", "Accept", "Aceptar"))
-  darTeclasLogin()
-  if hwndProg != 0:
-    setWinText(hwndProg, t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"))
+  setWinText(hwndBtnQrToPhone, t("Conectar por número", "Connect with a number", "Conectar con número"))
+  setWinText(hwndLblPhone, t("Número de telefone", "Phone number", "Número de teléfono"))
+  setWinText(hwndBtnGenerate, t("Gerar código", "Generate code", "Generar código"))
+  setWinText(hwndLblCode, t("Código de pareamento", "Pairing code", "Código de vinculación"))
+  setWinText(hwndBtnRepeat, t("Repetir código", "Repeat code", "Repetir código"))
+  setWinText(hwndBtnBack, t("Voltar", "Back", "Volver"))
+  setWinText(hwndLblNotice, t("Termo de aceite", "Acceptance notice", "Término de aceptación"))
+  setWinText(hwndBtnAccept, t("Aceitar", "Accept", "Aceptar"))
+  giveLoginAccessKeys()
+  if hwndProgress != 0:
+    setWinText(hwndProgress, t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"))
 
 proc handleLoginKey*(msg: MSG, foco: HWND): bool =
   if msg.message == WM_KEYDOWN:
     if msg.wParam == VK_ESCAPE and app_updater.atualizacaoEmAndamento():
       app_updater.cancelarDownloadAtualizacao()
-    if msg.wParam == VK_ESCAPE and (telaAtual == tQr or telaAtual == tNumero):
+    if msg.wParam == VK_ESCAPE and (currentScreen == tQr or currentScreen == tNumero):
       enviarComando(CMD_CANCELAR)
-      voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
+      backToLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
       return true
-    elif msg.wParam == VK_SPACE and foco == hwndEditNum and
-         apenasDigitos(getWinText(hwndEditNum)).len >= 10:
-      gerarCodigo()
+    elif msg.wParam == VK_SPACE and foco == hwndEditPhone and
+         apenasDigitos(getWinText(hwndEditPhone)).len >= 10:
+      requestPairingCode()
       return true
     elif msg.wParam == VK_RETURN:
-      for b in [hwndBtnNum, hwndBtnQr, hwndBtnVoltar, hwndBtnQrNum, hwndBtnGerar, hwndBtnRepetir, hwndBtnAceitar]:
+      for b in [hwndBtnPhone, hwndBtnQr, hwndBtnBack, hwndBtnQrToPhone, hwndBtnGenerate, hwndBtnRepeat, hwndBtnAccept]:
         if foco == b:
           discard SendMessageW(foco, BM_CLICK, 0, 0)
           break
-      if foco == hwndEditNum:
-        gerarCodigo()
+      if foco == hwndEditPhone:
+        requestPairingCode()
         return true
 
 proc readPairingCodeKey*(msg: var MSG, foco: HWND): bool =
   ## Arrows in the code field read one character at a time.
-  if foco == hwndEditCod and msg.message == WM_KEYDOWN and
+  if foco == hwndEditCode and msg.message == WM_KEYDOWN and
      msg.wParam in [VK_LEFT.WPARAM, VK_RIGHT.WPARAM, VK_HOME.WPARAM, VK_END.WPARAM]:
     if IsDialogMessage(hwndMain, msg.addr) == 0:
       translateAndDispatch(msg)
     if not leitorDeTelaAtivo():     # com leitor, a seta já é lida por ele
       var ini, fim: DWORD
-      discard SendMessageW(hwndEditCod, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
-      let t = getWinText(hwndEditCod)
+      discard SendMessageW(hwndEditCode, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
+      let t = getWinText(hwndEditCode)
       if ini.int < t.len: falar(soletrar($t[ini.int]))
     return true
 
-aoMudarIdioma(aplicarTextosLogin)
+aoMudarIdioma(applyLoginTexts)

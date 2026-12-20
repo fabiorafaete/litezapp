@@ -8,26 +8,26 @@ proc handleCommand*(hwnd: HWND, wParam: WPARAM) =
   let id = (wParam and 0xFFFF).int
   let code = ((wParam shr 16) and 0xFFFF).int
   if tratarComandoMenu(hwnd, id, hFontUI): return
-  if telaAtual == tChat and tratarComandoChat(id, code):
+  if currentScreen == tChat and handleChatCommand(id, code):
     return
   case id
-  of ID_BTN_NUMERO:
+  of ID_BTN_PHONE:
     enviarComando(CMD_CANCELAR)
-    irParaNumero()
-  of ID_BTN_QR_NUM:
+    goToPhoneLogin()
+  of ID_BTN_QR_TO_PHONE:
     enviarComando(CMD_CANCELAR)
     limparQr()
-    irParaNumero()
-  of ID_BTN_QRCODE: iniciarQr(false)
-  of ID_BTN_GERAR: gerarCodigo()
-  of ID_BTN_REPETIR:
-    if codigoAtual.len > 0: falar(soletrar(codigoAtual))
-  of ID_BTN_ACEITAR:
-    try: writeFile(arquivoAceite(), "aceito")
+    goToPhoneLogin()
+  of ID_BTN_QRCODE: startQrLogin(false)
+  of ID_BTN_GENERATE: requestPairingCode()
+  of ID_BTN_REPEAT:
+    if currentCode.len > 0: falar(soletrar(currentCode))
+  of ID_BTN_ACCEPT:
+    try: writeFile(acceptanceFile(), "aceito")
     except Exception: discard
-    aplicarEtapaJanela(ejSync)
-    iniciarServicos(true)
-  of ID_BTN_VOLTAR:
+    applyWindowStage(ejSync)
+    startServices(true)
+  of ID_BTN_BACK:
     enviarComando(CMD_CANCELAR)
-    voltarParaLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
+    backToLogin(t("Cancelado.", "Cancelled.", "Cancelado."))
   else: discard

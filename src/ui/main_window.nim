@@ -31,22 +31,22 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       handleActivation(wParam)
       return 0
     of 0x0211:   # WM_ENTERMENULOOP (tecla Alt, Barra de Menus ou Menu do Sistema)
-      menuPrincipalAberto = true
+      mainMenuOpen = true
       return 0
     of 0x0212:   # WM_EXITMENULOOP
       leaveMenuLoop()
       return 0
     of WM_SETFOCUS:
-      if menuPrincipalAberto:
-        focoPendenteAposMenu = true
+      if mainMenuOpen:
+        pendingFocusAfterMenu = true
       elif configJanelaAberta(): focarConfig()
-      else: restaurarFocoGlobal()
+      else: restoreGlobalFocus()
       return 0
     of WM_TIMER:
       handleTimer(wParam)
       return 0
     of WM_NOTIFY:
-      if telaAtual == tChat and tratarNotifyChat(lParam): return 0
+      if currentScreen == tChat and handleChatNotify(lParam): return 0
       return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_CTLCOLORSTATIC:
       return cast[LRESULT](theme.tratarCorControle(cast[HDC](wParam), deEdicao = false))
@@ -56,18 +56,18 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       theme.recarregarSeSistema(lParam)   # ignora trocas de configuração do Windows que não são de tema
       return 0
     of WM_MIDIA_CHAT:
-      aoEventoMidiaChat()
+      onChatMediaEvent()
       return 0
     of WM_VIDEO_WEB:
-      aoEventoVideoWeb()
+      onWebVideoEvent()
       return 0
     of WM_TITULO_VIDEO:
-      aoTituloVideo()
+      onVideoTitle()
       return 0
     of WM_WPP_EVENTO:
       var k = 0
       var s = ""
-      while proximoEvento(k, s): tratarEvento(k, s)
+      while proximoEvento(k, s): handleEvent(k, s)
       return 0
     of WM_LZ_ATUALIZACAO:
       handleUpdateProgress(hwnd)
@@ -76,27 +76,27 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       handleTrayClick(hwnd, lParam)
       return 0
     of WM_ABRIR_INSTANCIA:
-      reaparecer()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
+      restoreFromTray()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
       return 0
     of WM_COPYDATA:
       return receiveLink(hwnd, lParam)
     of WM_ABRIR_LINK:
-      abrirLinkPendente()
+      openPendingLink()
       return 0
     of WM_HOTKEY:
       handleShowShortcut(wParam)
       return 0
-    of WM_ANUNCIO_LISTA:
-      concluirAnuncioLista()
+    of WM_ANNOUNCE_LIST:
+      finishListAnnouncement()
       return 0
-    of WM_CARGA_HISTORICO:
-      carregarHistoricoLocal()
+    of WM_LOAD_HISTORY:
+      loadLocalHistory()
       return 0
     of WM_MODELO_TRANSCRICAO:
       announceTranscriptionModel(wParam != 0)
       return 0
     of WM_TRANSCRICAO_MSG:
-      tratarResultadosTranscricao()
+      handleTranscriptResults()
       return 0
     of WM_COMMAND:
       handleCommand(hwnd, wParam)
@@ -131,7 +131,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     registrarExcecao("Erro na janela principal")
     return DefWindowProc(hwnd, msg, wParam, lParam)
 
-proc criarControles(hInst: HINSTANCE) =
+proc createMainControls(hInst: HINSTANCE) =
   template btn(texto: string, id: int): HWND =
     CreateWindowW("BUTTON", texto, WS_CHILD or WS_TABSTOP or BS_PUSHBUTTON,
       0, 0, 0, 0, hwndMain, cast[HMENU](id), hInst, nil)
@@ -142,37 +142,37 @@ proc criarControles(hInst: HINSTANCE) =
       0, 0, 0, 0, hwndMain, cast[HMENU](id), hInst, nil)
 
   hwndLblStatus = rotulo("Escolha como conectar ao WhatsApp.")
-  hwndBtnNum = btn("Conectar por número de telefone", ID_BTN_NUMERO)
+  hwndBtnPhone = btn("Conectar por número de telefone", ID_BTN_PHONE)
   hwndBtnQr = btn("Conectar por QR Code", ID_BTN_QRCODE)
 
   hwndQrView = criarQrView(hwndMain, hInst)
-  hwndBtnQrNum = btn("Conectar por número", ID_BTN_QR_NUM)
+  hwndBtnQrToPhone = btn("Conectar por número", ID_BTN_QR_TO_PHONE)
 
-  hwndLblNum = rotulo("Número de telefone")
-  hwndEditNum = campo(ID_EDIT_NUM, ES_AUTOHSCROLL.DWORD)
-  hwndBtnGerar = btn("Gerar código", ID_BTN_GERAR)
-  hwndLblCod = rotulo("Código de pareamento")
-  hwndEditCod = campo(ID_EDIT_COD, (ES_READONLY or ES_AUTOHSCROLL).DWORD)
-  hwndBtnRepetir = btn("Repetir código", ID_BTN_REPETIR)
-  hwndBtnVoltar = btn("Voltar", ID_BTN_VOLTAR)
-  hwndLblAviso = rotulo("Termo de aceite")   # nome do campo abaixo (o leitor usa o rótulo anterior)
-  hwndEditAviso = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
+  hwndLblPhone = rotulo("Número de telefone")
+  hwndEditPhone = campo(ID_EDIT_PHONE, ES_AUTOHSCROLL.DWORD)
+  hwndBtnGenerate = btn("Gerar código", ID_BTN_GENERATE)
+  hwndLblCode = rotulo("Código de pareamento")
+  hwndEditCode = campo(ID_EDIT_CODE, (ES_READONLY or ES_AUTOHSCROLL).DWORD)
+  hwndBtnRepeat = btn("Repetir código", ID_BTN_REPEAT)
+  hwndBtnBack = btn("Voltar", ID_BTN_BACK)
+  hwndLblNotice = rotulo("Termo de aceite")   # nome do campo abaixo (o leitor usa o rótulo anterior)
+  hwndEditNotice = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
     WS_CHILD or WS_TABSTOP or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL,
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
-  hwndBtnAceitar = btn("Aceitar", ID_BTN_ACEITAR)
+  hwndBtnAccept = btn("Aceitar", ID_BTN_ACCEPT)
 
-  for h in [hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndBtnQrNum, hwndLblNum,
-            hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir, hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar]:
+  for h in [hwndLblStatus, hwndBtnPhone, hwndBtnQr, hwndBtnQrToPhone, hwndLblPhone,
+            hwndEditPhone, hwndBtnGenerate, hwndLblCode, hwndEditCode, hwndBtnRepeat, hwndBtnBack, hwndLblNotice, hwndEditNotice, hwndBtnAccept]:
     setFont(h, hFontUI)
-  aplicarTextosLogin()
+  applyLoginTexts()
 
-  criarControlesChat(hwndMain, hInst, hFontUI)
-  aplicarTextosChat()
+  createChatControls(hwndMain, hInst, hFontUI)
+  applyChatTexts()
 
-  hwndProg = CreateWindowExW(0, "msctls_progress32",
+  hwndProgress = CreateWindowExW(0, "msctls_progress32",
     t("Progresso da sincronização", "Sync progress", "Progreso de la sincronización"), WS_CHILD,
     0, 0, 0, 0, hwndMain, 0, hInst, nil)
-  discard SendMessageW(hwndProg, 0x0406, 0, 100)             # PBM_SETRANGE32 0..100
+  discard SendMessageW(hwndProgress, 0x0406, 0, 100)             # PBM_SETRANGE32 0..100
 
 proc createMainWindow*() =
   let hInst = GetModuleHandle(nil)
@@ -187,6 +187,6 @@ proc createMainWindow*() =
   hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
     WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
   theme.aplicarFundoJanela(hwndMain)
-  criarControles(hInst)
+  createMainControls(hInst)
   criarMenuPrincipal(hwndMain, hFontUI)
   discard registrarBandeja(hwndMain)

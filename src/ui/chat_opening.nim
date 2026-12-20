@@ -8,115 +8,115 @@ import chat_access, chat_header, chat_layout, chat_list_state, chat_windows, com
   group_state, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,
   typing_state, voice_playback, voice_recording
 
-proc abrirChat*(id, nome: string) =
+proc openChat*(id, nome: string) =
   ## Abre uma conversa (da lista ou a partir de uma mensagem de grupo). Conversa particular com quem não está
   ## salvo: o título é o número e o perfil ("~Nome") fica como dado secundário do cabeçalho.
-  if id != retornoNovaConversa.chat: retornoNovaConversa = ("", "", "", "", HWND(0))   # foi para outra conversa
-  sairModoEnvio(false)
-  fecharSeletorMencoes(false)
-  guardarRascunho()
-  mencoesAtivas.setLen(0)
-  msgIdAguardandoDownload = ""
+  if id != newChatReturnFocus.chat: newChatReturnFocus = ("", "", "", "", HWND(0))   # foi para outra conversa
+  leaveSendMode(false)
+  closeMentionPicker(false)
+  saveDraft()
+  activeMentions.setLen(0)
+  awaitingDownloadId = ""
   pararReproducao()
-  pararMidiaChat()
-  descartarVoz(false, false)
-  resetarHistorico()
-  chatAbertoId = id
-  chatAbertoNome = nome
+  stopChatMedia()
+  discardVoice(false, false)
+  resetHistory()
+  openChatId = id
+  openChatName = nome
   block naoLidas:
     let ix = chats.find(id)
-    naoLidasAoEntrar = if ix >= 0: chats[ix].unread else: 0
-  historicoVisitado = false
-  if not ehGrupoId(id):
+    unreadOnEntry = if ix >= 0: chats[ix].unread else: 0
+  historyVisited = false
+  if not isGroupId(id):
     # Nome que veio de um grupo ("+55 11 99999-9999 ~Ana"): mostra só "~Ana" e guarda o número para os Dados.
     let ident = lerNome(nome)
-    chatAbertoNome = nomeParaMostrar(nome)
+    openChatName = nomeParaMostrar(nome)
     let jLid = if id.endsWith("@lid"): normalizarJidContato(id) else: ""
     if jLid.len > 0 and ident.fone.len > 0 and jLid notin lidPhones:
       lidPhones[jLid] = digitosTelefone(ident.fone)
     let ix = chats.find(id)
-    if soNumero(chatAbertoNome) and ix >= 0 and chats[ix].name.len > 0:
-      chatAbertoNome = chats[ix].name      # a lista já pode saber o nome
+    if soNumero(openChatName) and ix >= 0 and chats[ix].name.len > 0:
+      openChatName = chats[ix].name      # a lista já pode saber o nome
   block comunidade:
     let ix = chats.find(id)
     let chat = if ix >= 0: chats[ix] else: Chat(id: id)
     let paiCom = chat.communityId
-    comNomeAberta = chat.communityName
-    comAvisos = chat.communityKind == COMMUNITY_ANNOUNCEMENTS and paiCom.len > 0
-    chatSoAdmin = comAvisos or (chat.communityKind == COMMUNITY_GROUP and chat.adminsOnly) or
-                  (chat.isGroup and grupoMetaCache.getOrDefault(id).soAdminsEnviam)   # "only admins send" group
-    comMapa.setLen(0)
-    comPaiAberta = if comAvisos: paiCom else: ""
-    comAdmin = ""
-    comAvisouLeitura = false
-    comIds.setLen(0)
-    comNomes.setLen(0)
-    comPart.setLen(0)
-    comPedido.setLen(0)
-    if chatSoAdmin and comCache.hasKey(id): carregarComunidade(comCache[id], id)
-    elif chatSoAdmin and not comAvisos and grupoParticipantesCache.getOrDefault(id, @[]).len > 0:
-      comAdmin = if grupoAdminCache.getOrDefault(id, false): "1" else: "0"   # já se sabe se sou admin
+    openCommunityName = chat.communityName
+    communityNotices = chat.communityKind == COMMUNITY_ANNOUNCEMENTS and paiCom.len > 0
+    chatAdminsOnly = communityNotices or (chat.communityKind == COMMUNITY_GROUP and chat.adminsOnly) or
+                  (chat.isGroup and groupMetaCache.getOrDefault(id).soAdminsEnviam)   # "only admins send" group
+    communityRowMap.setLen(0)
+    openCommunityParent = if communityNotices: paiCom else: ""
+    communityAdmin = ""
+    communityReadAnnounced = false
+    communityGroupIds.setLen(0)
+    communityGroupNames.setLen(0)
+    communityJoined.setLen(0)
+    communityRequested.setLen(0)
+    if chatAdminsOnly and communityCache.hasKey(id): loadCommunity(communityCache[id], id)
+    elif chatAdminsOnly and not communityNotices and groupMembersCache.getOrDefault(id, @[]).len > 0:
+      communityAdmin = if groupAdminCache.getOrDefault(id, false): "1" else: "0"   # já se sabe se sou admin
   fixadasChat.setLen(0)
-  fixadasEventos = 0
-  atualizarFixadasUI()
-  msgsAtuais.setLen(0)
-  linhaMsg.setLen(0)
-  ultimoPayloadMsgs = ""
-  msgPrimeiraCarga = true
-  aguardaPrimeiroPayload = true
+  pinnedEvents = 0
+  refreshPinnedUi()
+  shownMessages.setLen(0)
+  messageOfRow.setLen(0)
+  lastMessagesPayload = ""
+  firstMessageLoad = true
+  awaitingFirstPayload = true
 
-  let rascunho = rascunhos.getOrDefault(chatAbertoId, "")
-  mencoesAtivas = rascunhosMencoes.getOrDefault(chatAbertoId, @[])
-  sincronizarMencoesNoTexto(mencoesAtivas, rascunho)
-  definirTextoEditSilencioso(rascunho)
-  buscaConvTermo = ""
-  buscaConvUltimoId = ""
-  if ehGrupoId(chatAbertoId):
-    grupoParticipantesAberto = grupoParticipantesCache.getOrDefault(chatAbertoId, @[])
-    grupoSouAdminAberto = grupoAdminCache.getOrDefault(chatAbertoId, false)
-    grupoMetaAberto = grupoMetaCache.getOrDefault(chatAbertoId)
+  let rascunho = drafts.getOrDefault(openChatId, "")
+  activeMentions = draftMentions.getOrDefault(openChatId, @[])
+  sincronizarMencoesNoTexto(activeMentions, rascunho)
+  setEditTextSilently(rascunho)
+  chatSearchTerm = ""
+  chatSearchLastId = ""
+  if isGroupId(openChatId):
+    openGroupMembers = groupMembersCache.getOrDefault(openChatId, @[])
+    openGroupIAmAdmin = groupAdminCache.getOrDefault(openChatId, false)
+    openGroupMeta = groupMetaCache.getOrDefault(openChatId)
   else:
-    grupoParticipantesAberto.setLen(0)
-    grupoSouAdminAberto = false
-    grupoMetaAberto = MetaGrupoUI()
-  reconstruirMapaNomesChatAberto()
+    openGroupMembers.setLen(0)
+    openGroupIAmAdmin = false
+    openGroupMeta = MetaGrupoUI()
+  rebuildOpenChatNames()
 
   # O histórico local não é montado aqui. Num grupo, dezenas de linhas na lista visível fazem o NVDA
   # tratar cada item na hora e a interface só volta a falar depois de vários segundos. O foco vai
-  # para o campo primeiro; a carga entra na fila (WM_CARGA_HISTORICO) e a lista fica oculta enquanto enche.
-  listaAviso(t("Carregando...", "Loading...", "Cargando..."))
+  # para o campo primeiro; a carga entra na fila (WM_LOAD_HISTORY) e a lista fica oculta enquanto enche.
+  showListNotice(t("Carregando...", "Loading...", "Cargando..."))
 
-  mostrarPainelMsg(true)
-  atualizarBotaoReproduzir()
-  chatAbertoProprio = ehConversaPropria(chatAbertoId)
-  statusContatoAberto = ""
-  digitandoAberto = ""
-  atualizarTextoCabecalho()
-  atualizarComunidadeUI()
-  if chatSoAdmin: enviarComando(CMD_COMUNIDADE, chatAbertoId & SEP_CAMPO & (if comAvisos: comPaiAberta else: chatAbertoId))
+  showMessagePanel(true)
+  refreshPlayButton()
+  openChatIsOwn = isOwnChat(openChatId)
+  openContactStatus = ""
+  typingInOpenChat = ""
+  refreshHeaderText()
+  refreshCommunityUi()
+  if chatAdminsOnly: enviarComando(CMD_COMUNIDADE, openChatId & SEP_CAMPO & (if communityNotices: openCommunityParent else: openChatId))
 
-  enviarComando(CMD_ABRIR, chatAbertoId & SEP_CAMPO &
-    (if ehGrupoId(chatAbertoId): "1" else: "0") & SEP_CAMPO & chatAbertoNome)
-  enviarComando(CMD_PRESENCA, chatAbertoId)
-  if not ehGrupoId(chatAbertoId) and not chatAbertoProprio and not ehRoboWhatsApp(chatAbertoId) and
-     not infoContato(chatAbertoId).recadoCarregado:
-    pedirInfoContato(chatAbertoId)   # recado e grupos em comum, em segundo plano (depois da presença)
-  enviarComando(CMD_LISTAR_FIXADAS, chatAbertoId & SEP_CAMPO & (if ehGrupoId(chatAbertoId): "1" else: "0"))
+  enviarComando(CMD_ABRIR, openChatId & SEP_CAMPO &
+    (if isGroupId(openChatId): "1" else: "0") & SEP_CAMPO & openChatName)
+  enviarComando(CMD_PRESENCA, openChatId)
+  if not isGroupId(openChatId) and not openChatIsOwn and not ehRoboWhatsApp(openChatId) and
+     not infoContato(openChatId).recadoCarregado:
+    pedirInfoContato(openChatId)   # recado e grupos em comum, em segundo plano (depois da presença)
+  enviarComando(CMD_LISTAR_FIXADAS, openChatId & SEP_CAMPO & (if isGroupId(openChatId): "1" else: "0"))
 
   # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na mais antiga não lida.
-  if somenteLeituraCom():
-    irParaUltimaMensagem()
-    avisarSomenteLeitura()
+  if isReadOnlyChat():
+    goToLastMessage()
+    announceReadOnly()
   else:
-    focarComposicao()
-  if hwndPai != 0: discard PostMessageW(hwndPai, UINT(WM_CARGA_HISTORICO), 0, 0)
+    focusComposer()
+  if hwndChatParent != 0: discard PostMessageW(hwndChatParent, UINT(WM_LOAD_HISTORY), 0, 0)
 
-proc carregarHistoricoLocal*() =
+proc loadLocalHistory*() =
   ## Chamado depois que a abertura já devolveu o foco. Se o thread já mandou as mensagens, não substitui.
-  if chatAbertoId.len == 0 or ultimoPayloadMsgs.len > 0: return
-  let id = chatAbertoId
-  let local = payloadMsgsLocal(id, MSGS_POR_PAGINA)
-  if chatAbertoId != id or ultimoPayloadMsgs.len > 0: return
-  if local.len > 0: preencherMsgs(local)
-  elif linhaMsg.len == 0:
-    listaAviso(t("Carregando...", "Loading...", "Cargando..."))
+  if openChatId.len == 0 or lastMessagesPayload.len > 0: return
+  let id = openChatId
+  let local = payloadMsgsLocal(id, MESSAGES_PER_PAGE)
+  if openChatId != id or lastMessagesPayload.len > 0: return
+  if local.len > 0: fillMessages(local)
+  elif messageOfRow.len == 0:
+    showListNotice(t("Carregando...", "Loading...", "Cargando..."))

@@ -26,7 +26,7 @@ proc definirJanelaProgresso*(h: HWND) =
 
 proc intervaloFalaConfigurado*(): int =
   ## 5, 10, 25 ou 0 (= só início e fim). Guardado num arquivo simples na pasta do app,
-  ## mesmo padrão de flags já usado em main.nim (arquivoAceite()).
+  ## mesmo padrão de flags já usado em main.nim (acceptanceFile()).
   try:
     let v = readFile(getAppDir() / ARQ_INTERVALO_FALA).strip()
     case v

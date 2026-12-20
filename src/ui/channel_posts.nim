@@ -8,128 +8,128 @@ import channel_screen, channels_tab, chat_header, chat_layout, chat_windows, com
   typing_state, voice_playback, voice_recording
 from std/algorithm import sort
 
-var canalPrimeiraCarga = false
+var firstChannelLoad = false
 
-proc limparCampoCanal(s: string): string =
+proc cleanChannelField(s: string): string =
   s.multiReplace(($SEP_GRUPO, " "), ($SEP_REG, " "), ($SEP_CAMPO, " "))
 
-proc payloadDoCanal(canal: string): string =
+proc channelPayload(canal: string): string =
   ## Mesmo formato que o núcleo manda em EV_MSGS: a mais antiga primeiro.
-  let k = canalPorId(canal)
-  let nome = if k >= 0: canaisLista[k].nome else: t("Canal", "Channel", "Canal")
-  let itens = atualizacoesCanal.getOrDefault(canal, @[])
+  let k = channelById(canal)
+  let nome = if k >= 0: channelList[k].nome else: t("Canal", "Channel", "Canal")
+  let itens = channelPostList.getOrDefault(canal, @[])
   var regs: seq[string]
   for i in countdown(itens.high, 0):
     let a = itens[i]
-    var texto = textoAtualizacaoCurta(a.tipo, a.texto, a.arquivo)
+    var texto = shortPostText(a.tipo, a.texto, a.arquivo)
     if a.visualizacoes > 0:
       texto &= ". " & (if a.visualizacoes == 1: t("1 visualização", "1 view", "1 visualización")
-                       else: numeroFalado(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
+                       else: spokenNumber(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
     var reac: seq[string]
     let meu = minhaReacaoCanal.getOrDefault(canal & "/" & $a.serverId, "")
     for r in a.reacoes: reac.add r.emoji & ":" & $r.quantos & ":" & (if r.emoji == meu: "1" else: "0")
-    let f = @[$a.serverId, "0", limparCampoCanal(nome), limparCampoCanal(texto), "", "0", "", "", "",
+    let f = @[$a.serverId, "0", cleanChannelField(nome), cleanChannelField(texto), "", "0", "", "", "",
               "", "", "", "", "", "", "", reac.join("|")]
     regs.add f.join($SEP_CAMPO)
   canal & $SEP_GRUPO & regs.join($SEP_REG)
 
-proc mostrarAtualizacoesDoCanalAberto() =
+proc showOpenChannelPosts() =
   ## EV_CANAL_ATUALIZACOES do canal aberto: preenche a lista de mensagens.
-  let canal = chatAbertoId
+  let canal = openChatId
   if not canal.endsWith("@newsletter"): return
-  let erro = erroAtualizacoesCanal.getOrDefault(canal, "")
-  if atualizacoesCanal.getOrDefault(canal, @[]).len == 0:
-    listaAviso(if erro.len > 0: t("Não foi possível carregar as postagens. ", "Could not load the posts. ",
+  let erro = channelPostsError.getOrDefault(canal, "")
+  if channelPostList.getOrDefault(canal, @[]).len == 0:
+    showListNotice(if erro.len > 0: t("Não foi possível carregar as postagens. ", "Could not load the posts. ",
                                   "No se pudieron cargar las publicaciones. ") & erro
                else: t("Nenhuma postagem neste canal.", "No posts in this channel.", "Ninguna publicación en este canal."))
     return
-  preencherMsgs(payloadDoCanal(canal))
-  if canalPrimeiraCarga:
-    canalPrimeiraCarga = false
-    irParaUltimaMensagem()
+  fillMessages(channelPayload(canal))
+  if firstChannelLoad:
+    firstChannelLoad = false
+    goToLastMessage()
 
-proc aoCanalAtualizacoes*(payload: string) =
+proc onChannelPosts*(payload: string) =
   ## EV_CANAL_ATUALIZACOES: idCanal SEP_GRUPO erro SEP_GRUPO regs. A mais recente fica em cima.
   let p = payload.split(SEP_GRUPO, 2)
   if p.len < 3 or p[0].len == 0: return
-  var itens: seq[AtualizacaoCanalUi]
+  var itens: seq[ChannelPostUi]
   if p[2].len > 0:
     for reg in p[2].split(SEP_REG):
       let f = reg.split(SEP_CAMPO)
       if f.len < 6: continue
-      var a = AtualizacaoCanalUi(serverId: (try: parseBiggestInt(f[0]) except ValueError: 0'i64), tipo: f[1], texto: f[2],
+      var a = ChannelPostUi(serverId: (try: parseBiggestInt(f[0]) except ValueError: 0'i64), tipo: f[1], texto: f[2],
                                  arquivo: f[3], visualizacoes: (try: parseBiggestInt(f[4]) except ValueError: 0'i64))
       if f[5].len > 0:
         for par in f[5].split(','):
           let k = par.rfind(':')
           if k > 0: a.reacoes.add (emoji: par[0 ..< k], quantos: (try: parseBiggestInt(par[k + 1 .. ^1]) except ValueError: 0'i64))
       itens.add a
-  itens.sort(proc (a, b: AtualizacaoCanalUi): int = cmp(b.serverId, a.serverId))
-  atualizacoesCanal[p[0]] = itens
-  erroAtualizacoesCanal[p[0]] = p[1]
-  versaoAtualizacoesCanal[p[0]] = versaoAtualizacoesCanal.getOrDefault(p[0], 0) + 1
-  if p[0] == chatAbertoId: mostrarAtualizacoesDoCanalAberto()
+  itens.sort(proc (a, b: ChannelPostUi): int = cmp(b.serverId, a.serverId))
+  channelPostList[p[0]] = itens
+  channelPostsError[p[0]] = p[1]
+  channelPostsVersion[p[0]] = channelPostsVersion.getOrDefault(p[0], 0) + 1
+  if p[0] == openChatId: showOpenChannelPosts()
 
-proc abrirCanalComoConversa(ix: int) =
+proc openChannelAsChat(ix: int) =
   ## Enter num canal: abre como uma conversa (postagens na lista, a mais nova embaixo). Sem campo de
   ## escrever. Tecla Aplicação numa postagem: copiar, abrir link e reagir. Mais opções: dados do canal.
-  if ix < 0 or ix >= canaisLista.len: return
-  let c = canaisLista[ix]
-  if chatAbertoId.len > 0 and not chatAbertoId.endsWith("@newsletter"):
+  if ix < 0 or ix >= channelList.len: return
+  let c = channelList[ix]
+  if openChatId.len > 0 and not openChatId.endsWith("@newsletter"):
     enviarComando(CMD_FECHAR_CHAT)   # o núcleo deixa de marcar como lidas as mensagens da conversa anterior
-  sairModoEnvio(false)
-  fecharSeletorMencoes(false)
-  guardarRascunho()
-  mencoesAtivas.setLen(0)
-  msgIdAguardandoDownload = ""
+  leaveSendMode(false)
+  closeMentionPicker(false)
+  saveDraft()
+  activeMentions.setLen(0)
+  awaitingDownloadId = ""
   pararReproducao()
-  pararMidiaChat()
-  descartarVoz(false, false)
-  resetarHistorico()
-  chatAbertoId = c.id
-  chatAbertoNome = c.nome
-  comNomeAberta = ""
-  comAvisos = false
-  comPaiAberta = ""
-  chatSoAdmin = true          # canal: só leitura aqui
-  comAdmin = "0"
-  comAvisouLeitura = true     # sem o aviso de "só admins enviam"
-  comMapa.setLen(0)
-  comIds.setLen(0)
-  comNomes.setLen(0)
-  comPart.setLen(0)
-  comPedido.setLen(0)
+  stopChatMedia()
+  discardVoice(false, false)
+  resetHistory()
+  openChatId = c.id
+  openChatName = c.nome
+  openCommunityName = ""
+  communityNotices = false
+  openCommunityParent = ""
+  chatAdminsOnly = true          # canal: só leitura aqui
+  communityAdmin = "0"
+  communityReadAnnounced = true     # sem o aviso de "só admins enviam"
+  communityRowMap.setLen(0)
+  communityGroupIds.setLen(0)
+  communityGroupNames.setLen(0)
+  communityJoined.setLen(0)
+  communityRequested.setLen(0)
   fixadasChat.setLen(0)
-  fixadasEventos = 0
-  atualizarFixadasUI()
-  msgsAtuais.setLen(0)
-  linhaMsg.setLen(0)
-  ultimoPayloadMsgs = ""
-  msgPrimeiraCarga = true
-  aguardaPrimeiroPayload = true
-  definirTextoEditSilencioso("")
-  grupoParticipantesAberto.setLen(0)
-  grupoSouAdminAberto = false
-  grupoMetaAberto = MetaGrupoUI()
-  canalPrimeiraCarga = true
-  if atualizacoesCanal.getOrDefault(c.id, @[]).len > 0: mostrarAtualizacoesDoCanalAberto()
-  else: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
-  mostrarPainelMsg(true)
-  atualizarBotaoReproduzir()
-  chatAbertoProprio = false
-  statusContatoAberto = ""
-  digitandoAberto = ""
-  atualizarTextoCabecalho()
-  atualizarComunidadeUI()
+  pinnedEvents = 0
+  refreshPinnedUi()
+  shownMessages.setLen(0)
+  messageOfRow.setLen(0)
+  lastMessagesPayload = ""
+  firstMessageLoad = true
+  awaitingFirstPayload = true
+  setEditTextSilently("")
+  openGroupMembers.setLen(0)
+  openGroupIAmAdmin = false
+  openGroupMeta = MetaGrupoUI()
+  firstChannelLoad = true
+  if channelPostList.getOrDefault(c.id, @[]).len > 0: showOpenChannelPosts()
+  else: showListNotice(t("Carregando...", "Loading...", "Cargando..."))
+  showMessagePanel(true)
+  refreshPlayButton()
+  openChatIsOwn = false
+  openContactStatus = ""
+  typingInOpenChat = ""
+  refreshHeaderText()
+  refreshCommunityUi()
   enviarComando(CMD_CANAL_ATUALIZACOES, c.id)
-  irParaUltimaMensagem()
+  goToLastMessage()
 
-proc abrirCanalSelecionado*() =
-  let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  if linha < 0 or linha >= canaisVisiveis.len:
-    falar(textoContagemCanais())
+proc openSelectedChannel*() =
+  let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+  if linha < 0 or linha >= visibleChannels.len:
+    falar(channelCountText())
     return
-  let ix = canaisVisiveis[linha]
-  if ix == LINHA_SEGUIR_LINK: seguirCanalPeloLink()
-  elif ix >= 0: abrirCanalComoConversa(ix)
-  else: falar(textoContagemCanais())
+  let ix = visibleChannels[linha]
+  if ix == FOLLOW_LINK_ROW: followChannelByLink()
+  elif ix >= 0: openChannelAsChat(ix)
+  else: falar(channelCountText())

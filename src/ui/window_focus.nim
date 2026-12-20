@@ -6,71 +6,71 @@ import accessibility, winutil, background, transcription_choices, i18n, chat_con
 import main_screens, main_window_state
 from status_controls import statusJanelaAberta
 
-proc descricaoFoco(h: HWND): string =
-  if h == hwndListConv:
-    let idx = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-    if idx >= 0: listaTexto(hwndListConv, idx)
+proc focusDescription(h: HWND): string =
+  if h == hwndChatList:
+    let idx = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+    if idx >= 0: listaTexto(hwndChatList, idx)
     else: t("Conversas", "Chats", "Chats")
-  elif h == hwndListMsg:
-    let idx = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-    if idx >= 0: listaTexto(hwndListMsg, idx)
+  elif h == hwndMessageList:
+    let idx = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
+    if idx >= 0: listaTexto(hwndMessageList, idx)
     else: t("Histórico de mensagens", "Message history", "Historial de mensajes")
-  elif h == hwndListFix: descricaoFixadas()
-  elif h == hwndEditMsg: rotuloCampoMsg()
-  elif h == hwndEditBusca: rotuloBuscaAtual()
-  elif h == hwndTabs: nomeAbaAtual()
-  elif ehBotaoFiltro(h): nomeFiltroAtual()
-  elif h == hwndEditNum: t("Número de telefone", "Phone number", "Número de teléfono")
-  elif h == hwndEditAviso: t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & getWinText(h)
-  elif h == hwndEditCod: t("Código: ", "Code: ", "Código: ") & soletrar(getWinText(h))
+  elif h == hwndPinnedList: pinnedDescription()
+  elif h == hwndEditMessage: messageFieldLabel()
+  elif h == hwndEditSearch: currentSearchLabel()
+  elif h == hwndTabs: currentTabName()
+  elif isFilterButton(h): currentFilterName()
+  elif h == hwndEditPhone: t("Número de telefone", "Phone number", "Número de teléfono")
+  elif h == hwndEditNotice: t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & getWinText(h)
+  elif h == hwndEditCode: t("Código: ", "Code: ", "Código: ") & soletrar(getWinText(h))
   else: getWinText(h)
 
-proc daJanelaPrincipal(h: HWND): bool =
+proc belongsToMainWindow(h: HWND): bool =
   ## Controle da janela principal. A janela da chamada roda nesta mesma thread: o foco nela não pode ser
   ## lembrado aqui, senão voltar à janela principal devolveria o foco à chamada (e prenderia o usuário nela).
   h != 0 and h != hwndMain and IsChild(hwndMain, h) != 0
 
-proc restaurarFocoGlobal*() =
-  var alvo = ultimoControleFocado
-  if not daJanelaPrincipal(alvo) or IsWindowVisible(alvo) == 0 or IsWindowEnabled(alvo) == 0:
-    alvo = controlePadraoDaTela()
-  ultimoFoco = 0
+proc restoreGlobalFocus*() =
+  var alvo = lastFocusedControl
+  if not belongsToMainWindow(alvo) or IsWindowVisible(alvo) == 0 or IsWindowEnabled(alvo) == 0:
+    alvo = defaultControlOfScreen()
+  lastFocus = 0
   if alvo != 0:
     discard SetFocus(alvo)
     if not leitorDeTelaAtivo():
-      let d = descricaoFoco(alvo)
+      let d = focusDescription(alvo)
       if d.len > 0:
         falar(d)
-    ultimoFoco = alvo
+    lastFocus = alvo
 
 proc handleActivation*(wParam: WPARAM) =
   let estado = (wParam and 0xFFFF).int
   if estado == WA_INACTIVE:
     let f = GetFocus()
-    if daJanelaPrincipal(f):
-      ultimoControleFocado = f
-    ultimoFoco = 0
-  elif menuPrincipalAberto:
-    focoPendenteAposMenu = true
+    if belongsToMainWindow(f):
+      lastFocusedControl = f
+    lastFocus = 0
+  elif mainMenuOpen:
+    pendingFocusAfterMenu = true
   elif configJanelaAberta():
     focarConfig()
   else:
-    restaurarFocoGlobal()
+    restoreGlobalFocus()
 
 proc leaveMenuLoop*() =
-  menuPrincipalAberto = false
-  if focoPendenteAposMenu:
-    focoPendenteAposMenu = false
+  mainMenuOpen = false
+  if pendingFocusAfterMenu:
+    pendingFocusAfterMenu = false
     if not configJanelaAberta() and not escondido:
-      restaurarFocoGlobal()
+      restoreGlobalFocus()
 
 proc trackFocus*(foco: HWND) =
   ## Remembers the focused control and, without a screen reader, speaks it.
   if foco != 0 and foco != hwndMain and
      not configJanelaAberta() and not statusJanelaAberta() and IsWindowVisible(foco) != 0:
-    if daJanelaPrincipal(foco): ultimoControleFocado = foco
-    if foco != ultimoFoco:
-      ultimoFoco = foco
+    if belongsToMainWindow(foco): lastFocusedControl = foco
+    if foco != lastFocus:
+      lastFocus = foco
       if not leitorDeTelaAtivo():
-        let d = descricaoFoco(foco)
+        let d = focusDescription(foco)
         if d.len > 0: falar(d)

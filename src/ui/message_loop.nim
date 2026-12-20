@@ -18,8 +18,8 @@ proc handleGlobalShortcut(msg: MSG): bool =
     if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
       settings.abrirConfiguracoes(hwndMain, hFontUI)
       return true
-    if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and telaAtual == tChat:
-      abrirNovaConversa()
+    if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and currentScreen == tChat:
+      openNewChat()
       return true
 
 proc routeToOtherWindow(msg: var MSG): bool =
@@ -49,7 +49,7 @@ proc processMessage(msg: var MSG) =
   let foco = GetFocus()
   trackFocus(foco)
   if handleGlobalShortcut(msg) or routeToOtherWindow(msg): return
-  if telaAtual == tChat and tratarTeclaChat(msg, foco): return
+  if currentScreen == tChat and handleChatKey(msg, foco): return
   if handleNoticeKey(msg, foco) or handleLoginKey(msg, foco) or readPairingCodeKey(msg, foco): return
   if IsDialogMessage(hwndMain, msg.addr) == 0:
     translateAndDispatch(msg)

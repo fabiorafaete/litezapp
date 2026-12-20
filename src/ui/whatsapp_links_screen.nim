@@ -7,32 +7,32 @@ import accessibility, wppapi, attachments, call_screen_window, group_details, wh
 import channel_screen, channels_tab, chat_access, chat_list_state, chat_opening, chat_windows
 from neonize_ffi import neonizeConvitesDisponivel
 
-proc nomeDoCriador(id, pn: string): string {.nimcall.} =
+proc creatorName(id, pn: string): string {.nimcall.} =
   ## Quem criou o grupo ou o link: contato salvo, nome conhecido ou o número.
   for j in [pn, id]:
     if j.len > 0:
-      let n = nomeDaConversaPorId(j)
+      let n = chatNameById(j)
       if n.len > 0: return n
   if pn.len > 0: "+" & pn.split('@')[0] else: ""
 
-proc participaDoGrupo(jid: string): bool {.nimcall.} = chats.find(jid) >= 0
+proc isInGroup(jid: string): bool {.nimcall.} = chats.find(jid) >= 0
 
-proc devolverFoco*(h: HWND) =
+proc returnFocus*(h: HWND) =
   if h != 0 and IsWindow(h) != 0: discard SetFocus(h)
 
-proc abrirLinkWhatsAppNaTela*(url: string): bool {.nimcall.} =
+proc openWhatsAppLinkScreen*(url: string): bool {.nimcall.} =
   ## Link do WhatsApp: a tela do próprio programa (como no WhatsApp), nunca o navegador.
   ## false = não é link do WhatsApp (quem chamou segue com o navegador).
   let wa = lerLinkWhatsApp(url)
-  if wa.tipo == lwNenhum or hwndPai == 0: return false
+  if wa.tipo == lwNenhum or hwndChatParent == 0: return false
   result = true
   if wa.tipo in {lwGrupo, lwChamada} and not neonizeConvitesDisponivel():
     falar(textoFalhaLinkWhatsApp(wa.tipo, "dll"))
     return
   let foco = GetFocus()
-  let e = mostrarLinkWhatsApp(hwndPai, wa, nomeDoCriador, participaDoGrupo)
+  let e = mostrarLinkWhatsApp(hwndChatParent, wa, creatorName, isInGroup)
   if not e.escolheu:
-    devolverFoco(foco)
+    returnFocus(foco)
     return
   case e.acao
   of acvEntrarGrupo, acvPedirEntrada:
@@ -40,22 +40,22 @@ proc abrirLinkWhatsAppNaTela*(url: string): bool {.nimcall.} =
     falar(if pedido: t("Enviando o pedido.", "Sending the request.", "Enviando la solicitud.")
           else: t("Entrando no grupo ", "Joining the group ", "Uniéndote al grupo ") & e.grupo.nome & ".")
     enviarComando(CMD_GRUPO_ENTRAR_LINK, wa.codigo & SEP_CAMPO & e.grupo.nome & SEP_CAMPO & (if pedido: "1" else: "0"))
-    devolverFoco(foco)
+    returnFocus(foco)
   of acvAbrirConversa:
-    let n = nomeDaConversaPorId(e.grupo.jid)
-    abrirChat(e.grupo.jid, (if n.len > 0: n else: e.grupo.nome))
+    let n = chatNameById(e.grupo.jid)
+    openChat(e.grupo.jid, (if n.len > 0: n else: e.grupo.nome))
   of acvEntrarChamada:
     entrarNoLinkChamada(wa.url, e.chamada.video)
   of acvSeguirCanal:
     falar(t("Seguindo o canal.", "Following the channel.", "Siguiendo el canal."))
     enviarComando(CMD_SEGUIR_CANAL_LINK, wa.url)
-    devolverFoco(foco)
+    returnFocus(foco)
   of acvAbrirCanal:
-    let ix = canalPorId(e.canal.id)
-    if ix >= 0: abrirTelaCanal(ix)
+    let ix = channelById(e.canal.id)
+    if ix >= 0: openChannelScreen(ix)
     else: falar(t("O canal ainda não apareceu na lista. Tente de novo em instantes.", "The channel isn't in the list yet. Try again in a moment.", "El canal aún no aparece en la lista. Inténtalo de nuevo en un momento."))
 
-proc aoGrupoEntrarLink*(payload: string) =
+proc onGroupJoinedByLink*(payload: string) =
   ## EV_GRUPO_ENTRAR_LINK: jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido. Entrou: abre a conversa do grupo.
   let f = payload.split(SEP_CAMPO)
   if f.len < 4: return
@@ -63,23 +63,23 @@ proc aoGrupoEntrarLink*(payload: string) =
   if erro.len > 0:
     falar(textoFalhaLinkWhatsApp(lwGrupo, erro))
     return
-  if not pedido and jid.len > 0: abrirChat(jid, nome)
+  if not pedido and jid.len > 0: openChat(jid, nome)
   falar(textoEntrouNoGrupo(nome, pedido))
 
-proc abrirLinkExterno*(url: string) =
+proc openExternalLink*(url: string) =
   ## Link que chegou de fora (protocolo "whatsapp:", linha de comando ou "Abrir link do WhatsApp").
-  if not abrirLinkWhatsAppNaTela(url):
+  if not openWhatsAppLinkScreen(url):
     falar(t("Este tipo de link do WhatsApp ainda não abre no LiteZapp.", "This kind of WhatsApp link doesn't open in LiteZapp yet.", "Este tipo de enlace de WhatsApp aún no se abre en LiteZapp."))
 
-proc abrirLinkWhatsAppDigitado*() =
+proc openTypedWhatsAppLink*() =
   ## "Mais opções" > "Abrir link do WhatsApp": o link que veio de fora (no computador, o site do link de chamada
   ## não passa para nenhum aplicativo). Sempre pede o link: um link do WhatsApp copiado já vem no campo,
   ## selecionado, e colar outro (Ctrl+V) ou digitar o substitui. O botão é Abrir.
   let copiado = textoDaAreaDeTransferencia().strip()
   let inicial = if copiado.len <= 300 and lerLinkWhatsApp(copiado).tipo != lwNenhum: copiado else: ""
   var link = ""
-  if not pedirTextoCurto(hwndPai, t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp"),
+  if not pedirTextoCurto(hwndChatParent, t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp"),
                          t("Link do grupo, da chamada ou do canal", "Group, call or channel link", "Enlace del grupo, de la llamada o del canal"),
                          inicial, 300, link, rotuloOk = t("Abrir", "Open", "Abrir")) or link.strip().len == 0:
     return
-  abrirLinkExterno(link.strip())
+  openExternalLink(link.strip())

@@ -7,144 +7,144 @@ import accessibility, winutil, wppapi, call_screen_window, new_status, status_da
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_state, chat_list_view, chat_opening,
   chat_tab_info, chat_windows
 
-var anuncioListaNaFila = false
+var listAnnouncementQueued = false
 
-var anuncioListaComNome = false
+var listAnnouncementWithName = false
 
-var anuncioListaComGuia = false
+var listAnnouncementWithTab = false
 
-proc voltarDaAbaStatus*() =
+proc returnFromStatusTab*() =
   ## Ao fechar a janela de Status, atualiza a aba Status e devolve o foco.
   gruposStatus = agruparStatus(itensStatus)
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
-    renderizarStatusNaListaConv(ultimoErroStatusLista)
-    if hwndListConv != 0: discard SetFocus(hwndListConv)
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_STATUS:
+    renderStatuses(ultimoErroStatusLista)
+    if hwndChatList != 0: discard SetFocus(hwndChatList)
   elif chats.len > 0:
-    aplicarFiltroConversas()
+    applyChatFilter()
 
-proc chaveListaAtual*(): int =
+proc currentListKey*(): int =
   ## Guia e, em Conversas, o filtro. Trocar qualquer um deles limpa a pesquisa.
-  let g = indiceGuia()
-  if g == TAB_CHATS: g * 10 + indiceFiltro() else: g * 10
+  let g = tabIndex()
+  if g == TAB_CHATS: g * 10 + filterIndex() else: g * 10
 
-proc limparBuscaAoTrocarAba(chaveNova: int) =
+proc clearSearchOnTabChange(chaveNova: int) =
   ## A pesquisa vale só para a guia e o filtro em que foi digitada: ao trocar, o campo é apagado.
-  if chaveNova == ultimaChaveLista: return
-  if hwndEditBusca == 0 or getWinText(hwndEditBusca).len == 0: return
-  buscaIds.setLen(0)
-  buscaAnunciar = false
-  discard KillTimer(hwndPai, TIMER_BUSCA_ID)
-  limpandoBusca = true
-  setWinText(hwndEditBusca, "")
-  limpandoBusca = false
+  if chaveNova == lastListKey: return
+  if hwndEditSearch == 0 or getWinText(hwndEditSearch).len == 0: return
+  searchIds.setLen(0)
+  announceSearch = false
+  discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
+  clearingSearch = true
+  setWinText(hwndEditSearch, "")
+  clearingSearch = false
 
-proc anunciarGuia(nome, contagem: string, anunciarNome: bool) =
+proc announceTab(nome, contagem: string, anunciarNome: bool) =
   ## Nome e contagem saem pelo leitor que estiver aberto (NVDA ou JAWS).
   let prefixo = if anunciarNome or not leitorDeTelaAtivo(): nome & ". " else: ""
   falar(prefixo & contagem, anunciarNome or not leitorDeTelaAtivo())
 
-proc pedirAnuncioLista(comNome: bool, comGuia = false) =
+proc requestListAnnouncement(comNome: bool, comGuia = false) =
   ## Vários cliques de filtro no mesmo instante viram um anúncio só, o do filtro que ficou marcado.
-  if comNome: anuncioListaComNome = true
-  if comGuia: anuncioListaComGuia = true
-  if anuncioListaNaFila or hwndPai == 0: return
-  anuncioListaNaFila = true
-  discard PostMessageW(hwndPai, UINT(WM_ANUNCIO_LISTA), 0, 0)
+  if comNome: listAnnouncementWithName = true
+  if comGuia: listAnnouncementWithTab = true
+  if listAnnouncementQueued or hwndChatParent == 0: return
+  listAnnouncementQueued = true
+  discard PostMessageW(hwndChatParent, UINT(WM_ANNOUNCE_LIST), 0, 0)
 
-proc concluirAnuncioLista*() =
-  anuncioListaNaFila = false
-  let comNome = anuncioListaComNome
-  let comGuia = anuncioListaComGuia
-  anuncioListaComNome = false
-  anuncioListaComGuia = false
-  if indiceGuia() == TAB_STATUS:
-    anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), comNome)
-  elif indiceGuia() == TAB_CHATS:
+proc finishListAnnouncement*() =
+  listAnnouncementQueued = false
+  let comNome = listAnnouncementWithName
+  let comGuia = listAnnouncementWithTab
+  listAnnouncementWithName = false
+  listAnnouncementWithTab = false
+  if tabIndex() == TAB_STATUS:
+    announceTab(t("Status", "Status", "Estados"), statusCountText(), comNome)
+  elif tabIndex() == TAB_CHATS:
     # Ao chegar à guia, diz também o filtro marcado: "Conversas, Todas. 120 conversas."
     if comGuia and (comNome or not leitorDeTelaAtivo()):
-      anunciarGuia(nomeAbaAtual() & ", " & nomeFiltroAtual(), textoContagemConversas(), true)
+      announceTab(currentTabName() & ", " & currentFilterName(), chatCountText(), true)
     elif comGuia:
-      anunciarGuia("", nomeFiltroAtual() & ". " & textoContagemConversas(), false)
+      announceTab("", currentFilterName() & ". " & chatCountText(), false)
     else:
-      anunciarGuia(nomeFiltroAtual(), textoContagemConversas(), comNome)
+      announceTab(currentFilterName(), chatCountText(), comNome)
   else:
-    anunciarGuia(nomeAbaAtual(), textoContagemConversas(), comNome)
+    announceTab(currentTabName(), chatCountText(), comNome)
 
-proc aplicarSelecaoAba(anunciarSempre: bool) =
+proc applyTabSelection(anunciarSempre: bool) =
   if hwndTabs == 0: return
-  if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
-  limparBuscaAoTrocarAba(chaveListaAtual())
-  ultimaChaveLista = chaveListaAtual()
-  if indiceGuia() == TAB_STATUS:
-    ultimaAbaFiltro = TAB_STATUS
+  if lastLayoutW > 0: layoutChatScreen(lastLayoutW, lastLayoutH)
+  clearSearchOnTabChange(currentListKey())
+  lastListKey = currentListKey()
+  if tabIndex() == TAB_STATUS:
+    lastFilterTab = TAB_STATUS
     ultimoErroStatusLista = ""
     if not statusSincronizadoUmaVez: requestStatusList()
-    renderizarStatusNaListaConv()
-    anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
+    renderStatuses()
+    announceTab(t("Status", "Status", "Estados"), statusCountText(), anunciarSempre)
     return
-  if indiceGuia() == TAB_CHANNELS: pedirCanais(forcar = true)   # pega o que mudou no celular
-  aplicarFiltroConversas()
-  if indiceGuia() == TAB_CHATS:
-    pedirAnuncioLista(anunciarSempre, comGuia = true)
+  if tabIndex() == TAB_CHANNELS: requestChannels(forcar = true)   # pega o que mudou no celular
+  applyChatFilter()
+  if tabIndex() == TAB_CHATS:
+    requestListAnnouncement(anunciarSempre, comGuia = true)
   else:
-    anunciarGuia(nomeAbaAtual(), textoContagemConversas(), anunciarSempre)
+    announceTab(currentTabName(), chatCountText(), anunciarSempre)
 
-proc abrirNovoStatus*() =
+proc openNewStatus*() =
   ## Abre o diálogo modal acessível "Novo status".
-  if hwndPai == 0: return
+  if hwndChatParent == 0: return
   enviarComando(CMD_LISTAR_CONTATOS)
-  abrirNovoStatusDialogo(hwndPai, hFonteChat, addressBook, proc(tipo: string) =
-    if hwndTabs != 0 and not abaStatusAtiva():
-      discard SendMessageW(hwndTabs, TABM_DEF_SEL, TAB_STATUS.WPARAM, 0)
-    aplicarSelecaoAba(anunciarSempre = false)
+  abrirNovoStatusDialogo(hwndChatParent, hChatFont, addressBook, proc(tipo: string) =
+    if hwndTabs != 0 and not statusTabActive():
+      discard SendMessageW(hwndTabs, TABM_SET_SEL, TAB_STATUS.WPARAM, 0)
+    applyTabSelection(anunciarSempre = false)
   )
 
-proc aplicarSelecaoFiltro*(anunciarSempre: bool) =
+proc applyFilterSelection*(anunciarSempre: bool) =
   ## Filtros só existem na guia Conversas. Anuncia só a contagem do filtro marcado.
-  if not naGuiaConversas(): return
-  limparBuscaAoTrocarAba(chaveListaAtual())
-  ultimaChaveLista = chaveListaAtual()
-  aplicarFiltroConversas()
-  pedirAnuncioLista(anunciarSempre)
+  if not onChatsTab(): return
+  clearSearchOnTabChange(currentListKey())
+  lastListKey = currentListKey()
+  applyChatFilter()
+  requestListAnnouncement(anunciarSempre)
 
-proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0, irParaLista = false) =
+proc selectTabByIndex*(idx: int, focoAtual: HWND = 0, irParaLista = false) =
   ## Seleciona uma guia (Ctrl+1..Ctrl+6) e anuncia a guia, o filtro marcado (em Conversas) e a contagem.
   ## irParaLista (Ctrl+1..Ctrl+6): o foco sempre cai na lista. Sem ele (Ctrl+Tab), nas guias, na pesquisa ou
   ## no filtro que continua na tela o foco fica onde está.
   if hwndTabs == 0 or idx < 0 or idx >= TAB_TOTAL: return
-  discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
-  let fica = not irParaLista and (focoAtual in [hwndTabs, hwndListConv, hwndEditBusca] or
-             (ehBotaoFiltro(focoAtual) and idx == TAB_CHATS))
-  aplicarSelecaoAba(anunciarSempre = true)
+  discard SendMessageW(hwndTabs, TABM_SET_SEL, idx.WPARAM, 0)
+  let fica = not irParaLista and (focoAtual in [hwndTabs, hwndChatList, hwndEditSearch] or
+             (isFilterButton(focoAtual) and idx == TAB_CHATS))
+  applyTabSelection(anunciarSempre = true)
   # Só depois de montar a lista da guia: o leitor de tela lê a linha certa, e não a da guia anterior.
-  if focoAtual != 0 and not fica and hwndListConv != 0:
-    if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0 and
-       SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int > 0:
-      discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
-    discard SetFocus(hwndListConv)
+  if focoAtual != 0 and not fica and hwndChatList != 0:
+    if SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int < 0 and
+       SendMessageW(hwndChatList, LB_GETCOUNT, 0, 0).int > 0:
+      discard SendMessageW(hwndChatList, LB_SETCURSEL, 0, 0)
+    discard SetFocus(hwndChatList)
 
-proc tratarNotifyChat*(lParam: LPARAM): bool =
+proc handleChatNotify*(lParam: LPARAM): bool =
   ## WM_NOTIFY: troca de guia ou de filtro (Todas / Não lidas / Grupos).
   if lParam == 0: return false
   let nm = cast[ptr NMHDR](lParam)
-  if cast[int32](nm.code) != TABN_MUDOU: return false
+  if cast[int32](nm.code) != TABN_CHANGED: return false
   if nm.hwndFrom == hwndTabs:
-    aplicarSelecaoAba(anunciarSempre = false)
+    applyTabSelection(anunciarSempre = false)
     return true
   false
 
-proc abrirCriarLink*() =
+proc openCreateLink*() =
   ## Botão "Criar link de chamada" (guia Ligações).
-  if hwndPai == 0: return
-  let escolha = mostrarCriarLinkChamada(hwndPai)
+  if hwndChatParent == 0: return
+  let escolha = mostrarCriarLinkChamada(hwndChatParent)
   if escolha.entrar and escolha.link.len > 0:
     entrarNoLinkChamada(escolha.link, escolha.video, ord(escolha.aprovacao))
-  elif hwndBtnCriarLink != 0 and IsWindowVisible(hwndBtnCriarLink) != 0:
-    discard SetFocus(hwndBtnCriarLink)
+  elif hwndBtnCreateLink != 0 and IsWindowVisible(hwndBtnCreateLink) != 0:
+    discard SetFocus(hwndBtnCreateLink)
 
-proc abrirConversaDaLigacao*(id, nome: string) {.nimcall.} =
+proc openChatOfCall*(id, nome: string) {.nimcall.} =
   ## "Abrir conversa com..." no menu de um participante da ligação: a conversa particular, salva ou não.
-  if id.len == 0 or hwndPai == 0: return
+  if id.len == 0 or hwndChatParent == 0: return
   let num = id.split('@')[0]
   var alvo = id
   var titulo = nome
@@ -153,21 +153,21 @@ proc abrirConversaDaLigacao*(id, nome: string) {.nimcall.} =
       alvo = c.id
       titulo = c.name
       break
-  discard SetForegroundWindow(hwndPai)
-  abrirChat(alvo, titulo)
+  discard SetForegroundWindow(hwndChatParent)
+  openChat(alvo, titulo)
   falar(t("Conversa com ", "Chat with ", "Chat con ") & titulo & ".")
 
-proc redesenharAbaLigacoes() {.nimcall.} =
+proc redrawCallsTab() {.nimcall.} =
   ## Uma ligação em grupo ficou ativa, mudou de participantes ou acabou: a aba Ligações (se aberta) se refaz.
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_CALLS: aplicarFiltroConversas()
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_CALLS: applyChatFilter()
 
-proc aoMudarRegistroLigacoes*() =
+proc onCallLogChanged*() =
   ## EV_LIGACOES: uma ligação terminou aqui ou chegou do celular.
   forgetCalls()
-  redesenharAbaLigacoes()
+  redrawCallsTab()
 
-aoMudarChamadasAtivas = redesenharAbaLigacoes
+aoMudarChamadasAtivas = redrawCallsTab
 
 callPeople = CallPeople(
   isSaved: proc (id: string): bool {.nimcall.} = findName(savedNames, id).len > 0,
-  chatName: nomeDaConversaPorId)
+  chatName: chatNameById)

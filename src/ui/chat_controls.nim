@@ -5,94 +5,94 @@ import std/strutils
 import accessibility, winutil, message_tools, attachments, chat_list, i18n
 import chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
 
-proc controlesChat*(): seq[HWND] =
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs, hwndQuadroFiltros, hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos, hwndBtnNovoStatus, hwndBtnCriarLink, hwndLblConv, hwndListConv, hwndBtnDados, hwndLblFix, hwndListFix, hwndLblCom, hwndListCom, hwndLblHist, hwndListMsg,
-             hwndListMencoes, hwndAvisoSoAdmin, hwndLblEdit, hwndEditMsg, hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnMaisOpcoes, hwndBtnDescartar]
+proc chatScreenControls*(): seq[HWND] =
+  result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
+             hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
   result.add ctlItens
   result.add ctlRemover
 
-proc temOQueEnviar*(): bool =
+proc hasSomethingToSend*(): bool =
   ## Texto (sem espaços), anexo na fila ou gravação pronta para revisar.
-  estadoVoz == 2 or fila.len > 0 or
-    (hwndEditMsg != 0 and getWinText(hwndEditMsg).strip().len > 0)
+  voiceState == 2 or fila.len > 0 or
+    (hwndEditMessage != 0 and getWinText(hwndEditMessage).strip().len > 0)
 
-proc botoesBarra*(): seq[HWND] =
+proc barButtons*(): seq[HWND] =
   ## Botões da barra inferior, na ordem de tela e de Tab, conforme o estado da mensagem de voz.
   ## Enviar só entra quando há texto, anexo ou gravação pronta — senão o Tab para num botão sem ação.
-  case estadoVoz
-  of 1: result = @[hwndBtnGravar, hwndBtnDescartar, hwndBtnEnviar]   # gravando: parar, descartar ou enviar o áudio
-  of 2: result = @[hwndBtnReprod, hwndBtnDescartar, hwndBtnEnviar]   # pronta: ouvir, descartar ou enviar
+  case voiceState
+  of 1: result = @[hwndBtnRecord, hwndBtnDiscard, hwndBtnSend]   # gravando: parar, descartar ou enviar o áudio
+  of 2: result = @[hwndBtnPlay, hwndBtnDiscard, hwndBtnSend]   # pronta: ouvir, descartar ou enviar
   else:
-    result = @[hwndBtnEmojis, hwndBtnAnexar]
-    if temOQueEnviar(): result.add hwndBtnEnviar
-    result.add hwndBtnGravar
-    result.add hwndBtnAudioPc
+    result = @[hwndBtnEmojis, hwndBtnAttach]
+    if hasSomethingToSend(): result.add hwndBtnSend
+    result.add hwndBtnRecord
+    result.add hwndBtnPcAudio
 
-proc fixadasVisiveis*(): bool =
+proc pinnedVisible*(): bool =
   ## A área só existe (e só entra no Tab/Shift+Tab) quando a conversa tem mensagens fixadas.
   podarFixadas()
   fixadasChat.len > 0
 
-proc controlesPainelMsg*(): seq[HWND] =
-  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndBtnDados]   # ordem do Tab: Mais opções, Ligar e nome do contato
-  if fixadasVisiveis():
-    result.add hwndLblFix
-    result.add hwndListFix
-  if comAvisos:
-    result.add hwndLblCom
-    result.add hwndListCom
-  result.add hwndLblHist
-  result.add hwndListMsg
-  if somenteLeituraCom():
-    result.add hwndAvisoSoAdmin
+proc messagePanelControls*(): seq[HWND] =
+  result = @[hwndBtnMoreOptions, hwndBtnCall, hwndBtnInfo]   # ordem do Tab: Mais opções, Ligar e nome do contato
+  if pinnedVisible():
+    result.add hwndLblPinned
+    result.add hwndPinnedList
+  if communityNotices:
+    result.add hwndLblCommunity
+    result.add hwndCommunityList
+  result.add hwndLblHistory
+  result.add hwndMessageList
+  if isReadOnlyChat():
+    result.add hwndAdminsOnlyNotice
   else:
-    result.add hwndLblEdit
-    result.add hwndEditMsg
-    result.add botoesBarra()
+    result.add hwndLblMessage
+    result.add hwndEditMessage
+    result.add barButtons()
   result.add ctlItens
   result.add ctlRemover
 
-proc ehBotaoFiltro*(h: HWND): bool =
-  h != 0 and h in [hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
+proc isFilterButton*(h: HWND): bool =
+  h != 0 and h in [hwndRadAll, hwndRadUnread, hwndRadGroups]
 
-proc focarFiltroMarcado*() =
+proc focusCheckedFilter*() =
   let alvo =
-    if indiceFiltro() == FILTER_UNREAD: hwndRadNaoLidas
-    elif indiceFiltro() == FILTER_GROUPS: hwndRadGrupos
-    else: hwndRadTodas
+    if filterIndex() == FILTER_UNREAD: hwndRadUnread
+    elif filterIndex() == FILTER_GROUPS: hwndRadGroups
+    else: hwndRadAll
   if alvo != 0: discard SetFocus(alvo)
 
-proc marcarFiltro*(indice: int) =
-  if hwndRadTodas == 0: return
-  discard SendMessageW(hwndRadTodas, BM_SETCHECK, (if indice == FILTER_ALL: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
-  discard SendMessageW(hwndRadNaoLidas, BM_SETCHECK, (if indice == FILTER_UNREAD: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
-  discard SendMessageW(hwndRadGrupos, BM_SETCHECK, (if indice == FILTER_GROUPS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+proc checkFilter*(indice: int) =
+  if hwndRadAll == 0: return
+  discard SendMessageW(hwndRadAll, BM_SETCHECK, (if indice == FILTER_ALL: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadUnread, BM_SETCHECK, (if indice == FILTER_UNREAD: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadGroups, BM_SETCHECK, (if indice == FILTER_GROUPS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
 
-proc definirRotuloBusca*(texto: string) =
+proc setSearchLabel*(texto: string) =
   ## Chamado a cada tecla da pesquisa: só mexe no nome do campo quando ele muda de verdade.
-  if hwndLblBusca == 0 or getWinText(hwndLblBusca) == texto: return
-  setWinText(hwndLblBusca, texto)
-  definirNomeAcessivel(hwndEditBusca, texto)
+  if hwndLblSearch == 0 or getWinText(hwndLblSearch) == texto: return
+  setWinText(hwndLblSearch, texto)
+  definirNomeAcessivel(hwndEditSearch, texto)
 
-proc botaoDaAba*(): HWND =
+proc tabActionButton*(): HWND =
   ## Botão entre as guias e a lista, quando a guia tem um: "Novo status" (Status) ou "Criar link de chamada"
   ## (Ligações). 0 = nenhum.
-  if abaStatusAtiva() and hwndBtnNovoStatus != 0 and IsWindowEnabled(hwndBtnNovoStatus) != 0: hwndBtnNovoStatus
-  elif abaLigacoesAtiva() and hwndBtnCriarLink != 0 and IsWindowEnabled(hwndBtnCriarLink) != 0: hwndBtnCriarLink
+  if statusTabActive() and hwndBtnNewStatus != 0 and IsWindowEnabled(hwndBtnNewStatus) != 0: hwndBtnNewStatus
+  elif callsTabActive() and hwndBtnCreateLink != 0 and IsWindowEnabled(hwndBtnCreateLink) != 0: hwndBtnCreateLink
   else: 0
 
-proc falarBotaoDaAba*() =
+proc speakTabActionButton*() =
   ## Sem leitor de tela, o botão que recebeu o foco é falado aqui (com leitor, ele mesmo lê).
-  let b = botaoDaAba()
+  let b = tabActionButton()
   if b != 0 and not leitorDeTelaAtivo(): falar(getWinText(b) & t(", botão.", ", button.", ", botón."))
 
-proc controlesChatAtivos*(): seq[HWND] =
+proc activeChatControls*(): seq[HWND] =
   ## Tab: Mais opções -> pesquisa -> guias -> filtros (só em Conversas) -> lista -> painel da conversa.
-  result = @[hwndBtnOpcoesLista, hwndLblBusca, hwndEditBusca, hwndTabs]
-  if naGuiaConversas():
-    result.add @[hwndRadTodas, hwndRadNaoLidas, hwndRadGrupos]
-  let botaoAba = botaoDaAba()
+  result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs]
+  if onChatsTab():
+    result.add @[hwndRadAll, hwndRadUnread, hwndRadGroups]
+  let botaoAba = tabActionButton()
   if botaoAba != 0: result.add botaoAba
-  result.add hwndLblConv
-  result.add hwndListConv
-  if painelMsgAberto: result.add controlesPainelMsg()
+  result.add hwndChatHeader
+  result.add hwndChatList
+  if messagePanelOpen: result.add messagePanelControls()

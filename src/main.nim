@@ -13,8 +13,8 @@ proc main() =
     ## (esperando a confirmação de que esta iniciou bem, para poder reverter se não iniciar). As
     ## duas coexistem de propósito por alguns segundos, então não trata como "outra cópia rodando".
     let lancadoPosAtualizacao = (paramCount() >= 1 and paramStr(1) == "--pos-atualizacao")
-    linkPendente = linkDaLinhaDeComando()
-    if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao, link = linkPendente): ExitProcess(0)
+    pendingLink = commandLineLink()
+    if not instanciaUnica(esperandoAntigaEncerrar = lancadoPosAtualizacao, link = pendingLink): ExitProcess(0)
     registerWhatsAppLinks()
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()

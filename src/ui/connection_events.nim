@@ -6,62 +6,62 @@ import accessibility, winutil, qr_view, audio, background, app_updater, i18n, st
 import incoming_links, login_screen, main_screens, main_window_state, sync_progress, window_return
 
 proc handleError*(s: string) =
-  aoErroMidiaChat()
-  if msgIdAguardandoDownload.len > 0:
-    msgIdAguardandoDownload = ""
+  onChatMediaError()
+  if awaitingDownloadId.len > 0:
+    awaitingDownloadId = ""
     pararReproducao()
-    atualizarBotaoReproduzir()
+    refreshPlayButton()
   setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
-  if telaAtual == tSync:
-    mostrarTela(tCarregando, hwndLblStatus)
+  if currentScreen == tSync:
+    showScreen(tCarregando, hwndLblStatus)
   falar(t("Erro. ", "Error. ", "Error. ") & s)
 
 proc handleReady*() =
   ## The service is up and there is no session: asks for sign-in.
   app_updater.confirmarInicializacaoOk()
-  if telaAtual in {tCarregando, tSync} or (telaAtual == tChat and offlineCache):
-    if telaAtual == tChat: limparEstadoChat()
-    voltarParaLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
+  if currentScreen in {tCarregando, tSync} or (currentScreen == tChat and offlineCache):
+    if currentScreen == tChat: clearChatState()
+    backToLogin(t("Autenticação necessária. Escolha como conectar ao WhatsApp.",
       "Sign-in required. Choose how to connect to WhatsApp.",
       "Hace falta iniciar sesión. Elige cómo conectarte a WhatsApp."))
-    if escondido: reaparecer()      # precisa de login e ninguém está vendo a janela
+    if escondido: restoreFromTray()      # precisa de login e ninguém está vendo a janela
 
 proc handleConnected*(s: string) =
-  aguardandoFone = false
-  qrJaMostrado = false
+  awaitingPairingCode = false
+  qrAlreadyShown = false
   limparQr()
   offlineCache = false
   iniciarSincronizacaoStatusAoConectar()
-  if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
-  if telaAtual != tChat:
-    chatsPrimeiraCarga = true
-    aguardandoConversas = true
-    bootUltimaFala = 0
-    bootUltimoPct = 0
+  if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
+  if currentScreen != tChat:
+    firstChatsLoad = true
+    awaitingChats = true
+    bootLastSpeech = 0
+    bootLastPercent = 0
 
     # Evita o "desconhecido" do leitor de tela numa lista vazia: texto provisório até a lista chegar.
-    listaConvProvisoria(t("Carregando...", "Loading...", "Cargando..."))
+    chatListIsProvisional(t("Carregando...", "Loading...", "Cargando..."))
 
     setWinText(hwndLblStatus, t("Aguarde...", "Please wait...", "Espera..."))
-    mostrarTela(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
-    aplicarEtapaJanela(ejSync)
+    showScreen(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
+    applyWindowStage(ejSync)
   elif s == "1":
     falar(t("Conectado.", "Connected.", "Conectado."), false)   # lista salva já aberta
   if s == "1":
     retomarStatusSeAguardandoConexao()
 
 proc handleChats*(s: string) =
-  preencherChats(s)
-  if linkPendente.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
+  fillChats(s)
+  if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
   # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
-  if aguardandoConversas or telaAtual in {tCarregando, tSync}:
-    aguardandoConversas = false
-    mostrarTela(tChat, focoInicialConversas())
+  if awaitingChats or currentScreen in {tCarregando, tSync}:
+    awaitingChats = false
+    showScreen(tChat, initialChatsFocus())
 
 proc handleCachedChats*(s: string) =
   ## Saved chats, shown while the connection is not ready.
-  if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
-    preencherChats(s, true)
+  if currentScreen in {tCarregando, tSync} and not awaitingChats:
+    fillChats(s, true)
     if chats.len > 0:
       offlineCache = true
-      mostrarTela(tChat, focoInicialConversas())
+      showScreen(tChat, initialChatsFocus())

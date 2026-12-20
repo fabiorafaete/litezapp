@@ -7,33 +7,33 @@ import chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, c
   message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording, pinned_messages,
   typing_state, voice_playback, voice_recording
 
-proc pedirDesconectar*() =
+proc askToDisconnect*() =
   ## Item do menu principal (Alt): pergunta e, se confirmado, desconecta o aparelho.
-  if MessageBoxW(hwndPai, t("Desconectar este aparelho do WhatsApp?", "Disconnect this device from WhatsApp?", "¿Desconectar este dispositivo de WhatsApp?"), t("Confirmar", "Confirm", "Confirmar"),
+  if MessageBoxW(hwndChatParent, t("Desconectar este aparelho do WhatsApp?", "Disconnect this device from WhatsApp?", "¿Desconectar este dispositivo de WhatsApp?"), t("Confirmar", "Confirm", "Confirmar"),
                  MB_YESNO or MB_ICONQUESTION) == IDYES:
     enviarComando(CMD_SAIR)
 
-proc tratarComandoChat*(id, code: int): bool =
-  if id == ID_EDIT_BUSCA:
-    if code == EN_MUDOU: aoDigitarBusca()
+proc handleChatCommand*(id, code: int): bool =
+  if id == ID_EDIT_SEARCH:
+    if code == EDIT_CHANGED: onSearchTyped()
     return true
-  if id == ID_EDIT_MSG:
-    if code == EN_MUDOU: aoDigitarMsg()
+  if id == ID_EDIT_MESSAGE:
+    if code == EDIT_CHANGED: onMessageTyped()
     return true
-  if id == ID_LIST_MENCOES:
+  if id == ID_LIST_MENTIONS:
     if code == LBN_DBLCLK:
-      let idx = SendMessageW(hwndListMencoes, LB_GETCURSEL, 0, 0).int
-      if idx >= 0 and idx < candidatosMencao.len:
-        indiceMencao = idx
-        confirmarMencaoSelecionada(false)
-      discard SetFocus(hwndEditMsg)
+      let idx = SendMessageW(hwndMentionList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0 and idx < mentionCandidates.len:
+        mentionIndex = idx
+        confirmSelectedMention(false)
+      discard SetFocus(hwndEditMessage)
       return true
     if code == LBN_SELCHANGE:
-      let idx = SendMessageW(hwndListMencoes, LB_GETCURSEL, 0, 0).int
-      if idx >= 0 and idx < candidatosMencao.len:
-        indiceMencao = idx
-        falar(candidatosMencao[idx].nomeExibicao & ", " & $(idx + 1) & t(" de ", " of ", " de ") & $candidatosMencao.len)
-      discard SetFocus(hwndEditMsg)
+      let idx = SendMessageW(hwndMentionList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0 and idx < mentionCandidates.len:
+        mentionIndex = idx
+        falar(mentionCandidates[idx].nomeExibicao & ", " & $(idx + 1) & t(" de ", " of ", " de ") & $mentionCandidates.len)
+      discard SetFocus(hwndEditMessage)
       return true
     return false
   if id >= ID_REMOVER_BASE and id < ID_REMOVER_BASE + MAX_FILA:
@@ -41,106 +41,106 @@ proc tratarComandoChat*(id, code: int): bool =
     if index >= 0 and index < fila.len:
       let nomeRemovido = fila[index].nome
       removerAnexo(index)
-      reconstruirControles(hwndPai, hFonteChat, painelMsgAberto)
-      sincronizarBotaoEnviar()
+      reconstruirControles(hwndChatParent, hChatFont, messagePanelOpen)
+      syncSendButton()
       if fila.len > 0 and ctlRemover.len > 0:
         discard SetFocus(ctlRemover[min(index, min(fila.len, ctlRemover.len) - 1)])
-      else: discard SetFocus(hwndEditMsg)
+      else: discard SetFocus(hwndEditMessage)
       falar(t("Removido ", "Removed ", "Quitado ") & nomeRemovido & ". " &
         (if fila.len == 0: t("Fila vazia.", "Queue empty.", "Cola vacía.") else: $fila.len & t(" na fila.", " in the queue.", " en la cola.")))
     return true
 
-  if code == LBN_DBLCLK and id == ID_LIST_FIX:
-    irParaFixadaSelecionada()
+  if code == LBN_DBLCLK and id == ID_LIST_PINNED:
+    goToSelectedPinned()
     return true
-  if code == LBN_SELCHANGE and id == ID_LIST_FIX:
+  if code == LBN_SELCHANGE and id == ID_LIST_PINNED:
     if not leitorDeTelaAtivo():
-      let idx = SendMessageW(hwndListFix, LB_GETCURSEL, 0, 0).int
-      if idx >= 0: falar(listaTexto(hwndListFix, idx))
+      let idx = SendMessageW(hwndPinnedList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0: falar(listaTexto(hwndPinnedList, idx))
     return true
-  if code == LBN_DBLCLK and id == ID_LIST_COM:
-    abrirGrupoDaComunidade()
+  if code == LBN_DBLCLK and id == ID_LIST_COMMUNITY:
+    openCommunityGroup()
     return true
-  if code == LBN_SELCHANGE and id == ID_LIST_COM:
+  if code == LBN_SELCHANGE and id == ID_LIST_COMMUNITY:
     if not leitorDeTelaAtivo():
-      let idx = SendMessageW(hwndListCom, LB_GETCURSEL, 0, 0).int
-      if idx >= 0: falar(listaTexto(hwndListCom, idx))
+      let idx = SendMessageW(hwndCommunityList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0: falar(listaTexto(hwndCommunityList, idx))
     return true
-  if code == LBN_DBLCLK and id == ID_LIST_CONV:
-    abrirConversaSelecionada()
+  if code == LBN_DBLCLK and id == ID_LIST_CHATS:
+    openSelectedChat()
     return true
-  if code == LBN_DBLCLK and id == ID_LIST_MSG:
-    if acionarBotaoVideo(): return true
-    let idx = indiceMsgSelecionada()
-    if idx >= 0 and idx < msgsAtuais.len and msgEhMidiaMpv(msgsAtuais[idx]):
-      reproduzirMidiaMsg(msgsAtuais[idx])
-    elif idx >= 0 and idx < msgsAtuais.len and isPicture(msgsAtuais[idx]):
-      visualizarMidia(msgsAtuais[idx])
-    elif idx >= 0 and idx < msgsAtuais.len and not msgEhReproduzivel(msgsAtuais[idx]) and
-         linkCount(msgsAtuais[idx]) > 0:
-      abrirLinkDaMensagem(msgsAtuais[idx])
+  if code == LBN_DBLCLK and id == ID_LIST_MESSAGES:
+    if activateVideoButton(): return true
+    let idx = selectedMessageIndex()
+    if idx >= 0 and idx < shownMessages.len and isMpvMedia(shownMessages[idx]):
+      playMediaMessage(shownMessages[idx])
+    elif idx >= 0 and idx < shownMessages.len and isPicture(shownMessages[idx]):
+      viewMedia(shownMessages[idx])
+    elif idx >= 0 and idx < shownMessages.len and not isPlayable(shownMessages[idx]) and
+         linkCount(shownMessages[idx]) > 0:
+      openMessageLink(shownMessages[idx])
     else:
-      reproduzirMensagemSelecionada()
+      playSelectedMessage()
     return true
-  if code == LBN_SELCHANGE and id == ID_LIST_CONV:
+  if code == LBN_SELCHANGE and id == ID_LIST_CHATS:
     if not leitorDeTelaAtivo():
-      let idx = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-      if idx >= 0: falar(listaTexto(hwndListConv, idx))
+      let idx = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0: falar(listaTexto(hwndChatList, idx))
     return true
-  if code == LBN_KILLFOCUS and id == ID_LIST_MSG:
+  if code == LBN_KILLFOCUS and id == ID_LIST_MESSAGES:
     releaseHeldRows()
     return true
-  if code == LBN_SELCHANGE and id == ID_LIST_MSG:
+  if code == LBN_SELCHANGE and id == ID_LIST_MESSAGES:
     releaseHeldRows()
-    atualizarBotaoReproduzir()
+    refreshPlayButton()
     if not leitorDeTelaAtivo():
-      let idx = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-      if idx >= 0: falar(listaTexto(hwndListMsg, idx))
+      let idx = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
+      if idx >= 0: falar(listaTexto(hwndMessageList, idx))
     return true
 
   case id
-  of ID_BTN_OPCOES_LISTA:
-    abrirMenuLista()
+  of ID_BTN_LIST_OPTIONS:
+    openListMenu()
     return true
-  of ID_BTN_DADOS:         # clique no nome, no alto da conversa
-    abrirDadosContato()
+  of ID_BTN_INFO:         # clique no nome, no alto da conversa
+    openContactDetails()
     return true
-  of ID_BTN_MAIS_OPCOES:   # clique no ⋮ do cabeçalho (o teclado é tratado em tratarTeclaChat)
-    abrirMaisOpcoesConversa()
+  of ID_BTN_MORE_OPTIONS:   # clique no ⋮ do cabeçalho (o teclado é tratado em handleChatKey)
+    openChatMoreOptions()
     return true
-  of ID_BTN_LIGAR:         # clique no Ligar do cabeçalho
-    abrirMenuLigar()
+  of ID_BTN_CALL:         # clique no Ligar do cabeçalho
+    openCallMenu()
     return true
-  of ID_BTN_NOVO_STATUS:
-    abrirNovoStatus()
+  of ID_BTN_NEW_STATUS:
+    openNewStatus()
     return true
-  of ID_BTN_CRIAR_LINK:
-    abrirCriarLink()
+  of ID_BTN_CREATE_LINK:
+    openCreateLink()
     return true
-  of ID_RAD_TODAS, ID_RAD_NAO_LIDAS, ID_RAD_GRUPOS:
-    if code == BN_CLICKED: aplicarSelecaoFiltro(anunciarSempre = false)
+  of ID_RAD_ALL, ID_RAD_UNREAD, ID_RAD_GROUPS:
+    if code == BN_CLICKED: applyFilterSelection(anunciarSempre = false)
     return true
-  of ID_BTN_REPROD:
-    if estadoVoz == 2: reproduzirPrevia()
-    else: reproduzirMensagemSelecionada()
+  of ID_BTN_PLAY:
+    if voiceState == 2: playVoicePreview()
+    else: playSelectedMessage()
     return true
-  of ID_BTN_DESCARTAR:
-    descartarVoz()
+  of ID_BTN_DISCARD:
+    discardVoice()
     return true
   of ID_BTN_EMOJIS:
-    abrirSeletorEmojisConversa()
+    openChatEmojiPicker()
     return true
-  of ID_BTN_ANEXAR:
-    escolherAnexoComMenu()
+  of ID_BTN_ATTACH:
+    chooseAttachmentFromMenu()
     return true
-  of ID_BTN_ENVIAR:
-    enviarTexto()
+  of ID_BTN_SEND:
+    sendText()
     return true
-  of ID_BTN_GRAVAR:
-    alternarGravacao()
+  of ID_BTN_RECORD:
+    toggleRecording()
     return true
-  of ID_BTN_AUDIO_PC:
-    abrirMenuAudioComputador()
+  of ID_BTN_PC_AUDIO:
+    openPcAudioMenu()
     return true
   else:
     return false

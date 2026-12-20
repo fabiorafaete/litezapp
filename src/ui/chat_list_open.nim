@@ -7,43 +7,43 @@ import accessibility, wppapi, message_tools, contact_rules, new_chat, status_dat
 import channel_posts, chat_access, chat_list_state, chat_list_view, chat_opening, chat_tab_info, chat_windows,
   group_creation, open_chat_state
 
-proc abrirConversaSelecionada*() =
-  let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
+proc openSelectedChat*() =
+  let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_STATUS:
     if linha < 0 or linha >= statusGruposVisiveis.len:
-      falar(textoContagemStatus())
+      falar(statusCountText())
       return
-    abrirJanelaStatusComGrupo(hwndPai, statusGruposVisiveis[linha])
+    abrirJanelaStatusComGrupo(hwndChatParent, statusGruposVisiveis[linha])
     return
-  if abaCanaisAtiva():
-    abrirCanalSelecionado()
+  if channelsTabActive():
+    openSelectedChannel()
     return
-  if linha < 0 or linha >= chatVisiveis.len:
+  if linha < 0 or linha >= visibleChats.len:
     return
-  let idx = chatVisiveis[linha]
+  let idx = visibleChats[linha]
   if idx == ROW_LOCKED_ENTRY:
-    entrarTrancadas()
+    enterLockedChats()
     return
   if idx == ROW_LOCKED_EXIT:
-    sairTrancadas()
+    leaveLockedChats()
     return
   if idx == ROW_NO_CHAT:
-    if linha < listaConvIds.len: openCall(hwndPai, hwndListConv, listaConvIds[linha])
+    if linha < chatRowIds.len: openCall(hwndChatParent, hwndChatList, chatRowIds[linha])
     return
-  if idx < chats.len and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_COMMUNITIES:
-    abrirTelaComunidade(idx)
+  if idx < chats.len and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_COMMUNITIES:
+    openCommunityScreen(idx)
     return
   if idx >= chats.len:
     let k = idx - chats.len
-    if k < buscaContatos.len:
-      let c = buscaContatos[k]
+    if k < searchContacts.len:
+      let c = searchContacts[k]
       let nomeC = contactName(c)
-      abrirChat(c.jid, nomeC)
+      openChat(c.jid, nomeC)
       falar(t("Conversa com ", "Chat with ", "Chat con ") & nomeC & ".")
     return
-  abrirChat(chats[idx].id, chats[idx].name)
+  openChat(chats[idx].id, chats[idx].name)
 
-proc abrirConversaDoAutor*(m: MsgUi): bool =
+proc openAuthorChat*(m: MsgUi): bool =
   ## Grupo: abre a conversa particular com quem enviou a mensagem (salvo ou não nos contatos).
   let jid = autorDaMsg(m)
   if jid.len == 0:
@@ -57,57 +57,57 @@ proc abrirConversaDoAutor*(m: MsgUi): bool =
       id = c.id
       nome = c.name
       break
-  abrirChat(id, nome)
+  openChat(id, nome)
   falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & ".")
   true
 
-proc abrirNovaConversa*() =
+proc openNewChat*() =
   ## Abre a janela acessível "Nova conversa" (Ctrl+N ou Menu > Nova conversa).
-  if hwndPai == 0: return
+  if hwndChatParent == 0: return
   let focoAntes = GetFocus()
-  let chatAntes = chatAbertoId
-  let nomeAntes = chatAbertoNome
-  let linhaSel = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  let selAntes = if linhaSel >= 0 and linhaSel < listaConvIds.len: listaConvIds[linhaSel] else: ""
+  let chatAntes = openChatId
+  let nomeAntes = openChatName
+  let linhaSel = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+  let selAntes = if linhaSel >= 0 and linhaSel < chatRowIds.len: chatRowIds[linhaSel] else: ""
   enviarComando(CMD_LISTAR_CONTATOS)
   var abriu = false
   abrirNovaConversaDialogo(
-    hwndPai, hFonteChat, addressBook,
+    hwndChatParent, hChatFont, addressBook,
     proc (jid, nome: string) =
       abriu = true
-      abrirChat(jid, nome)
-      if chatAbertoId.len > 0 and chatAbertoId != chatAntes:
-        retornoNovaConversa = (chatAbertoId, chatAntes, nomeAntes, selAntes, focoAntes)
+      openChat(jid, nome)
+      if openChatId.len > 0 and openChatId != chatAntes:
+        newChatReturnFocus = (openChatId, chatAntes, nomeAntes, selAntes, focoAntes)
       falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & "."),
     proc (idAnt, jid, nomeCompleto: string) =
-      salvarContatoLocalUi(idAnt, jid, nomeCompleto),
+      saveContactLocally(idAnt, jid, nomeCompleto),
     proc (jid: string) =
       removeContact(jid),
-    ddiPadrao = ddiPadraoDeIds(meusContatos)
+    ddiPadrao = ddiPadraoDeIds(myContacts)
   )
   if not abriu:
-    let destino = if focoAntes != 0 and focoAntes != hwndPai and
-                     IsChild(hwndPai, focoAntes) != 0 and
+    let destino = if focoAntes != 0 and focoAntes != hwndChatParent and
+                     IsChild(hwndChatParent, focoAntes) != 0 and
                      IsWindowVisible(focoAntes) != 0 and
                      IsWindowEnabled(focoAntes) != 0:
                     focoAntes
-                  elif chatAbertoId.len > 0: hwndEditMsg
-                  else: hwndListConv
+                  elif openChatId.len > 0: hwndEditMessage
+                  else: hwndChatList
     discard SetFocus(destino)
 
-proc voltarDaNovaConversa*(fechada: string): bool =
+proc returnFromNewChat*(fechada: string): bool =
   ## Esc na conversa aberta pelo Ctrl+N: volta para onde estava antes (a conversa anterior ou a mesma linha da
   ## lista / o mesmo controle). false = não veio do Ctrl+N (segue o Esc normal).
-  let r = retornoNovaConversa
+  let r = newChatReturnFocus
   if r.chat.len == 0 or r.chat != fechada: return false
-  retornoNovaConversa = ("", "", "", "", HWND(0))
+  newChatReturnFocus = ("", "", "", "", HWND(0))
   if r.chatAntes.len > 0:
-    abrirChat(r.chatAntes, r.nomeAntes)
+    openChat(r.chatAntes, r.nomeAntes)
     return true
-  let linha = listaConvIds.find(r.selAntes)
-  if linha >= 0: discard SendMessageW(hwndListConv, LB_SETCURSEL, linha.WPARAM, 0)
-  let destino = if r.focoAntes != 0 and IsChild(hwndPai, r.focoAntes) != 0 and IsWindowVisible(r.focoAntes) != 0 and
+  let linha = chatRowIds.find(r.selAntes)
+  if linha >= 0: discard SendMessageW(hwndChatList, LB_SETCURSEL, linha.WPARAM, 0)
+  let destino = if r.focoAntes != 0 and IsChild(hwndChatParent, r.focoAntes) != 0 and IsWindowVisible(r.focoAntes) != 0 and
                    IsWindowEnabled(r.focoAntes) != 0: r.focoAntes
-                else: hwndListConv
+                else: hwndChatList
   discard SetFocus(destino)
   true

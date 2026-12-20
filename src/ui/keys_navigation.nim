@@ -11,110 +11,110 @@ import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, ch
 proc handleTabSwitch*(key: KeyPress): KeyOutcome =
   ## Ctrl+Tab / Ctrl+Shift+Tab only in the tabs, the filters or the list. In the message field they do not switch tabs.
   if key.wParam == VK_TAB and key.ctrl and not key.alt and
-     (key.focus == hwndTabs or key.focus == hwndListConv or ehBotaoFiltro(key.focus)):
+     (key.focus == hwndTabs or key.focus == hwndChatList or isFilterButton(key.focus)):
     if not key.repeated:
       let n = TAB_TOTAL
-      let prox = if key.shift: (indiceGuia() + n - 1) mod n else: (indiceGuia() + 1) mod n
-      selecionarAbaPorIndice(prox, key.focus)
+      let prox = if key.shift: (tabIndex() + n - 1) mod n else: (tabIndex() + 1) mod n
+      selectTabByIndex(prox, key.focus)
     return keyHandled
   keyNotMine
 
 proc handleTabsDownArrow*(key: KeyPress): KeyOutcome =
   ## Tabs: Down goes to the next block (filters, tab button or list).
   if key.focus == hwndTabs and not key.ctrl and not key.alt and not key.shift and key.wParam == VK_DOWN:
-    if naGuiaConversas() and IsWindowEnabled(hwndRadTodas) != 0:
-      focarFiltroMarcado()
-      if not leitorDeTelaAtivo(): falar(nomeFiltroAtual() & ".")
-    elif botaoDaAba() != 0:
-      discard SetFocus(botaoDaAba())
-      falarBotaoDaAba()
+    if onChatsTab() and IsWindowEnabled(hwndRadAll) != 0:
+      focusCheckedFilter()
+      if not leitorDeTelaAtivo(): falar(currentFilterName() & ".")
+    elif tabActionButton() != 0:
+      discard SetFocus(tabActionButton())
+      speakTabActionButton()
     else:
-      discard SetFocus(hwndListConv)
+      discard SetFocus(hwndChatList)
     return keyHandled
   keyNotMine
 
 proc handleSearchField*(key: KeyPress): KeyOutcome =
   ## Search field: arrows, Enter and Esc.
-  if key.focus == hwndEditBusca and not key.alt and not key.ctrl:
+  if key.focus == hwndEditSearch and not key.alt and not key.ctrl:
     if key.wParam == VK_DOWN:          # go straight down to the results
-      if botaoDaAba() != 0:
-        discard SetFocus(botaoDaAba())
-        falarBotaoDaAba()
+      if tabActionButton() != 0:
+        discard SetFocus(tabActionButton())
+        speakTabActionButton()
         return keyHandled
-      if listaConvIds.len > 0 or statusGruposVisiveis.len > 0 or abaCanaisAtiva():
-        discard SetFocus(hwndListConv)
-        if SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0:
-          discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+      if chatRowIds.len > 0 or statusGruposVisiveis.len > 0 or channelsTabActive():
+        discard SetFocus(hwndChatList)
+        if SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int < 0:
+          discard SendMessageW(hwndChatList, LB_SETCURSEL, 0, 0)
       else:
-        falar(textoContagemConversas())
+        falar(chatCountText())
       return keyHandled
     if key.wParam == VK_UP:
       return keyHandled                      # it is the top: do not let Windows jump to another control
     if key.wParam == VK_RETURN:
-      dispararBuscaConteudo(true)
+      startContentSearch(true)
       return keyHandled
     if key.wParam == VK_ESCAPE:
-      if getWinText(hwndEditBusca).len > 0:
-        setWinText(hwndEditBusca, "")
+      if getWinText(hwndEditSearch).len > 0:
+        setWinText(hwndEditSearch, "")
         falar(t("Pesquisa limpa.", "Search cleared.", "Búsqueda limpia."))
       else:
-        discard SetFocus(hwndListConv)
+        discard SetFocus(hwndChatList)
       return keyHandled
   keyNotMine
 
 proc handleTabActionButton*(key: KeyPress): KeyOutcome =
   ## Tab button: New status (Status) or Create call link (Calls).
-  if key.focus != 0 and key.focus == botaoDaAba() and not key.ctrl and not key.alt and not key.shift:
+  if key.focus != 0 and key.focus == tabActionButton() and not key.ctrl and not key.alt and not key.shift:
     if key.wParam == VK_UP:
-      discard SetFocus(hwndEditBusca)
-      falar(rotuloBuscaAtual() & ".")
+      discard SetFocus(hwndEditSearch)
+      falar(currentSearchLabel() & ".")
       return keyHandled
     if key.wParam == VK_DOWN:
-      discard SetFocus(hwndListConv)
-      if SendMessageW(hwndListConv, LB_GETCOUNT, 0, 0).int > 0 and
-         SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int < 0:
-        discard SendMessageW(hwndListConv, LB_SETCURSEL, 0, 0)
+      discard SetFocus(hwndChatList)
+      if SendMessageW(hwndChatList, LB_GETCOUNT, 0, 0).int > 0 and
+         SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int < 0:
+        discard SendMessageW(hwndChatList, LB_SETCURSEL, 0, 0)
       return keyHandled
     if key.wParam == VK_RETURN or key.wParam == VK_SPACE:
       if not key.repeated:
-        if key.focus == hwndBtnCriarLink: abrirCriarLink() else: abrirNovoStatus()
+        if key.focus == hwndBtnCreateLink: openCreateLink() else: openNewStatus()
       return keyHandled
   keyNotMine
 
 proc handleChatList*(key: KeyPress): KeyOutcome =
   ## Chat list and its options button (Enter, Space or Down); the Applications key opens the chat menu.
-  if key.focus == hwndBtnOpcoesLista and not key.ctrl and not key.alt and not key.shift and
+  if key.focus == hwndBtnListOptions and not key.ctrl and not key.alt and not key.shift and
      (key.wParam == VK_RETURN or key.wParam == VK_SPACE or key.wParam == VK_DOWN):
-    if not key.repeated: abrirMenuLista()
+    if not key.repeated: openListMenu()
     return keyHandled
-  if key.focus == hwndListConv and key.wParam == VK_APPS and not key.ctrl and not key.alt:
-    if not key.repeated: abrirMenuConversa()
+  if key.focus == hwndChatList and key.wParam == VK_APPS and not key.ctrl and not key.alt:
+    if not key.repeated: openChatMenu()
     return keyHandled
   # Ctrl+C on a call link in the Calls tab: copy the link (same as "Copy link" in the menu).
-  if key.focus == hwndListConv and key.wParam == ord('C') and key.ctrl and not key.alt and not key.shift and abaLigacoesAtiva():
-    let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if key.focus == hwndChatList and key.wParam == ord('C') and key.ctrl and not key.alt and not key.shift and callsTabActive():
+    let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
     var r: RegistroLigacao
-    if linha >= 0 and linha < listaConvIds.len and findCall(listaConvIds[linha], r) and ehLink(r):
-      if not key.repeated: copiarLink(hwndPai, r.link)
+    if linha >= 0 and linha < chatRowIds.len and findCall(chatRowIds[linha], r) and ehLink(r):
+      if not key.repeated: copiarLink(hwndChatParent, r.link)
       return keyHandled
   # Up on the first row -> search (or the tab button). Holding the key stops at the top.
-  if key.focus == hwndListConv and key.wParam == VK_UP and not key.ctrl and not key.alt and not key.shift and
-     SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int <= 0:
+  if key.focus == hwndChatList and key.wParam == VK_UP and not key.ctrl and not key.alt and not key.shift and
+     SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int <= 0:
     if key.repeated: return keyHandled
-    if botaoDaAba() != 0:
-      discard SetFocus(botaoDaAba())
-      falarBotaoDaAba()
+    if tabActionButton() != 0:
+      discard SetFocus(tabActionButton())
+      speakTabActionButton()
     else:
-      discard SetFocus(hwndEditBusca)
-      falar(rotuloBuscaAtual() & ".")
+      discard SetFocus(hwndEditSearch)
+      falar(currentSearchLabel() & ".")
     return keyHandled
   keyNotMine
 
 proc handleSearchAndTabNumbers*(key: KeyPress): KeyOutcome =
   ## Ctrl+F goes to the search field; Ctrl+number (also on the numeric keypad) chooses the tab.
-  if key.ctrl and not key.alt and key.wParam == ord('F').WPARAM and key.focus != hwndEditMsg:
-    discard SetFocus(hwndEditBusca)
-    falar(rotuloBuscaAtual() & ".")
+  if key.ctrl and not key.alt and key.wParam == ord('F').WPARAM and key.focus != hwndEditMessage:
+    discard SetFocus(hwndEditSearch)
+    falar(currentSearchLabel() & ".")
     return keyHandled
 
   if key.ctrl and not key.alt and not key.shift:
@@ -125,31 +125,31 @@ proc handleSearchAndTabNumbers*(key: KeyPress): KeyOutcome =
       else: -1
     if abaIdx >= 0 and abaIdx < TAB_TOTAL:
       if not key.repeated:
-        selecionarAbaPorIndice(abaIdx, key.focus, irParaLista = true)
+        selectTabByIndex(abaIdx, key.focus, irParaLista = true)
       return keyHandled
   keyNotMine
 
 proc conversationTabOrder(): seq[HWND] =
   ## Every Tab stop of the open conversation, from the top to the attachments.
-  result = @[hwndBtnMaisOpcoes, hwndBtnLigar, hwndBtnDados]
-  if fixadasVisiveis(): result.add hwndListFix
-  if comAvisos: result.add hwndListCom
-  result.add hwndListMsg
-  if chatAbertoId.endsWith("@newsletter"): return   # channels are read-only: nothing below the messages
-  if somenteLeituraCom():
-    result.add hwndAvisoSoAdmin
+  result = @[hwndBtnMoreOptions, hwndBtnCall, hwndBtnInfo]
+  if pinnedVisible(): result.add hwndPinnedList
+  if communityNotices: result.add hwndCommunityList
+  result.add hwndMessageList
+  if openChatId.endsWith("@newsletter"): return   # channels are read-only: nothing below the messages
+  if isReadOnlyChat():
+    result.add hwndAdminsOnlyNotice
     return
-  result.add hwndEditMsg
-  result.add botoesBarra()
+  result.add hwndEditMessage
+  result.add barButtons()
   for i in 0 ..< min(ctlItens.len, ctlRemover.len):
     result.add ctlItens[i]
     result.add ctlRemover[i]
 
 proc focusConversationControl(h: HWND) =
   ## The lists choose their row before they get the focus.
-  if h == hwndListFix: focarListaFixadas()
-  elif h == hwndListCom: focarListaCom()
-  elif h == hwndListMsg: focarMensagens()
+  if h == hwndPinnedList: focusPinnedList()
+  elif h == hwndCommunityList: focusCommunityList()
+  elif h == hwndMessageList: focusMessages()
   else: discard SetFocus(h)
 
 proc handleTabOrder*(key: KeyPress): KeyOutcome =
@@ -164,12 +164,12 @@ proc handleTabOrder*(key: KeyPress): KeyOutcome =
 proc handleRefresh*(key: KeyPress): KeyOutcome =
   ## F5: refreshes the list of the current tab.
   if key.wParam == VK_F5:
-    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
+    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_STATUS:
       requestStatusList()
       falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))
       return keyHandled
-    if abaCanaisAtiva():
-      pedirCanais(forcar = true)
+    if channelsTabActive():
+      requestChannels(forcar = true)
       falar(t("Atualizando canais.", "Updating channels.", "Actualizando canales."))
       return keyHandled
     enviarComando(CMD_ATUALIZAR)

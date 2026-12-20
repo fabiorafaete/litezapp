@@ -6,294 +6,294 @@ import accessibility, winutil, wppapi, message_tools, message_kinds, sounds, tra
 import chat_windows, group_state, link_video_rows, media_state, message_rows, open_chat_state, voice_playback
 
 const
-  JANELA_MSGS = 150
-  MSGS_POR_PAGINA* = 30   ## carga inicial e cada página lida do SQLite ao rolar para cima
+  MESSAGE_WINDOW = 150
+  MESSAGES_PER_PAGE* = 30   ## carga inicial e cada página lida do SQLite ao rolar para cima
 
-proc indiceTodas*(id: string): int =
-  for i in 0 ..< todasMsgs.len:
-    if todasMsgs[i].id == id: return i
+proc indexInLoaded*(id: string): int =
+  for i in 0 ..< loadedMessages.len:
+    if loadedMessages[i].id == id: return i
   -1
 
-proc reconstruirLista*(inicio: int, selId: string, irParaFim: bool) =
-  let ini = max(0, min(inicio, max(todasMsgs.len - 1, 0)))
+proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
+  let ini = max(0, min(inicio, max(loadedMessages.len - 1, 0)))
   # Mesma janela com mensagens novas no fim e/ou linhas alteradas: troca só essas linhas e acrescenta
   # as novas. Sem LB_RESETCONTENT o leitor de tela não perde a posição e a lista não pisca.
-  let nAnt = msgsAtuais.len
+  let nAnt = shownMessages.len
   # Seleção num botão de vídeo: continua nele (contado a partir da linha da mensagem) depois de refazer a lista.
-  let linhaSel = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  let linhaSel = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
   var acimaDaMsg = 0
-  if posicaoBotaoVideo(linhaSel) >= 0 and msgsAtuais[linhaMsg[linhaSel]].id == selId:
-    acimaDaMsg = linhaDaMsg(linhaMsg[linhaSel]) - linhaSel
-  carregarTitulosVideo(todasMsgs.toOpenArray(ini, todasMsgs.high))
+  if videoButtonPosition(linhaSel) >= 0 and shownMessages[messageOfRow[linhaSel]].id == selId:
+    acimaDaMsg = rowOfMessage(messageOfRow[linhaSel]) - linhaSel
+  loadVideoTitles(loadedMessages.toOpenArray(ini, loadedMessages.high))
   var linhas: seq[seq[string]]      # por mensagem: os botões de vídeo e a própria mensagem
-  for i in ini ..< todasMsgs.len: linhas.add linhasDaMsg(todasMsgs[i])
-  var incremental = nAnt > 0 and linhas.len >= nAnt and linhaMsg.len >= nAnt and linhasTela.len == linhaMsg.len and
-                    SendMessageW(hwndListMsg, LB_GETCOUNT, 0, 0).int == linhaMsg.len
+  for i in ini ..< loadedMessages.len: linhas.add rowsOfMessage(loadedMessages[i])
+  var incremental = nAnt > 0 and linhas.len >= nAnt and messageOfRow.len >= nAnt and screenRows.len == messageOfRow.len and
+                    SendMessageW(hwndMessageList, LB_GETCOUNT, 0, 0).int == messageOfRow.len
   if incremental:
     var r = 0
     for i in 0 ..< nAnt:
       var n = 0
-      while r + n < linhaMsg.len and linhaMsg[r + n] == i: inc n
+      while r + n < messageOfRow.len and messageOfRow[r + n] == i: inc n
       r += n
-      if n != linhas[i].len or not sameMessage(msgsAtuais[i], todasMsgs[ini + i]):
+      if n != linhas[i].len or not sameMessage(shownMessages[i], loadedMessages[ini + i]):
         incremental = false
         break
-    if r != linhaMsg.len: incremental = false
+    if r != messageOfRow.len: incremental = false
   # Lista visível: cada LB_ADDSTRING acorda o NVDA na hora. Num grupo isso segura a interface
   # por vários segundos. Esconde, enche e mostra de novo sem ativar; o leitor vê só o item focado.
-  let esconder = not incremental and IsWindowVisible(hwndListMsg) != 0
-  let tinhaFoco = esconder and GetFocus() == hwndListMsg
-  if esconder: discard ShowWindow(hwndListMsg, SW_HIDE)
-  discard SendMessageW(hwndListMsg, WM_SETREDRAW, 0, 0)
+  let esconder = not incremental and IsWindowVisible(hwndMessageList) != 0
+  let tinhaFoco = esconder and GetFocus() == hwndMessageList
+  if esconder: discard ShowWindow(hwndMessageList, SW_HIDE)
+  discard SendMessageW(hwndMessageList, WM_SETREDRAW, 0, 0)
   try:
     if incremental:
-      msgsAtuais = todasMsgs[ini .. ^1]
+      shownMessages = loadedMessages[ini .. ^1]
       var r = 0
       for i in 0 ..< nAnt:
         for txt in linhas[i]:
-          if txt != linhasTela[r] and not holdRow(r): replaceMessageRow(hwndListMsg, r, txt)
+          if txt != screenRows[r] and not holdRow(r): replaceMessageRow(hwndMessageList, r, txt)
           inc r
-      for i in nAnt ..< msgsAtuais.len:
+      for i in nAnt ..< shownMessages.len:
         for txt in linhas[i]:
-          listaAdicionar(hwndListMsg, txt)
-          linhasTela.add txt
-          linhaMsg.add(i)
+          listaAdicionar(hwndMessageList, txt)
+          screenRows.add txt
+          messageOfRow.add(i)
     else:
-      discard SendMessageW(hwndListMsg, LB_RESETCONTENT, 0, 0)
-      msgsAtuais.setLen(0)
-      if todasMsgs.len > 0: msgsAtuais = todasMsgs[ini .. ^1]
-      linhaMsg.setLen(0)
-      linhasTela.setLen(0)
-      for i in 0 ..< msgsAtuais.len:
+      discard SendMessageW(hwndMessageList, LB_RESETCONTENT, 0, 0)
+      shownMessages.setLen(0)
+      if loadedMessages.len > 0: shownMessages = loadedMessages[ini .. ^1]
+      messageOfRow.setLen(0)
+      screenRows.setLen(0)
+      for i in 0 ..< shownMessages.len:
         for txt in linhas[i]:
-          listaAdicionar(hwndListMsg, txt)
-          linhasTela.add txt
-          linhaMsg.add(i)
-      if msgsAtuais.len == 0: listaAviso(t("Carregando...", "Loading...", "Cargando..."))
-    idPrimeiraVisivel = if msgsAtuais.len > 0: msgsAtuais[0].id else: ""
+          listaAdicionar(hwndMessageList, txt)
+          screenRows.add txt
+          messageOfRow.add(i)
+      if shownMessages.len == 0: showListNotice(t("Carregando...", "Loading...", "Cargando..."))
+    firstVisibleId = if shownMessages.len > 0: shownMessages[0].id else: ""
     var sel = -1
     if selId.len > 0:
       # Uma seleção explícita (ex.: respondendo a uma mensagem) vale mais que "ir para o fim":
       # só cai para a última linha se a mensagem com esse id realmente não existir mais na janela.
-      for i, m in msgsAtuais:
+      for i, m in shownMessages:
         if m.id == selId:
-          sel = linhaDaMsg(i)
+          sel = rowOfMessage(i)
           if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
       if sel < 0:
         # A mesma mensagem pode voltar com o id escrito de outro jeito (com ou sem _out, @lid ou @c.us).
         let base = idBaseMsg(selId)
-        for i, m in msgsAtuais:
+        for i, m in shownMessages:
           if m.id.len > 0 and idBaseMsg(m.id) == base:
-            sel = linhaDaMsg(i)
+            sel = rowOfMessage(i)
             break
       # Ela saiu da lista (apagada): fica na vizinha do mesmo lugar, em vez de pular para o fim.
-      if sel < 0 and not irParaFim and linhaSel >= 0 and linhaMsg.len > 0: sel = min(linhaSel, linhaMsg.len - 1)
-    if sel < 0 and linhaMsg.len > 0: sel = linhaMsg.len - 1
+      if sel < 0 and not irParaFim and linhaSel >= 0 and messageOfRow.len > 0: sel = min(linhaSel, messageOfRow.len - 1)
+    if sel < 0 and messageOfRow.len > 0: sel = messageOfRow.len - 1
     # Só mexe na seleção se ela realmente mudou: reafirmar o mesmo índice sem necessidade faz o leitor
     # de tela reler a linha em foco toda vez que a lista se refaz (ex.: recibo chegando em segundo plano).
-    if sel >= 0 and SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != sel:
-      discard SendMessageW(hwndListMsg, LB_SETCURSEL, sel.WPARAM, 0)
+    if sel >= 0 and SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int != sel:
+      discard SendMessageW(hwndMessageList, LB_SETCURSEL, sel.WPARAM, 0)
   finally:
-    discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
-    if esconder: discard ShowWindow(hwndListMsg, SW_SHOWNA)
-    if tinhaFoco: discard SetFocus(hwndListMsg)
-    discard InvalidateRect(hwndListMsg, nil, TRUE)
-  atualizarBotaoReproduzir()
-  pedirTitulosQueFaltam()
+    discard SendMessageW(hwndMessageList, WM_SETREDRAW, 1, 0)
+    if esconder: discard ShowWindow(hwndMessageList, SW_SHOWNA)
+    if tinhaFoco: discard SetFocus(hwndMessageList)
+    discard InvalidateRect(hwndMessageList, nil, TRUE)
+  refreshPlayButton()
+  requestMissingTitles()
 
-proc msgsLocais(): seq[MsgUi] =
-  for s in saidas:
-    if s.chat == chatAbertoId:
+proc localMessages(): seq[MsgUi] =
+  for s in outgoingRows:
+    if s.chat == openChatId:
       result.add MsgUi(chave: s.chave, remetente: t("Você", "You", "Tú"), texto: s.rotulo, euMesmo: true,
                        ehAudio: kindFromLabel(s.rotulo) == "ptt", ack: s.ack,
                        mencionados: s.meta.mencionados, citAutor: s.meta.citAutor,
                        citTexto: s.meta.citTexto, citTipo: s.meta.citTipo, citEu: s.meta.citEu)
 
-proc refrescarLocais*() =
-  if chatAbertoId.len == 0: return
-  let selAntes = indiceMsgSelecionada()
-  let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
-  let estavaNoFim = selAntes < 0 or selAntes >= msgsAtuais.len - 1
+proc refreshLocalMessages*() =
+  if openChatId.len == 0: return
+  let selAntes = selectedMessageIndex()
+  let selId = if selAntes >= 0 and selAntes < shownMessages.len: shownMessages[selAntes].id else: ""
+  let estavaNoFim = selAntes < 0 or selAntes >= shownMessages.len - 1
   var reais: seq[MsgUi]
-  for m in todasMsgs:
+  for m in loadedMessages:
     if m.chave.len == 0: reais.add m
-  todasMsgs = reais & msgsLocais()
-  var inicio = if idPrimeiraVisivel.len > 0: indiceTodas(idPrimeiraVisivel) else: -1
-  if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
-  reconstruirLista(inicio, selId, estavaNoFim)
+  loadedMessages = reais & localMessages()
+  var inicio = if firstVisibleId.len > 0: indexInLoaded(firstVisibleId) else: -1
+  if inicio < 0: inicio = max(0, loadedMessages.len - MESSAGE_WINDOW)
+  rebuildMessageList(inicio, selId, estavaNoFim)
 
-proc descartarSaidasProntas*(chat: string) =
-  var restantes: seq[Saida]
-  for s in saidas:
+proc dropDeliveredOutgoing*(chat: string) =
+  var restantes: seq[OutgoingRow]
+  for s in outgoingRows:
     if not (s.pronta and s.chat == chat): restantes.add s
-  saidas = restantes
+  outgoingRows = restantes
 
-proc preencherMsgs*(payload: string) =
-  if payload == ultimoPayloadMsgs: return
+proc fillMessages*(payload: string) =
+  if payload == lastMessagesPayload: return
   # "+chat": só o trecho final da conversa (a 1ª mensagem já está em tela); o resto é mantido.
   let cauda = payload.len > 0 and payload[0] == '+'
   let p = (if cauda: payload[1 .. ^1] else: payload).split(SEP_GRUPO, 1)
-  if p.len < 2 or p[0] != chatAbertoId: return
-  ultimoPayloadMsgs = payload
+  if p.len < 2 or p[0] != openChatId: return
+  lastMessagesPayload = payload
 
-  var novas = parseMessages(p[1], mapaNomesChatAberto)
+  var novas = parseMessages(p[1], openChatNames)
 
-  descartarSaidasProntas(p[0])
+  dropDeliveredOutgoing(p[0])
   if cauda and novas.len == 0: return
   if novas.len == 0:
     var haReais = false
-    for m in todasMsgs:
+    for m in loadedMessages:
       if m.chave.len == 0:
         haReais = true
         break
     if haReais:
       # A conversa foi apagada/esvaziada no WhatsApp: a tela acompanha.
-      resetarHistorico()
-      msgsAtuais.setLen(0)
-      linhaMsg.setLen(0)
-      if msgsLocais().len > 0: refrescarLocais()
-      else: listaAviso(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))
-    elif msgsLocais().len > 0: refrescarLocais()
-    elif linhaMsg.len == 0 and todasMsgs.len == 0:
-      listaAviso(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))   # troca o "Carregando..."
+      resetHistory()
+      shownMessages.setLen(0)
+      messageOfRow.setLen(0)
+      if localMessages().len > 0: refreshLocalMessages()
+      else: showListNotice(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))
+    elif localMessages().len > 0: refreshLocalMessages()
+    elif messageOfRow.len == 0 and loadedMessages.len == 0:
+      showListNotice(t("Nenhuma mensagem nesta conversa.", "No messages in this chat.", "Ningún mensaje en este chat."))   # troca o "Carregando..."
     return
 
   # O 1º payload do thread depois de abrir traz só as 300 mais novas. Se o usuário já rolou além
   # disso lendo páginas locais, não deixa o histórico encolher (nem a lista pular).
-  if aguardaPrimeiroPayload or cauda:
-    if not cauda: aguardaPrimeiroPayload = false
-    if todasMsgs.len > 0:
-      for i in countdown(todasMsgs.high, 0):   # no trecho final a âncora está perto do fim
-        if sameMessage(todasMsgs[i], novas[0]):
-          if i > 0: novas = todasMsgs[0 ..< i] & novas
+  if awaitingFirstPayload or cauda:
+    if not cauda: awaitingFirstPayload = false
+    if loadedMessages.len > 0:
+      for i in countdown(loadedMessages.high, 0):   # no trecho final a âncora está perto do fim
+        if sameMessage(loadedMessages[i], novas[0]):
+          if i > 0: novas = loadedMessages[0 ..< i] & novas
           break
 
-  let selAntes = indiceMsgSelecionada()
-  let selId = if selAntes >= 0 and selAntes < msgsAtuais.len: msgsAtuais[selAntes].id else: ""
-  let estavaNoFim = selAntes < 0 or selAntes >= msgsAtuais.len - 1
-  let primeiroAntes = idPrimeiraVisivel
+  let selAntes = selectedMessageIndex()
+  let selId = if selAntes >= 0 and selAntes < shownMessages.len: shownMessages[selAntes].id else: ""
+  let estavaNoFim = selAntes < 0 or selAntes >= shownMessages.len - 1
+  let primeiroAntes = firstVisibleId
   var idUltimaAntes = ""
-  for i in countdown(todasMsgs.high, 0):
-    if todasMsgs[i].chave.len == 0:
-      idUltimaAntes = todasMsgs[i].id
+  for i in countdown(loadedMessages.high, 0):
+    if loadedMessages[i].chave.len == 0:
+      idUltimaAntes = loadedMessages[i].id
       break
   var transAntigas = initTable[string, tuple[txt: string, emCurso: bool]]()
-  for m in todasMsgs:
+  for m in loadedMessages:
     if m.id.len > 0 and (m.transcricao.len > 0 or m.transcrevendo):
       transAntigas[m.id] = (m.transcricao, m.transcrevendo)
   for m in novas.mitems:
     if m.id.len == 0: continue
-    if aguardandoAudioTranscricao.hasKey(m.id) or transcricaoEmAndamento(m.id):
+    if awaitingTranscriptAudio.hasKey(m.id) or transcricaoEmAndamento(m.id):
       m.transcrevendo = true
     elif transAntigas.hasKey(m.id):
       if m.transcricao.len == 0 and transAntigas[m.id].txt.len > 0:
         m.transcricao = transAntigas[m.id].txt
       if transAntigas[m.id].emCurso and m.transcricao.len == 0:
         m.transcrevendo = true
-  todasMsgs = novas
+  loadedMessages = novas
   # Mensagem nova de outra pessoa na conversa aberta, com a janela em uso: new-message-1.
   # (idUltimaAntes vazio = conversa recém-aberta ou histórico carregando: não toca.)
   if idUltimaAntes.len > 0 and novas[^1].id.len > 0 and novas[^1].id != idUltimaAntes and
-     not novas[^1].euMesmo and GetForegroundWindow() == hwndPai:
+     not novas[^1].euMesmo and GetForegroundWindow() == hwndChatParent:
     tocarSom(sNovaNaConversa)
 
-  todasMsgs.add msgsLocais()
-  var inicio = if primeiroAntes.len > 0: indiceTodas(primeiroAntes) else: -1
-  if inicio < 0: inicio = max(0, todasMsgs.len - JANELA_MSGS)
+  loadedMessages.add localMessages()
+  var inicio = if primeiroAntes.len > 0: indexInLoaded(primeiroAntes) else: -1
+  if inicio < 0: inicio = max(0, loadedMessages.len - MESSAGE_WINDOW)
   var alvo = selId
-  var irFim = estavaNoFim and not aguardandoMais
+  var irFim = estavaNoFim and not waitingOlder
 
-  if aguardandoMais and inicio > 0:
-    aguardandoMais = false
+  if waitingOlder and inicio > 0:
+    waitingOlder = false
     irFim = false
-    if modoCarga == 2:
+    if loadMode == 2:
       inicio = 0
-      alvo = todasMsgs[0].id
+      alvo = loadedMessages[0].id
     else:
-      alvo = todasMsgs[inicio - 1].id
-      inicio = max(0, inicio - JANELA_MSGS)
-    modoCarga = 0
+      alvo = loadedMessages[inicio - 1].id
+      inicio = max(0, inicio - MESSAGE_WINDOW)
+    loadMode = 0
 
-  reconstruirLista(inicio, alvo, irFim)
-  msgPrimeiraCarga = false
+  rebuildMessageList(inicio, alvo, irFim)
+  firstMessageLoad = false
 
-proc pedirMaisAntigas(modo: int) =
-  if chatAbertoId.len == 0: return
-  if fimHistorico:
+proc requestOlderMessages(modo: int) =
+  if openChatId.len == 0: return
+  if historyEnded:
     falar(t("Início da conversa.", "Start of the chat.", "Inicio del chat."), false)
     return
   let agora = int64(GetTickCount64())
-  if aguardandoMais and agora - aguardandoDesde < 20000: return
-  aguardandoMais = true
-  aguardandoDesde = agora
-  modoCarga = modo
-  enviarComando(CMD_MAIS_ANTIGAS, chatAbertoId)
+  if waitingOlder and agora - waitingOlderSince < 20000: return
+  waitingOlder = true
+  waitingOlderSince = agora
+  loadMode = modo
+  enviarComando(CMD_MAIS_ANTIGAS, openChatId)
   falar(t("Carregando mensagens mais antigas.", "Loading older messages.", "Cargando mensajes más antiguos."), false)
 
-proc aoFimHistorico*(idChat: string) =
-  if idChat != chatAbertoId: return
-  fimHistorico = true
-  if aguardandoMais:
-    aguardandoMais = false
-    modoCarga = 0
+proc onHistoryEnd*(idChat: string) =
+  if idChat != openChatId: return
+  historyEnded = true
+  if waitingOlder:
+    waitingOlder = false
+    loadMode = 0
     falar(t("Início da conversa.", "Start of the chat.", "Inicio del chat."), false)
 
-proc anunciarMsgSelecionada() =
+proc announceSelectedMessage() =
   ## Depois de refazer a lista para mostrar mensagens anteriores: anuncia a mensagem selecionada.
   ## Sem leitor de tela, fala o texto. Com leitor, avisa o foco na linha: a lista foi refeita sem a tecla mover
   ## a seleção, e o leitor ficava calado (era preciso descer e subir de novo para ouvir a mensagem de cima).
-  let r = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
+  let r = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
   if r < 0: return
-  if not leitorDeTelaAtivo(): falar(listaTexto(hwndListMsg, r))
-  elif GetFocus() == hwndListMsg:
-    notifyWinEvent(EVENT_OBJECT_FOCUS, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+  if not leitorDeTelaAtivo(): falar(listaTexto(hwndMessageList, r))
+  elif GetFocus() == hwndMessageList:
+    notifyWinEvent(EVENT_OBJECT_FOCUS, hwndMessageList, OBJID_CLIENT, int32(r + 1))
 
-proc paginarLocal(): bool =
+proc pageLocally(): bool =
   ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
   ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
   ## continua de onde parou, sem salto.
-  if chatAbertoId.len == 0 or todasMsgs.len == 0 or todasMsgs[0].id.len == 0: return false
-  let corpo = payloadMsgsLocal(chatAbertoId, MSGS_POR_PAGINA, todasMsgs[0].id)
+  if openChatId.len == 0 or loadedMessages.len == 0 or loadedMessages[0].id.len == 0: return false
+  let corpo = payloadMsgsLocal(openChatId, MESSAGES_PER_PAGE, loadedMessages[0].id)
   let p = corpo.split(SEP_GRUPO, 1)
   if p.len < 2: return false
   var velhas: seq[MsgUi]
-  let comparar = min(todasMsgs.len, 100)   # repetidas só existem na borda (mesmo horário)
-  for m in parseMessages(p[1], mapaNomesChatAberto):
+  let comparar = min(loadedMessages.len, 100)   # repetidas só existem na borda (mesmo horário)
+  for m in parseMessages(p[1], openChatNames):
     var repetida = false
     for i in 0 ..< comparar:
-      if sameMessage(todasMsgs[i], m):
+      if sameMessage(loadedMessages[i], m):
         repetida = true
         break
     if not repetida: velhas.add m
   if velhas.len == 0 or velhas[^1].id.len == 0: return false
   let ancora = velhas[^1].id
-  todasMsgs = velhas & todasMsgs
-  reconstruirLista(0, ancora, false)
-  anunciarMsgSelecionada()
+  loadedMessages = velhas & loadedMessages
+  rebuildMessageList(0, ancora, false)
+  announceSelectedMessage()
   true
 
-proc subirMensagens*(): bool =
-  let row = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int
-  if row > 0 or todasMsgs.len == 0: return false
-  let ini = indiceTodas(idPrimeiraVisivel)
+proc loadOlderMessages*(): bool =
+  let row = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
+  if row > 0 or loadedMessages.len == 0: return false
+  let ini = indexInLoaded(firstVisibleId)
   if ini > 0:
-    reconstruirLista(max(0, ini - JANELA_MSGS), todasMsgs[ini - 1].id, false)
-    anunciarMsgSelecionada()
+    rebuildMessageList(max(0, ini - MESSAGE_WINDOW), loadedMessages[ini - 1].id, false)
+    announceSelectedMessage()
     return true
-  if paginarLocal(): return true      # 1º: SQLite local (instantâneo)
-  pedirMaisAntigas(1)                 # 2º: só se o banco local acabou, busca no servidor
+  if pageLocally(): return true      # 1º: SQLite local (instantâneo)
+  requestOlderMessages(1)                 # 2º: só se o banco local acabou, busca no servidor
   true
 
-proc irParaMaisAntiga*() =
-  if todasMsgs.len == 0: return
-  reconstruirLista(0, todasMsgs[0].id, false)
-  anunciarMsgSelecionada()
-  if not fimHistorico: pedirMaisAntigas(2)
+proc goToOldest*() =
+  if loadedMessages.len == 0: return
+  rebuildMessageList(0, loadedMessages[0].id, false)
+  announceSelectedMessage()
+  if not historyEnded: requestOlderMessages(2)
 
-proc irParaMaisRecente*() =
-  if linhaMsg.len == 0: return
-  let r = linhaMsg.len - 1
-  discard SendMessageW(hwndListMsg, LB_SETCURSEL, r.WPARAM, 0)
-  atualizarBotaoReproduzir()
-  if not leitorDeTelaAtivo(): falar(listaTexto(hwndListMsg, r))
+proc goToNewest*() =
+  if messageOfRow.len == 0: return
+  let r = messageOfRow.len - 1
+  discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
+  refreshPlayButton()
+  if not leitorDeTelaAtivo(): falar(listaTexto(hwndMessageList, r))

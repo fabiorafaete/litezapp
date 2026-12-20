@@ -8,26 +8,26 @@ import chat_access, chat_header, chat_layout, chat_list_open, chat_list_state, c
   open_chat_state
 from app_data import alternarReacaoMsg
 
-proc aoComunidade(payload: string) =
+proc onCommunity(payload: string) =
   ## Resposta do CMD_COMUNIDADE (chega pelo EV_FIXADAS com o prefixo "COM").
   let p = payload.split(SEP_GRUPO)
   if p.len < 4: return
-  comCache[p[1]] = payload                                   # também para a tela Comunidade, se aberta
-  versaoComunidade[p[1]] = versaoComunidade.getOrDefault(p[1], 0) + 1
-  if p[1] != chatAbertoId or not chatSoAdmin: return
-  carregarComunidade(payload, chatAbertoId)
-  atualizarComunidadeUI()
-  if comAdmin == "0": avisarSomenteLeitura()
+  communityCache[p[1]] = payload                                   # também para a tela Comunidade, se aberta
+  communityVersion[p[1]] = communityVersion.getOrDefault(p[1], 0) + 1
+  if p[1] != openChatId or not chatAdminsOnly: return
+  loadCommunity(payload, openChatId)
+  refreshCommunityUi()
+  if communityAdmin == "0": announceReadOnly()
 
-proc aoFixadas*(payload: string) =
+proc onPinned*(payload: string) =
   ## EV_FIXADAS: lista real de fixadas da conversa (confirma ou corrige o estado otimista).
   if payload.startsWith("COM" & SEP_GRUPO):
-    aoComunidade(payload)
+    onCommunity(payload)
     return
   var chat = ""
   let lista = lerFixadas(payload, chat)
-  if chat.len == 0 or chat != chatAbertoId: return
-  inc fixadasEventos
+  if chat.len == 0 or chat != openChatId: return
+  inc pinnedEvents
   var antes, depois, mudou: seq[string]   # chaves (chaveMsg): o mesmo id pode vir com ou sem _out/_in
   var novas: seq[MsgFixada]
   for f in fixadasChat: antes.add chaveMsg(f.id)
@@ -38,161 +38,161 @@ proc aoFixadas*(payload: string) =
       novas.add f
       mudou.add k
   fixadasChat = lista
-  atualizarFixadasUI()
+  refreshPinnedUi()
   for k in antes:
     if k notin depois: mudou.add k
-  if mudou.len > 0: redesenharMsgsPorId(mudou)
+  if mudou.len > 0: redrawMessagesById(mudou)
   # Fixada por outro aparelho (o celular) com a conversa aberta: avisa. Fixar aqui já entra na lista antes do evento.
-  if fixadasEventos > 2 and novas.len > 0:
+  if pinnedEvents > 2 and novas.len > 0:
     falar(if novas.len == 1: t("Mensagem fixada. ", "Pinned message. ", "Mensaje fijado. ") & linhaFixada(novas[0])
           else: $novas.len & t(" mensagens fixadas.", " pinned messages.", " mensajes fijados."))
 
-proc aoFavoritas*(payload: string) =
+proc onStarred*(payload: string) =
   ## EV_FAVORITAS: ids que falharam; desfaz o estado otimista e atualiza as linhas.
   aplicarResultadoFavoritar(payload)
   let f = payload.split(SEP_CAMPO, 1)
-  if f.len == 2: redesenharMsgsPorId(f[1].split(','))
+  if f.len == 2: redrawMessagesById(f[1].split(','))
 
-proc alvosMsgs*(): seq[MsgUi] =
+proc targetMessages*(): seq[MsgUi] =
   if selIds.len > 0:
-    for m in todasMsgs:
+    for m in loadedMessages:
       if marcada(m.id): result.add m
   else:
-    let i = indiceMsgSelecionada()
-    if i >= 0 and i < msgsAtuais.len and msgsAtuais[i].chave.len == 0: result.add msgsAtuais[i]
+    let i = selectedMessageIndex()
+    if i >= 0 and i < shownMessages.len and shownMessages[i].chave.len == 0: result.add shownMessages[i]
 
-proc alternarModoSel*() =
-  if chatAbertoId.len == 0: return
+proc toggleSelectionMode*() =
+  if openChatId.len == 0: return
   if modoSel:
     limparSel()
-    redesenharMarcas()
+    redrawMarks()
     falar(t("Seleção cancelada.", "Selection canceled.", "Selección cancelada."))
   else:
     modoSel = true
     falar(t("Modo de seleção ativado. Pressione Espaço nas mensagens para selecionar.", "Selection mode on. Press Space on messages to select them.", "Modo de selección activado. Pulsa Espacio en los mensajes para seleccionar."))
 
-proc marcarMsgFocada*() =
-  let i = indiceMsgSelecionada()
-  if i < 0 or i >= msgsAtuais.len or msgsAtuais[i].id.len == 0: return
+proc markFocusedMessage*() =
+  let i = selectedMessageIndex()
+  if i < 0 or i >= shownMessages.len or shownMessages[i].id.len == 0: return
   modoSel = true
-  let ficou = alternarMarca(msgsAtuais[i].id)
-  redesenharMarcas(i)
+  let ficou = alternarMarca(shownMessages[i].id)
+  redrawMarks(i)
   let n = selIds.len
   falar((if ficou: t("Selecionada, ", "Selected, ", "Seleccionada, ") else: t("Desmarcada, ", "Unselected, ", "Desmarcada, ")) & $n & (if n == 1: t(" item na fila", " item in the queue", " elemento en la cola") else: t(" itens na fila", " items in the queue", " elementos en la cola")))
 
-proc apagarAlvos*() =
+proc deleteTargets*() =
   ## Delete: mostra "Apagar para mim" / "Apagar para todos" (só se todas forem suas) e executa na hora.
-  let ms = alvosMsgs()
+  let ms = targetMessages()
   if ms.len == 0: return
   # Conversa comigo mesmo: "para mim" já apaga de vez; "para todos" não faz sentido.
-  let op = perguntarApagar(hwndPai, podeApagarParaTodos(ms) and not ehConversaPropria(chatAbertoId))
+  let op = perguntarApagar(hwndChatParent, podeApagarParaTodos(ms) and not isOwnChat(openChatId))
   if op == oaNenhuma:
     falar(t("Cancelado.", "Canceled.", "Cancelado."))
-  elif apagarMsgs(hwndPai, chatAbertoId, ms, op == oaParaTodos):
+  elif apagarMsgs(hwndChatParent, openChatId, ms, op == oaParaTodos):
     limparSel()
-    atualizarFixadasUI()   # apagar a mensagem fixada tira a fixação (apagarMsgs já a tirou da lista)
-    redesenharMarcas()
-  discard SetFocus(hwndListMsg)
+    refreshPinnedUi()   # apagar a mensagem fixada tira a fixação (apagarMsgs já a tirou da lista)
+    redrawMarks()
+  discard SetFocus(hwndMessageList)
 
-proc encaminharAlvos*() =
-  let ms = alvosMsgs()
-  if ms.len > 0 and encaminharMsgs(hwndPai, hFonteChat, chatAbertoId, ms, chats.mapIt(it.id), chats.mapIt(it.name)):
+proc forwardTargets*() =
+  let ms = targetMessages()
+  if ms.len > 0 and encaminharMsgs(hwndChatParent, hChatFont, openChatId, ms, chats.mapIt(it.id), chats.mapIt(it.name)):
     limparSel()
-    redesenharMarcas()
-  discard SetFocus(hwndListMsg)
+    redrawMarks()
+  discard SetFocus(hwndMessageList)
 
-proc iniciarResposta*(m: MsgUi) =
+proc startReply*(m: MsgUi) =
   if m.id.len == 0: return
   modoEnvio = meResponder
   alvoEnvioId = m.id
   # Conversa individual: o mesmo nome da lista de conversas (número formatado se não estiver salvo).
   let autorNome = if m.euMesmo: t("Você", "You", "Tú")
-                  elif not ehGrupoId(chatAbertoId) and chatAbertoNome.len > 0: chatAbertoNome
+                  elif not isGroupId(openChatId) and openChatName.len > 0: openChatName
                   else: formatarSeFone(m.remetente)
   let quem = if m.euMesmo: t("você", "you", "tú") else: semNumeroOculto(autorNome)
-  alvoCitMeta = (
+  replyMeta = (
     autor: autorNome,
-    texto: limparMencoesNoTexto(m.texto, mapaNomesChatAberto, meusContatos),
+    texto: limparMencoesNoTexto(m.texto, openChatNames, myContacts),
     tipo: (if isVoice(m): "ptt" else: "chat"),
     eu: m.euMesmo
   )
-  setWinText(hwndLblEdit, t("Respondendo a ", "Replying to ", "Respondiendo a ") & escaparTecla(quem & ": " & excerpt(m)))
-  discard SetFocus(hwndEditMsg)
+  setWinText(hwndLblMessage, t("Respondendo a ", "Replying to ", "Respondiendo a ") & escaparTecla(quem & ": " & excerpt(m)))
+  discard SetFocus(hwndEditMessage)
   falar(t("Respondendo a ", "Replying to ", "Respondiendo a ") & quem & t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
 
-proc iniciarEdicao*(m: MsgUi) =
+proc startEdit*(m: MsgUi) =
   if m.id.len == 0: return
-  fecharSeletorMencoes(false)
+  closeMentionPicker(false)
   if modoEnvio != meEditar:
-    rascunhoPreEdicao = getWinText(hwndEditMsg)
-    rascunhoMencoesPreEdicao = mencoesAtivas
-  mencoesAtivas.setLen(0)
+    draftBeforeEdit = getWinText(hwndEditMessage)
+    draftMentionsBeforeEdit = activeMentions
+  activeMentions.setLen(0)
   modoEnvio = meEditar
   alvoEnvioId = m.id
-  setWinText(hwndLblEdit, t("Editando mensagem", "Editing message", "Editando mensaje"))
-  definirTextoEditSilencioso(m.texto)
-  discard SetFocus(hwndEditMsg)
-  discard SendMessageW(hwndEditMsg, EM_SETSEL, 0, -1)
+  setWinText(hwndLblMessage, t("Editando mensagem", "Editing message", "Editando mensaje"))
+  setEditTextSilently(m.texto)
+  discard SetFocus(hwndEditMessage)
+  discard SendMessageW(hwndEditMessage, EM_SETSEL, 0, -1)
   falar(t("Editando mensagem. Altere o texto e pressione Enter. Esc cancela.", "Editing message. Change the text and press Enter. Esc cancels.", "Editando mensaje. Cambia el texto y pulsa Enter. Esc cancela."))
 
-proc responderEmParticular*(m: MsgUi) =
+proc replyPrivately*(m: MsgUi) =
   ## Abre a conversa particular com o autor já respondendo à mensagem do grupo, como no celular:
   ## a resposta sai com a mensagem do grupo citada.
-  let grupo = chatAbertoId
+  let grupo = openChatId
   let quem = semNumeroOculto(formatarSeFone(m.remetente))
   let meta = (autor: formatarSeFone(m.remetente),
-              texto: limparMencoesNoTexto(m.texto, mapaNomesChatAberto, meusContatos),
+              texto: limparMencoesNoTexto(m.texto, openChatNames, myContacts),
               tipo: (if isVoice(m): "ptt" else: "chat"), eu: false)
-  if not abrirConversaDoAutor(m): return
+  if not openAuthorChat(m): return
   modoEnvio = meResponder
   alvoEnvioId = m.id
-  alvoOrigemChat = grupo
-  alvoCitMeta = meta
-  setWinText(hwndLblEdit, t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & escaparTecla(quem & ": " & excerpt(m)))
-  discard SetFocus(hwndEditMsg)
+  replyOriginChat = grupo
+  replyMeta = meta
+  setWinText(hwndLblMessage, t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & escaparTecla(quem & ": " & excerpt(m)))
+  discard SetFocus(hwndEditMessage)
   falar(t("Respondendo em particular a ", "Replying privately to ", "Respondiendo en privado a ") & quem &
         t(". Digite a resposta e pressione Enter. Esc cancela.", ". Type the reply and press Enter. Esc cancels.", ". Escribe la respuesta y pulsa Enter. Esc cancela."))
 
-proc abrirLinkDaMensagem*(m: MsgUi, forcarPergunta: bool = false) =
+proc openMessageLink*(m: MsgUi, forcarPergunta: bool = false) =
   ## Enter, duplo clique ou menu: abre o link da mensagem no navegador padrão do Windows. A lista de mensagens é
   ## a mesma em qualquer conversa (particular, grupo, comunidade, avisos), então isto vale para todas.
   ## Regras em link_rules.nim; aviso, botões e escolha entre vários links em message_popup.abrirLinksDaMensagem.
   if linkCount(m) == 0: return
-  discard abrirLinksDaMensagem(hwndPai, m.texto, forcarPergunta)
-  discard SetFocus(hwndListMsg)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava
+  discard abrirLinksDaMensagem(hwndChatParent, m.texto, forcarPergunta)
+  discard SetFocus(hwndMessageList)   # o diálogo devolve o foco à janela; a lista de mensagens segue de onde estava
 
-proc visualizarMidia*(m: MsgUi) =
+proc viewMedia*(m: MsgUi) =
   if not isPicture(m) or m.id.len == 0: return
   falar(t("Preparando a prévia da mídia.", "Preparing the media preview.", "Preparando la vista previa del archivo."), false)
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
 
-proc atualizarReacaoNaListaUi(msgId, reacoesNovas: string, anunciarLista: bool = false) =
-  for m in todasMsgs.mitems:
+proc refreshReactionInList(msgId, reacoesNovas: string, anunciarLista: bool = false) =
+  for m in loadedMessages.mitems:
     if m.id == msgId:
       m.reacoes = reacoesNovas
       break
-  for i in 0 ..< msgsAtuais.len:
-    if msgsAtuais[i].id != msgId: continue
-    if msgsAtuais[i].reacoes == reacoesNovas: return
-    msgsAtuais[i].reacoes = reacoesNovas
-    let r = linhaDaMsg(i)
+  for i in 0 ..< shownMessages.len:
+    if shownMessages[i].id != msgId: continue
+    if shownMessages[i].reacoes == reacoesNovas: return
+    shownMessages[i].reacoes = reacoesNovas
+    let r = rowOfMessage(i)
     if r >= 0:
-      substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
-      if anunciarLista and GetFocus() == hwndListMsg and indiceMsgSelecionada() == i:
-        notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListMsg, OBJID_CLIENT, int32(r + 1))
+      replaceRow(r, fullRowText(shownMessages[i]))
+      if anunciarLista and GetFocus() == hwndMessageList and selectedMessageIndex() == i:
+        notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndMessageList, OBJID_CLIENT, int32(r + 1))
     break
 
-proc aoReacaoMsgAtualizada*(payload: string) =
+proc onMessageReaction*(payload: string) =
   let f = payload.split(SEP_CAMPO, 2)
-  if f.len < 3 or f[0] != chatAbertoId or f[1].len == 0: return
-  atualizarReacaoNaListaUi(f[1], f[2], anunciarLista = true)
+  if f.len < 3 or f[0] != openChatId or f[1].len == 0: return
+  refreshReactionInList(f[1], f[2], anunciarLista = true)
 
-proc reagirMsgSelecionadaCom*(emoji: string) =
-  let idx = indiceMsgSelecionada()
-  if idx < 0 or idx >= msgsAtuais.len:
+proc reactToSelectedWith*(emoji: string) =
+  let idx = selectedMessageIndex()
+  if idx < 0 or idx >= shownMessages.len:
     falar(t("Selecione uma mensagem para reagir.", "Select a message to react.", "Selecciona un mensaje para reaccionar."))
     return
-  let m = msgsAtuais[idx]
+  let m = shownMessages[idx]
   if ehApagada(m) or m.id.startsWith("lzstreact_"):
     falar(t("Não é possível reagir a esta mensagem.", "You can't react to this message.", "No puedes reaccionar a este mensaje."))
     return
@@ -200,39 +200,39 @@ proc reagirMsgSelecionadaCom*(emoji: string) =
     falar(t("Aguarde o envio da mensagem antes de reagir.", "Wait until the message is sent before reacting.", "Espera a que se envíe el mensaje antes de reaccionar."))
     return
   let alt = alternarReacaoMsg(m.reacoes, emoji)
-  atualizarReacaoNaListaUi(m.id, alt.nova, anunciarLista = false)
-  reagirMsg(chatAbertoId, m.id, alt.emojiFinal, anunciarPadrao = false)
+  refreshReactionInList(m.id, alt.nova, anunciarLista = false)
+  reagirMsg(openChatId, m.id, alt.emojiFinal, anunciarPadrao = false)
   falar(if alt.removida: t("Reação removida.", "Reaction removed.", "Reacción quitada.") else: alt.emojiFinal)
 
-proc lerTextoCompleto*(m: MsgUi) =
+proc readFullText*(m: MsgUi) =
   ## Enter numa mensagem de texto (ou "Ler texto completo" no menu): abre o texto só de leitura para ler
   ## com calma, selecionar e copiar. Na mensagem de voz transcrita, abre a transcrição.
   let texto = textoCopiavel(m)
   if texto.len == 0: return
-  let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: chatAbertoNome
+  let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: openChatName
   let tipo = if isVoice(m): t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
              else: t("Mensagem de ", "Message from ", "Mensaje de ")
-  mostrarTextoMensagem(hwndPai, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
-  discard SetFocus(hwndListMsg)
+  mostrarTextoMensagem(hwndChatParent, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
+  discard SetFocus(hwndMessageList)
 
-proc tentarReenviarFalha*(m: MsgUi) =
+proc retryFailedMessage*(m: MsgUi) =
   ## "Tentar novamente": refaz o envio que falhou de vez (chave local, ack ACK_FALHA).
   var k = -1
-  for i in 0 ..< saidas.len:
-    if saidas[i].chave == m.chave:
+  for i in 0 ..< outgoingRows.len:
+    if outgoingRows[i].chave == m.chave:
       k = i
       break
-  if k < 0 or saidas[k].ack != ACK_FALHA: return
-  let cmd = saidas[k].cmd
-  let payload = saidas[k].payload
-  saidas.delete(k)
-  refrescarLocais()
+  if k < 0 or outgoingRows[k].ack != ACK_FALHA: return
+  let cmd = outgoingRows[k].cmd
+  let payload = outgoingRows[k].payload
+  outgoingRows.delete(k)
+  refreshLocalMessages()
   enviarComando(cmd, payload)
 
-proc aoEnquete*(json: string) =
+proc onPoll*(json: string) =
   ## EV_ENQUETE: abre a janela pedida ou atualiza a que está aberta (falando o que mudou).
-  receberEnquete(hwndPai, json)
+  receberEnquete(hwndChatParent, json)
 
-proc aoVotoEnquete*(msgId: string) =
+proc onPollVote*(msgId: string) =
   ## EV_ENQUETE_VOTO: chegou um voto; só a enquete aberta na janela pede os dados de novo.
   votoNaEnquete(msgId)

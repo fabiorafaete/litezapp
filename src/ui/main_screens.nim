@@ -6,113 +6,113 @@ import accessibility, winutil, main_menu, background, i18n, chat_controls, chat_
 import main_window_state
 
 proc doLayout*(w, h: int) =
-  case telaAtual
+  case currentScreen
   of tCarregando:
     mover(hwndLblStatus, 20, 20, w - 40, 80)
   of tSync:
     mover(hwndLblStatus, 20, 20, w - 40, 80)
-    mover(hwndProg, 20, 110, w - 40, 32)
+    mover(hwndProgress, 20, 110, w - 40, 32)
   of tLogin:
     mover(hwndLblStatus, 20, 20, w - 40, 80)
     let bw = 400
     let bh = 56
     let y0 = max(120, (h - (bh * 2 + 20)) div 2)
-    mover(hwndBtnNum, (w - bw) div 2, y0, bw, bh)
+    mover(hwndBtnPhone, (w - bw) div 2, y0, bw, bh)
     mover(hwndBtnQr, (w - bw) div 2, y0 + bh + 20, bw, bh)
   of tQr:
     mover(hwndLblStatus, 20, 10, w - 40, 60)
     mover(hwndQrView, 20, 80, w - 40, max(120, h - 160))
     let bw = (w - 40 - 12) div 2
-    mover(hwndBtnQrNum, 20, h - 64, bw, 52)
-    mover(hwndBtnVoltar, 20 + bw + 12, h - 64, bw, 52)
+    mover(hwndBtnQrToPhone, 20, h - 64, bw, 52)
+    mover(hwndBtnBack, 20 + bw + 12, h - 64, bw, 52)
   of tNumero:
     let cw = min(w - 40, 580)
     let x0 = (w - cw) div 2
     mover(hwndLblStatus, x0, 10, cw, 90)
-    mover(hwndLblNum, x0, 110, cw, 50)
-    mover(hwndEditNum, x0, 162, cw, 36)
-    mover(hwndBtnGerar, x0, 210, cw, 48)
-    mover(hwndLblCod, x0, 272, cw, 26)
-    mover(hwndEditCod, x0, 300, cw, 40)
-    mover(hwndBtnRepetir, x0, 352, cw, 48)
-    mover(hwndBtnVoltar, x0, 412, cw, 48)
+    mover(hwndLblPhone, x0, 110, cw, 50)
+    mover(hwndEditPhone, x0, 162, cw, 36)
+    mover(hwndBtnGenerate, x0, 210, cw, 48)
+    mover(hwndLblCode, x0, 272, cw, 26)
+    mover(hwndEditCode, x0, 300, cw, 40)
+    mover(hwndBtnRepeat, x0, 352, cw, 48)
+    mover(hwndBtnBack, x0, 412, cw, 48)
   of tChat:
-    layoutChat(w, h)
+    layoutChatScreen(w, h)
   of tAviso:
-    mover(hwndLblAviso, 20, 10, w - 40, 30)
-    mover(hwndEditAviso, 20, 46, w - 40, h - 46 - 90)
+    mover(hwndLblNotice, 20, 10, w - 40, 30)
+    mover(hwndEditNotice, 20, 46, w - 40, h - 46 - 90)
     let bw = min(w - 40, 400)
-    mover(hwndBtnAceitar, (w - bw) div 2, h - 70, bw, 52)
+    mover(hwndBtnAccept, (w - bw) div 2, h - 70, bw, 52)
 
-proc visibilidade() =
-  let todos = @[hwndLblStatus, hwndBtnNum, hwndBtnQr, hwndQrView, hwndBtnQrNum,
-                hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod, hwndEditCod, hwndBtnRepetir,
-                hwndBtnVoltar, hwndLblAviso, hwndEditAviso, hwndBtnAceitar, hwndProg] & controlesChat()
-  let ativos = case telaAtual
+proc updateVisibility() =
+  let todos = @[hwndLblStatus, hwndBtnPhone, hwndBtnQr, hwndQrView, hwndBtnQrToPhone,
+                hwndLblPhone, hwndEditPhone, hwndBtnGenerate, hwndLblCode, hwndEditCode, hwndBtnRepeat,
+                hwndBtnBack, hwndLblNotice, hwndEditNotice, hwndBtnAccept, hwndProgress] & chatScreenControls()
+  let ativos = case currentScreen
     of tCarregando: @[hwndLblStatus]
-    of tSync: @[hwndLblStatus, hwndProg]
-    of tLogin: @[hwndLblStatus, hwndBtnNum, hwndBtnQr]
-    of tQr: @[hwndLblStatus, hwndQrView, hwndBtnQrNum, hwndBtnVoltar]
-    of tNumero: @[hwndLblStatus, hwndLblNum, hwndEditNum, hwndBtnGerar, hwndLblCod,
-                  hwndEditCod, hwndBtnRepetir, hwndBtnVoltar]
-    of tChat: controlesChatAtivos()
-    of tAviso: @[hwndLblAviso, hwndEditAviso, hwndBtnAceitar]
+    of tSync: @[hwndLblStatus, hwndProgress]
+    of tLogin: @[hwndLblStatus, hwndBtnPhone, hwndBtnQr]
+    of tQr: @[hwndLblStatus, hwndQrView, hwndBtnQrToPhone, hwndBtnBack]
+    of tNumero: @[hwndLblStatus, hwndLblPhone, hwndEditPhone, hwndBtnGenerate, hwndLblCode,
+                  hwndEditCode, hwndBtnRepeat, hwndBtnBack]
+    of tChat: activeChatControls()
+    of tAviso: @[hwndLblNotice, hwndEditNotice, hwndBtnAccept]
   for h in todos:
     let vis = h in ativos
     discard ShowWindow(h, if vis: SW_SHOW else: SW_HIDE)
     # Desabilita controles ocultos para que nenhum leitor de tela foque "Escrever mensagem" em tSync/tCarregando.
     discard EnableWindow(h, if vis: TRUE else: FALSE)
-  if telaAtual == tChat: atualizarBotaoReproduzir()
+  if currentScreen == tChat: refreshPlayButton()
 
-proc focoInicialConversas*(): HWND =
+proc initialChatsFocus*(): HWND =
   ## Ao entrar no aplicativo o foco vai direto para a lista de conversas, não para as guias e filtros.
-  if hwndListConv != 0: hwndListConv else: hwndTabs
+  if hwndChatList != 0: hwndChatList else: hwndTabs
 
-proc controlePadraoDaTela*(): HWND =
-  case telaAtual
+proc defaultControlOfScreen*(): HWND =
+  case currentScreen
   of tCarregando: hwndLblStatus
-  of tSync: hwndProg
-  of tLogin: hwndBtnNum
-  of tQr: hwndBtnVoltar
-  of tNumero: hwndEditNum
+  of tSync: hwndProgress
+  of tLogin: hwndBtnPhone
+  of tQr: hwndBtnBack
+  of tNumero: hwndEditPhone
   of tChat:
-    if chatAbertoId.len > 0: hwndEditMsg
-    else: focoInicialConversas()
-  of tAviso: hwndEditAviso
+    if openChatId.len > 0: hwndEditMessage
+    else: initialChatsFocus()
+  of tAviso: hwndEditNotice
 
-proc darTeclasLogin*() =
+proc giveLoginAccessKeys*() =
   ## Telas de entrada: Alt+letra nos botões, sem repetir as letras da barra de menus. O chat tem as suas.
-  if telaAtual == tChat: return
+  if currentScreen == tChat: return
   var reservadas: set[char]
   for c in t("MCJ", "MSH", "MAY"): reservadas.incl c
   darTeclas(hwndMain, reservadas)
 
-proc mostrarTela*(t: Tela, foco: HWND, fala: string = "") =
-  telaAtual = t
-  ultimoControleFocado = foco
+proc showScreen*(t: Screen, foco: HWND, fala: string = "") =
+  currentScreen = t
+  lastFocusedControl = foco
   habilitarDesconectar(t == tChat)
   if t == tQr:
-    if not maximizadoPeloQr:
+    if not maximizedByQr:
       discard ShowWindow(hwndMain, SW_MAXIMIZE)
-      maximizadoPeloQr = true
+      maximizedByQr = true
     discard SetWindowPos(hwndMain, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE)
   else:
-    if maximizadoPeloQr:
+    if maximizedByQr:
       discard ShowWindow(hwndMain, SW_RESTORE)
-      maximizadoPeloQr = false
+      maximizedByQr = false
     discard SetWindowPos(hwndMain, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE)
   var rc: RECT
   discard GetClientRect(hwndMain, rc.addr)
-  visibilidade()
-  darTeclasLogin()
+  updateVisibility()
+  giveLoginAccessKeys()
   doLayout(rc.right.int, rc.bottom.int)
-  if menuPrincipalAberto or escondido:
-    focoPendenteAposMenu = true
+  if mainMenuOpen or escondido:
+    pendingFocusAfterMenu = true
   else:
     discard SetFocus(foco)
     if fala.len > 0: falar(fala)
 
-proc trazerParaFrente*() =
+proc bringToFront*() =
   ## QR Code em primeiro plano, acima de qualquer outro programa aberto.
   if IsIconic(hwndMain) != 0: discard ShowWindow(hwndMain, SW_RESTORE)
   let fg = GetForegroundWindow()

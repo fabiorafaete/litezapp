@@ -5,108 +5,108 @@ import std/os
 import accessibility, wppapi, audio, sounds, i18n
 import chat_controls, chat_layout, chat_windows, media_state, open_chat_state, typing_state, voice_playback
 
-proc reproduzirPrevia*() =
-  if arqVoz.len == 0: return
+proc playVoicePreview*() =
+  if voiceFile.len == 0: return
   if tocando and msgIdTocandoAtual == "previa":
     if pausado: discard retomarReproducao()
     else: discard pausarReproducao()
-    atualizarBotaoReproduzir()
+    refreshPlayButton()
     return
   filaAudios.setLen(0)
   indiceFilaAtual = -1
   velocidadeAtual = 1.0
-  msgIdAguardandoDownload = ""
-  pararMidiaChat()
+  awaitingDownloadId = ""
+  stopChatMedia()
   var erro = ""
-  if not tocarArquivoLocal(arqVoz, "previa", erro):
+  if not tocarArquivoLocal(voiceFile, "previa", erro):
     falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
-  atualizarBotaoReproduzir()
+  refreshPlayButton()
 
-proc descartarVoz*(avisar: bool = true, moverFoco: bool = true) =
-  if estadoVoz == 0: return
+proc discardVoice*(avisar: bool = true, moverFoco: bool = true) =
+  if voiceState == 0: return
   if avisar: tocarSom(sCancelarGravacao)
   if tocando and msgIdTocandoAtual == "previa": pararReproducao()
   if gravando: discard pararGravacao(false)
-  if arqVoz.len > 0:
-    try: removeFile(arqVoz)
+  if voiceFile.len > 0:
+    try: removeFile(voiceFile)
     except Exception: discard
-  arqVoz = ""
-  estadoVoz = 0
-  atualizarMinhaPresenca()
-  atualizarBarraVoz()
-  atualizarBotaoReproduzir()
-  if moverFoco: discard SetFocus(hwndBtnGravar)
+  voiceFile = ""
+  voiceState = 0
+  refreshOwnPresence()
+  refreshVoiceBar()
+  refreshPlayButton()
+  if moverFoco: discard SetFocus(hwndBtnRecord)
 
-proc enviarVozRevisada*() =
-  if estadoVoz != 2 or arqVoz.len == 0 or chatAbertoId.len == 0: return
-  let arq = arqVoz
+proc sendReviewedVoice*() =
+  if voiceState != 2 or voiceFile.len == 0 or openChatId.len == 0: return
+  let arq = voiceFile
   if tocando and msgIdTocandoAtual == "previa": pararReproducao()
-  arqVoz = ""
-  estadoVoz = 0
-  atualizarMinhaPresenca()
-  atualizarBarraVoz()
-  atualizarBotaoReproduzir()
-  enviarComando(CMD_ENVIAR_AUDIO, chatAbertoId & SEP_CAMPO &
-    (if ehGrupoId(chatAbertoId): "1" else: "0") & SEP_CAMPO & arq)
+  voiceFile = ""
+  voiceState = 0
+  refreshOwnPresence()
+  refreshVoiceBar()
+  refreshPlayButton()
+  enviarComando(CMD_ENVIAR_AUDIO, openChatId & SEP_CAMPO &
+    (if isGroupId(openChatId): "1" else: "0") & SEP_CAMPO & arq)
 
-proc alternarGravacao*() =
-  if chatAbertoId.len == 0:
+proc toggleRecording*() =
+  if openChatId.len == 0:
     falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
-  if estadoVoz == 0:
-    pararMidiaChat()   # o microfone não grava a mensagem de áudio/vídeo que estava tocando
+  if voiceState == 0:
+    stopChatMedia()   # o microfone não grava a mensagem de áudio/vídeo que estava tocando
     if iniciarGravacao():
-      estadoVoz = 1
-      atualizarMinhaPresenca()
-      atualizarBarraVoz()
-      discard SetFocus(hwndBtnGravar)
-  elif estadoVoz == 1:
+      voiceState = 1
+      refreshOwnPresence()
+      refreshVoiceBar()
+      discard SetFocus(hwndBtnRecord)
+  elif voiceState == 1:
     # Parou para ouvir antes de enviar: som de parar gravação do WhatsApp (o de envio toca ao mandar).
     let arq = pararGravacao(true, somEnvio = false)
     if arq.len > 0:
       tocarSom(sPararGravacao)
-      arqVoz = arq
-      estadoVoz = 2
-      atualizarMinhaPresenca()
-      atualizarBarraVoz()
-      atualizarBotaoReproduzir()
-      discard SetFocus(hwndBtnReprod)
+      voiceFile = arq
+      voiceState = 2
+      refreshOwnPresence()
+      refreshVoiceBar()
+      refreshPlayButton()
+      discard SetFocus(hwndBtnPlay)
     else:
-      estadoVoz = 0
-      atualizarMinhaPresenca()
-      atualizarBarraVoz()
-      discard SetFocus(hwndBtnGravar)
+      voiceState = 0
+      refreshOwnPresence()
+      refreshVoiceBar()
+      discard SetFocus(hwndBtnRecord)
 
-proc ajustarFocoVoz*(foco: HWND) =
+proc adjustVoiceFocus*(foco: HWND) =
   ## Se o botão que tinha o foco sumiu da barra (mudou o estado da gravação), o foco vai para o campo.
-  if foco in [hwndBtnReprod, hwndBtnEmojis, hwndBtnAnexar, hwndBtnEnviar, hwndBtnGravar, hwndBtnAudioPc, hwndBtnDescartar] and
-     foco notin botoesBarra():
-    discard SetFocus(hwndEditMsg)
+  if foco in [hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnDiscard] and
+     foco notin barButtons():
+    discard SetFocus(hwndEditMessage)
 
-proc atalhoGravacao*(foco: HWND) =
+proc recordingShortcut*(foco: HWND) =
   ## Ctrl+R: inicia a gravação; com ela em andamento, finaliza e já envia (mesmas regras e sons de antes).
-  case estadoVoz
+  case voiceState
   of 0:
-    pararMidiaChat()
+    stopChatMedia()
     if iniciarGravacao():
-      estadoVoz = 1
-      atualizarMinhaPresenca()
-      atualizarBarraVoz()
+      voiceState = 1
+      refreshOwnPresence()
+      refreshVoiceBar()
       # Gravando: o foco vai para Enviar, pronto para mandar com Enter.
-      if hwndBtnEnviar != 0 and IsWindowVisible(hwndBtnEnviar) != 0: discard SetFocus(hwndBtnEnviar)
+      if hwndBtnSend != 0 and IsWindowVisible(hwndBtnSend) != 0: discard SetFocus(hwndBtnSend)
       return
   of 1:
     let arq = pararGravacao(true)
     if arq.len > 0:
-      arqVoz = arq
-      estadoVoz = 2
-      atualizarMinhaPresenca()
-      enviarVozRevisada()
+      voiceFile = arq
+      voiceState = 2
+      refreshOwnPresence()
+      sendReviewedVoice()
     else:
-      estadoVoz = 0
-      atualizarMinhaPresenca()
-      atualizarBarraVoz()
+      voiceState = 0
+      refreshOwnPresence()
+      refreshVoiceBar()
       falar(t("Gravação muito curta. Descartada.", "Recording too short. Discarded.", "Grabación demasiado corta. Descartada."))
   else:
-    enviarVozRevisada()   # gravação pronta (veio do botão): Ctrl+R envia
-  ajustarFocoVoz(foco)
+    sendReviewedVoice()   # gravação pronta (veio do botão): Ctrl+R envia
+  adjustVoiceFocus(foco)

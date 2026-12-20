@@ -5,7 +5,7 @@ import std/os
 import i18n
 import main_window_state
 
-template TEXTO_AVISO*: string =
+template NOTICE_TEXT*: string =
   t("LiteZapp é uma alternativa ao WhatsApp oficial, feita para acessibilidade. " &
     "Não é o aplicativo oficial.\r\n\r\n" &
     "Ao aceitar, você confirma que está ciente disso e deseja continuar usando o aplicativo.\r\n\r\n" &
@@ -19,13 +19,13 @@ template TEXTO_AVISO*: string =
     "Al aceptar, confirmas que lo sabes y quieres seguir usando la aplicación.\r\n\r\n" &
     "Pulsa Tab y activa el botón Aceptar. Para rechazar, cierra la ventana.")
 
-proc arquivoAceite*(): string = getAppDir() / "aceite.ok"
+proc acceptanceFile*(): string = getAppDir() / "aceite.ok"
 
 proc handleNoticeKey*(msg: MSG, foco: HWND): bool =
-  if telaAtual == tAviso and msg.message == WM_KEYDOWN:
+  if currentScreen == tAviso and msg.message == WM_KEYDOWN:
     if msg.wParam == VK_TAB:
-      discard SetFocus(if foco == hwndBtnAceitar: hwndEditAviso else: hwndBtnAceitar)
+      discard SetFocus(if foco == hwndBtnAccept: hwndEditNotice else: hwndBtnAccept)
       return true
     elif msg.wParam == VK_RETURN:
-      if foco == hwndBtnAceitar: discard SendMessageW(hwndBtnAceitar, BM_CLICK, 0, 0)
+      if foco == hwndBtnAccept: discard SendMessageW(hwndBtnAccept, BM_CLICK, 0, 0)
       return true

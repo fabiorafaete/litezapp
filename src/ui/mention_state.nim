@@ -5,14 +5,14 @@ import std/tables
 import mentions
 
 var
-  mencoesAtivas*: seq[MencaoAtiva]
-  rascunhoMencoesPreEdicao*: seq[MencaoAtiva]
-  rascunhosMencoes* = initTable[string, seq[MencaoAtiva]]()
-  candidatosMencao*: seq[ParticipanteGrupo]
-  mencoesAberto* = false
-  mencaoEncadeada* = false
-  mencaoInicioByte* = -1
-  mencaoCursorByte* = -1
-  indiceMencao* = 0
-  ultimoAnunciadoMencao* = ""
-  ignorarMudancaEdit* = false
+  activeMentions*: seq[MencaoAtiva]
+  draftMentionsBeforeEdit*: seq[MencaoAtiva]
+  draftMentions* = initTable[string, seq[MencaoAtiva]]()
+  mentionCandidates*: seq[ParticipanteGrupo]
+  mentionPickerOpen* = false
+  chainedMention* = false
+  mentionStartByte* = -1
+  mentionCursorByte* = -1
+  mentionIndex* = 0
+  lastAnnouncedMention* = ""
+  ignoreEditChange* = false

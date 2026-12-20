@@ -5,13 +5,13 @@ import chat_windows, key_press, keys_common, keys_conversation, keys_messages, k
   link_video_player, media_playback, open_chat_state
 
 template tryKey(handler: KeyOutcome) =
-  ## Runs one handler and leaves tratarTeclaChat unless the key is not for it.
+  ## Runs one handler and leaves handleChatKey unless the key is not for it.
   case handler
   of keyHandled: return true
   of keyPassThrough: return false
   of keyNotMine: discard
 
-proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
+proc handleChatKey*(msg: MSG, foco: HWND): bool =
   ## Keyboard of the chat screen. Returns true when the main loop must drop the message.
   ## The order matters: the first handler that takes the key wins, and several handlers share the same keys.
 
@@ -21,9 +21,9 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   tryKey swallowHeaderContextMenu(msg, foco)
 
   if msg.message notin [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]: return false
-  if foco == hwndListMsg and linhaMsg.len > 0:   # the list was used: from now on it keeps its place
-    historicoVisitado = true
-    naoLidasAoEntrar = 0
+  if foco == hwndMessageList and messageOfRow.len > 0:   # the list was used: from now on it keeps its place
+    historyVisited = true
+    unreadOnEntry = 0
 
   let key = KeyPress(
     wParam: msg.wParam,
@@ -72,8 +72,8 @@ proc tratarTeclaChat*(msg: MSG, foco: HWND): bool =
   tryKey handleMessageMenuAndDelete(key)
 
   # 7. Media and audio playback, then Enter and Space.
-  if tratarTeclaMidia(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
-  if tratarTeclaVideoWeb(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
+  if handleMediaKey(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
+  if handleWebVideoKey(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
   tryKey handleAudioPlaybackKeys(key)
   tryKey activateMessage(key)
   tryKey handleActivate(key)

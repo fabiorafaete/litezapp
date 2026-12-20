@@ -7,29 +7,29 @@ import chat_controls, chat_list_state, chat_tab_info, chat_windows
 from std/algorithm import sort
 from std/unicode import runeOffset
 
-const LINHA_SEGUIR_LINK* = -1        ## em canaisVisiveis: a linha "Seguir um canal pelo link"
+const FOLLOW_LINK_ROW* = -1        ## em visibleChannels: a linha "Seguir um canal pelo link"
 
 type
-  CanalUi* = object
+  ChannelUi* = object
     id*, nome*, descricao*, convite*: string
     seguidores*: int64
     verificado*, silenciado*: bool
     papel*: int                      ## 3 admin, 4 dono
     ultTipo*, ultTexto*, ultArquivo*: string   ## a atualização mais recente (prévia da lista)
-  AtualizacaoCanalUi* = object
+  ChannelPostUi* = object
     serverId*: int64
     tipo*, texto*, arquivo*: string
     visualizacoes*: int64
     reacoes*: seq[tuple[emoji: string, quantos: int64]]
 
 var
-  canaisLista*: seq[CanalUi]
-  canaisVisiveis*: seq[int]          ## linha da lista -> índice em canaisLista (ou LINHA_SEGUIR_LINK)
-  carregandoCanais, canaisCarregados: bool
-  erroCanais: string
-  canaisVersao*: int                 ## sobe a cada EV_CANAIS (a tela do canal aberta se atualiza)
+  channelList*: seq[ChannelUi]
+  visibleChannels*: seq[int]          ## linha da lista -> índice em channelList (ou FOLLOW_LINK_ROW)
+  loadingChannels, channelsLoaded: bool
+  channelsError: string
+  channelsVersion*: int                 ## sobe a cada EV_CANAIS (a tela do canal aberta se atualiza)
 
-proc numeroFalado*(n: int64): string =
+proc spokenNumber*(n: int64): string =
   ## 12345 -> "12.345" (o leitor de tela lê o número inteiro).
   let s = $n
   var grupos: seq[string]
@@ -40,11 +40,11 @@ proc numeroFalado*(n: int64): string =
   grupos.insert(s[0 ..< i], 0)
   grupos.join(".")
 
-proc textoSeguidores*(n: int64): string =
+proc followersText*(n: int64): string =
   if n == 1: t("1 seguidor", "1 follower", "1 seguidor")
-  else: numeroFalado(n) & t(" seguidores", " followers", " seguidores")
+  else: spokenNumber(n) & t(" seguidores", " followers", " seguidores")
 
-proc textoAtualizacaoCurta*(tipo, texto, arquivo: string): string =
+proc shortPostText*(tipo, texto, arquivo: string): string =
   ## O conteúdo da atualização em palavras: o texto, ou o tipo (foto, vídeo...) e a legenda.
   case tipo
   of "image": t("Foto", "Photo", "Foto") & (if texto.len > 0: ". " & texto else: "")
@@ -56,115 +56,115 @@ proc textoAtualizacaoCurta*(tipo, texto, arquivo: string): string =
   of "poll": t("Enquete", "Poll", "Encuesta") & (if texto.len > 0: ": " & texto else: "")
   else: (if texto.len > 0: texto else: t("Atualização sem texto", "Update with no text", "Actualización sin texto"))
 
-proc previaCanal(c: CanalUi): string =
+proc channelPreview(c: ChannelUi): string =
   if c.ultTipo.len == 0 and c.ultTexto.len == 0: return ""
-  result = textoAtualizacaoCurta(c.ultTipo, c.ultTexto, c.ultArquivo)
+  result = shortPostText(c.ultTipo, c.ultTexto, c.ultArquivo)
   let corte = result.runeOffset(110)   # prévia curta: o resto se lê abrindo o canal
   if corte > 0: result = result[0 ..< corte] & "…"
 
-proc textoLinhaCanal(c: CanalUi): string =
+proc channelRowText(c: ChannelUi): string =
   result = c.nome
   if c.verificado: result &= t(", verificado", ", verified", ", verificado")
-  if c.seguidores > 0: result &= ", " & textoSeguidores(c.seguidores)   # 0: the server did not send the count
+  if c.seguidores > 0: result &= ", " & followersText(c.seguidores)   # 0: the server did not send the count
   if c.silenciado: result &= t(", silenciado", ", muted", ", silenciado")
   if c.papel == 4: result &= t(", você é o dono", ", you are the owner", ", eres el dueño")
   elif c.papel == 3: result &= t(", você é admin", ", you are an admin", ", eres admin")
-  let p = previaCanal(c)
+  let p = channelPreview(c)
   if p.len > 0: result &= ". " & p
 
-proc textoContagemCanais*(): string =
+proc channelCountText*(): string =
   var n = 0
-  for ix in canaisVisiveis:
+  for ix in visibleChannels:
     if ix >= 0: inc n
   if n == 0:
-    if carregandoCanais: t("Carregando canais...", "Loading channels...", "Cargando canales...")
-    elif erroCanais.len > 0: t("Não foi possível carregar os canais.", "Could not load the channels.", "No se pudieron cargar los canales.")
+    if loadingChannels: t("Carregando canais...", "Loading channels...", "Cargando canales...")
+    elif channelsError.len > 0: t("Não foi possível carregar os canais.", "Could not load the channels.", "No se pudieron cargar los canales.")
     else: t("Você não segue nenhum canal.", "You do not follow any channel.", "No sigues ningún canal.")
   elif n == 1: t("1 canal.", "1 channel.", "1 canal.")
   else: $n & t(" canais.", " channels.", " canales.")
 
-proc renderizarCanaisNaListaConv*() =
+proc renderChannels*() =
   ## Mostra os canais na lista principal quando a guia Canais está ativa. A última linha segue um canal pelo link.
-  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_CHANNELS])
-  definirRotuloBusca(t("Pesquisar canais", "Search channels", "Buscar canales"))
-  if hwndListConv == 0: return
-  let q = normalizarBusca(getWinText(hwndEditBusca).strip())
-  let selAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
+  if hwndChatHeader != 0: setWinText(hwndChatHeader, tabNames()[TAB_CHANNELS])
+  setSearchLabel(t("Pesquisar canais", "Search channels", "Buscar canales"))
+  if hwndChatList == 0: return
+  let q = normalizarBusca(getWinText(hwndEditSearch).strip())
+  let selAntes = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
   let idAntes =
-    if selAntes >= 0 and selAntes < canaisVisiveis.len and canaisVisiveis[selAntes] >= 0: canaisLista[canaisVisiveis[selAntes]].id
+    if selAntes >= 0 and selAntes < visibleChannels.len and visibleChannels[selAntes] >= 0: channelList[visibleChannels[selAntes]].id
     else: ""
-  chatVisiveis.setLen(0)
+  visibleChats.setLen(0)
   statusGruposVisiveis.setLen(0)
-  listaConvIds.setLen(0)
-  listaConvLinhas.setLen(0)
-  canaisVisiveis.setLen(0)
+  chatRowIds.setLen(0)
+  chatRowTexts.setLen(0)
+  visibleChannels.setLen(0)
   var linhas: seq[string]
   var pos = 0
-  for ix, c in canaisLista:
+  for ix, c in channelList:
     if q.len > 0 and q notin normalizarBusca(c.nome): continue
     if c.id == idAntes: pos = linhas.len
-    canaisVisiveis.add ix
-    linhas.add textoLinhaCanal(c)
-  if linhas.len == 0: linhas.add textoContagemCanais()   # linha informativa (não abre nada)
+    visibleChannels.add ix
+    linhas.add channelRowText(c)
+  if linhas.len == 0: linhas.add channelCountText()   # linha informativa (não abre nada)
   linhas.add t("Seguir um canal pelo link", "Follow a channel by link", "Seguir un canal por enlace")
-  if canaisVisiveis.len < linhas.len - 1: canaisVisiveis.add -2   # a linha informativa
-  canaisVisiveis.add LINHA_SEGUIR_LINK
-  discard SendMessageW(hwndListConv, WM_SETREDRAW, 0, 0)
+  if visibleChannels.len < linhas.len - 1: visibleChannels.add -2   # a linha informativa
+  visibleChannels.add FOLLOW_LINK_ROW
+  discard SendMessageW(hwndChatList, WM_SETREDRAW, 0, 0)
   try:
-    replaceListRows(hwndListConv, linhas, pos)
-    discard SendMessageW(hwndListConv, LB_SETCARETINDEX, pos.WPARAM, 0)
+    replaceListRows(hwndChatList, linhas, pos)
+    discard SendMessageW(hwndChatList, LB_SETCARETINDEX, pos.WPARAM, 0)
   finally:
-    discard SendMessageW(hwndListConv, WM_SETREDRAW, 1, 0)
-    discard InvalidateRect(hwndListConv, nil, TRUE)
-  if GetFocus() == hwndListConv:
-    notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndListConv, OBJID_CLIENT, int32(pos + 1))
+    discard SendMessageW(hwndChatList, WM_SETREDRAW, 1, 0)
+    discard InvalidateRect(hwndChatList, nil, TRUE)
+  if GetFocus() == hwndChatList:
+    notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndChatList, OBJID_CLIENT, int32(pos + 1))
 
-proc pedirCanais*(forcar = false) =
+proc requestChannels*(forcar = false) =
   ## Primeira vez que a guia abre (ou F5): pede a lista ao servidor.
-  if carregandoCanais and not forcar: return
-  if canaisCarregados and not forcar: return
-  carregandoCanais = true
+  if loadingChannels and not forcar: return
+  if channelsLoaded and not forcar: return
+  loadingChannels = true
   enviarComando(CMD_LISTAR_CANAIS)
 
-proc aoCanais*(payload: string) =
+proc onChannels*(payload: string) =
   ## EV_CANAIS: erro SEP_GRUPO regs.
   let p = payload.split(SEP_GRUPO, 1)
-  let eraPrimeira = not canaisCarregados
-  carregandoCanais = false
-  canaisCarregados = true
-  erroCanais = if p.len > 0: p[0] else: ""
-  canaisLista.setLen(0)
+  let eraPrimeira = not channelsLoaded
+  loadingChannels = false
+  channelsLoaded = true
+  channelsError = if p.len > 0: p[0] else: ""
+  channelList.setLen(0)
   if p.len > 1 and p[1].len > 0:
     for reg in p[1].split(SEP_REG):
       let f = reg.split(SEP_CAMPO)
       if f.len < 11 or f[0].len == 0: continue
-      canaisLista.add CanalUi(id: f[0], nome: (if f[1].len > 0: f[1] else: t("Canal sem nome", "Unnamed channel", "Canal sin nombre")),
+      channelList.add ChannelUi(id: f[0], nome: (if f[1].len > 0: f[1] else: t("Canal sem nome", "Unnamed channel", "Canal sin nombre")),
                               descricao: f[2], seguidores: (try: parseBiggestInt(f[3]) except ValueError: 0'i64),
                               verificado: f[4] == "1", silenciado: f[5] == "1",
                               papel: (try: parseInt(f[6]) except ValueError: 0), convite: f[7],
                               ultTipo: f[8], ultTexto: f[9], ultArquivo: f[10])
-  canaisLista.sort(proc (a, b: CanalUi): int = cmp(normalizarBusca(a.nome), normalizarBusca(b.nome)))
-  inc canaisVersao
-  if abaCanaisAtiva():
-    renderizarCanaisNaListaConv()
-    if eraPrimeira: falar(textoContagemCanais(), false)
+  channelList.sort(proc (a, b: ChannelUi): int = cmp(normalizarBusca(a.nome), normalizarBusca(b.nome)))
+  inc channelsVersion
+  if channelsTabActive():
+    renderChannels()
+    if eraPrimeira: falar(channelCountText(), false)
 
-proc canalPorId*(id: string): int =
-  for i, c in canaisLista:
+proc channelById*(id: string): int =
+  for i, c in channelList:
     if c.id == id: return i
   -1
 
-proc textoAtualizacao*(a: AtualizacaoCanalUi): string =
-  result = textoAtualizacaoCurta(a.tipo, a.texto, a.arquivo)
+proc postText*(a: ChannelPostUi): string =
+  result = shortPostText(a.tipo, a.texto, a.arquivo)
   if a.visualizacoes > 0:
     result &= ". " & (if a.visualizacoes == 1: t("1 visualização", "1 view", "1 visualización")
-                      else: numeroFalado(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
+                      else: spokenNumber(a.visualizacoes) & t(" visualizações", " views", " visualizaciones"))
   if a.reacoes.len > 0:
     var rs: seq[string]
-    for r in a.reacoes: rs.add r.emoji & " " & numeroFalado(r.quantos)
+    for r in a.reacoes: rs.add r.emoji & " " & spokenNumber(r.quantos)
     result &= ". " & t("Reações: ", "Reactions: ", "Reacciones: ") & rs.join(", ")
 
-proc aoCanalAcao*(payload: string) =
+proc onChannelAction*(payload: string) =
   ## EV_CANAL_ACAO: idCanal SEP_CAMPO acao SEP_CAMPO ok SEP_CAMPO detalhe.
   let f = payload.split(SEP_CAMPO, 3)
   if f.len < 3: return

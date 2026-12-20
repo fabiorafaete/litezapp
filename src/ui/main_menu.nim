@@ -85,10 +85,10 @@ proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT = 0): bool =
   ## true se o comando era do menu (e já foi tratado).
   let fonte = if hFont != 0: hFont else: hFonteMenu
   if id == ID_MENU_NOVA_CONVERSA:
-    abrirNovaConversa()
+    openNewChat()
     return true
   if id == ID_MENU_DESCONECTAR:
-    pedirDesconectar()
+    askToDisconnect()
     return true
   if id == ID_MENU_CONFIGURACOES:
     settings.abrirConfiguracoes(hwnd, fonte)

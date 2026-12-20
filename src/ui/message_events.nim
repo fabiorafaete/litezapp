@@ -7,9 +7,9 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
   # chatId, grupo (1/0), nome da conversa, "remetente: texto"
   let f = s.split(SEP_CAMPO, 3)
   if f.len == 4:
-    if not conversaArquivada(f[0]) and deveNotificar(f[0], chatAbertoId, windowInUse):
+    if not isChatArchived(f[0]) and deveNotificar(f[0], openChatId, windowInUse):
       tocarSom(if f[1] == "1": sGrupo else: sMensagem)
-      if conversaTrancada(f[0]):   # neither who nor what, as in WhatsApp
+      if isChatLocked(f[0]):   # neither who nor what, as in WhatsApp
         let notice = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
                        "Nuevo mensaje en un chat bloqueado.")
         if windowInUse or not (config.mostrarNotificacaoMensagem() and mostrarAviso("LiteZapp", notice)):
@@ -33,15 +33,15 @@ proc handleAudioReady*(s: string) =
     let msgId = f[0]
     let apenasCache = f[1] == "1"
     let caminho = f[3]
-    aoAudioParaTranscricao(msgId, caminho)
-    if not apenasCache and aoMidiaChatPronta(msgId, caminho):
+    onAudioForTranscript(msgId, caminho)
+    if not apenasCache and onChatMediaReady(msgId, caminho):
       discard   # mensagem de áudio/vídeo: tocou na libmpv
-    elif not apenasCache and msgId == msgIdAguardandoDownload:
-      msgIdAguardandoDownload = ""
+    elif not apenasCache and msgId == awaitingDownloadId:
+      awaitingDownloadId = ""
       var erro = ""
       if tocarArquivoLocal(caminho, msgId, erro):
         voiceStarted(msgId)
       else:
         pararReproducao()
-        atualizarBotaoReproduzir()
+        refreshPlayButton()
         falar(t("Erro ao reproduzir: ", "Playback error: ", "Error al reproducir: ") & erro)

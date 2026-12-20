@@ -20,7 +20,7 @@ proc handleUpdateProgress*(hwnd: HWND) =
 proc handleTrayClick*(hwnd: HWND, lParam: LPARAM) =
   case tratarBandeja(hwnd, lParam)
   of abAbrir:
-    reaparecer()
+    restoreFromTray()
   of abFechar:
     fecharPausando = true         # igual ao item Fechar do menu: sai de vez e derruba o servidor
     discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
@@ -28,10 +28,10 @@ proc handleTrayClick*(hwnd: HWND, lParam: LPARAM) =
 
 proc handleDestroy*(hwnd: HWND) =
   discard KillTimer(hwndMain, TIMER_AUDIO_ID)
-  discard KillTimer(hwndMain, TIMER_DISPOSITIVOS_ID)
-  discard KillTimer(hwndMain, TIMER_TRANSC_OCIOSA_ID)
+  discard KillTimer(hwndMain, TIMER_DEVICES_ID)
+  discard KillTimer(hwndMain, TIMER_TRANSCRIPTION_IDLE_ID)
   removerBandeja(hwnd)
-  pararMidiaChat()
+  stopChatMedia()
   pararSons()
   pararSomPc()                       # captura do som do PC (se houver ligação compartilhando) antes da DLL parar
   encerrarMotorAudio()
@@ -43,8 +43,8 @@ proc mayClose*(hwnd: HWND): bool =
   # Alt+F4 / X com o WhatsApp conectado: não fecha, fica em segundo plano recebendo as mensagens
   # (a menos que o usuário tenha desligado "Minimizar para a bandeja" em Configurações > Geral).
   if config.minimizarBandejaAoFechar() and not fecharPausando and
-     telaAtual in {tChat, tSync} and ocultarJanela(hwnd):
-    pararMidiaChat()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
+     currentScreen in {tChat, tSync} and ocultarJanela(hwnd):
+    stopChatMedia()   # janela fechada (foi para a bandeja): a mensagem de áudio/vídeo para e libera a libmpv
     return false
   if config.confirmarAntesSair():
     if MessageBoxW(hwnd,

@@ -5,47 +5,47 @@ import std/strutils
 import accessibility, winutil, wppapi, chat_list, i18n
 import chat_header, chat_list_state, chat_list_view, chat_tab_info, chat_windows, typing_state
 
-proc aoDigitarBusca*() =
-  if limpandoBusca: return
-  buscaIds.setLen(0)
-  discard KillTimer(hwndPai, TIMER_BUSCA_ID)
-  aplicarFiltroConversas()                 # nomes: filtra na hora, a cada tecla
-  if getWinText(hwndEditBusca).strip().len >= 2:
-    discard SetTimer(hwndPai, TIMER_BUSCA_ID, 600, nil)   # conteúdo: só quando parar de digitar
+proc onSearchTyped*() =
+  if clearingSearch: return
+  searchIds.setLen(0)
+  discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
+  applyChatFilter()                 # nomes: filtra na hora, a cada tecla
+  if getWinText(hwndEditSearch).strip().len >= 2:
+    discard SetTimer(hwndChatParent, TIMER_SEARCH_ID, 600, nil)   # conteúdo: só quando parar de digitar
 
-proc dispararBuscaConteudo*(anunciar: bool) =
-  let q = getWinText(hwndEditBusca).strip()
-  discard KillTimer(hwndPai, TIMER_BUSCA_ID)
-  if abaStatusAtiva():
-    aplicarFiltroConversas()
-    if anunciar: falar(textoContagemStatus())
+proc startContentSearch*(anunciar: bool) =
+  let q = getWinText(hwndEditSearch).strip()
+  discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
+  if statusTabActive():
+    applyChatFilter()
+    if anunciar: falar(statusCountText())
     return
-  if q.len < 2 or SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_CALLS:   # ligações: já filtradas
-    if anunciar: falar(textoContagemConversas())
+  if q.len < 2 or SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_CALLS:   # ligações: já filtradas
+    if anunciar: falar(chatCountText())
     return
-  buscaAnunciar = anunciar
+  announceSearch = anunciar
   enviarComando(CMD_BUSCAR, q)
   if anunciar: falar(t("Pesquisando.", "Searching.", "Buscando."))
 
-proc aoResultadoBusca*(payload: string) =
+proc onSearchResult*(payload: string) =
   let p = payload.split(SEP_GRUPO, 1)
-  if p.len < 2 or p[0] != getWinText(hwndEditBusca).strip(): return   # pesquisa já ficou velha
-  buscaIds.setLen(0)
+  if p.len < 2 or p[0] != getWinText(hwndEditSearch).strip(): return   # pesquisa já ficou velha
+  searchIds.setLen(0)
   for id in p[1].split(SEP_REG):
-    if id.len > 0: buscaIds.add id
-  aplicarFiltroConversas()
-  if buscaAnunciar:
-    buscaAnunciar = false
-    falar(textoContagemConversas())
+    if id.len > 0: searchIds.add id
+  applyChatFilter()
+  if announceSearch:
+    announceSearch = false
+    falar(chatCountText())
 
-proc tratarTimerChat*(id: int): bool =
-  if id == TIMER_BUSCA_ID:
-    dispararBuscaConteudo(false)
+proc handleChatTimer*(id: int): bool =
+  if id == TIMER_SEARCH_ID:
+    startContentSearch(false)
     return true
-  if id == TIMER_DIGITANDO_ID:
-    limparDigitando()
+  if id == TIMER_TYPING_ID:
+    clearTyping()
     return true
-  if id == TIMER_MINHA_PRESENCA_ID:
-    atualizarMinhaPresenca()
+  if id == TIMER_OWN_PRESENCE_ID:
+    refreshOwnPresence()
     return true
   false

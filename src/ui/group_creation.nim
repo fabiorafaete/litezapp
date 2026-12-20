@@ -6,39 +6,39 @@ import accessibility, winutil, wppapi, group_rules, group_actions, new_group, co
   chat_list, saved_contacts, i18n
 import chat_list_state, chat_opening, chat_windows, group_state, open_chat_state
 
-proc novoGrupo*() =
+proc startNewGroup*() =
   ## Mais opções > Novo grupo: escolher membros (agenda) e nome; o servidor cria e a conversa nova abre.
   if addressBook.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
-  let r = fluxoNovoGrupo(hwndPai, addressBook)
+  let r = fluxoNovoGrupo(hwndChatParent, addressBook)
   if r.ok: criarGrupo(r.nome, r.membros)
 
-proc pedirEntradaNaComunidade(grupo, nome, comunidade, avisos: string) =
+proc requestToJoinCommunityGroup(grupo, nome, comunidade, avisos: string) =
   ## Enter num grupo para participar (no painel dos avisos ou na tela Comunidade), como no WhatsApp: grupo
   ## aberto entra na hora; com aprovação, o pedido vai aos admins. O resultado é falado quando o servidor responde.
   falar(t("Pedindo para entrar em ", "Asking to join ", "Pidiendo entrar en ") & nome & ".")
   enviarComando(CMD_ENTRAR_SUBGRUPO, grupo & SEP_CAMPO & comunidade & SEP_CAMPO & avisos)
 
-proc gruposParaComunidade(): seq[tuple[id, nome: string]] =
+proc groupsForCommunity(): seq[tuple[id, nome: string]] =
   ## Grupos que podem entrar numa comunidade: sou admin e ainda não estão em nenhuma.
   for c in chats:
     if c.isGroup and podeEntrarNaComunidade(c.groupFlags, c.communityKind): result.add (id: c.id, nome: c.name)
 
-proc novaComunidade*() =
+proc startNewCommunity*() =
   ## Mais opções > Nova comunidade: nome, descrição e, se houver, grupos de que você é admin para incluir.
-  let r = fluxoNovaComunidade(hwndPai, gruposParaComunidade())
+  let r = fluxoNovaComunidade(hwndChatParent, groupsForCommunity())
   if r.ok: criarComunidade(r.nome, r.descricao, r.grupos)
 
-proc abrirTelaComunidade*(idx: int) =
+proc openCommunityScreen*(idx: int) =
   ## Enter numa comunidade da guia Comunidades: a tela com avisos, grupos (participo / para participar) e
   ## opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
   if idx < 0 or idx >= chats.len or chats[idx].communityId.len == 0: return
   let avisos = chats[idx].id
   let com = chats[idx].communityId
-  var c = if comCache.hasKey(avisos): lerComunidade(comCache[avisos]) else: ComunidadeUI()
+  var c = if communityCache.hasKey(avisos): lerComunidade(communityCache[avisos]) else: ComunidadeUI()
   c.avisos = avisos
   c.id = com
   if c.nome.len == 0: c.nome = (if chats[idx].communityName.len > 0: chats[idx].communityName else: chats[idx].name)
-  var versaoVista = versaoComunidade.getOrDefault(avisos, 0)
+  var versaoVista = communityVersion.getOrDefault(avisos, 0)
   enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
   let pedirDeNovo = proc () = enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
   var abrir: tuple[id, nome: string]
@@ -46,7 +46,7 @@ proc abrirTelaComunidade*(idx: int) =
     abrirConversa: proc (id, nome: string): bool =
       abrir = (id, nome)
       true,
-    entrar: proc (g: GrupoCom) = pedirEntradaNaComunidade(g.id, g.nome, com, avisos),
+    entrar: proc (g: GrupoCom) = requestToJoinCommunityGroup(g.id, g.nome, com, avisos),
     salvarNome: proc (nome: string) =
       salvarNomeGrupo(com, nome)
       pedirDeNovo(),
@@ -56,7 +56,7 @@ proc abrirTelaComunidade*(idx: int) =
     convidar: proc () = compartilharLinkGrupo(com),
     adicionarGrupos: proc (dlg: HWND) =
       var itens: seq[ItemMarcavel]
-      for g in gruposParaComunidade(): itens.add itemMarcavel(g.id, g.nome, "")
+      for g in groupsForCommunity(): itens.add itemMarcavel(g.id, g.nome, "")
       if itens.len == 0:
         falar(t("Nenhum grupo para adicionar. Só entram grupos de que você é admin e que não estão em outra comunidade.", "No group to add. Only groups you admin that are not in another community.", "Ningún grupo para añadir. Solo entran grupos de los que eres admin y que no están en otra comunidad."))
         return
@@ -73,23 +73,23 @@ proc abrirTelaComunidade*(idx: int) =
       falar(t("Saindo da comunidade.", "Leaving the community.", "Saliendo de la comunidad."))
       enviarComando(CMD_SAIR_COMUNIDADE, com)
       true)
-  mostrarComunidade(hwndPai, c, acoes,
+  mostrarComunidade(hwndChatParent, c, acoes,
     proc (): tuple[mudou: bool, c: ComunidadeUI] =
-      let v = versaoComunidade.getOrDefault(avisos, 0)
-      if v == versaoVista or not comCache.hasKey(avisos): return (false, ComunidadeUI())
+      let v = communityVersion.getOrDefault(avisos, 0)
+      if v == versaoVista or not communityCache.hasKey(avisos): return (false, ComunidadeUI())
       versaoVista = v
-      var novo = lerComunidade(comCache[avisos])
+      var novo = lerComunidade(communityCache[avisos])
       if novo.nome.len == 0: novo.nome = c.nome
       if novo.id.len == 0: novo.id = com
       c = novo
       (true, novo))
   if abrir.id.len > 0:
-    abrirChat(abrir.id, abrir.nome)
+    openChat(abrir.id, abrir.nome)
     falar(abrir.nome & ".")
   else:
-    discard SetFocus(hwndListConv)
+    discard SetFocus(hwndChatList)
 
-proc aoGrupoCriado*(payload: string) =
+proc onGroupCreated*(payload: string) =
   ## EV_GRUPO_CRIADO: id SEP_CAMPO nome SEP_CAMPO comunidade(1/0). Grupo: abre a conversa nova (como no
   ## WhatsApp). Comunidade: só avisa; ela aparece na lista com o grupo de avisos.
   let f = payload.split(SEP_CAMPO)
@@ -97,27 +97,27 @@ proc aoGrupoCriado*(payload: string) =
   if f[2] == "1":
     falar(t("Comunidade ", "Community ", "Comunidad ") & f[1] & t(" criada.", " created.", " creada."))
     return
-  abrirChat(f[0], f[1])
+  openChat(f[0], f[1])
   falar(t("Grupo ", "Group ", "Grupo ") & f[1] & t(" criado.", " created.", " creado."))
 
-proc abrirGrupoDaComunidade*() =
+proc openCommunityGroup*() =
   ## Enter na lista de grupos: avisos = volta para as mensagens; grupo onde já participo = abre; senão pede entrada.
-  let r = SendMessageW(hwndListCom, LB_GETCURSEL, 0, 0).int
-  if r < 0 or r >= comMapa.len: return
-  let m = comMapa[r]
+  let r = SendMessageW(hwndCommunityList, LB_GETCURSEL, 0, 0).int
+  if r < 0 or r >= communityRowMap.len: return
+  let m = communityRowMap[r]
   if m == -1:
-    discard SetFocus(hwndListMsg)
+    discard SetFocus(hwndMessageList)
     falar(t("Avisos da comunidade.", "Community announcements.", "Avisos de la comunidad."))
     return
   if m == -2:
-    falar(listaTexto(hwndListCom, r))
+    falar(listaTexto(hwndCommunityList, r))
     return
   let i = m
-  if i >= comIds.len: return
-  if comPart[i]:
-    abrirChat(comIds[i], comNomes[i])
-    falar(t("Grupo ", "Group ", "Grupo ") & comNomes[i] & ".")
-  elif i < comPedido.len and comPedido[i]:
+  if i >= communityGroupIds.len: return
+  if communityJoined[i]:
+    openChat(communityGroupIds[i], communityGroupNames[i])
+    falar(t("Grupo ", "Group ", "Grupo ") & communityGroupNames[i] & ".")
+  elif i < communityRequested.len and communityRequested[i]:
     falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin apruebe."))
   else:
-    pedirEntradaNaComunidade(comIds[i], comNomes[i], comPaiAberta, chatAbertoId)
+    requestToJoinCommunityGroup(communityGroupIds[i], communityGroupNames[i], openCommunityParent, openChatId)

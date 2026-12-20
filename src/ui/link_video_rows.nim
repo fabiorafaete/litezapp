@@ -9,9 +9,9 @@ from config import nil
 from database import lerTitulosVideo
 
 var
-  titulosLidos = initHashSet[string]()         ## endereços já procurados no banco
+  titlesRead = initHashSet[string]()         ## endereços já procurados no banco
 
-proc videosDaMsg*(m: MsgUi): seq[InfoVideo] =
+proc videosOfMessage*(m: MsgUi): seq[InfoVideo] =
   ## Só análise local do texto, sem rede. Na ordem do texto, sem repetir o mesmo vídeo.
   if not config.videoNaConversa() or m.id.len == 0 or '.' notin m.texto or linkCount(m) == 0: return
   for l in extrairLinks(m.texto):
@@ -22,37 +22,37 @@ proc videosDaMsg*(m: MsgUi): seq[InfoVideo] =
       if v.urlPagina == info.urlPagina: repetido = true
     if not repetido: result.add info
 
-proc rotuloVideo*(m: MsgUi, v: InfoVideo): string =
-  if videoWebMsgId == m.id and videoWebUrl == v.urlPagina:
+proc videoLabel*(m: MsgUi, v: InfoVideo): string =
+  if webVideoMessageId == m.id and webVideoUrl == v.urlPagina:
     case estadoVideoWeb()
     of vwCarregando: return t("Carregando", "Loading", "Cargando")
     of vwTocando: return t("Pausar", "Pause", "Pausar")
     else: discard
   result = t("Reproduzir vídeo", "Play video", "Reproducir video")
-  let titulo = titulosConhecidos.getOrDefault(v.urlPagina, tituloLocal(v))
+  let titulo = knownTitles.getOrDefault(v.urlPagina, tituloLocal(v))
   if titulo.len > 0: result &= " " & titulo
 
-proc carregarTitulosVideo*(msgs: openArray[MsgUi]) =
+proc loadVideoTitles*(msgs: openArray[MsgUi]) =
   ## Antes de montar a lista: títulos que o banco já tem, numa leitura só.
   var faltam: seq[string]
   for m in msgs:
-    for v in videosDaMsg(m):
-      if v.urlPagina notin titulosLidos:
-        titulosLidos.incl v.urlPagina
-        if not titulosConhecidos.hasKey(v.urlPagina): faltam.add v.urlPagina
+    for v in videosOfMessage(m):
+      if v.urlPagina notin titlesRead:
+        titlesRead.incl v.urlPagina
+        if not knownTitles.hasKey(v.urlPagina): faltam.add v.urlPagina
   if faltam.len == 0: return
-  for (url, titulo) in lerTitulosVideo(faltam): titulosConhecidos[url] = titulo
+  for (url, titulo) in lerTitulosVideo(faltam): knownTitles[url] = titulo
 
-proc pedirTitulosQueFaltam*() =
+proc requestMissingTitles*() =
   ## Depois de montar a lista: o que o banco não tinha vai para a fila, a mensagem mais nova primeiro.
   var faltam: seq[InfoVideo]
-  for m in msgsAtuais:
-    for v in videosDaMsg(m):
-      if not titulosConhecidos.hasKey(v.urlPagina): faltam.add v
-  if faltam.len > 0: pedirTitulosVideo(faltam, hwndPai)
+  for m in shownMessages:
+    for v in videosOfMessage(m):
+      if not knownTitles.hasKey(v.urlPagina): faltam.add v
+  if faltam.len > 0: pedirTitulosVideo(faltam, hwndChatParent)
 
-proc esquecerTitulosVideo*() =
+proc forgetVideoTitles*() =
   ## Saída da conta: os títulos vieram das mensagens dela.
   esquecerPedidosTitulo()
-  titulosConhecidos.clear()
-  titulosLidos.clear()
+  knownTitles.clear()
+  titlesRead.clear()
