@@ -53,6 +53,9 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - `src/ui` holds windows, dialogs and keyboard handling. `src/utils` holds generic helpers.
 - `src/updater/atualizadorapp` holds the app version and self-update. `tests` holds the tests.
 - Prefer a real module (`.nim` with explicit imports and exports) to a new `.inc` file. `.inc` files share every variable of the including module.
+- In `src/core`, the prefix tells the area: `pb_` protobuf, `db_` local database, `neonize_` DLL bridge, `call_` calls,
+  `video_` link videos, `wpp_` connection. `protobuf_mini`, `banco`, `neonize_ffi`, `chamadas`, `regras_player` and
+  `mencoes` only gather their modules. Add code to the module of the subject, not to them.
 - Keep state in the module that owns it. Expose procs instead of exporting variables when possible.
 - Put decisions that do not need a window in a rules module, with tests.
 - Split long procs by responsibility when you work on them.

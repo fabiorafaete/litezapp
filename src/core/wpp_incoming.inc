@@ -41,13 +41,7 @@ proc aplicarEdicaoLocal(e: var Estado, chatCanon, alvoId, texto: string) =
 
 proc guardarAgendadaTrancada(e: var Estado, rkid, payload: string) {.gcsafe.}
 
-proc tratarMensagemNeonize(e: var Estado, payload: string) =
-  let nm = decodificarNeonizeMessage(payload)
-  let src = nm.info.source
-  let acumulada = anotarAcumulada(e, nm.info.timestamp)
-  registrarAltJid(e, src.sender, src.senderAlt)
-  registrarAltJid(e, src.chat, src.recipientAlt)
-
+proc chatOfMessage(e: Estado, src: PbMessageSource): string =
   var chatCanon = normalizarJid(jidParaString(src.chat))
   if chatCanon.endsWith("@lid"):
     if e.lidFone.hasKey(chatCanon):
@@ -58,7 +52,169 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
       if altRec.len > 0 and not altRec.endsWith("@lid"): chatCanon = altRec
       elif not src.isFromMe and altSnd.len > 0 and not altSnd.endsWith("@lid"): chatCanon = altSnd
   # Meta IA: a resposta pode vir pelo JID de robô; ela pertence à conversa aberta com a Meta IA.
-  chatCanon = chatDaMetaIA(chatCanon)
+  chatDaMetaIA(chatCanon)
+
+proc learnSenderNames(e: var Estado, nm: PbNeonizeMessage, chatCanon, rawSenderCanon, senderCanon: string) =
+  if nm.info.verifiedName.len > 0 and not nm.info.source.isFromMe:
+    registrarNomeComercial(senderCanon, nm.info.verifiedName)
+    if not ehGrupo(chatCanon) and chatCanon != senderCanon:
+      registrarNomeComercial(chatCanon, nm.info.verifiedName)
+  let pushLimpo = nm.info.pushname.strip()
+  if pushLimpo.len > 0 and not nm.info.source.isFromMe:
+    var perfilNovo = aprenderPerfil(e, senderCanon, pushLimpo)
+    if rawSenderCanon != senderCanon and aprenderPerfil(e, rawSenderCanon, pushLimpo): perfilNovo = true
+    if perfilNovo: agendarPerfisNaTela(e)     # perfil que chegou agora: participantes e conversa aberta
+
+proc noteLastMessage(e: var Estado, chatCanon: string, m: MsgInfo, senderJid = "") =
+  ## Last message of the chat, shown in the chat list.
+  let autor = if (not m.euMesmo) and ehGrupo(chatCanon): m.remetente else: ""
+  e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(m.texto, nomesJidsGlobal, e.meusIds)),
+                              m.euMesmo, m.ack, m.t, autor, senderJid, m.duracao)
+
+proc applyDeletedForAll(e: var Estado, chatCanon, targetId: string) =
+  let emCache = carregarCacheChat(chatCanon)
+  var novo: seq[MsgInfo]
+  var alterou = false
+  for m in emCache:
+    var mm = m
+    if mm.id == targetId:
+      mm.texto = TXT_APAGADA
+      mm.ehAudio = false
+      mm.duracao = 0
+      alterou = true
+    novo.add mm
+  if alterou:
+    gravarEAvisar(e, chatCanon, emCache, novo)
+    if novo.len > 0:
+      noteLastMessage(e, chatCanon, novo[^1])
+    if e.modo == mConectado: marcarChatsDirty(e)
+
+proc applyReaction(e: var Estado, chatCanon: string, nm: PbNeonizeMessage) =
+  let emCache = carregarCacheChat(chatCanon)
+  var novo: seq[MsgInfo]
+  var novaReac = ""
+  var alterou = false
+  for m in emCache:
+    var mm = m
+    if mm.id == nm.msg.targetId:
+      var lista = parsearReacoesMsg(mm.reacoes)
+      if nm.info.source.isFromMe:
+        novaReac = alternarReacaoMsg(mm.reacoes, nm.msg.text).nova
+      else:
+        let emj = nm.msg.text.strip()
+        if emj.len > 0:
+          var achou = false
+          for r in lista.mitems:
+            if r.emoji == emj:
+              inc r.count
+              achou = true
+              break
+          if not achou:
+            lista.add ReacaoMsg(emoji: emj, count: 1, porMim: false)
+        novaReac = serializarReacoesMsg(lista)
+      mm.reacoes = novaReac
+      alterou = true
+    novo.add mm
+  if alterou:
+    try: atualizarReacaoMsgBanco(chatCanon, nm.msg.targetId, novaReac)
+    except Exception: discard
+    if chatCanon == chatEmMemoria: msgsEmMemoria = novo
+    if chatCanon == e.chatId:
+      enviarEvento(EV_REACAO_MSG, chatCanon & SEP_CAMPO & nm.msg.targetId & SEP_CAMPO & novaReac)
+
+proc noteDisappearingTimer(e: var Estado, chatCanon: string, nm: PbNeonizeMessage) =
+  let tsMsg = if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix()
+  if nm.msg.ehTemporarias:
+    registrarTemporarias(e, chatCanon, nm.msg.temporariasSeg,
+                         (if nm.msg.temporariasTs > 0: nm.msg.temporariasTs else: tsMsg))
+  elif nm.msg.ctx.expiracao > 0'u32:
+    registrarTemporarias(e, chatCanon, int64(nm.msg.ctx.expiracao), tsMsg)
+
+proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeMessage, mi: MsgInfo) =
+  ## Saves the message, shows it when the chat is open and asks for old history when the chat has almost nothing.
+  # Conversa fechada e mensagem inédita: grava só ela (UPSERT), sem ler/decifrar a conversa inteira.
+  var rapido = false
+  if chatCanon != chatEmMemoria and chatCanon != e.chatId and mi.id.len > 0 and
+     mi.tipo != "call_log" and mi.id notin apagadasParaMim:
+    try:
+      if not msgIdExiste(mi.id):
+        gravarMsgsAlteradas(chatCanon, @[mi])
+        rapido = true
+    except Exception: rapido = false
+  var emCache, consolidadas: seq[MsgInfo]
+  if not rapido:
+    emCache = carregarCacheChat(chatCanon)
+    consolidadas = mesclarMensagens(emCache, @[mi])
+    discard gravarMesclado(chatCanon, emCache, consolidadas)
+  if not nm.info.source.isFromMe and senderCanon.len > 0:
+    e.msgRemetentes[mi.id] = senderCanon
+  if nm.rawE2E.len > 0:
+    try:
+      registrarMidiaProtos(@[RegMidiaProto(msgId: mi.id, chatId: chatCanon,
+                                           mime: nm.msg.mimetype, proto: nm.rawE2E)])
+    except Exception: discard
+  if chatCanon == e.chatId:
+    e.emitirMsgsPendente = false
+    var pos = -1
+    if consolidadas.len == emCache.len + 1:          # só entrou esta: a tela recebe o trecho final
+      for i in countdown(consolidadas.high, 0):
+        if consolidadas[i].id == mi.id:
+          pos = i
+          break
+    if pos > 0: emitirCaudaMsgsParaGui(chatCanon, consolidadas, pos - 1)
+    else: emitirListaMsgsParaGui(chatCanon, consolidadas)
+    if not mi.euMesmo and e.modo == mConectado:
+      enviarReciboLeituraChat(e, chatCanon, @[mi.id], played = false)
+  if e.modo == mConectado and chatCanon notin histAutoPedido and
+     (if rapido: contarMsgsChat(chatCanon) <= 5 else: emCache.len < 5) and
+     mi.id.len > 0 and not mi.id.startsWith("sint:") and mi.t > 0:
+    histAutoPedido.incl chatCanon
+    discard solicitarHistoricoChat(e, chatCanon, mi.id, mi.euMesmo, mi.t, 100)
+
+proc updateChatEntry(e: var Estado, chatCanon, senderCanon: string, mi: MsgInfo) =
+  var conv = if e.chatsHist.hasKey(chatCanon): e.chatsHist[chatCanon] else: PbConversation(id: chatCanon)
+  if uint64(mi.t) >= conv.lastMsgTimestamp:
+    conv.lastMsgTimestamp = uint64(mi.t)
+    conv.conversationTimestamp = max(conv.conversationTimestamp, uint64(mi.t))
+  if mi.euMesmo:
+    conv.unreadCount = 0'u32
+    conv.markedAsUnread = false
+  elif chatCanon != e.chatId:
+    inc conv.unreadCount
+  e.chatsHist[chatCanon] = conv
+  noteLastMessage(e, chatCanon, mi, (if mi.euMesmo: "" else: senderCanon))
+
+proc notifyIncoming(e: var Estado, chatCanon, pushname: string, mi: MsgInfo, acumulada: bool) =
+  if mi.euMesmo or silencioEf(e, chatCanon) != 0 or arquivadaEf(e, chatCanon): return
+  let grp = ehGrupo(chatCanon)
+  let conv = e.chatsHist[chatCanon]
+  let nomeExib = if grp:
+                   let gName = if e.gruposMeta.hasKey(chatCanon): e.gruposMeta[chatCanon].name else: ""
+                   primeiroNaoVazio(gName, conv.displayName, conv.name, parteUsuario(chatCanon))
+                 else:
+                   nomeParaMostrar(resolverNomeContatoMsg(e, chatCanon, pushname))
+  let previa = formatarNotificacaoMsg(chatCanon, mi, e.meusIds)
+  var avisar = true
+  if acumulada:   # a que foi enviada agora avisa normalmente, mesmo com a fila ainda chegando
+    if e.avisosOffline >= 3:
+      avisar = false
+      inc e.msgsOfflineSuprimidas
+    else:
+      inc e.avisosOffline
+  if avisar:
+    enviarEvento(EV_NOVA, limpar(chatCanon) & SEP_CAMPO & (if grp: "1" else: "0") & SEP_CAMPO &
+                          limpar(nomeExib) & SEP_CAMPO & limpar(if previa.len > 0: previa else: mi.texto))
+  if chatCanon != e.chatId:
+    e.chatsNotifSuprimidas[chatCanon] = int(conv.unreadCount)
+
+proc tratarMensagemNeonize(e: var Estado, payload: string) =
+  let nm = decodificarNeonizeMessage(payload)
+  let src = nm.info.source
+  let acumulada = anotarAcumulada(e, nm.info.timestamp)
+  registrarAltJid(e, src.sender, src.senderAlt)
+  registrarAltJid(e, src.chat, src.recipientAlt)
+
+  let chatCanon = chatOfMessage(e, src)
   let doRobo = not src.isFromMe and ehRoboWhatsApp(jidParaString(src.sender))
 
   if chatCanon == "status@broadcast":
@@ -77,15 +233,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   let senderCanon = if rawSenderCanon.endsWith("@lid") and e.lidFone.hasKey(rawSenderCanon):
                       normalizarJid(e.lidFone[rawSenderCanon])
                     else: rawSenderCanon
-  if nm.info.verifiedName.len > 0 and not src.isFromMe:
-    registrarNomeComercial(senderCanon, nm.info.verifiedName)
-    if not ehGrupo(chatCanon) and chatCanon != senderCanon:
-      registrarNomeComercial(chatCanon, nm.info.verifiedName)
-  let pushLimpo = nm.info.pushname.strip()
-  if pushLimpo.len > 0 and not src.isFromMe:
-    var perfilNovo = aprenderPerfil(e, senderCanon, pushLimpo)
-    if rawSenderCanon != senderCanon and aprenderPerfil(e, rawSenderCanon, pushLimpo): perfilNovo = true
-    if perfilNovo: agendarPerfisNaTela(e)     # perfil que chegou agora: participantes e conversa aberta
+  learnSenderNames(e, nm, chatCanon, rawSenderCanon, senderCanon)
 
   if nm.msg.kind == "agendada":            # só aparece na hora marcada, quando a chave chega
     if not src.isFromMe: guardarAgendadaTrancada(e, nm.msg.targetId, payload)
@@ -93,25 +241,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
 
   # Protocolo: revogação / edição
   if nm.msg.kind == "protocol_revoke" and nm.msg.targetId.len > 0:
-    let emCache = carregarCacheChat(chatCanon)
-    var novo: seq[MsgInfo]
-    var alterou = false
-    for m in emCache:
-      var mm = m
-      if mm.id == nm.msg.targetId:
-        mm.texto = TXT_APAGADA
-        mm.ehAudio = false
-        mm.duracao = 0
-        alterou = true
-      novo.add mm
-    if alterou:
-      gravarEAvisar(e, chatCanon, emCache, novo)
-      if novo.len > 0:
-        let ult = novo[^1]
-        let ultAutor = if (not ult.euMesmo) and ehGrupo(chatCanon): ult.remetente else: ""
-        e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
-                                    ult.euMesmo, ult.ack, ult.t, ultAutor, "", ult.duracao)
-      if e.modo == mConectado: marcarChatsDirty(e)
+    applyDeletedForAll(e, chatCanon, nm.msg.targetId)
     return
 
   if nm.msg.kind == "protocol_edit" and nm.msg.targetId.len > 0 and nm.msg.text.len > 0:
@@ -120,12 +250,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
 
   # Mensagens temporárias da conversa individual: o aviso de mudança e o prazo que vem em cada mensagem
   if not ehGrupo(chatCanon):
-    let tsMsg = if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix()
-    if nm.msg.ehTemporarias:
-      registrarTemporarias(e, chatCanon, nm.msg.temporariasSeg,
-                           (if nm.msg.temporariasTs > 0: nm.msg.temporariasTs else: tsMsg))
-    elif nm.msg.ctx.expiracao > 0'u32:
-      registrarTemporarias(e, chatCanon, int64(nm.msg.ctx.expiracao), tsMsg)
+    noteDisappearingTimer(e, chatCanon, nm)
 
   # Fixação de mensagem feita no celular ou por outro participante
   if nm.msg.kind == "pin":
@@ -136,37 +261,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
 
   # Reação recebida ao vivo
   if nm.msg.kind == "reaction" and nm.msg.targetId.len > 0:
-    let emCache = carregarCacheChat(chatCanon)
-    var novo: seq[MsgInfo]
-    var novaReac = ""
-    var alterou = false
-    for m in emCache:
-      var mm = m
-      if mm.id == nm.msg.targetId:
-        var lista = parsearReacoesMsg(mm.reacoes)
-        if src.isFromMe:
-          novaReac = alternarReacaoMsg(mm.reacoes, nm.msg.text).nova
-        else:
-          let emj = nm.msg.text.strip()
-          if emj.len > 0:
-            var achou = false
-            for r in lista.mitems:
-              if r.emoji == emj:
-                inc r.count
-                achou = true
-                break
-            if not achou:
-              lista.add ReacaoMsg(emoji: emj, count: 1, porMim: false)
-          novaReac = serializarReacoesMsg(lista)
-        mm.reacoes = novaReac
-        alterou = true
-      novo.add mm
-    if alterou:
-      try: atualizarReacaoMsgBanco(chatCanon, nm.msg.targetId, novaReac)
-      except Exception: discard
-      if chatCanon == chatEmMemoria: msgsEmMemoria = novo
-      if chatCanon == e.chatId:
-        enviarEvento(EV_REACAO_MSG, chatCanon & SEP_CAMPO & nm.msg.targetId & SEP_CAMPO & novaReac)
+    applyReaction(e, chatCanon, nm)
     return
 
   if nm.msg.kind == "poll_vote":
@@ -192,83 +287,12 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
         aplicarEdicaoLocal(e, chatCanon, ult.id, mi.texto)
         return
 
-  # Conversa fechada e mensagem inédita: grava só ela (UPSERT), sem ler/decifrar a conversa inteira.
-  var rapido = false
-  if chatCanon != chatEmMemoria and chatCanon != e.chatId and mi.id.len > 0 and
-     mi.tipo != "call_log" and mi.id notin apagadasParaMim:
-    try:
-      if not msgIdExiste(mi.id):
-        gravarMsgsAlteradas(chatCanon, @[mi])
-        rapido = true
-    except Exception: rapido = false
-  var emCache, consolidadas: seq[MsgInfo]
-  if not rapido:
-    emCache = carregarCacheChat(chatCanon)
-    consolidadas = mesclarMensagens(emCache, @[mi])
-    discard gravarMesclado(chatCanon, emCache, consolidadas)
-  if not src.isFromMe and senderCanon.len > 0:
-    e.msgRemetentes[mi.id] = senderCanon
-  if nm.rawE2E.len > 0:
-    try:
-      registrarMidiaProtos(@[RegMidiaProto(msgId: mi.id, chatId: chatCanon,
-                                           mime: nm.msg.mimetype, proto: nm.rawE2E)])
-    except Exception: discard
-  if chatCanon == e.chatId:
-    e.emitirMsgsPendente = false
-    var pos = -1
-    if consolidadas.len == emCache.len + 1:          # só entrou esta: a tela recebe o trecho final
-      for i in countdown(consolidadas.high, 0):
-        if consolidadas[i].id == mi.id:
-          pos = i
-          break
-    if pos > 0: emitirCaudaMsgsParaGui(chatCanon, consolidadas, pos - 1)
-    else: emitirListaMsgsParaGui(chatCanon, consolidadas)
-    if not mi.euMesmo and e.modo == mConectado:
-      enviarReciboLeituraChat(e, chatCanon, @[mi.id], played = false)
-  if e.modo == mConectado and chatCanon notin histAutoPedido and
-     (if rapido: contarMsgsChat(chatCanon) <= 5 else: emCache.len < 5) and
-     mi.id.len > 0 and not mi.id.startsWith("sint:") and mi.t > 0:
-    histAutoPedido.incl chatCanon
-    discard solicitarHistoricoChat(e, chatCanon, mi.id, mi.euMesmo, mi.t, 100)
-
-  var conv = if e.chatsHist.hasKey(chatCanon): e.chatsHist[chatCanon] else: PbConversation(id: chatCanon)
-  if uint64(mi.t) >= conv.lastMsgTimestamp:
-    conv.lastMsgTimestamp = uint64(mi.t)
-    conv.conversationTimestamp = max(conv.conversationTimestamp, uint64(mi.t))
-  if mi.euMesmo:
-    conv.unreadCount = 0'u32
-    conv.markedAsUnread = false
-  elif chatCanon != e.chatId:
-    inc conv.unreadCount
-  e.chatsHist[chatCanon] = conv
-  let grp = ehGrupo(chatCanon)
-  e.ultimasHist[chatCanon] = (limpar(limparMencoesNoTexto(mi.texto, nomesJidsGlobal, e.meusIds)),
-                              mi.euMesmo, mi.ack, mi.t,
-                              (if (not mi.euMesmo) and grp: mi.remetente else: ""),
-                              (if mi.euMesmo: "" else: senderCanon), mi.duracao)
-
-  if not mi.euMesmo and silencioEf(e, chatCanon) == 0 and not arquivadaEf(e, chatCanon):
-    let nomeExib = if grp:
-                     let gName = if e.gruposMeta.hasKey(chatCanon): e.gruposMeta[chatCanon].name else: ""
-                     primeiroNaoVazio(gName, conv.displayName, conv.name, parteUsuario(chatCanon))
-                   else:
-                     nomeParaMostrar(resolverNomeContatoMsg(e, chatCanon, nm.info.pushname))
-    let previa = formatarNotificacaoMsg(chatCanon, mi, e.meusIds)
-    var avisar = true
-    if acumulada:   # a que foi enviada agora avisa normalmente, mesmo com a fila ainda chegando
-      if e.avisosOffline >= 3:
-        avisar = false
-        inc e.msgsOfflineSuprimidas
-      else:
-        inc e.avisosOffline
-    if avisar:
-      enviarEvento(EV_NOVA, limpar(chatCanon) & SEP_CAMPO & (if grp: "1" else: "0") & SEP_CAMPO &
-                            limpar(nomeExib) & SEP_CAMPO & limpar(if previa.len > 0: previa else: mi.texto))
-    if chatCanon != e.chatId:
-      e.chatsNotifSuprimidas[chatCanon] = int(conv.unreadCount)
+  storeIncoming(e, chatCanon, senderCanon, nm, mi)
+  updateChatEntry(e, chatCanon, senderCanon, mi)
+  notifyIncoming(e, chatCanon, nm.info.pushname, mi, acumulada)
   # Transcrição automática (Configurações, aba Transcrições): a tela decide se transcreve. Só a que chegou agora;
   # as acumuladas enquanto o app estava fechado não, para não encher a fila de transcrição de uma vez.
   if not mi.euMesmo and not acumulada and mi.tipo == "ptt" and mi.id.len > 0 and not mi.id.startsWith("sint:"):
-    enviarEvento(EV_VOZ_RECEBIDA, mi.id & SEP_CAMPO & limpar(chatCanon) & SEP_CAMPO & (if grp: "1" else: "0"))
+    enviarEvento(EV_VOZ_RECEBIDA, mi.id & SEP_CAMPO & limpar(chatCanon) & SEP_CAMPO & (if ehGrupo(chatCanon): "1" else: "0"))
   if e.modo == mConectado and not e.syncPrimeira:
     marcarChatsDirty(e)

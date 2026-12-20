@@ -16,6 +16,11 @@ proc usuarioDeNo(n: JsonNode): string =
 
 proc normalizarJid(id: string): string = normalizarJidContato(id)
 
+proc knownChatId(e: Estado, jid: string): string =
+  ## Id of the chat or person: an @lid becomes the phone number when it is known.
+  result = normalizarJid(jid)
+  if result.endsWith("@lid") and e.lidFone.hasKey(result): result = normalizarJid(e.lidFone[result])
+
 # Nome verificado de contas comerciais (ex.: "Amazon Brasil"), como o WhatsApp oficial mostra
 # quando o número não está salvo. Vem nas mensagens (VerifiedName) e no histórico (verifiedBizName).
 var

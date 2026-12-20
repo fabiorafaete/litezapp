@@ -15,93 +15,65 @@ proc idNaLista(e: Estado, rawId, pnJid: string): string =
     elif pnJid.len > 0: result = normalizarJid(pnJid)
   if result.endsWith("@broadcast") or result.endsWith("@newsletter"): result = ""
 
-proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[ChatInfo] =
-  ## Monta a lista de conversas (individuais, grupos e comunidades) a partir de Neonize + histórico local,
-  ## preservando os metadados da interface original e ordenando da mais recente para a mais antiga.
-  if exigirRodando and not goRodando:
-    ok = false
-    return
-  ok = true
-  e.srvArquivadas.clear()
-  e.srvSilencio.clear()
-  e.srvFixadas.clear()
-  e.srvGrupo.clear()
-  e.srvCom.clear()
-  e.comOculta.clear()
-  e.comNomePai.clear()
-  e.comAnuncio.clear()
+proc zerarNaoLidasSeEnviei(e: Estado, ci: var ChatInfo) =
+  ## A última mensagem é minha: ao enviar, o WhatsApp marca a conversa como lida.
+  ## Se foi marcada como não lida de propósito, fica 1.
+  if not ci.ultimaDeMim: return
+  if e.chatsHist.hasKey(ci.id) and e.chatsHist[ci.id].markedAsUnread:
+    if ci.naoLidas == 0: ci.naoLidas = 1
+  else:
+    ci.naoLidas = 0
 
-  discard meuUsuarioWpp(e)
-  var adicionados = initHashSet[string]()
-  # Conversas individuais só entram na lista com histórico real (como no WhatsApp oficial).
-  # Contatos da agenda e participantes de grupo sem conversa ficam na pesquisa e em "Nova conversa".
-  var comMensagens = initHashSet[string]()
-  var idsLocais: seq[string]
-  try: idsLocais = idsChatsLocais()
-  except Exception: discard
-  for rawLocal in idsLocais:
-    let n = normalizarJid(rawLocal)
-    comMensagens.incl n
-    if n.endsWith("@lid") and e.lidFone.hasKey(n): comMensagens.incl normalizarJid(e.lidFone[n])
-
-  proc zerarNaoLidasSeEnviei(e: Estado, ci: var ChatInfo) =
-    ## A última mensagem é minha: ao enviar, o WhatsApp marca a conversa como lida.
-    ## Se foi marcada como não lida de propósito, fica 1.
-    if not ci.ultimaDeMim: return
-    if e.chatsHist.hasKey(ci.id) and e.chatsHist[ci.id].markedAsUnread:
-      if ci.naoLidas == 0: ci.naoLidas = 1
+proc preencherUltimaChat(e: Estado, ci: var ChatInfo, aliases: seq[string] = @[]) =
+  let grp = ehGrupo(ci.id)
+  var achouUlt = false
+  var u: tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string, duracao: int]
+  if e.ultimasHist.hasKey(ci.id):
+    u = e.ultimasHist[ci.id]
+    achouUlt = true
+  else:
+    for al in aliases:
+      if e.ultimasHist.hasKey(al):
+        u = e.ultimasHist[al]
+        achouUlt = true
+        break
+  if achouUlt:
+    ci.ultimaMsg = limpar(limparMencoesNoTexto(u.texto, nomesJidsGlobal, e.meusIds))
+    ci.ultimaDeMim = u.euMesmo
+    ci.ultimoAck = u.ack
+    ci.ultimaDuracao = u.duracao
+    if (not u.euMesmo) and grp:
+      ci.ultimoAutor = if u.senderJid.len > 0: resolverNomeContatoMsg(e, u.senderJid, u.autor)
+                       else: u.autor
     else:
-      ci.naoLidas = 0
-
-  proc preencherUltimaChat(e: Estado, ci: var ChatInfo, aliases: seq[string] = @[]) =
-    let grp = ehGrupo(ci.id)
-    var achouUlt = false
-    var u: tuple[texto: string, euMesmo: bool, ack: int, t: int64, autor: string, senderJid: string, duracao: int]
-    if e.ultimasHist.hasKey(ci.id):
-      u = e.ultimasHist[ci.id]
-      achouUlt = true
-    else:
-      for al in aliases:
-        if e.ultimasHist.hasKey(al):
-          u = e.ultimasHist[al]
-          achouUlt = true
-          break
-    if achouUlt:
-      ci.ultimaMsg = limpar(limparMencoesNoTexto(u.texto, nomesJidsGlobal, e.meusIds))
-      ci.ultimaDeMim = u.euMesmo
-      ci.ultimoAck = u.ack
-      ci.ultimaDuracao = u.duracao
-      if (not u.euMesmo) and grp:
-        ci.ultimoAutor = if u.senderJid.len > 0: resolverNomeContatoMsg(e, u.senderJid, u.autor)
-                         else: u.autor
-      else:
+      ci.ultimoAutor = ""
+    if u.t > ci.t: ci.t = u.t
+    zerarNaoLidasSeEnviei(e, ci)
+  else:
+    try:
+      var rec = carregarMsgsRecentes(ci.id, 1)
+      if rec.len == 0:
+        for al in aliases:
+          rec = carregarMsgsRecentes(al, 1)
+          if rec.len > 0: break
+      if rec.len > 0:
+        let m = rec[^1]
+        ci.ultimaMsg = limpar(limparMencoesNoTexto(m.texto, nomesJidsGlobal, e.meusIds))
+        ci.ultimaDeMim = m.euMesmo
+        ci.ultimoAck = m.ack
+        ci.ultimaDuracao = m.duracao
         ci.ultimoAutor = ""
-      if u.t > ci.t: ci.t = u.t
-      zerarNaoLidasSeEnviei(e, ci)
-    else:
-      try:
-        var rec = carregarMsgsRecentes(ci.id, 1)
-        if rec.len == 0:
-          for al in aliases:
-            rec = carregarMsgsRecentes(al, 1)
-            if rec.len > 0: break
-        if rec.len > 0:
-          let m = rec[^1]
-          ci.ultimaMsg = limpar(limparMencoesNoTexto(m.texto, nomesJidsGlobal, e.meusIds))
-          ci.ultimaDeMim = m.euMesmo
-          ci.ultimoAck = m.ack
-          ci.ultimaDuracao = m.duracao
-          ci.ultimoAutor = ""
-          if (not m.euMesmo) and grp:
-            # Nome de agora pelo jid (o gravado pode ter vindo do histórico antes do perfil chegar).
-            let agora = if m.remJid.len > 0: resolverNomeContatoMsg(e, m.remJid, lerNome(m.remetente).perfil)
-                        else: ""
-            ci.ultimoAutor = if agora.len > 0 and agora != NOME_LID_DESCONHECIDO: agora else: m.remetente
-          if m.t > ci.t: ci.t = m.t
-          zerarNaoLidasSeEnviei(e, ci)
-      except Exception: discard
+        if (not m.euMesmo) and grp:
+          # Nome de agora pelo jid (o gravado pode ter vindo do histórico antes do perfil chegar).
+          let agora = if m.remJid.len > 0: resolverNomeContatoMsg(e, m.remJid, lerNome(m.remetente).perfil)
+                      else: ""
+          ci.ultimoAutor = if agora.len > 0 and agora != NOME_LID_DESCONHECIDO: agora else: m.remetente
+        if m.t > ci.t: ci.t = m.t
+        zerarNaoLidasSeEnviei(e, ci)
+    except Exception: discard
 
-  # 0) Pré-popula grupos e comunidades (grupos-pai em comOculta + nome em comNomePai antes dos subgrupos)
+proc indexGroups(e: var Estado) =
+  ## Groups and communities: parent groups go to comOculta, with the name in comNomePai, before their subgroups.
   for gId, g in e.gruposMeta:
     if not ehGrupo(gId): continue
     if g.isParent:
@@ -144,22 +116,21 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
     if not e.srvGrupo.hasKey(idCanon):
       e.srvGrupo[idCanon] = "2"   # ainda sem os dados do grupo: participa, sem Adicionar membros
 
-  # 0.5) Consolida @lid -> @c.us conhecidos em e.lidFone para não duplicar nem perder prévia/nome
-  var chatsCons = initTable[string, PbConversation]()
-  var aliasesPorChat = initTable[string, seq[string]]()
+proc mergeAliases(e: Estado, chats: var Table[string, PbConversation], aliases: var Table[string, seq[string]]) =
+  ## Joins the @lid and the phone number of the same person, so the chat does not repeat or lose its name.
   for rawId, c in e.chatsHist:
     let rawNorm = normalizarJid(rawId)
     let idCanon = idNaLista(e, rawId, c.pnJid)
     if idCanon.len == 0: continue
     if rawNorm != idCanon:
-      if not aliasesPorChat.hasKey(idCanon): aliasesPorChat[idCanon] = @[rawNorm]
-      elif rawNorm notin aliasesPorChat[idCanon]: aliasesPorChat[idCanon].add rawNorm
-    if not chatsCons.hasKey(idCanon):
+      if not aliases.hasKey(idCanon): aliases[idCanon] = @[rawNorm]
+      elif rawNorm notin aliases[idCanon]: aliases[idCanon].add rawNorm
+    if not chats.hasKey(idCanon):
       var copia = c
       copia.id = idCanon
-      chatsCons[idCanon] = copia
+      chats[idCanon] = copia
     else:
-      var prev = chatsCons[idCanon]
+      var prev = chats[idCanon]
       if c.lastMsgTimestamp > prev.lastMsgTimestamp: prev.lastMsgTimestamp = c.lastMsgTimestamp
       if c.conversationTimestamp > prev.conversationTimestamp: prev.conversationTimestamp = c.conversationTimestamp
       if c.unreadCount > prev.unreadCount: prev.unreadCount = c.unreadCount
@@ -173,7 +144,41 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       if c.isDefaultSubgroup: prev.isDefaultSubgroup = true
       if prev.parentGroupId.len == 0: prev.parentGroupId = c.parentGroupId
       if c.locked: prev.locked = true
-      chatsCons[idCanon] = prev
+      chats[idCanon] = prev
+
+proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[ChatInfo] =
+  ## Monta a lista de conversas (individuais, grupos e comunidades) a partir de Neonize + histórico local,
+  ## preservando os metadados da interface original e ordenando da mais recente para a mais antiga.
+  if exigirRodando and not goRodando:
+    ok = false
+    return
+  ok = true
+  e.srvArquivadas.clear()
+  e.srvSilencio.clear()
+  e.srvFixadas.clear()
+  e.srvGrupo.clear()
+  e.srvCom.clear()
+  e.comOculta.clear()
+  e.comNomePai.clear()
+  e.comAnuncio.clear()
+
+  discard meuUsuarioWpp(e)
+  var adicionados = initHashSet[string]()
+  # Conversas individuais só entram na lista com histórico real (como no WhatsApp oficial).
+  # Contatos da agenda e participantes de grupo sem conversa ficam na pesquisa e em "Nova conversa".
+  var comMensagens = initHashSet[string]()
+  var idsLocais: seq[string]
+  try: idsLocais = idsChatsLocais()
+  except Exception: discard
+  for rawLocal in idsLocais:
+    let n = normalizarJid(rawLocal)
+    comMensagens.incl n
+    if n.endsWith("@lid") and e.lidFone.hasKey(n): comMensagens.incl normalizarJid(e.lidFone[n])
+
+  indexGroups(e)
+  var chatsCons = initTable[string, PbConversation]()
+  var aliasesPorChat = initTable[string, seq[string]]()
+  mergeAliases(e, chatsCons, aliasesPorChat)
 
   # 1) Conversas recebidas via HistorySyncEv, grupos da Neonize ou movimentadas ao vivo
   for idCanon, c in chatsCons:
