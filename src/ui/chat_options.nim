@@ -1,0 +1,72 @@
+## "More options" of the open chat, and searching inside it.
+
+import winim/lean
+import std/strutils
+import acessibilidade, wppapi, convmenu, convregras, dadosgrupo, gruporegras, grupoacoes, i18n
+import channel_screen, channels_tab, chat_contact, chat_list_menu, chat_windows, contact_info, open_chat_state
+
+proc pesquisarNaConversa() =
+  ## "Pesquisar" do Mais opções: procura o texto nas mensagens guardadas desta conversa, da mais nova para a
+  ## mais antiga (no thread do WPP: a tela não trava). Repetir com o mesmo texto procura a anterior.
+  if chatAbertoId.len == 0: return
+  var termo = ""
+  if not pedirTextoCurto(hwndPai, t("Pesquisar na conversa", "Search in chat", "Buscar en el chat"),
+                         t("Texto a procurar (repita com o mesmo texto para achar a anterior)", "Text to find (repeat the same text to find the previous one)", "Texto a buscar (repite el mismo texto para encontrar el anterior)"), buscaConvTermo, 200, termo):
+    return
+  if termo.len == 0:
+    falar(t("Digite o texto a procurar.", "Type the text to find.", "Escribe el texto a buscar."))
+    return
+  if termo != buscaConvTermo: buscaConvUltimoId = ""
+  buscaConvTermo = termo
+  falar(t("Pesquisando.", "Searching.", "Buscando."))
+  enviarComando(CMD_BUSCAR_NA_CONVERSA, chatAbertoId & SEP_CAMPO & termo & SEP_CAMPO & buscaConvUltimoId)
+
+proc abrirMaisOpcoesConversa*(foco: HWND = 0) =
+  ## Botão "Mais opções" (⋮) no canto direito do cabeçalho: Enter, Espaço, clique ou Alt+M de qualquer ponto
+  ## da conversa. Esc fecha o menu e devolve o foco a `foco` (ou ao botão).
+  if chatAbertoId.endsWith("@newsletter"):
+    # Canal: os dados e as opções (notificações, deixar de seguir, copiar o link, atualizar).
+    let k = canalPorId(chatAbertoId)
+    if k >= 0: menuDoCanal(k, if foco != 0: 0.HWND else: hwndBtnMaisOpcoes)
+    return
+  let (ok, info, idx, propria) = conversaAberta()
+  if not ok: return
+  # Conversa individual: só a temporária em vigor (marcada no submenu, como no grupo)
+  let g = if info.grupo: grupoPerfilDe(info) else: GrupoPerfilUI(temporaria: infoContato(info.id).temporaria)
+  var duracao = dsNenhuma
+  var temporaria = dtNenhuma
+  let acao = escolherAcaoMaisOpcoes(hwndPai, hwndBtnMaisOpcoes, info, propria, g, duracao, temporaria)
+  let volta = focoDeVolta(foco, hwndBtnMaisOpcoes)
+  var texto = ""
+  case acao
+  of amoAdicionarMembros: adicionarMembrosAoGrupo(info)
+  of amoEditarNome:
+    if pedirTextoCurto(hwndPai, t("Editar nome", "Edit name", "Editar nombre"), t("Nome do grupo", "Group name", "Nombre del grupo"), g.nome, LIMITE_NOME_GRUPO, texto):
+      salvarNomeGrupo(info.id, texto)
+  of amoEditarDescricao:
+    if podeEditarDescricaoAgora(g) and pedirTextoCurto(hwndPai, t("Editar descrição", "Edit description", "Editar descripción"), t("Descrição do grupo", "Group description", "Descripción del grupo"), g.descricao,
+                                                       LIMITE_DESCRICAO_GRUPO, texto, multilinha = true):
+      salvarDescricaoGrupo(info.id, texto)
+  of amoTemporarias: definirMensagensTemporarias(info.id, temporaria)
+  of amoPermissoes:
+    var perm = g.permissoes
+    let antes = perm
+    if editarPermissoesGrupo(hwndPai, perm): salvarPermissoesGrupo(info.id, antes, perm)
+  of amoSairGrupo: discard executarAcaoConversa(hwndPai, acSairGrupo, info, dsNenhuma, false)
+  of amoAdicionarContato: abrirAdicionarContato(info, idx)
+  of amoSilenciar:
+    aplicarEfeitoConv(info, executarAcaoConversa(hwndPai, acSilenciar, info, duracao, false))
+  of amoLimparConversa:
+    var apagarMidias = false
+    if perguntarLimpar(hwndPai, nomeDaConversa(info), apagarMidias):
+      discard executarAcaoConversa(hwndPai, acLimparConversa, info, dsNenhuma, apagarMidias)
+  of amoBloquear: discard executarAcaoConversa(hwndPai, acBloquear, info, dsNenhuma, false)
+  of amoTranscreverSozinha: discard executarAcaoConversa(hwndPai, acTranscreverSozinha, info, dsNenhuma, false)
+  of amoDenunciar: denunciarGrupo(info.id)
+  of amoPesquisar: pesquisarNaConversa()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem
+  of amoExportar:
+    falar(t("Exportando a conversa para a pasta Downloads.", "Exporting the chat to the Downloads folder.", "Exportando el chat a la carpeta Downloads."))
+    enviarComando(CMD_EXPORTAR_CONVERSA, info.id & SEP_CAMPO & nomeDaConversa(info))
+  of amoMidia, amoAdicionarComunidade: executarMaisOpcoesPendente(acao)
+  of amoNenhuma: discard
+  discard SetFocus(volta)

@@ -4,7 +4,7 @@
 ## botões de Opções (avisos, sair e, para admin, editar, convidar e adicionar grupos). Enter num grupo de que participa abre a conversa; num grupo
 ## para participar, pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
 ## A tela acompanha o servidor: o grupo em que você entrou passa de parte sozinho, sem fechar.
-## Só monta e mostra: o que cada ação faz fica em AcoesComunidade (chatview_groups.inc).
+## Só monta e mostra: o que cada ação faz fica em AcoesComunidade (group_creation.nim).
 import winim/lean
 import acessibilidade, comunidaderegras, gruporegras, dadoscontato, dadosgrupo, i18n
 

@@ -1,7 +1,7 @@
 ## Player of the link video inside the conversation (WebView2, the Edge of Windows), a single isolated instance.
 ##
 ## The rules (addresses, network filters, flags, scripts) are in core/regras_player.nim and the conversation side
-## (button, shortcuts, labels) in chatview_videoweb.inc. The parts of the player are in webvideo_*.nim.
+## (button, shortcuts, labels) in link_video_player.nim. The parts of the player are in webvideo_*.nim.
 ##   - Nothing exists before iniciarVideoWeb; pararVideoWeb destroys everything and the Edge process ends.
 ##   - No video on disk: InPrivate profile in a folder of its own, deleted on closing; downloads are cancelled.
 ##   - The player gets no focus and no keys: the panel is disabled and the keyboard stays in the conversation.

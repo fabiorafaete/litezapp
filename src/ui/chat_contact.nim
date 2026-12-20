@@ -1,0 +1,95 @@
+## Contact or group behind a chat: name, digits, saving the contact and adding members.
+
+import winim/lean
+import std/[strutils, tables]
+import acessibilidade, wppapi, convregras, mencoes, contatos, novaconversa, gruporegras, novogrupo, chat_list,
+  saved_contacts, i18n
+import chat_access, chat_list_state, chat_list_view, chat_windows, group_state, open_chat_state
+
+type ConversaAberta = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
+
+proc salvoNaAgenda(id: string): int8 =
+  ## 1 = salvo, 0 = não salvo, -1 = agenda ainda não sincronizada (convregras usa a heurística do nome).
+  if savedNames.len == 0: -1'i8
+  elif findName(savedNames, id).len > 0: 1'i8
+  else: 0'i8
+
+proc infoDaConversa*(idx: int): ConversaInfo =
+  ## Estado da conversa na posição `idx` de chats, lido só da memória da tela (sem rede).
+  var totalFix = 0
+  for c in chats:
+    if c.pinned: inc totalFix
+  let c = chats[idx]
+  ConversaInfo(id: c.id, nome: c.name, grupo: c.isGroup, arquivada: c.archived, silenciadaAte: c.mutedUntil,
+               fixada: c.pinned, totalFixadas: totalFix, grupoFlags: c.groupFlags,
+               salvoAgenda: salvoNaAgenda(c.id), trancada: c.locked)
+
+proc conversaAberta*(): ConversaAberta =
+  ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chats, ou -1 (contato sem conversa na
+  ## lista). ok = false (e aviso falado) quando não há conversa aberta.
+  if chatAbertoId.len == 0:
+    falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
+    return
+  result.ok = true
+  result.idx = chats.find(chatAbertoId)
+  result.info = if result.idx >= 0: infoDaConversa(result.idx)
+                else: ConversaInfo(id: chatAbertoId, nome: chatAbertoNome, grupo: ehGrupoId(chatAbertoId),
+                                   salvoAgenda: salvoNaAgenda(chatAbertoId))
+  result.propria = chatAbertoProprio or ehConversaPropria(chatAbertoId)
+
+proc digitosDaConversa*(id, nome: string, idx: int): string =
+  ## Telefone (só dígitos, com DDI) de uma conversa 1:1: do id, do cache da lista, do mapa @lid ou do nome.
+  result = digitosTelefone(id)
+  if result.len < 8 and idx >= 0 and idx < chats.len and chats[idx].phone.len >= 8:
+    result = chats[idx].phone
+  if result.len < 8:
+    result = lidPhones.getOrDefault(normalizarJidContato(id))
+  if result.len < 8 and pareceTelefone(nome):
+    let nv = normalizarNumeroContato(nome)
+    if nv.ok and nv.digitos.len >= 8: result = nv.digitos
+  if result.len < 8: result = ""
+
+proc nomePerfilDaConversa*(info: ConversaInfo): string =
+  ## Nome público (do perfil) de quem não está salvo, sem "~"; vazio se só houver o número.
+  # Os mapas guardam "Ana", "~Ana" ou já "+55 11 99999-0000 ~Ana" (membro de grupo): perfilDoNome lê todos.
+  for nome in [info.nome, findName(knownNames, info.id),
+               findName(mapaNomesChatAberto, info.id)]:
+    result = perfilDoNome(nome)
+    if result.len > 0: return
+
+proc abrirAdicionarContato*(info: ConversaInfo, idx: int, nome = "", numero = "") =
+  ## "Adicionar aos contatos": mesmo diálogo de Nova conversa, direto em "Novo contato", já com número e nome.
+  ## `nome` e `numero` (contato recebido numa mensagem) valem no lugar dos da conversa.
+  let numDig = digitosDaConversa(info.id, info.nome, idx)
+  let numIni = if numero.len > 0: numero
+               elif numDig.len >= 8: "+" & numDig
+               else: ""
+  abrirNovaConversaDialogo(
+    hwndPai, hFonteChat, addressBook, nil,
+    proc (idAnt, jid, nomeCompleto: string) =
+      salvarContatoLocalUi(idAnt, jid, nomeCompleto)
+      let chAlvo = chaveCanonicaContato(jid)
+      for c in chats.mitems:
+        if c.id == jid or c.id == info.id or (chAlvo.len > 0 and chaveCanonicaContato(c.id) == chAlvo):
+          c.name = nomeCompleto
+          c.searchName = normalizarBusca(nomeCompleto)
+      atualizarConversasComMeusContatos(),
+    nil,
+    ddiPadrao = ddiPadraoDeIds(meusContatos),
+    diretoNovoContato = true,
+    numeroInicialDireto = numIni,
+    nomePerfilDireto = (if nome.len > 0: nome else: nomePerfilDaConversa(info))
+  )
+
+proc adicionarMembrosAoGrupo*(info: ConversaInfo) =
+  ## Escolhe contatos (pesquisa e marcação, o mesmo seletor do Novo grupo) e pede ao servidor para adicioná-los.
+  var itens: seq[ItemMarcavel]
+  for c in chats:
+    if c.id.endsWith("@c.us"):
+      let numero = c.id.split('@')[0]
+      itens.add itemMarcavel(numero, c.name, numero)
+  if itens.len == 0:
+    falar(t("Nenhum contato disponível.", "No contact available.", "Ningún contacto disponible."))
+    return
+  adicionarMembros(info, escolherVarios(hwndPai, t("Adicionar membros a ", "Add members to ", "Añadir miembros a ") & info.nome, t("Contatos", "Contacts", "Contactos"), t("Adicionar", "Add", "Añadir"),
+                                        itens, erroMembrosNovoGrupo))

@@ -1,5 +1,5 @@
 ## Rules for link videos played inside a chat. They depend on no window: ui/videoweb.nim (WebView2) and
-## ui/chatview_videoweb.inc draw them, and core/titulosvideo.nim asks the network for the title.
+## ui/link_video_rows.nim and ui/link_video_player.nim draw them, and core/titulosvideo.nim asks the network for the title.
 ## This module gathers the video_ modules for who needs several.
 
 import video_filter, video_links, video_pages, video_scripts, video_titles

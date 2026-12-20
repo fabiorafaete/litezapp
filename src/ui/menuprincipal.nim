@@ -4,7 +4,7 @@
 ##   A&juda:          Atalhos (F1), Verificar atualizações
 import winim/lean
 import winutil
-import chatview, configuracoes, atalhos
+import chat_commands, chat_list_open, configuracoes, atalhos
 import atualizadorapp
 import i18n
 

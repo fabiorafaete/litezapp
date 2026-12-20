@@ -1,7 +1,7 @@
 ## Reactions to message events that do not depend on the screen being shown: a new message arrived
 ## (sound, speech or Windows notification) and an audio file finished downloading (playback).
 import std/strutils
-import acessibilidade, chatview, segundoplano, sons, config, audio, wppapi, i18n
+import acessibilidade, chat_access, media_playback, media_state, open_chat_state, voice_playback, voice_transcripts, segundoplano, sons, config, audio, wppapi, i18n
 
 proc notifyNewMessage*(s: string, windowInUse: bool) =
   # chatId, grupo (1/0), nome da conversa, "remetente: texto"
