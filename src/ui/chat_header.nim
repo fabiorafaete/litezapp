@@ -91,6 +91,7 @@ proc refreshHeaderText*() =
   ## Só mexe no botão quando algo mudou: com o foco nele, cada troca é lida pelo leitor de tela.
   let texto = headerText()
   if getWinText(hwndBtnInfo) != texto: setWinText(hwndBtnInfo, escaparTecla(texto))   # "&" do nome é texto
+  refreshMessageLabel()
   let dica = headerHint()
   if dica != currentHeaderHint:
     currentHeaderHint = dica

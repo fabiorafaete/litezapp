@@ -60,7 +60,7 @@ proc applyChatTexts*() =
       let curto = if n >= trecho.len: trecho else: trecho[0 ..< n] & "..."
       setWinText(hwndLblMessage, t("Respondendo a ", "Replying to ", "Respondiendo a ") & escaparTecla(quem & ": " & curto))
     else:
-      setWinText(hwndLblMessage, messageFieldLabel())
+      refreshMessageLabel()
   if hwndBtnEmojis != 0: setWinText(hwndBtnEmojis, t("Emojis", "Emojis", "Emojis"))
   if hwndBtnAttach != 0: setWinText(hwndBtnAttach, t("Anexar", "Attach file", "Adjuntar"))
   if hwndBtnSend != 0: setWinText(hwndBtnSend, t("Enviar", "Send", "Enviar"))

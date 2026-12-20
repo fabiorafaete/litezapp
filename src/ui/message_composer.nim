@@ -61,7 +61,7 @@ proc sendText*() =
         leg = textoEnvio
         legendaUsada = true
       enviarComando(CMD_ANEXO, openChatId & SEP_CAMPO & grp & SEP_CAMPO & a.caminho &
-        SEP_CAMPO & a.categoria & SEP_CAMPO & leg)
+        SEP_CAMPO & a.categoria & SEP_CAMPO & leg & takeReply(""))
     limparFila()
     if lastLayoutW > 0: layoutChatScreen(lastLayoutW, lastLayoutH)
 
@@ -85,12 +85,6 @@ proc sendText*() =
       if mencoesCsv.len > 0: cmdPayload &= SEP_CAMPO & mencoesCsv
       enviarComando(CMD_ENVIAR, cmdPayload)
 
-  # Só voz ou arquivo: vão sem a citação, então o "Respondendo a..." não pode sobrar para a próxima mensagem.
-  if modoEnvio == meResponder:
-    leaveSendMode(false)
-    falar(t("Enviado sem citar a mensagem: só respostas de texto levam a citação.",
-            "Sent without quoting the message: only text replies carry the quote.",
-            "Enviado sin citar el mensaje: solo las respuestas de texto llevan la cita."), false)
   activeMentions.setLen(0)
   drafts.del(openChatId)
   draftMentions.del(openChatId)

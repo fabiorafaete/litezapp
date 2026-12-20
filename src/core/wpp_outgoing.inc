@@ -79,10 +79,11 @@ proc executarSaida(e: var Estado, s: Saida): ResEnvio =
     result = sendFile(e, payload, key, s.msgId, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
       finishOutgoing(e, key, r))
   else:
-    let f = campos(payload, 3)
+    let f = campos(payload, 5)       # chat, group, path and, in a reply, the quoted id and its chat
     if f.len < 3: return reGiveUp
+    let context = if f.len >= 4: replyContext(e, normalizarJid(f[0]), f[3], (if f.len >= 5: f[4] else: "")) else: ""
     let file = f[2]
-    result = sendVoice(e, f[0], file, key, s.msgId, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+    result = sendVoice(e, f[0], file, key, s.msgId, context, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
       # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
       if r == reEnviada:
         try: removeFile(file)

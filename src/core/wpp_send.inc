@@ -25,48 +25,57 @@ proc sendToChat(e: var Estado, chatNorm, msgBytes: string, messageId = ""): PbSe
 
 proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: string): ResEnvio {.gcsafe.}
 
+type Quoted = object
+  ## The message that a reply quotes: what goes to WhatsApp and what the chat shows.
+  text, participant, raw, author, kind: string
+  mine: bool
+
+proc findQuoted(e: var Estado, chatNorm, quotedId, originChat: string): Quoted =
+  ## originChat: replying privately, the group where the quoted message is.
+  if quotedId.len == 0: return
+  result.kind = "chat"
+  let quotedChat = if originChat.len > 0: normalizarJid(originChat) else: chatNorm
+  for m in carregarCacheChat(quotedChat):
+    if m.id != quotedId: continue
+    result.text = m.texto
+    result.mine = m.euMesmo
+    result.author = if m.euMesmo: "Você" else: m.remetente   # i18n-ok: stored in MsgInfo
+    if m.tipo.len > 0: result.kind = m.tipo
+    result.participant =
+      if m.euMesmo: (if e.meuUser.len > 0: e.meuUser & "@c.us" else: "")
+      elif ehGrupo(quotedChat):
+        (let r = e.msgRemetentes.getOrDefault(quotedId, ""); if r.len > 0: r else: m.remJid)
+      else: chatNorm
+    if not result.mine:
+      # Nome pelo jid de quem foi citado (salvo > telefone real), não pelo nome gravado, que em mensagem
+      # antiga pode ser o número mascarado ("+55∙∙∙∙∙∙∙∙92") ou só o nome público.
+      let byJid = if result.participant.len > 0: resolverNomeContatoMsg(e, result.participant, "") else: ""
+      result.author = if byJid.len > 0 and byJid != NOME_LID_DESCONHECIDO and "número oculto" notin byJid: byJid   # i18n-ok: compared with stored name
+                      else: nomeDoOculto(quotedChat, m.remetente)
+    break
+  # Mídia citada vai como a original (prévia, legenda, duração), como no celular.
+  try:
+    let mp = carregarMidiaProto(quotedId)
+    if mp.achou and mp.proto.len > 0: result.raw = mensagemParaCitacao(mp.proto)
+  except CatchableError: discard
+
+proc replyContext(e: var Estado, chatNorm, quotedId, originChat: string): string =
+  ## ContextInfo of a voice message or file that replies to a message; "" when it is not a reply.
+  if quotedId.len == 0: return
+  let q = findQuoted(e, chatNorm, quotedId, originChat)
+  quoteContext(quotedId, q.text, q.participant, (if originChat.len > 0: normalizarJid(originChat) else: ""), q.raw)
+
 proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: string,
                            quotedId: string, mencoes: seq[string],
                            msgFalha, msgOk: string, origemChat: string = "", messageId = ""): ResEnvio =
   if not goRodando or not neonizeConectado():
     return reOffline
   let chatNorm = normalizarJid(chatId)
-  # Citada: uma leitura só da conversa (antes eram duas). Autor = eu, quem enviou no grupo ou o contato.
-  var quotedTexto, quotedParticipant, quotedRaw, citAutor, citTipo = ""
-  var citEu = false
-  if quotedId.len > 0:
-    citTipo = "chat"
-    # Responder em particular: a citada está no grupo de origem, não nesta conversa.
-    let chatCitada = if origemChat.len > 0: normalizarJid(origemChat) else: chatNorm
-    let citadaEmGrupo = grupo or ehGrupo(chatCitada)
-    for m in carregarCacheChat(chatCitada):
-      if m.id != quotedId: continue
-      quotedTexto = m.texto
-      citEu = m.euMesmo
-      citAutor = if m.euMesmo: "Você" else: m.remetente   # i18n-ok: stored in MsgInfo
-      if m.tipo.len > 0: citTipo = m.tipo
-      quotedParticipant =
-        if m.euMesmo: (if e.meuUser.len > 0: e.meuUser & "@c.us" else: "")
-        elif citadaEmGrupo:
-          (let r = e.msgRemetentes.getOrDefault(quotedId, ""); if r.len > 0: r else: m.remJid)
-        else: chatNorm
-      if not citEu:
-        # Nome pelo jid de quem foi citado (salvo > telefone real), não pelo nome gravado, que em mensagem
-        # antiga pode ser o número mascarado ("+55∙∙∙∙∙∙∙∙92") ou só o nome público.
-        let pelojid = if quotedParticipant.len > 0: resolverNomeContatoMsg(e, quotedParticipant, "") else: ""
-        citAutor = if pelojid.len > 0 and pelojid != NOME_LID_DESCONHECIDO and "número oculto" notin pelojid:   # i18n-ok: compared with stored name
-                     pelojid
-                   else: nomeDoOculto(chatCitada, m.remetente)
-      break
-    # Mídia citada vai como a original (prévia, legenda, duração), como no celular.
-    try:
-      let mp = carregarMidiaProto(quotedId)
-      if mp.achou and mp.proto.len > 0: quotedRaw = mensagemParaCitacao(mp.proto)
-    except CatchableError: discard
+  let quoted = findQuoted(e, chatNorm, quotedId, origemChat)
 
   let sendStart = epochTime()
-  let ret = sendToChat(e, chatNorm, codificarMensagemTexto(msg, quotedId, quotedTexto, quotedParticipant,
-    (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quotedRaw), messageId)
+  let ret = sendToChat(e, chatNorm, codificarMensagemTexto(msg, quotedId, quoted.text, quoted.participant,
+    (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quoted.raw), messageId)
   registrarEvento("envio: o WhatsApp respondeu em " & $int((epochTime() - sendStart) * 1000) & " ms")
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado():
@@ -87,11 +96,11 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     tAck: ts,
     tipo: "chat",
     mencionados: mencoes,
-    citAutor: citAutor,
-    citTexto: quotedTexto,
-    citTipo: citTipo,
-    citEu: citEu,
-    citJid: (if citEu: "" else: normalizarJid(quotedParticipant)),
+    citAutor: quoted.author,
+    citTexto: quoted.text,
+    citTipo: quoted.kind,
+    citEu: quoted.mine,
+    citJid: (if quoted.mine: "" else: normalizarJid(quoted.participant)),
     citId: quotedId
   )
   return registrarEnviada(e, chatNorm, novaMsg, msgOk)
@@ -168,7 +177,7 @@ proc sentFileKind(uploadType: int): CategoriaMidia =
   of 2: cmAudio
   else: cmDocumento
 
-proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, cat, mime, legenda: string,
+proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, cat, mime, legenda, quotedId, originChat: string,
                       tipo: int, tam: int64): ResEnvio =
   ## The file is in the server: sends the message that points to it.
   let nome = extractFilename(arq)
@@ -181,7 +190,8 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
 
-  let msgBytes = codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix())
+  let msgBytes = withQuote(codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix()),
+                           replyContext(e, chatNorm, quotedId, originChat))
   let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
@@ -201,9 +211,11 @@ proc sendFile(e: var Estado, payload, target, messageId: string, wanted: StillWa
   ## Envio pela DLL: o arquivo é cifrado e enviado aos pedaços a partir do disco (até 2 GB), com progresso
   ## na linha da mensagem. Foto acima de 16 MB e vídeo/áudio acima de 100 MB vão como documento.
   ## reUploading: the upload started, and done is called after the message is sent or fails.
-  let f = campos(payload, 5)
+  let f = campos(payload, 7)       # chat, group, path, category, caption and, in a reply, the quoted id and its chat
   if f.len < 3: return reFalhou
   let arq = f[2]
+  let quotedId = if f.len >= 6: f[5] else: ""
+  let originChat = if f.len >= 7: f[6] else: ""
   let nome = extractFilename(arq)
   let cat = if f.len >= 4 and f[3].len > 0: f[3] else: categoryOf(arq)
   let legenda = if f.len >= 5 and cat != CATEGORY_AUDIO: f[4] else: ""
@@ -233,7 +245,7 @@ proc sendFile(e: var Estado, payload, target, messageId: string, wanted: StillWa
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedFile(e, r.upload, r.error, messageId, chatNorm, arq, cat, mime, legenda, tipo, tam)
+      try: sent = sendUploadedFile(e, r.upload, r.error, messageId, chatNorm, arq, cat, mime, legenda, quotedId, originChat, tipo, tam)
       except Exception: registrarExcecao("File: failure to send after the upload")
       done(e, sent))     # always: without it the next files would wait forever
   reUploading
@@ -267,7 +279,7 @@ proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   finally:
     liberarPcmOpus(pcm.dados)
 
-proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, onda: string, segundos: int): ResEnvio =
+proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, onda, context: string, segundos: int): ResEnvio =
   if uploadError.len > 0:
     if erroCancelado(uploadError):
       enviarEvento(EV_ACAO_OK, t("Envio da mensagem de voz cancelado.", "Sending the voice message was canceled.", "Envío del mensaje de voz cancelado."))
@@ -276,7 +288,7 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
     escreverLog("VOZ: upload falhou: " & uploadError)
     e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
-  let msgBytes = codificarMensagemVoz(up, segundos, onda, getTime().toUnix())
+  let msgBytes = withQuote(codificarMensagemVoz(up, segundos, onda, getTime().toUnix()), context)
   let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
@@ -293,8 +305,8 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado."))
 
-proc sendVoice(e: var Estado, chatId, arq, target, messageId: string, wanted: StillWanted, done: SendDone): ResEnvio =
-  ## Like sendFile, for a recorded voice message.
+proc sendVoice(e: var Estado, chatId, arq, target, messageId, context: string, wanted: StillWanted, done: SendDone): ResEnvio =
+  ## Like sendFile, for a recorded voice message. context: what it replies to (replyContext).
   if not goRodando or not neonizeConectado(): return reUnsent
   var dados: string
   try: dados = readFile(arq)
@@ -314,7 +326,7 @@ proc sendVoice(e: var Estado, chatId, arq, target, messageId: string, wanted: St
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedVoice(e, r.upload, r.error, messageId, chatNorm, arq, wave, seconds)
+      try: sent = sendUploadedVoice(e, r.upload, r.error, messageId, chatNorm, arq, wave, context, seconds)
       except Exception: registrarExcecao("Voice message: failure to send after the upload")
       done(e, sent))
   reUploading

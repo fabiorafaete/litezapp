@@ -37,6 +37,18 @@ proc midiaTemEndereco*(raw: string, prof = 0): bool =
         pularCampo(sub, p2, w2)
   true
 
+proc quoteContext*(quotedId, quotedText, quotedParticipant, quotedRemoteJid, quotedMsgRaw: string): string =
+  ## ContextInfo of a reply; "" when nothing is quoted. The last two are explained in codificarMensagemTexto.
+  if quotedId.len == 0: return
+  addStr(result, 1, quotedId)
+  if quotedParticipant.len > 0: addStr(result, 2, jidParaWhatsAppString(quotedParticipant))
+  if quotedMsgRaw.len > 0: addMsgField(result, 3, quotedMsgRaw)
+  else:
+    var plain = ""
+    addStr(plain, 1, quotedText)
+    addMsgField(result, 3, plain)
+  if quotedRemoteJid.len > 0: addStr(result, 4, jidParaWhatsAppString(quotedRemoteJid))
+
 proc codificarMensagemTexto*(texto: string, quotedId: string = "",
                              quotedTexto: string = "",
                              quotedParticipant: string = "",
@@ -51,19 +63,7 @@ proc codificarMensagemTexto*(texto: string, quotedId: string = "",
     addStr(result, 1, texto)
     return
 
-  var ctx = ""
-  if quotedId.len > 0:
-    addStr(ctx, 1, quotedId)
-    if quotedParticipant.len > 0:
-      addStr(ctx, 2, jidParaWhatsAppString(quotedParticipant))
-    if quotedMsgRaw.len > 0:
-      addMsgField(ctx, 3, quotedMsgRaw)
-    else:
-      var qMsg = ""
-      addStr(qMsg, 1, quotedTexto)
-      addMsgField(ctx, 3, qMsg)
-    if quotedRemoteJid.len > 0:
-      addStr(ctx, 4, jidParaWhatsAppString(quotedRemoteJid))
+  var ctx = quoteContext(quotedId, quotedTexto, quotedParticipant, quotedRemoteJid, quotedMsgRaw)
   for m in mentionedJids:
     let jw = jidParaWhatsAppString(m)
     if jw.len > 0:
@@ -215,6 +215,15 @@ proc refazerContexto(raw, ctxNovo: string): string =
         if c2 != 17: novo.add interno[i2 ..< p2]
       if ctxNovo.len > 0: addMsgField(novo, 17, ctxNovo)
       addMsgField(result, campo, novo)
+    elif campo == 53 and wt == 2:          # documentWithCaptionMessage { message = 1 }: the document is inside
+      let wrapper = lerSlice(raw, pos)
+      var p2 = 0
+      var c2, w2: int
+      var inner = ""
+      while lerTag(wrapper, p2, c2, w2):
+        if c2 == 1 and w2 == 2: addMsgField(inner, 1, refazerContexto(lerSlice(wrapper, p2), ctxNovo))
+        else: pularCampo(wrapper, p2, w2)
+      addMsgField(result, 53, inner)
     else:
       pularCampo(raw, pos, wt)
       result.add raw[inicio ..< pos]
@@ -253,6 +262,10 @@ proc statusFromMedia*(raw: string, voiceColor: uint32, cleanCaption: proc (s: st
     result = ""
     addMsgField(result, field, copy)
     return
+
+proc withQuote*(raw, context: string): string =
+  ## A voice message or a file as a reply. context comes from quoteContext; "" = it is not a reply.
+  if context.len == 0: raw else: refazerContexto(raw, context)
 
 proc mensagemParaCitacao*(raw: string): string =
   ## A mensagem original como vai dentro da resposta (quotedMessage): sem o contexto dela.

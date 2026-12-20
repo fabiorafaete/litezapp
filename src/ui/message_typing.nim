@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import accessibility, winutil, message_tools, mentions, own_presence, i18n
+import accessibility, winutil, message_tools, mentions, own_presence, i18n, separators
 import chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows, open_chat_state
 
 proc refreshOwnPresence*() =
@@ -57,13 +57,23 @@ proc leaveSendMode*(avisar: bool = true) =
   if not eraEdicao:
     replyMeta = ("", "", "", false)
     replyOriginChat = ""
-  setWinText(hwndLblMessage, messageFieldLabel())
+  refreshMessageLabel()
   if eraEdicao:
     activeMentions = draftMentionsBeforeEdit
     draftMentionsBeforeEdit.setLen(0)
     setEditTextSilently(draftBeforeEdit)
     sincronizarMencoesNoTexto(activeMentions, draftBeforeEdit)
   if avisar: falar(if eraEdicao: t("Edição cancelada.", "Edit canceled.", "Edición cancelada.") else: t("Resposta cancelada.", "Reply canceled.", "Respuesta cancelada."))
+
+proc takeReply*(outgoingLabel: string): string =
+  ## What the next message sent must add to its command to quote the message being replied to, "" when it is not a reply.
+  ## Only the first one quotes it: the reply mode ends here.
+  if modoEnvio != meResponder: return
+  if outgoingLabel.len > 0:          # the row shown while it is being sent
+    nextOutgoingMeta.add OutgoingMeta(rotuloMatch: outgoingLabel, citAutor: replyMeta.autor, citTexto: replyMeta.texto,
+                                      citTipo: replyMeta.tipo, citEu: replyMeta.eu)
+  result = SEP_CAMPO & alvoEnvioId & SEP_CAMPO & replyOriginChat
+  leaveSendMode(false)
 
 proc saveDraft*() =
   ## Text and mentions not sent yet stay for the next time this chat opens. Channels have no message field.

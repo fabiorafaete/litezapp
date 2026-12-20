@@ -47,7 +47,8 @@ proc sendReviewedVoice*() =
   refreshVoiceBar()
   refreshPlayButton()
   enviarComando(CMD_ENVIAR_AUDIO, openChatId & SEP_CAMPO &
-    (if isGroupId(openChatId): "1" else: "0") & SEP_CAMPO & arq)
+    (if isGroupId(openChatId): "1" else: "0") & SEP_CAMPO & arq &
+    takeReply("Mensagem de voz"))   # i18n-ok: marker of the row being sent
 
 proc toggleRecording*() =
   if openChatId.len == 0:

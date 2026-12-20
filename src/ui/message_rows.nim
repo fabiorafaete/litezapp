@@ -4,12 +4,21 @@ import winim/lean
 import std/[strutils, tables]
 import winutil, wppapi, media_transfers, message_tools, media_player, media_rules, video_title_fetcher, i18n
 import chat_windows, group_state, link_video_rows, media_state, open_chat_state, unread_row
+from contact_ids import semNumeroOculto
 
 var heldRows: seq[string]   ## messages whose row has a newer text, waiting for the selection or the focus to leave it
 
 proc historyLabel*(): string = t("Histórico de mensagens", "Message history", "Historial de mensajes")
 
-proc messageFieldLabel*(): string = t("Digite uma mensagem", "Write a message", "Escribir mensaje")
+proc messageFieldLabel*(): string =
+  ## Says which chat the message goes to.
+  if openChatName.len == 0: t("Digite uma mensagem", "Write a message", "Escribir mensaje")
+  else: t("Digite uma mensagem para ", "Write a message to ", "Escribir mensaje a ") & semNumeroOculto(openChatName)
+
+proc refreshMessageLabel*() =
+  ## Not while replying or editing: then the label says that. Only when it changed, or the screen reader reads it again.
+  if modoEnvio == meNormal and getWinText(hwndLblMessage) != messageFieldLabel():
+    setWinText(hwndLblMessage, escaparTecla(messageFieldLabel()))   # the "&" of a name is text
 
 proc showListNotice*(texto: string) =
   ## Lista com um único item de texto (sem mensagem real por trás: messageOfRow fica vazio).

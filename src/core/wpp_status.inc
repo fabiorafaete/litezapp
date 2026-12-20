@@ -272,6 +272,9 @@ proc cmdVerVistosStatus(e: var Estado, statusId: string) =
   enviarEvento(EV_STATUS_VISTOS_LISTA, $(%* {"status": "success", "statusId": sid,
     "response": {"supported": true, "total": arr.len, "viewers": arr, "message": ""}}))
 
+proc statusReplyContext(author, statusId: string): string =
+  quoteContext(statusId, lerStatusMetaPorIdBanco(statusId).caption, author, JID_STATUS, lerProtoStatus(statusId))
+
 proc responderAoStatus(e: var Estado, autor, statusId, texto: string): string =
   ## Manda `texto` no particular do autor, citando o Status (como o app oficial). Devolve o id ("" = falhou).
   let meta = lerStatusMetaPorIdBanco(statusId)
@@ -308,7 +311,8 @@ proc cmdResponderStatus(e: var Estado, payload: string) =
       else:
         falha(if r in {reOffline, reUnsent}: t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp.") else: t("Não foi possível enviar a mensagem de voz para este status.", "Couldn't send the voice message to this status.", "No se pudo enviar el mensaje de voz a este estado."))
     let wanted = proc (e: var Estado): bool {.closure, gcsafe.} = e.modo != mOciosa
-    let r = if e.modo == mConectado: sendVoice(e, chatId, arq, "", newMessageId(), wanted, finish) else: reUnsent
+    let r = if e.modo == mConectado: sendVoice(e, chatId, arq, "", newMessageId(),
+      statusReplyContext(chatId, statusId), wanted, finish) else: reUnsent
     if r != reUploading: finish(e, r)
     return
   if e.modo != mConectado:
