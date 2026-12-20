@@ -241,7 +241,7 @@ proc cmdResponderStatus(e: var Estado, payload: string) =
           "message": t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado.")}))
       else:
         falha(if r in {reOffline, reUnsent}: t("Sem conexão ativa com o WhatsApp.", "No active connection to WhatsApp.", "Sin conexión activa con WhatsApp.") else: t("Não foi possível enviar a mensagem de voz para este status.", "Couldn't send the voice message to this status.", "No se pudo enviar el mensaje de voz a este estado."))
-    let wanted = proc (e: Estado): bool {.closure, gcsafe.} = e.modo != mOciosa
+    let wanted = proc (e: var Estado): bool {.closure, gcsafe.} = e.modo != mOciosa
     let r = if e.modo == mConectado: sendVoice(e, chatId, arq, wanted, finish) else: reUnsent
     if r != reUploading: finish(e, r)
     return

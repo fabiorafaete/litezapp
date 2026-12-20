@@ -93,8 +93,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
   )
   return registrarEnviada(e, chatNorm, novaMsg, msgOk)
 
-proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: string): ResEnvio =
-  ## Mensagem que EU acabei de enviar: entra na conversa, na lista de conversas e avisa a tela.
+proc showSentMessage(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: string) =
   let ts = novaMsg.t
   let emCache = carregarCacheChat(chatNorm)
   let consolidadas = mesclarMensagens(emCache, @[novaMsg])
@@ -117,6 +116,12 @@ proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: 
   if msgOk.len > 0: enviarEvento(EV_ENVIADO, msgOk)
   if e.modo == mConectado: marcarChatsDirty(e)
   e.ultimoMsgs = 0
+
+proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: string): ResEnvio =
+  ## Mensagem que EU acabei de enviar: entra na conversa, na lista de conversas e avisa a tela.
+  ## It left already: a failure to save it here must not send it again.
+  try: showSentMessage(e, chatNorm, novaMsg, msgOk)
+  except Exception: registrarExcecao("Sent message: failure to save it on this computer")
   reEnviada
 
 proc cmdEnviar(e: var Estado, payload: string): ResEnvio =
@@ -154,8 +159,8 @@ proc erroCancelado(erro: string): bool = "context canceled" in erro
 
 type
   SendDone = proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.}   ## r is never reUploading
-  StillWanted = proc (e: Estado): bool {.closure, gcsafe.}
-    ## false: while the file was being uploaded, the account was disconnected
+  StillWanted = proc (e: var Estado): bool {.closure, gcsafe.}
+    ## Called when the upload ends, before sending. false: the account was disconnected meanwhile
 
 proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, cat, mime, legenda: string,
                       tipo: int, tam: int64): ResEnvio =
@@ -220,7 +225,11 @@ proc sendFile(e: var Estado, payload, target: string, wanted: StillWanted, done:
   let chatNorm = normalizarJid(f[0])
   startTransfer(TransferJob(lane: tlFileUpload, path: arq, mediaKind: tipo, target: target, total: tam),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
-      if wanted(e): done(e, sendUploadedFile(e, r.upload, r.error, chatNorm, arq, cat, mime, legenda, tipo, tam)))
+      if not wanted(e): return
+      var sent = reFalhou
+      try: sent = sendUploadedFile(e, r.upload, r.error, chatNorm, arq, cat, mime, legenda, tipo, tam)
+      except Exception: registrarExcecao("File: failure to send after the upload")
+      done(e, sent))     # always: without it the next files would wait forever
   reUploading
 
 proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
@@ -293,7 +302,11 @@ proc sendVoice(e: var Estado, chatId, arq: string, wanted: StillWanted, done: Se
   let (seconds, wave) = (segundos, onda)
   startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, mediaKind: NEONIZE_MIDIA_AUDIO),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
-      if wanted(e): done(e, sendUploadedVoice(e, r.upload, r.error, chatNorm, arq, wave, seconds)))
+      if not wanted(e): return
+      var sent = reFalhou
+      try: sent = sendUploadedVoice(e, r.upload, r.error, chatNorm, arq, wave, seconds)
+      except Exception: registrarExcecao("Voice message: failure to send after the upload")
+      done(e, sent))
   reUploading
 
 proc cmdContatosEnviar(e: var Estado, payload: string) =

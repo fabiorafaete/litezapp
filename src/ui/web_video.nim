@@ -258,9 +258,9 @@ proc pararVideoWeb*() =
 
 proc webPlayerMissing*(): string =
   ## Spoken when iniciarVideoWeb returns false: the file comes with LiteZapp, it is not a part of Windows.
-  t("Erro ao reproduzir: falta o arquivo " & DLL_NAME & " na pasta bin do LiteZapp.",
-    "Playback error: the file " & DLL_NAME & " is missing from LiteZapp's bin folder.",
-    "Error al reproducir: falta el archivo " & DLL_NAME & " en la carpeta bin de LiteZapp.")
+  t("Erro ao reproduzir: não foi possível abrir o arquivo " & DLL_NAME & ". Confira se ele está na pasta bin do LiteZapp.",
+    "Playback error: couldn't open the file " & DLL_NAME & ". Check that it is in LiteZapp's bin folder.",
+    "Error al reproducir: no se pudo abrir el archivo " & DLL_NAME & ". Comprueba que esté en la carpeta bin de LiteZapp.")
 
 proc iniciarVideoWeb*(info: InfoVideo, painel, aviso: HWND): bool =
   ## Opens the video in the panel. Another one is fully closed first.

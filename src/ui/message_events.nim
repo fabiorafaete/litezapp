@@ -27,12 +27,24 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
         if not mostrou:
           falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
 
+proc audioFailed(msgId, reason: string) =
+  ## The person asked to play this message and it could not be downloaded.
+  onChatMediaError(msgId)
+  if msgId.len > 0 and awaitingDownloadId == msgId:
+    awaitingDownloadId = ""
+    pararReproducao()
+    refreshPlayButton()
+  falar(t("Erro. ", "Error. ", "Error. ") & reason)
+
 proc handleAudioReady*(s: string) =
   let f = s.split(SEP_CAMPO, 3)
   if f.len == 4:
     let msgId = f[0]
     let apenasCache = f[1] == "1"
     let caminho = f[3]
+    if not apenasCache and caminho.len == 0:
+      audioFailed(msgId, f[2])
+      return
     onAudioForTranscript(msgId, caminho)
     if not apenasCache and onChatMediaReady(msgId, caminho):
       discard   # mensagem de áudio/vídeo: tocou na libmpv

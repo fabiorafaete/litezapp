@@ -160,9 +160,13 @@ proc downloadMedia(e: var Estado, msgId, tmp: string, lane: TransferLane, userRe
   let job = TransferJob(lane: lane, path: tmp, proto: mp.proto, total: int64(media.fileLength),
                         target: (if userRequest: msgId else: ""))
   startTransfer(job, proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
-    let failure = downloadFailed(e, msgId, tmp, r.error)
+    var failure = downloadFailed(e, msgId, tmp, r.error)
+    var realMime = mime
+    if failure.len == 0:
+      try: realMime = inferirMimeMidia(cabecalhoArquivo(tmp), mime, kind)
+      except Exception as ex: failure = downloadFailed(e, msgId, tmp, ex.msg)
     if failure.len > 0: done(e, false, chat, "", "", failure)
-    else: done(e, true, chat, inferirMimeMidia(cabecalhoArquivo(tmp), mime, kind), fileName, ""))
+    else: done(e, true, chat, realMime, fileName, ""))
 
 proc categoriaDoMime(mime: string): CategoriaMidia =
   let m = mime.toLowerAscii()
@@ -198,7 +202,7 @@ proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userReque
     return
   mediaWaiting[msgId] = @[done]
   let tmp = pastaMidia() / nomeArquivoSeguro(msgId) & ".part"
-  downloadMedia(e, msgId, tmp, lane, userRequest,
+  let finish: DownloadDone =
     proc (e: var Estado, ok: bool, chat, mime, fileName, error: string) {.closure, gcsafe.} =
       var waiting: seq[MediaDone]
       discard mediaWaiting.pop(msgId, waiting)
@@ -209,13 +213,22 @@ proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userReque
         except Exception:
           registrarExcecao("Download: failure when keeping the file")
           failure = t("Não foi possível guardar a mídia no computador.", "Couldn't save the media on this computer.", "No se pudo guardar el archivo en el equipo.")
-      for next in waiting: next(e, path, mime, failure))
+      for next in waiting:
+        try: next(e, path, mime, failure)
+        except Exception: registrarExcecao("Download: failure after it finished")
+  try: downloadMedia(e, msgId, tmp, lane, userRequest, finish)
+  except Exception:
+    registrarExcecao("Download: could not start")
+    finish(e, false, "", "", "", t("Não foi possível baixar esta mídia agora. Tente de novo em instantes.",
+                                   "Couldn't download this media right now. Try again in a moment.",
+                                   "No se pudo descargar este archivo ahora. Inténtalo de nuevo en unos instantes."))
 
 proc audioDownloaded(msgId: string, onlyCache: bool, path, mime, error: string) =
   ## onlyCache: nobody asked to listen to it now, so a failure is not spoken.
+  ## Without a path it failed, and the reason goes in the place of the type.
   if path.len == 0:
-    if not onlyCache: enviarEvento(EV_ERRO, error)
-    else: enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & "1" & SEP_CAMPO & "" & SEP_CAMPO & "")
+    enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & (if onlyCache: "1" else: "0") & SEP_CAMPO &
+                 (if onlyCache: "" else: limpar(error)) & SEP_CAMPO & "")
     return
   enviarEvento(EV_AUDIO_PRONTO, msgId & SEP_CAMPO & (if onlyCache: "1" else: "0") & SEP_CAMPO &
                mime & SEP_CAMPO & caminhoAbsoluto(path))

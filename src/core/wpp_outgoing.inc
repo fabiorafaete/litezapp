@@ -37,7 +37,10 @@ proc finishOutgoing(e: var Estado, key: string, r: ResEnvio) {.gcsafe.}
 proc executarSaida(e: var Estado, s: Saida): ResEnvio =
   let key = s.chave
   let payload = s.payload
-  let wanted = proc (e: Estado): bool {.closure, gcsafe.} = outgoingIndex(e, key) >= 0
+  let wanted = proc (e: var Estado): bool {.closure, gcsafe.} =
+    let i = outgoingIndex(e, key)
+    if i >= 0: e.saidas[i].tentativaT = getTime().toUnix()   # it only leaves now: the upload may have taken minutes
+    i >= 0
   case s.cmd
   of CMD_ENVIAR: result = cmdEnviar(e, payload)
   of CMD_RESPONDER: result = cmdResponder(e, payload)

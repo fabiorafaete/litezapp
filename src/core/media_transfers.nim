@@ -51,6 +51,7 @@ var
   workers: array[TransferLane, Thread[TransferLane]]
   monitors: array[TransferLane, Thread[(TransferLane, string, int64)]]
   started: array[TransferLane, bool]
+  busy: array[TransferLane, bool]      ## from taking a job until the DLL lets go of its file
 initLock(stateLock)
 finished.open()
 for lane in TransferLane: jobs[lane].open()
@@ -125,14 +126,17 @@ proc transfer(job: TransferJob, tag: string): TransferResult =
   of tlFileDownload, tlAudioDownload:
     result.error = neonizeBaixarParaArquivo(job.proto, job.path, tag)
 
-proc isCanceled(id: int): bool =
-  withLock stateLock: result = id <= canceledUpTo
+proc takeLane(job: TransferJob): bool =
+  ## false: canceled while it was waiting.
+  withLock stateLock:
+    result = job.id > canceledUpTo
+    busy[job.lane] = result
 
 proc workerMain(lane: TransferLane) {.thread.} =
   {.cast(gcsafe).}:
     while true:
       let job = jobs[lane].recv()
-      if isCanceled(job.id): continue
+      if not takeLane(job): continue
       let tag = "litezapp-" & $job.id
       var res = TransferResult(id: job.id, lane: lane, path: job.path)
       let monitored = job.target.len > 0 and job.total > 0
@@ -143,6 +147,7 @@ proc workerMain(lane: TransferLane) {.thread.} =
       except CatchableError as ex: res.error = ex.msg
       endProgress(lane)
       if monitored: joinThread(monitors[lane])
+      withLock stateLock: busy[lane] = false
       finished.send(res)
       if onFinished != nil: onFinished()
 
@@ -165,6 +170,9 @@ proc takeFinished*(res: var TransferResult): bool =
     if has: res = item
     has
 
+proc hasFinished*(): bool =
+  {.cast(gcsafe).}: finished.peek() > 0
+
 proc cancelTransferOf*(isTarget: proc (target: string): bool): bool =
   ## Called by the window: stops the transfer shown on a message. false = none is running for it.
   var tags: seq[string]
@@ -174,13 +182,22 @@ proc cancelTransferOf*(isTarget: proc (target: string): bool): bool =
   for tag in tags: neonizeCancelarTransferencia(tag)
   tags.len > 0
 
-proc cancelAllTransfers*() =
+proc cancelAllTransfers*(waitSeconds = 2.0) =
   ## The account or the program is closing: what is running stops, and what is waiting does not start.
+  ## Waits for the downloads to let go of their files, so that the media folder can be deleted.
   {.cast(gcsafe).}:
-    var tags: seq[string]
-    withLock stateLock:
-      canceledUpTo = lastId
-      for st in progress:
-        if st.active: tags.add st.tag
-    for tag in tags: neonizeCancelarTransferencia(tag)
-    if tags.len > 0: escreverLog("TRANSFER: " & $tags.len & " canceled")
+    withLock stateLock: canceledUpTo = lastId
+    let limit = epochTime() + waitSeconds
+    while true:
+      var tags: seq[string]
+      var downloading = false
+      withLock stateLock:
+        for lane in TransferLane:
+          if progress[lane].active: tags.add progress[lane].tag
+          if lane.isDownload and busy[lane]: downloading = true
+      for tag in tags: neonizeCancelarTransferencia(tag)   # again each time: the DLL may not know the tag yet
+      if not downloading: break
+      if epochTime() > limit:
+        escreverLog("TRANSFER: a download did not stop in time")
+        break
+      sleep(20)

@@ -1,16 +1,11 @@
 ## Events of the connection and of the chat list.
 
 import winim/lean
-import accessibility, winutil, qr_view, audio, background, app_updater, i18n, status_player, status_sync,
-  chat_list_state, chat_list_view, chat_reset, media_playback, media_state, voice_playback
+import accessibility, winutil, qr_view, background, app_updater, i18n, status_player, status_sync,
+  chat_list_state, chat_list_view, chat_reset
 import incoming_links, login_screen, main_screens, main_window_state, sync_progress, window_return
 
 proc handleError*(s: string) =
-  onChatMediaError()
-  if awaitingDownloadId.len > 0:
-    awaitingDownloadId = ""
-    pararReproducao()
-    refreshPlayButton()
   setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
   if currentScreen == tSync:
     showScreen(tCarregando, hwndLblStatus)

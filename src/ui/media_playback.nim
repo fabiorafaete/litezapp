@@ -67,9 +67,9 @@ proc onChatMediaReady*(msgId, caminho: string): bool =
   startMediaFromFile(msgId, caminho)
   true
 
-proc onChatMediaError*() =
-  ## EV_ERRO enquanto esperava o download: a linha volta a "Reproduzir ...".
-  if mediaAwaitingId.len == 0: return
+proc onChatMediaError*(msgId: string) =
+  ## The download that the message was waiting for failed: a linha volta a "Reproduzir ...".
+  if msgId.len == 0 or msgId != mediaAwaitingId: return
   let id = mediaAwaitingId
   mediaAwaitingId = ""
   refreshMediaRow(id)

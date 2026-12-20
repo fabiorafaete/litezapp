@@ -48,6 +48,12 @@ suite "media transfers":
     discard queueTransfer(TransferJob(lane: tlFileDownload, path: "d.part", proto: "x"))
     check waitResults(1).len == 1
 
+  test "canceling everything does not wait when nothing is running":
+    let start = epochTime()
+    cancelAllTransfers(waitSeconds = 3.0)
+    check epochTime() - start < 1.0
+    check not hasFinished()
+
   test "phases of an upload":
     check uploadPhase(0, 10) == tpPreparing
     check uploadPhase(3, 10) == tpSending

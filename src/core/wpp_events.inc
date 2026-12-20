@@ -258,7 +258,7 @@ proc processarEventosNeonize(e: var Estado) =
   var loteEm = 0.0
   defer: gravarLoteAberto()
   let tIni = epochTime()
-  while (epochTime() - tIni < 0.05 or not (haComandoPendente() or saidaPronta(e))) and popNeonizeEvent(ev):
+  while (epochTime() - tIni < 0.05 or not (haComandoPendente() or saidaPronta(e) or hasFinished())) and popNeonizeEvent(ev):
     case ev.kind
     of nekQr:
       if not handleQrCode(e, ev.payload): return
