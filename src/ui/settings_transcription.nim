@@ -48,7 +48,7 @@ proc applyTexts*() =
   if hwndChkTranscrever != 0:
     setChecked(hwndChkTranscrever, transcricaoLigada())
     setChecked(hwndChkTransAuto, transcreverTodasSozinho())
-    setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz", "Transcribe voice messages", "Transcribir mensajes de voz"))
+    setWinText(hwndChkTranscrever, t("Transcrever mensagens de voz e áudios", "Transcribe voice messages and audio", "Transcribir mensajes de voz y audios"))
     setWinText(hwndLblTransMotor, t("Onde transcrever", "Where to transcribe", "Dónde transcribir"))
     setWinText(hwndLblTransQualid, t("Qualidade no computador", "On-computer quality", "Calidad en el equipo"))
     setWinText(hwndLblTransIdioma, t("Idioma da maioria das mensagens que você recebe",
@@ -84,21 +84,21 @@ proc confirmarTranscreverTodas(): bool =
     t("Transcrição automática", "Automatic transcription", "Transcripción automática"),
     t("Transcrever automaticamente todas as mensagens de voz?", "Transcribe every voice message automatically?",
       "¿Transcribir automáticamente todos los mensajes de voz?"),
-    t("Transcrever todas as mensagens de voz deixa o computador mais pesado: cada áudio que chegar ocupa o " &
-      "processador enquanto é transcrito, e grupos movimentados mandam muitos áudios. Com um serviço online, " &
-      "cada áudio também gasta da sua cota.\n\n" &
+    t("Transcrever todas as mensagens de voz deixa o computador mais pesado: cada uma que chegar ocupa o " &
+      "processador enquanto é transcrita, e grupos movimentados mandam muitas. Com um serviço online, " &
+      "cada uma também gasta da sua cota.\n\n" &
       "Para só algumas conversas, deixe esta caixa desmarcada e marque cada conversa no menu dela " &
-      "(tecla Aplicação, \"Transcrever áudios automaticamente\").",
-      "Transcribing every voice message makes the computer heavier: each incoming audio keeps the processor " &
-      "busy while it is transcribed, and busy groups send many audios. With an online service, each audio " &
+      "(tecla Aplicação, \"Transcrever mensagens de voz automaticamente\").",
+      "Transcribing every voice message makes the computer heavier: each incoming one keeps the processor " &
+      "busy while it is transcribed, and busy groups send many of them. With an online service, each one " &
       "also uses your quota.\n\n" &
       "For just some chats, leave this box unchecked and mark each chat in its menu " &
       "(Applications key, \"Transcribe voice messages automatically\").",
-      "Transcribir todos los mensajes de voz hace más pesado el equipo: cada audio que llega ocupa el " &
-      "procesador mientras se transcribe, y los grupos con mucho movimiento mandan muchos audios. Con un " &
-      "servicio en línea, cada audio también gasta de tu cuota.\n\n" &
+      "Transcribir todos los mensajes de voz hace más pesado el equipo: cada uno que llega ocupa el " &
+      "procesador mientras se transcribe, y los grupos con mucho movimiento mandan muchos. Con un " &
+      "servicio en línea, cada uno también gasta de tu cuota.\n\n" &
       "Para solo algunos chats, deja esta casilla sin marcar y marca cada chat en su menú " &
-      "(tecla Aplicación, \"Transcribir audios automáticamente\")."),
+      "(tecla Aplicación, \"Transcribir mensajes de voz automáticamente\")."),
     t("Transcrever todas", "Transcribe all", "Transcribir todos"), t("Cancelar", "Cancel", "Cancelar"))
 
 proc handleCommand*(id, code: int) =

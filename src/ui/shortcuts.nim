@@ -35,7 +35,7 @@ Espaço — Pausa/retoma a gravação de voz.
 M ou Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+Espaço — Marca/desmarca a mensagem selecionada.
 Ctrl+E — Encaminha as mensagens selecionadas.
-Ctrl+T — Transcreve a mensagem de voz selecionada.
+Ctrl+T — Transcreve a mensagem de voz ou o áudio selecionado. De novo na mesma mensagem, refaz a transcrição.
 Delete — Apaga as mensagens selecionadas.
 Ctrl+Home / Ctrl+End — Vai à mensagem mais antiga / mais recente.
 V / Shift+V — Aumenta / diminui a velocidade dos áudios e vídeos (1x, 1,25x, 1,5x, 1,75x, 2x). Fica salva para os próximos; a voz tem a sua, e os arquivos de áudio e vídeos, outra.
@@ -49,11 +49,11 @@ Alt+R — Responde a mensagem selecionada. A mensagem continua selecionada na li
 Alt+Shift+Q — Numa resposta, vai para a mensagem respondida (também na tecla Aplicação).
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
-Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
+Enter em vídeo ou áudio — Reproduz ou pausa dentro da conversa.
 Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e outros) — Toca ou pausa o vídeo na própria conversa. Shift+Enter abre o link no navegador. Precisa estar ligado em Configurações, categoria Mídia.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
-Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
+Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou do áudio tocando.
 Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
 Conversas trancadas — Trancar conversa, no menu da conversa (tecla Aplicação) ou em Dados do contato, tira a conversa da lista. Ela fica na linha Conversas trancadas, no topo da guia Conversas: Enter entra, Esc volta.
@@ -149,7 +149,7 @@ Space — Pauses or resumes voice recording.
 M or Space — Checks or unchecks the selected message.
 Ctrl+Space — Checks or unchecks the selected message.
 Ctrl+E — Forwards the selected messages.
-Ctrl+T — Transcribes the selected voice message.
+Ctrl+T — Transcribes the selected voice message or audio. Again on the same message, redoes the transcript.
 Delete — Deletes the selected messages.
 Ctrl+Home / Ctrl+End — Goes to the oldest / newest message.
 V / Shift+V — Raises / lowers the speed of audio and videos (1x, 1.25x, 1.5x, 1.75x, 2x). It is saved for the next ones; voice messages have their own speed, and audio files and videos another.
@@ -163,10 +163,11 @@ Alt+R — Replies to the selected message. The message stays selected in the lis
 Alt+Shift+Q — On a reply, goes to the quoted message (also in the Application key menu).
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
+Enter on a video or audio — Plays or pauses it inside the chat.
 Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and others) — Plays or pauses the video in the chat itself. Shift+Enter opens the link in the browser. Has to be turned on in Settings, Media category.
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio or video.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or video.
-Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio message that is playing.
+Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio that is playing.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
 Application key on a chat in the list — The first option is Contact info or Group info.
 Locked chats — Lock chat, in the chat menu (Applications key) or in Contact info, takes the chat out of the list. It goes to the Locked chats line, at the top of the Chats tab: Enter goes in, Escape goes back.
@@ -262,7 +263,7 @@ Espacio — Pausa o reanuda la grabación de voz.
 M o Espacio — Marca o desmarca el mensaje seleccionado.
 Ctrl+Espacio — Marca o desmarca el mensaje seleccionado.
 Ctrl+E — Reenvía los mensajes seleccionados.
-Ctrl+T — Transcribe el mensaje de voz seleccionado.
+Ctrl+T — Transcribe el mensaje de voz o el audio seleccionado. De nuevo en el mismo mensaje, rehace la transcripción.
 Supr — Elimina los mensajes seleccionados.
 Ctrl+Inicio / Ctrl+Fin — Va al mensaje más antiguo / más reciente.
 V / Shift+V — Aumenta / reduce la velocidad de los audios y videos (1x, 1,25x, 1,5x, 1,75x, 2x). Queda guardada para los siguientes; la voz tiene la suya, y los archivos de audio y videos, otra.
@@ -276,10 +277,11 @@ Alt+R — Responde el mensaje seleccionado. El mensaje sigue seleccionado en la 
 Alt+Shift+Q — En una respuesta, va al mensaje respondido (también en la tecla Aplicación).
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
+Enter en un video o audio — Reproduce o pausa dentro del chat.
 Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y otros) — Reproduce o pausa el video en el propio chat. Shift+Enter abre el enlace en el navegador. Hay que activarlo en Ajustes, categoría Multimedia.
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio o video.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio o video.
-Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del mensaje de audio en reproducción.
+Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del audio en reproducción.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
 Chats bloqueados — Bloquear chat, en el menú del chat (tecla Aplicación) o en Datos del contacto, saca el chat de la lista. Queda en la línea Chats bloqueados, arriba de la pestaña Chats: Enter entra, Esc vuelve.

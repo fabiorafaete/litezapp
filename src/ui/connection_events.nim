@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, winutil, qr_view, background, i18n, status_player, status_sync,
   chat_list_state, chat_list_view, chat_reset, community_groups_list
-import incoming_links, login_screen, main_screens, main_window_state, sync_progress, window_return
+import incoming_links, login_screen, main_screens, main_window_state, sync_progress, voice_transcripts, window_return
 
 proc handleError*(s: string) =
   setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
@@ -28,6 +28,7 @@ proc handleConnected*(s: string) =
   limparQr()
   offlineCache = false
   iniciarSincronizacaoStatusAoConectar()
+  resumePendingTranscripts()
   if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
   if currentScreen != tChat:
     firstChatsLoad = true

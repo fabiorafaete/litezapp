@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS status_meta (
   destinatarios TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_status_meta_ordem ON status_meta (is_viewed ASC, timestamp DESC);
 CREATE INDEX IF NOT EXISTS ix_status_meta_exp ON status_meta (expiration);
+CREATE TABLE IF NOT EXISTS pending_transcripts (msg_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS status_vistos_pendentes (
   status_id TEXT PRIMARY KEY,
   author_jid TEXT NOT NULL,

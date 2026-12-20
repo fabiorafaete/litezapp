@@ -205,11 +205,11 @@ proc reactToSelectedWith*(emoji: string) =
 
 proc readFullText*(m: MsgUi) =
   ## Enter numa mensagem de texto (ou "Ler texto completo" no menu): abre o texto só de leitura para ler
-  ## com calma, selecionar e copiar. Na mensagem de voz transcrita, abre a transcrição.
+  ## com calma, selecionar e copiar. Na mensagem de voz ou áudio transcrito, abre a transcrição.
   let texto = textoCopiavel(m)
   if texto.len == 0: return
   let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: openChatName
-  let tipo = if isVoice(m): t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
+  let tipo = if canHaveTranscript(m): t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
              else: t("Mensagem de ", "Message from ", "Mensaje de ")
   mostrarTextoMensagem(hwndChatParent, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
   discard SetFocus(hwndMessageList)

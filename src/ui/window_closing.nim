@@ -2,8 +2,8 @@
 
 import winim/lean
 import accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
-  transcription_model, transcription, app_updater, config, i18n, voice_playback
-import main_window_state, message_typing, saved_drafts, window_return
+  transcription_model, app_updater, config, i18n, voice_playback
+import main_window_state, message_typing, saved_drafts, voice_transcripts, window_return
 from pc_sound import pararSomPc
 
 var closingForUpdate = false   ## the person already agreed to update: no second question
@@ -66,6 +66,6 @@ proc shutDown*() =
   encerrarStatusPlayer()
   encerrarVideoWeb()
   encerrarDownloadModelo()
-  encerrarTranscricao()
+  stopTranscripts()
   aguardarEncerramentoWpp(10.0)   # deixa o thread do backend fechar banco e sessão Neonize
   encerrarGdiplus()

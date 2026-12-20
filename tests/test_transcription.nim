@@ -63,6 +63,11 @@ suite "transcricao":
       let vozNaoTranscrita = MsgUi(id: "m1", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true)
       check amTranscrever in acoesDisponiveis(@[vozNaoTranscrita], false)
 
+      let audio = MsgUi(id: "m1a", remetente: "Ana", texto: "Áudio", tipo: "audio", ehAudio: true)
+      check amTranscrever in acoesDisponiveis(@[audio], false)
+      let video = MsgUi(id: "m1v", remetente: "Ana", texto: "Vídeo", tipo: "video")
+      check amTranscrever notin acoesDisponiveis(@[video], false)
+
       let vozJaTranscrita = MsgUi(id: "m2", remetente: "Ana", texto: "Mensagem de voz", ehAudio: true, transcricao: "Oi, tudo bem?")
       check amTranscrever notin acoesDisponiveis(@[vozJaTranscrita], false)
       check amCopiar in acoesDisponiveis(@[vozJaTranscrita], false)

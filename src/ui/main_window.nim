@@ -117,6 +117,7 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
         removerBandeja(hwnd)
         pararSons()
         enviarComando(CMD_ENCERRAR, "1")
+        stopTranscripts(waitMs = 300)
         aguardarEncerramentoWpp(4.5)   # o Windows dá ~5 s antes de encerrar à força
       return 0
     of WM_CLOSE:

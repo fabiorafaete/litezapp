@@ -1,8 +1,8 @@
-## Transcripts of voice messages, asked by the person or automatic.
+## Transcripts of voice messages and audio, asked by the person or automatic (only voice messages).
 
 import winim/lean
 import std/[strutils, os, tables, sets]
-import accessibility, winutil, wppapi, audio, message_tools, transcription, i18n
+import db_transcripts, accessibility, winutil, wppapi, audio, message_tools, transcription, i18n
 import chat_windows, media_state, message_rows, open_chat_state
 
 proc refreshTranscriptState(msgId, texto: string, emCurso: bool,
@@ -53,8 +53,8 @@ proc transcribeSelectedMessage*() =
   let idx = selectedMessageIndex()
   if idx < 0 or idx >= shownMessages.len: return
   let m = shownMessages[idx]
-  if m.chave.len != 0 or m.id.len == 0 or not isVoice(m) or ehApagada(m):
-    falar(t("Selecione uma mensagem de voz para transcrever.", "Select a voice message to transcribe.", "Selecciona un mensaje de voz para transcribir."))
+  if m.chave.len != 0 or m.id.len == 0 or not canHaveTranscript(m) or ehApagada(m):
+    falar(t("Selecione uma mensagem de voz ou um áudio para transcrever.", "Select a voice message or audio to transcribe.", "Selecciona un mensaje de voz o un audio para transcribir."))
     return
 
   if m.transcrevendo or transcricaoEmAndamento(m.id) or awaitingTranscriptAudio.hasKey(m.id):
@@ -72,14 +72,12 @@ proc transcribeSelectedMessage*() =
     awaitingTranscriptAudio[m.id] = openChatId
     enviarComando(CMD_PREFETCH_AUDIO, m.id)
 
-proc onVoiceReceived*(payload: string) =
-  ## EV_VOZ_RECEBIDA: mensagem de voz que acabou de chegar. Com "Transcrever automaticamente" marcado para esse
-  ## tipo de conversa (Configurações, aba Transcrições), transcreve sem pedir; o texto fica salvo com a mensagem.
-  let f = payload.split(SEP_CAMPO, 2)
-  if f.len < 3 or f[0].len == 0: return
-  let msgId = f[0]
-  let chatId = f[1]
-  if not transcreverSozinhoNasConfigs(chatId, grupo = f[2] == "1") or not transcricaoDisponivel(): return
+var
+  pendingResumed = false   ## what was left from the last time is already in the queue
+  notDownloaded = initTable[string, string]()   ## msgId -> chatId, automatic: tried again in the next connection
+
+proc transcribeInBackground(msgId, chatId: string) =
+  ## Without announcing errors. The text stays saved with the message.
   if transcricaoEmAndamento(msgId) or awaitingTranscriptAudio.hasKey(msgId): return
   automaticTranscripts.incl msgId
   refreshTranscriptState(msgId, "", true)   # na conversa aberta, a linha mostra "transcrevendo"
@@ -92,6 +90,33 @@ proc onVoiceReceived*(payload: string) =
     awaitingTranscriptAudio[msgId] = chatId
     enviarComando(CMD_PREFETCH_AUDIO, msgId)
 
+proc onVoiceReceived*(payload: string) =
+  ## EV_VOZ_RECEBIDA: mensagem de voz que acabou de chegar. Com "Transcrever automaticamente" marcado para esse
+  ## tipo de conversa (Configurações, aba Transcrições), transcreve sem pedir; o texto fica salvo com a mensagem.
+  let f = payload.split(SEP_CAMPO, 2)
+  if f.len < 3 or f[0].len == 0: return
+  let msgId = f[0]
+  let chatId = f[1]
+  if not transcreverSozinhoNasConfigs(chatId, grupo = f[2] == "1") or not transcricaoDisponivel(): return
+  transcribeInBackground(msgId, chatId)
+
+proc resumePendingTranscripts*() =
+  ## Connected: goes on with what was left when the program closed, and with what the connection did not let download.
+  if not transcricaoDisponivel(): return
+  let again = notDownloaded
+  notDownloaded.clear()
+  for msgId, chatId in again: transcribeInBackground(msgId, chatId)
+  if pendingResumed: return
+  pendingResumed = true
+  for (msgId, chatId) in pendingTranscripts(): transcribeInBackground(msgId, chatId)
+
+proc stopTranscripts*(waitMs = 3_000) =
+  ## The program is closing: stops at once and keeps what was left for the next time.
+  var left = encerrarTranscricao(waitMs)
+  for msgId in awaitingTranscriptAudio.keys: left.add msgId
+  for msgId in notDownloaded.keys: left.add msgId
+  if left.len > 0 or pendingResumed: discard savePendingTranscripts(left, keepOld = not pendingResumed)
+
 proc onAudioForTranscript*(msgId, caminho: string) =
   if not awaitingTranscriptAudio.hasKey(msgId): return
   let chatOrig = awaitingTranscriptAudio[msgId]
@@ -103,7 +128,9 @@ proc onAudioForTranscript*(msgId, caminho: string) =
       refreshTranscriptState(msgId, "", false, not auto, t("Não foi possível iniciar a transcrição.", "Could not start transcription.", "No se pudo iniciar la transcripción."))
   else:
     automaticTranscripts.excl msgId
-    if auto: escreverLog("TRANSCRICAO AUTO: áudio não baixou " & msgId)
+    if auto:
+      escreverLog("TRANSCRICAO AUTO: áudio não baixou " & msgId)
+      notDownloaded[msgId] = chatOrig
     refreshTranscriptState(msgId, "", false, not auto, t("Não foi possível baixar este áudio para transcrever.", "Could not download this audio to transcribe.", "No se pudo descargar este audio para transcribir."))
 
 proc handleTranscriptResults*() =

@@ -36,13 +36,14 @@ const
   OFF_FULL_TEMPERATURE_INC = 128
   OFF_FULL_NO_SPEECH_THOLD = 140
   OFF_FULL_GREEDY_BEST_OF = 144
+  OFF_FULL_ABORT_CALLBACK = 208
 
   # ---- Regras de desempenho dos modelos (um lugar só) ----
   TAXA_AMOSTRAS = 16000          ## o Whisper trabalha em 16 kHz mono
   THREADS_MAX_WHISPER = 8        ## teto geral: acima disso o ganho é pequeno e a CPU fica ocupada à toa
   AUDIO_CTX_COMPLETO = 1500      ## janela inteira do Whisper (30 s; 50 posições por segundo)
   SEG_MAX_JANELA_REDUZIDA = 28.0 ## áudio maior que isso usa a janela inteira (mais de uma janela)
-  TOKENS_POR_SEG = 7.0           ## fala rápida em português fica perto de 6 tokens/s
+  TOKENS_POR_SEG = 8.0           ## fala rápida em português fica perto de 6 tokens/s, mais as marcas de tempo
   TOKENS_FOLGA = 24              ## o limite corta laços de repetição ("E aí E aí...") sem cortar fala real
 
   LIMITE_RAM_BAIXA_MB = 4608
@@ -113,6 +114,8 @@ var
   canaisAbertos = false
   workerIniciado = false
   workerThread: Thread[void]
+  stopping: Atomic[bool]         ## the program is closing: gives up the current one and the queue
+  workerDone: Atomic[bool]
 
   # Acessados exclusivamente pela thread da UI
   ativosIds: HashSet[string]
@@ -217,6 +220,10 @@ proc escreverF32(p: pointer, off: int, val: float32) {.inline.} =
 
 proc escreverPtr(p: pointer, off: int, val: pointer) {.inline.} =
   cast[ptr pointer](cast[int](p) + off)[] = val
+
+proc shouldAbort(userData: pointer): bool {.cdecl, gcsafe.} =
+  ## Whisper asks this many times while it works.
+  stopping.load
 
 proc silenciarLogWhisper(level: cint, text: cstring, userData: pointer) {.cdecl, gcsafe.} =
   discard
@@ -466,7 +473,9 @@ proc configurarParametrosWhisper(fp: pointer, idiomaC, promptC: cstring,
   escreverI32(fp, OFF_FULL_MAX_TOKENS, int32(limiteTokens(nAmostras)))
   escreverByte(fp, OFF_FULL_TRANSLATE, 0)
   escreverByte(fp, OFF_FULL_NO_CONTEXT, 1)
-  escreverByte(fp, OFF_FULL_NO_TIMESTAMPS, 1)
+  # With the time marks Whisper goes on from where the speech stopped. Without them it jumped to the next 30 seconds,
+  # and everything after a longer pause was lost.
+  escreverByte(fp, OFF_FULL_NO_TIMESTAMPS, 0)
   escreverByte(fp, OFF_FULL_SINGLE_SEGMENT, 0)
   escreverByte(fp, OFF_FULL_PRINT_SPECIAL, 0)
   escreverByte(fp, OFF_FULL_PRINT_PROGRESS, 0)
@@ -482,6 +491,7 @@ proc configurarParametrosWhisper(fp: pointer, idiomaC, promptC: cstring,
   escreverF32(fp, OFF_FULL_TEMPERATURE_INC, perfil.temperaturaInc)
   escreverF32(fp, OFF_FULL_NO_SPEECH_THOLD, perfil.noSpeechThold)
   escreverI32(fp, OFF_FULL_GREEDY_BEST_OF, int32(bestOfIdeal()))
+  escreverPtr(fp, OFF_FULL_ABORT_CALLBACK, cast[pointer](shouldAbort))
 
 proc coletarSegmentosWhisper(api: WhisperApi, ctx: pointer): string {.gcsafe.} =
   let nSeg = api.wNSegments(ctx)
@@ -585,7 +595,7 @@ proc workerTranscricao() {.thread.} =
 
   while true:
     let pedido = canalPedidos.recv()
-    case pedido.acao
+    case (if stopping.load: atEncerrar else: pedido.acao)
     of atEncerrar:
       liberarApiWhisper(api, ctx)
       fecharBanco()
@@ -594,6 +604,7 @@ proc workerTranscricao() {.thread.} =
       liberarApiWhisper(api, ctx)
     of atTranscrever:
       let res = processarPedidoTranscricao(api, ctx, pedido)
+      if stopping.load and not res.ok: continue     # given up: it stays in the list of what is left
       if not res.ok and res.erro.len > 0:
         escreverLog("TRANSCRIÇÃO (" & pedido.msgId & "): " & res.erro)
       canalResultados.send(res)
@@ -605,13 +616,17 @@ proc workerTranscricao() {.thread.} =
       if mem.livreMB > 0 and mem.livreMB < LIMITE_RAM_LIVRE_CRITICO_MB and canalPedidos.peek() == 0:
         liberarApiWhisper(api, ctx)
 
+proc runWorker() {.thread.} =
+  workerTranscricao()
+  workerDone.store(true)
+
 proc garantirWorker() =
   if not canaisAbertos:
     open(canalPedidos)
     open(canalResultados)
     canaisAbertos = true
   if not workerIniciado:
-    createThread(workerThread, workerTranscricao)
+    createThread(workerThread, runWorker)
     workerIniciado = true
 
 proc solicitarTranscricao*(msgId, chatId, caminhoAudio: string, hwndAlvo: HWND): bool =
@@ -660,18 +675,21 @@ proc verificarOciosidadeTranscricao*() =
   if uint64(GetTickCount64()) - ultimaAtividadeUiMs >= limite:
     liberarContextoTranscricao()
 
-proc encerrarTranscricao*() =
-  ## Libera contexto Whisper e encerra a worker thread no fechamento do aplicativo.
+proc encerrarTranscricao*(waitMs = 3_000): seq[string] =
+  ## The program is closing: gives up the current one right away, frees Whisper and returns the messages that were left.
+  ## waitMs: for the thread to stop; an online request may take longer.
   if not workerIniciado: return
-  try:
-    canalPedidos.send(PedidoTranscricao(acao: atEncerrar))
-    joinThread(workerThread)
-    workerIniciado = false
-  except CatchableError:
-    discard
-  if canaisAbertos:
-    try: close(canalPedidos)
-    except CatchableError: discard
-    try: close(canalResultados)
-    except CatchableError: discard
-    canaisAbertos = false
+  stopping.store(true)
+  try: canalPedidos.send(PedidoTranscricao(acao: atEncerrar))
+  except CatchableError: discard
+  let limit = uint64(GetTickCount64()) + uint64(waitMs)
+  while not workerDone.load and uint64(GetTickCount64()) < limit: Sleep(10)
+  var ready: ResultadoTranscricao
+  while proximoResultadoTranscricao(ready): discard     # already saved: not left
+  for id in ativosIds: result.add id
+  if not workerDone.load: return     # still in an online request: the end of the process takes the thread
+  joinThread(workerThread)
+  workerIniciado = false
+  close(canalPedidos)
+  close(canalResultados)
+  canaisAbertos = false
