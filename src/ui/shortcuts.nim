@@ -48,7 +48,7 @@ Alt+Shift+Q — Numa resposta, vai para a mensagem respondida (também na tecla 
 Ctrl+Shift+R — Abre o menu acessível de reações da mensagem selecionada.
 Alt+E — Edita a mensagem selecionada (só as suas de texto, dentro do prazo).
 Enter em vídeo ou mensagem de áudio — Reproduz ou pausa dentro da conversa.
-Enter ou Espaço em Reproduzir vídeo (linha acima da mensagem com link do YouTube, TikTok, Instagram e outros) — Toca o vídeo na própria conversa; o botão vira Pausar. Precisa estar ligado em Configurações, categoria Reprodução.
+Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e outros) — Toca ou pausa o vídeo na própria conversa. Shift+Enter abre o link no navegador. Precisa estar ligado em Configurações, categoria Reprodução.
 Shift+Seta esquerda/direita — Volta/avança 5 segundos no áudio ou vídeo.
 Ctrl+Shift+Seta esquerda/direita — Volta/avança 30 segundos no áudio ou vídeo.
 Ctrl+Seta cima/baixo — Aumenta/diminui o volume do vídeo ou da mensagem de áudio tocando.
@@ -158,7 +158,7 @@ Alt+R — Replies to the selected message. The message stays selected in the lis
 Alt+Shift+Q — On a reply, goes to the quoted message (also in the Application key menu).
 Ctrl+Shift+R — Opens the accessible reaction menu for the selected message.
 Alt+E — Edits the selected message (only your own text messages, within the time limit).
-Enter or Space on Play video (the line above a message with a YouTube, TikTok, Instagram, or similar link) — Plays the video in the chat itself; the button becomes Pause. Has to be turned on in Settings, Playback category.
+Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and others) — Plays or pauses the video in the chat itself. Shift+Enter opens the link in the browser. Has to be turned on in Settings, Playback category.
 Shift+Left/Right arrow — Goes back or forward 5 seconds in the audio or video.
 Ctrl+Shift+Left/Right arrow — Goes back or forward 30 seconds in the audio or video.
 Ctrl+Up/Down arrow — Raises or lowers the volume of the video or audio message that is playing.
@@ -268,7 +268,7 @@ Alt+R — Responde el mensaje seleccionado. El mensaje sigue seleccionado en la 
 Alt+Shift+Q — En una respuesta, va al mensaje respondido (también en la tecla Aplicación).
 Ctrl+Shift+R — Abre el menú accesible de reacciones del mensaje seleccionado.
 Alt+E — Edita el mensaje seleccionado (solo los tuyos de texto, dentro del plazo).
-Enter o Espacio en Reproducir video (la línea encima del mensaje con un enlace de YouTube, TikTok, Instagram y otros) — Reproduce el video en el propio chat; el botón pasa a Pausar. Hay que activarlo en Ajustes, categoría Reproducción.
+Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y otros) — Reproduce o pausa el video en el propio chat. Shift+Enter abre el enlace en el navegador. Hay que activarlo en Ajustes, categoría Reproducción.
 Shift+Flecha izquierda/derecha — Retrocede o avanza 5 segundos en el audio o video.
 Ctrl+Shift+Flecha izquierda/derecha — Retrocede o avanza 30 segundos en el audio o video.
 Ctrl+Flecha arriba/abajo — Sube o baja el volumen del video o del mensaje de audio en reproducción.

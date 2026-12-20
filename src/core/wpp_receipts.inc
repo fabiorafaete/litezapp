@@ -49,22 +49,27 @@ proc tratarReciboNeonize(e: var Estado, payload: string) =
     except Exception: registrarExcecao("Recibo: falha ao gravar")
     return
 
-  let emCache = carregarCacheChat(chatCanon)
-  if emCache.len == 0: return
-  var novo: seq[MsgInfo]
+  # The open chat. A group sends one receipt per person: only the messages of the receipt are touched, without
+  # copying or comparing the rest of the chat each time.
+  if chatCanon != chatEmMemoria:
+    msgsEmMemoria = carregarMsgs(chatCanon)
+    chatEmMemoria = chatCanon
+  if msgsEmMemoria.len == 0: return
+  var changed: seq[MsgInfo]
   var primeiraAlterada = -1
-  for i, m in emCache:
-    var mm = m
-    if mm.euMesmo and mm.id in rc.messageIds and mm.ack < ackNovo:
-      mm.ack = ackNovo
-      mm.tAck = tAck
-      if primeiraAlterada < 0: primeiraAlterada = i
-    novo.add mm
+  for i in countdown(msgsEmMemoria.high, 0):
+    if not msgsEmMemoria[i].euMesmo or msgsEmMemoria[i].id notin rc.messageIds: continue
+    if msgsEmMemoria[i].ack < ackNovo:
+      msgsEmMemoria[i].ack = ackNovo
+      msgsEmMemoria[i].tAck = tAck
+      changed.add msgsEmMemoria[i]
+      primeiraAlterada = i
   if primeiraAlterada >= 0:
-    if gravarMesclado(chatCanon, emCache, novo) and chatCanon == e.chatId:
-      emitirCaudaMsgsParaGui(chatCanon, novo, primeiraAlterada - 1)
-    if novo.len > 0:
-      let ult = novo[^1]
+    try: gravarMsgsAlteradas(chatCanon, changed)
+    except Exception: salvarCacheChat(chatCanon, msgsEmMemoria)
+    if chatCanon == e.chatId: emitirCaudaMsgsParaGui(chatCanon, msgsEmMemoria, primeiraAlterada - 1)
+    if msgsEmMemoria.len > 0:
+      let ult = msgsEmMemoria[^1]
       if ult.euMesmo and ult.id in rc.messageIds and e.ultimasHist.hasKey(chatCanon):
         var u = e.ultimasHist[chatCanon]
         u.ack = ackNovo

@@ -55,6 +55,20 @@ suite "lote do banco":
     check abrirBanco() == ""
     check contarMsgsChat("c4@c.us") == 1
 
+  test "only the changed and the removed messages are written":
+    gravarMsgsAlteradas("c8@c.us", @[msg("g1", 1), msg("g2", 2), msg("g3", 3)])
+    gravarMsgsAlteradas("c6@c.us", @[msg("h1", 1)])
+    gravarMsgsAlteradas("c8@c.us", @[msg("g4", 4)], removed = @[msg("g1", 1), msg("h1", 1)])
+    let left = carregarMsgs("c8@c.us")
+    check left.len == 3 and left[0].id == "g2" and left[2].id == "g4"
+    check contarMsgsChat("c6@c.us") == 1        # the same call never reaches another chat
+
+  test "a message saved without an id is also removed":
+    var m = msg("", 7)
+    gravarMsgsAlteradas("c7@c.us", @[m])
+    gravarMsgsAlteradas("c7@c.us", @[], removed = carregarMsgs("c7@c.us"))
+    check contarMsgsChat("c7@c.us") == 0
+
   test "regravar uma mensagem preserva a transcrição e o perfil já salvos":
     var m = msg("f1", 1)
     m.transcricao = "bom dia"

@@ -146,7 +146,7 @@ proc showSyncedOpenChat(e: var Estado) =
       chatEmMemoria = e.chatId
       msgsEmMemoria = todasOpen
     e.primeiroIdMsgs = todasOpen[0].id
-    emitirListaMsgsParaGui(e.chatId, todasOpen)
+    sendNewestToWindow(e.chatId, todasOpen)
 
 proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
   var mudou = learnSyncedNames(e, hs)

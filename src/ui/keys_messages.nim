@@ -190,7 +190,7 @@ proc activateMessage*(key: KeyPress): KeyOutcome =
   if key.focus == hwndMessageList and (key.wParam == VK_RETURN or key.wParam == VK_SPACE):
     if not key.repeated:
       let idx = selectedMessageIndex()
-      if activateVideoButton(): discard      # "Play video" row, above the message with the link
+      if not key.shift and activateVideo(): discard   # message with a link video; Shift+Enter still opens the link
       elif idx >= 0 and idx < shownMessages.len:
         if key.wParam == VK_RETURN and msgEhEnquete(shownMessages[idx]):
           abrirEnquete(shownMessages[idx].id, openChatId)

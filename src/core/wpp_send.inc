@@ -59,8 +59,10 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
       if mp.achou and mp.proto.len > 0: quotedRaw = mensagemParaCitacao(mp.proto)
     except CatchableError: discard
 
+  let sendStart = epochTime()
   let ret = neonizeSendMessage(destJid, msg, quotedId, quotedTexto, quotedParticipant, mencoes, quotedRaw,
                                (if origemChat.len > 0: normalizarJid(origemChat) else: ""))
+  registrarEvento("envio: o WhatsApp respondeu em " & $int((epochTime() - sendStart) * 1000) & " ms")
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado():
       return reOffline

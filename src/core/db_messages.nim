@@ -283,10 +283,20 @@ const
     "cit_jid=CASE WHEN excluded.cit_jid <> '' THEN excluded.cit_jid ELSE mensagens.cit_jid END, " &
     "cit_id=CASE WHEN excluded.cit_id <> '' THEN excluded.cit_id ELSE mensagens.cit_id END"
 
-proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo]) =
+proc gravarMsgsAlteradas*(chatId: string, msgs: seq[MsgInfo], removed: seq[MsgInfo] = @[]) =
   ## Grava SOMENTE estas mensagens (novas ou alteradas) do chat, numa transação (UPSERT).
-  if msgs.len == 0: return
+  ## `removed` leave the chat in the same transaction, one by one: the other rows are not written again.
+  if msgs.len == 0 and removed.len == 0: return
   emTransacao:
+    if removed.len > 0:
+      let del = preparar("DELETE FROM mensagens WHERE id = ? AND chat_id = ?")
+      try:
+        for m in removed:
+          liga(del, 1, idParaBanco(chatId, m))
+          liga(del, 2, chatId)
+          executar(del)
+      finally:
+        fim(del)
     let st = preparar(SQL_UPSERT_MSG)
     try:
       for m in mesclarDadosExistentes(chatId, msgs):

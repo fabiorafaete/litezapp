@@ -60,14 +60,31 @@ proc playLinkVideo(m: MsgUi, v: InfoVideo) =
   refreshVideoButtons(msgId = m.id)
   announceWebVideo()
 
-proc activateVideoButton*(): bool =
-  ## Enter, Espaço ou clique duplo na linha selecionada: true se ela era um botão de vídeo.
-  let r = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
-  let k = videoButtonPosition(r)
-  if k < 0: return false
-  let m = shownMessages[messageOfRow[r]]
-  let vs = videosOfMessage(m)
-  if k < vs.len: playLinkVideo(m, vs[k])
+proc chooseVideo(m: MsgUi, videos: seq[InfoVideo]): int =
+  ## More than one video in the message: a menu with their names. -1 = closed without choosing.
+  let menu = CreatePopupMenu()
+  if menu == 0: return -1
+  for i, v in videos:
+    discard AppendMenuW(menu, MF_STRING, UINT_PTR(i + 1), newWideCString(videoLabel(m, v).replace("&", "&&")))
+  var rc: RECT
+  discard GetWindowRect(hwndMessageList, rc.addr)
+  result = TrackPopupMenu(menu, TPM_RETURNCMD or TPM_NONOTIFY, rc.left + 20, rc.top + 20, 0, hwndChatParent, nil).int - 1
+  discard DestroyMenu(menu)
+  discard SetFocus(hwndMessageList)
+
+proc activateVideo*(): bool =
+  ## Enter, Space or double click on a message: true if it has a link video, which plays or pauses.
+  let i = selectedMessageIndex()
+  if i < 0 or i >= shownMessages.len: return false
+  let m = shownMessages[i]
+  let videos = videosOfMessage(m)
+  if videos.len == 0: return false
+  var chosen = if videos.len == 1: 0 else: -1
+  if webVideoMessageId == m.id:          # one of them is already open: the same key pauses and resumes it
+    for k, v in videos:
+      if v.urlPagina == webVideoUrl: chosen = k
+  if chosen < 0: chosen = chooseVideo(m, videos)
+  if chosen >= 0 and chosen < videos.len: playLinkVideo(m, videos[chosen])
   true
 
 proc onWebVideoEvent*() =

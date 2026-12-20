@@ -1,51 +1,31 @@
 # Saves messages, tells the window and syncs the open chat.
 # Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
 
-proc chaveDaMsg(m: MsgInfo): string =
-  if m.id.len > 0: m.id
-  else: $m.t & "_" & m.remetente & "_" & m.texto
+proc saveChange(chatId: string, change: ChatChange, after: seq[MsgInfo]): bool =
+  ## Writes only what changed. A chat at the limit loses its oldest message at every new one: writing it all again
+  ## took more than a second in a long chat, with the next messages waiting behind.
+  if after.len == 0 or change.changed.len + change.removed.len == 0: return false
+  try:
+    gravarMsgsAlteradas(chatId, change.changed, change.removed)
+    if chatId == chatEmMemoria: msgsEmMemoria = after
+  except Exception:
+    salvarCacheChat(chatId, after)      # banco sem UPSERT ou falha pontual: caminho completo
+  true
 
-proc msgIgual(a, b: MsgInfo): bool =
-  a.texto == b.texto and a.ack == b.ack and a.tAck == b.tAck and a.t == b.t and
-  a.duracao == b.duracao and a.ehAudio == b.ehAudio and a.tipo == b.tipo and
-  a.hora == b.hora and a.remetente == b.remetente and a.euMesmo == b.euMesmo and
-  a.mencionados == b.mencionados and a.mencoesNomes == b.mencoesNomes and
-  a.citAutor == b.citAutor and a.citTexto == b.citTexto and
-  a.citTipo == b.citTipo and a.citEu == b.citEu and
-  a.transcricao == b.transcricao and a.reacoes == b.reacoes and a.remJid == b.remJid and a.citJid == b.citJid and a.citId == b.citId
+proc sendChangeToWindow(chatId: string, change: ChatChange, after: seq[MsgInfo]) =
+  if change.first <= 0: emitirListaMsgsParaGui(chatId, after)
+  else: emitirCaudaMsgsParaGui(chatId, after, change.first - 1)
 
 proc gravarMesclado(chatId: string, antigas, novas: seq[MsgInfo]): bool =
   ## Persiste `novas` (= mesclarMensagens sobre `antigas`) e mantém a memória da conversa aberta.
-  ## Só acrescentou/alterou mensagens: grava apenas essas (UPSERT). Alguma sumiu (apagada para mim,
-  ## limite de mensagens, ligação duplicada): regrava a conversa inteira, como sempre foi.
   ## Devolve true se algo mudou.
-  if novas.len == 0: return false
-  var indice = initTable[string, int]()
-  for i, m in antigas: indice[chaveDaMsg(m)] = i
-  var mudadas: seq[MsgInfo]
-  var reencontradas = 0
-  for m in novas:
-    let i = indice.getOrDefault(chaveDaMsg(m), -1)
-    if i < 0: mudadas.add m
-    else:
-      inc reencontradas
-      if not msgIgual(antigas[i], m): mudadas.add m
-  if reencontradas < antigas.len:
-    salvarCacheChat(chatId, novas)
-    return true
-  if mudadas.len == 0: return false
-  try:
-    gravarMsgsAlteradas(chatId, mudadas)
-    if chatId == chatEmMemoria: msgsEmMemoria = novas
-  except Exception:
-    salvarCacheChat(chatId, novas)      # banco sem UPSERT ou falha pontual: caminho completo
-  true
+  saveChange(chatId, compareMessages(antigas, novas), novas)
 
 proc gravarEAvisar(e: var Estado, chatId: string, antigas, novas: seq[MsgInfo]) =
   ## Para quem grava mensagens de uma conversa em segundo plano: se ela é a que está aberta e algo
   ## mudou, a tela recebe a lista (o laço da conversa aberta só avisa o que ELE mesmo mudou).
-  if gravarMesclado(chatId, antigas, novas) and chatId == e.chatId:
-    emitirListaMsgsParaGui(chatId, novas)
+  let change = compareMessages(antigas, novas)
+  if saveChange(chatId, change, novas) and chatId == e.chatId: sendChangeToWindow(chatId, change, novas)
 
 proc esvaziarConversaLocal(chatId: string) =
   try: apagarConversaLocal(chatId)
@@ -109,7 +89,7 @@ proc sincronizarMensagensDoChat(e: var Estado, forcarHistoricoAntigo: bool = fal
       return
   if e.emitirMsgsPendente:
     e.emitirMsgsPendente = false
-    emitirListaMsgsParaGui(idAtual, emCache)
+    sendNewestToWindow(idAtual, emCache)
     if e.modo == mConectado and emCache.len > 0 and emCache.len < 100 and
        not e.histConcluidos.hasKey(idAtual) and idAtual notin histAutoPedido:
       histAutoPedido.incl idAtual

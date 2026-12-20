@@ -7,6 +7,7 @@ import chat_windows, group_state, link_video_rows, media_state, message_rows, op
 
 const
   MESSAGE_WINDOW = 150
+  WHOLE_CHAT = 20000        ## a chat never keeps more than this (MAX_MSGS_CHAT in the connection)
   MESSAGES_PER_PAGE* = 30   ## carga inicial e cada página lida do SQLite ao rolar para cima
 
 proc indexInLoaded*(id: string): int =
@@ -19,26 +20,17 @@ proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
   # Mesma janela com mensagens novas no fim e/ou linhas alteradas: troca só essas linhas e acrescenta
   # as novas. Sem LB_RESETCONTENT o leitor de tela não perde a posição e a lista não pisca.
   let nAnt = shownMessages.len
-  # Seleção num botão de vídeo: continua nele (contado a partir da linha da mensagem) depois de refazer a lista.
   let linhaSel = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
-  var acimaDaMsg = 0
-  if videoButtonPosition(linhaSel) >= 0 and shownMessages[messageOfRow[linhaSel]].id == selId:
-    acimaDaMsg = rowOfMessage(messageOfRow[linhaSel]) - linhaSel
   loadVideoTitles(loadedMessages.toOpenArray(ini, loadedMessages.high))
-  var linhas: seq[seq[string]]      # por mensagem: os botões de vídeo e a própria mensagem
-  for i in ini ..< loadedMessages.len: linhas.add rowsOfMessage(loadedMessages[i])
-  var incremental = nAnt > 0 and linhas.len >= nAnt and messageOfRow.len >= nAnt and screenRows.len == messageOfRow.len and
+  var linhas: seq[string]           # one row per message
+  for i in ini ..< loadedMessages.len: linhas.add fullRowText(loadedMessages[i])
+  var incremental = nAnt > 0 and linhas.len >= nAnt and messageOfRow.len == nAnt and screenRows.len == messageOfRow.len and
                     SendMessageW(hwndMessageList, LB_GETCOUNT, 0, 0).int == messageOfRow.len
   if incremental:
-    var r = 0
     for i in 0 ..< nAnt:
-      var n = 0
-      while r + n < messageOfRow.len and messageOfRow[r + n] == i: inc n
-      r += n
-      if n != linhas[i].len or not sameMessage(shownMessages[i], loadedMessages[ini + i]):
+      if not sameMessage(shownMessages[i], loadedMessages[ini + i]):
         incremental = false
         break
-    if r != messageOfRow.len: incremental = false
   # Lista visível: cada LB_ADDSTRING acorda o NVDA na hora. Num grupo isso segura a interface
   # por vários segundos. Esconde, enche e mostra de novo sem ativar; o leitor vê só o item focado.
   let esconder = not incremental and IsWindowVisible(hwndMessageList) != 0
@@ -48,16 +40,12 @@ proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
   try:
     if incremental:
       shownMessages = loadedMessages[ini .. ^1]
-      var r = 0
       for i in 0 ..< nAnt:
-        for txt in linhas[i]:
-          if txt != screenRows[r] and not holdRow(r): replaceMessageRow(hwndMessageList, r, txt)
-          inc r
+        if linhas[i] != screenRows[i] and not holdRow(i): replaceMessageRow(hwndMessageList, i, linhas[i])
       for i in nAnt ..< shownMessages.len:
-        for txt in linhas[i]:
-          listaAdicionar(hwndMessageList, txt)
-          screenRows.add txt
-          messageOfRow.add(i)
+        listaAdicionar(hwndMessageList, linhas[i])
+        screenRows.add linhas[i]
+        messageOfRow.add(i)
     else:
       discard SendMessageW(hwndMessageList, LB_RESETCONTENT, 0, 0)
       shownMessages.setLen(0)
@@ -65,10 +53,9 @@ proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
       messageOfRow.setLen(0)
       screenRows.setLen(0)
       for i in 0 ..< shownMessages.len:
-        for txt in linhas[i]:
-          listaAdicionar(hwndMessageList, txt)
-          screenRows.add txt
-          messageOfRow.add(i)
+        listaAdicionar(hwndMessageList, linhas[i])
+        screenRows.add linhas[i]
+        messageOfRow.add(i)
       if shownMessages.len == 0: showListNotice(t("Carregando...", "Loading...", "Cargando..."))
     firstVisibleId = if shownMessages.len > 0: shownMessages[0].id else: ""
     var sel = -1
@@ -78,7 +65,6 @@ proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
       for i, m in shownMessages:
         if m.id == selId:
           sel = rowOfMessage(i)
-          if acimaDaMsg > 0 and acimaDaMsg < linhas[i].len: sel -= acimaDaMsg
           break
       if sel < 0:
         # A mesma mensagem pode voltar com o id escrito de outro jeito (com ou sem _out, @lid ou @c.us).
@@ -249,14 +235,13 @@ proc announceSelectedMessage() =
   elif GetFocus() == hwndMessageList:
     notifyWinEvent(EVENT_OBJECT_FOCUS, hwndMessageList, OBJID_CLIENT, int32(r + 1))
 
-proc pageLocally(): bool =
-  ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
-  ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
-  ## continua de onde parou, sem salto.
-  if openChatId.len == 0 or loadedMessages.len == 0 or loadedMessages[0].id.len == 0: return false
-  let corpo = payloadMsgsLocal(openChatId, MESSAGES_PER_PAGE, loadedMessages[0].id)
+proc loadFromDatabase(limit: int): string =
+  ## Puts up to `limit` older messages, read from SQLite, before the loaded ones. Returns the id of the one right
+  ## above the old first message ("" = there was nothing older).
+  if openChatId.len == 0 or loadedMessages.len == 0 or loadedMessages[0].id.len == 0: return ""
+  let corpo = payloadMsgsLocal(openChatId, limit, loadedMessages[0].id)
   let p = corpo.split(SEP_GRUPO, 1)
-  if p.len < 2: return false
+  if p.len < 2: return ""
   var velhas: seq[MsgUi]
   let comparar = min(loadedMessages.len, 100)   # repetidas só existem na borda (mesmo horário)
   for m in parseMessages(p[1], openChatNames):
@@ -266,9 +251,16 @@ proc pageLocally(): bool =
         repetida = true
         break
     if not repetida: velhas.add m
-  if velhas.len == 0 or velhas[^1].id.len == 0: return false
-  let ancora = velhas[^1].id
+  if velhas.len == 0 or velhas[^1].id.len == 0: return ""
+  result = velhas[^1].id
   loadedMessages = velhas & loadedMessages
+
+proc pageLocally(): bool =
+  ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
+  ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
+  ## continua de onde parou, sem salto.
+  let ancora = loadFromDatabase(MESSAGES_PER_PAGE)
+  if ancora.len == 0: return false
   rebuildMessageList(0, ancora, false)
   announceSelectedMessage()
   true
@@ -287,6 +279,7 @@ proc loadOlderMessages*(): bool =
 
 proc goToOldest*() =
   if loadedMessages.len == 0: return
+  discard loadFromDatabase(WHOLE_CHAT)
   rebuildMessageList(0, loadedMessages[0].id, false)
   announceSelectedMessage()
   if not historyEnded: requestOlderMessages(2)

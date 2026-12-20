@@ -1,6 +1,6 @@
 import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
 import winim/lean
-import session_files, message_status, app_data, database, media_storage, app_log, transfer_progress, mentions, contact_book_data, contact_rules
+import session_files, message_status, app_data, database, message_changes, media_storage, app_log, transfer_progress, mentions, contact_book_data, contact_rules
 from config import baixarMidiasAuto
 from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen

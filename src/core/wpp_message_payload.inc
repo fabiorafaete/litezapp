@@ -105,6 +105,13 @@ proc emitirCaudaMsgsParaGui(chatId: string, msgs: seq[MsgInfo], ancora: int) =
     return
   enviarEvento(EV_MSGS, "+" & montarPayloadMsgs(chatId, msgs[ini .. ^1]))
 
+const NEWEST_FOR_WINDOW = 1000
+
+proc sendNewestToWindow(chatId: string, msgs: seq[MsgInfo]) =
+  ## The newest part of the chat. The window reads the older pages from the database when it needs them: a long chat
+  ## sent whole froze the window for seconds.
+  emitirCaudaMsgsParaGui(chatId, msgs, msgs.len - NEWEST_FOR_WINDOW)
+
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
   ## Formata prévia/notificação da mensagem com menções (`mencionou ...`) e respostas (`respondeu a ...`).
   ## Quem enviou, como na prévia da lista (contact_display.nim): "~perfil" de quem não está salvo; sem
@@ -112,9 +119,9 @@ proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string
   var mapa = nomesJidsGlobal
   preencherMapaNomesSerializado(mapa, m.mencoesNomes, apenasAusentes = true)
   let quem = nomeParaMostrar(m.remetente)
-  # Áudio e vídeo: a duração vai junto ("Mensagem de voz (1 minuto e 5 segundos)"), como na conversa.
+  # Áudio e vídeo: a duração vai junto ("Mensagem de voz, 1 minuto e 5 segundos"), como na conversa.
   let rotulo = displayText(m.tipo, m.texto)
-  let texto = if m.ehAudio and m.duracao > 0: rotulo & " (" & duracaoPorExtenso(m.duracao) & ")" else: rotulo
+  let texto = if m.ehAudio and m.duracao > 0: rotulo & ", " & duracaoPorExtenso(m.duracao) else: rotulo
   formatarTextoMsgComContexto(
     "", quem, texto, m.euMesmo, m.mencionados,
     (if m.citEu: m.citAutor else: nomeParaMostrar(m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",

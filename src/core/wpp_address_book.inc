@@ -90,7 +90,7 @@ proc reemitirChatComOculto(e: var Estado) =
   var mudou = false
   for m in msgs:
     if (not m.euMesmo and ehNumeroOculto(m.remetente)) or (not m.citEu and ehNumeroOculto(m.citAutor)):
-      emitirListaMsgsParaGui(e.chatId, msgs)
+      sendNewestToWindow(e.chatId, msgs)
       return
     if m.euMesmo or m.remJid.len == 0 or memo.hasKey(m.remJid): continue
     memo[m.remJid] = nomeAtualDoJid(m.remJid)
@@ -105,7 +105,7 @@ proc reemitirChatComOculto(e: var Estado) =
   for jid, nome in memo: assinatura.add "\x1c" & jid & "=" & nome
   if assinatura == nomesReemitidos: return
   nomesReemitidos = assinatura
-  emitirListaMsgsParaGui(e.chatId, msgs)
+  sendNewestToWindow(e.chatId, msgs)
 
 const META_COPIA_AGENDA = "agenda_copia_pedida_2"
   ## no banco: some ao desconectar o aparelho (limparTudoLocal). "_2": a marca antiga foi gravada quando a cópia

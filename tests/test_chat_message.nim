@@ -38,9 +38,10 @@ suite "Row text":
     let m = MsgUi(id: "1", euMesmo: true, texto: "Oi", tipo: "chat", hora: "15:00", ack: ACK_ENVIADA)
     check row(m, RowState(progress: "Enviando, 40%")).endsWith("— Enviando, 40%")
 
-  test "voice message: button, length and transcript":
+  test "voice message: length and transcript, only with commas":
     var m = MsgUi(id: "1", remetente: "Ana", texto: "Áudio", tipo: "ptt", ehAudio: true, duracao: 5, hora: "10:00")
-    check row(m) == "Botão reproduzir mensagem de voz (5 segundos) — 10:00"
+    check row(m) == "Mensagem de voz, 5 segundos, 10:00"
+    check row(m, RowState(group: true)) == "Ana, mensagem de voz, 5 segundos, 10:00"
     m.transcricao = "bom dia"
     check " | Transcrição: bom dia" in row(m)
     m.transcrevendo = true
@@ -57,6 +58,11 @@ suite "Row text":
     check linkCount(m) == 1
     m.chave = "local:1"
     check linkCount(m) == 0
+
+  test "link video: the text goes in the row of the message, in place of the link label":
+    let m = MsgUi(id: "1", remetente: "Ana", texto: "veja https://youtu.be/abc", tipo: "chat", hora: "10:00")
+    let text = row(m, RowState(videos: @["Reproduzir vídeo: Gatos"]))
+    check text == "Ana: veja https://youtu.be/abc. Reproduzir vídeo: Gatos — 10:00"
 
   test "the excerpt never cuts a character in half":
     let text = excerpt(MsgUi(tipo: "chat", texto: repeat("é", 30)))

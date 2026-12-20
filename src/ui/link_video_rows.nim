@@ -1,4 +1,4 @@
-## Text of the "Play video" rows, above the messages that bring a video link.
+## The videos of the links of a message, and their "Play video" text, which goes in the row of the message.
 
 import winim/lean
 import std/[tables, sets]
@@ -12,8 +12,9 @@ var
   titlesRead = initHashSet[string]()         ## endereços já procurados no banco
 
 proc videosOfMessage*(m: MsgUi): seq[InfoVideo] =
-  ## Só análise local do texto, sem rede. Na ordem do texto, sem repetir o mesmo vídeo.
-  if not config.videoNaConversa() or m.id.len == 0 or '.' notin m.texto or linkCount(m) == 0: return
+  ## Só análise local do texto, sem rede. Na ordem do texto, sem repetir o mesmo vídeo. Not in a photo, video or
+  ## audio: there Enter already opens or plays the file itself.
+  if not config.videoNaConversa() or m.id.len == 0 or '.' notin m.texto or linkCount(m) == 0 or not ehTexto(m): return
   for l in extrairLinks(m.texto):
     var info: InfoVideo
     if not analisarVideo(l.url, info): continue
@@ -30,7 +31,10 @@ proc videoLabel*(m: MsgUi, v: InfoVideo): string =
     else: discard
   result = t("Reproduzir vídeo", "Play video", "Reproducir video")
   let titulo = knownTitles.getOrDefault(v.urlPagina, tituloLocal(v))
-  if titulo.len > 0: result &= " " & titulo
+  if titulo.len > 0: result &= ": " & titulo
+
+proc videoLabels*(m: MsgUi): seq[string] =
+  for v in videosOfMessage(m): result.add videoLabel(m, v)
 
 proc loadVideoTitles*(msgs: openArray[MsgUi]) =
   ## Antes de montar a lista: títulos que o banco já tem, numa leitura só.

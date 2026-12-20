@@ -142,10 +142,12 @@ proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeM
         rapido = true
     except Exception: rapido = false
   var emCache, consolidadas: seq[MsgInfo]
+  var change: ChatChange
   if not rapido:
     emCache = carregarCacheChat(chatCanon)
     consolidadas = mesclarMensagens(emCache, @[mi])
-    discard gravarMesclado(chatCanon, emCache, consolidadas)
+    change = compareMessages(emCache, consolidadas)
+    discard saveChange(chatCanon, change, consolidadas)
   if not nm.info.source.isFromMe and senderCanon.len > 0:
     e.msgRemetentes[mi.id] = senderCanon
   if nm.rawE2E.len > 0:
@@ -155,14 +157,7 @@ proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeM
     except Exception: discard
   if chatCanon == e.chatId:
     e.emitirMsgsPendente = false
-    var pos = -1
-    if consolidadas.len == emCache.len + 1:          # só entrou esta: a tela recebe o trecho final
-      for i in countdown(consolidadas.high, 0):
-        if consolidadas[i].id == mi.id:
-          pos = i
-          break
-    if pos > 0: emitirCaudaMsgsParaGui(chatCanon, consolidadas, pos - 1)
-    else: emitirListaMsgsParaGui(chatCanon, consolidadas)
+    sendChangeToWindow(chatCanon, change, consolidadas)
     if not mi.euMesmo and e.modo == mConectado:
       enviarReciboLeituraChat(e, chatCanon, @[mi.id], played = false)
   if e.modo == mConectado and chatCanon notin histAutoPedido and

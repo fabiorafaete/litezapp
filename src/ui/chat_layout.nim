@@ -269,7 +269,6 @@ proc focusMessages*() =
   if total > 0:
     var sel = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
     if not historyVisited or sel < 0:
-      # Conta em mensagens, não em linhas: o botão de vídeo também é uma linha.
       sel = if unreadOnEntry > 0 and messageOfRow.len > 0: rowOfMessage(max(0, shownMessages.len - unreadOnEntry))
             else: total - 1
       discard SendMessageW(hwndMessageList, LB_SETCURSEL, sel.WPARAM, 0)

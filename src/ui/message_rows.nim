@@ -40,7 +40,6 @@ proc selectedMessageIndex*(): int =
   if row >= 0 and row < messageOfRow.len: messageOfRow[row] else: -1
 
 proc rowOfMessage*(i: int): int =
-  ## Linha da própria mensagem. Os botões de vídeo dela, quando há, ficam nas linhas logo acima.
   for r in countdown(messageOfRow.len - 1, 0):
     if messageOfRow[r] == i: return r
   -1
@@ -60,7 +59,7 @@ proc fullRowText*(m: MsgUi): string =
     chatName: openChatName, selected: marcada(m.id), pinned: estaFixada(m.id), starred: estaFavoritada(m.id),
     playing: m.id.len > 0 and (mediaAwaitingId == m.id or
              (mediaMessageId == m.id and midiaCarregada() and not midiaPausada())),
-    progress: messageProgressText(m))
+    progress: messageProgressText(m), videos: videoLabels(m))
   messageRowText(m, state, openChatNames, myContacts)
 
 proc replaceMessageRow*(lista: HWND, i: int, texto: string) =
@@ -69,13 +68,6 @@ proc replaceMessageRow*(lista: HWND, i: int, texto: string) =
   discard SendMessageW(lista, LB_INSERTSTRING, i.WPARAM, cast[LPARAM](w[0].addr))
   if lista == hwndMessageList and i >= 0 and i < screenRows.len: screenRows[i] = texto
 
-proc videoButtonPosition*(r: int): int =
-  ## Na linha r há um botão de vídeo? Devolve qual deles na mensagem (0 = o primeiro); -1 = é a mensagem.
-  if r < 0 or r + 1 >= messageOfRow.len or messageOfRow[r + 1] != messageOfRow[r] or messageOfRow[r] >= shownMessages.len: return -1
-  var ini = r
-  while ini > 0 and messageOfRow[ini - 1] == messageOfRow[r]: dec ini
-  r - ini
-
 proc holdRow*(r: int): bool =
   ## Windows has no way to change the text of a list row: it is removed and inserted again. On the selected row the
   ## screen reader takes it for a new item and reads the whole message. While the person is on the row of something
@@ -83,7 +75,7 @@ proc holdRow*(r: int): bool =
   if r < 0 or r >= messageOfRow.len or messageOfRow[r] >= shownMessages.len: return false
   if GetFocus() != hwndMessageList or SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int != r: return false
   let m = shownMessages[messageOfRow[r]]
-  if videoButtonPosition(r) < 0 and not isPlayable(m) and not isMpvMedia(m): return false
+  if not isPlayable(m) and not isMpvMedia(m) and videosOfMessage(m).len == 0: return false
   if m.id.len == 0: return false
   if m.id notin heldRows: heldRows.add m.id
   true
@@ -112,11 +104,7 @@ proc releaseHeldRows*() =
   for r in 0 ..< min(messageOfRow.len, screenRows.len):
     if messageOfRow[r] >= shownMessages.len: break
     let m = shownMessages[messageOfRow[r]]
-    if m.id notin ids: continue
-    let k = videoButtonPosition(r)
-    let videos = if k >= 0: videosOfMessage(m) else: @[]
-    if k < 0: updateMediaRow(r, fullRowText(m))
-    elif k < videos.len: updateMediaRow(r, videoLabel(m, videos[k]))
+    if m.id in ids: updateMediaRow(r, fullRowText(m))
 
 proc redrawMarks*(i: int = -1) =
   ## Reescreve só as linhas cujo texto mudou: reescrever a linha selecionada faz o leitor de tela
@@ -153,21 +141,13 @@ proc refreshMediaRow*(msgId: string) =
     if r >= 0: updateMediaRow(r, fullRowText(shownMessages[i]))
     return
 
-proc rowsOfMessage*(m: MsgUi): seq[string] =
-  ## O que a mensagem ocupa na lista: os botões de vídeo e, por último, a própria mensagem.
-  for v in videosOfMessage(m): result.add videoLabel(m, v)
-  result.add fullRowText(m)
-
 proc refreshVideoButtons*(msgId = "", url = "") =
-  ## Refaz só os rótulos dos botões (da mensagem ou do endereço dados), sem mexer no resto da lista.
-  var r = 0
-  while r < messageOfRow.len:
-    let k = videoButtonPosition(r)
-    if k >= 0:
-      let m = shownMessages[messageOfRow[r]]
-      if msgId.len == 0 or m.id == msgId:
-        let vs = videosOfMessage(m)
-        if k < vs.len and (url.len == 0 or vs[k].urlPagina == url):
-          let novo = videoLabel(m, vs[k])
-          updateMediaRow(r, novo)
-    inc r
+  ## New text for the rows with a link video (of one message, or of one address), without touching the others.
+  for r in 0 ..< messageOfRow.len:
+    if messageOfRow[r] >= shownMessages.len: break
+    let m = shownMessages[messageOfRow[r]]
+    if msgId.len > 0 and m.id != msgId: continue
+    for v in videosOfMessage(m):
+      if url.len == 0 or v.urlPagina == url:
+        updateMediaRow(r, fullRowText(m))
+        break

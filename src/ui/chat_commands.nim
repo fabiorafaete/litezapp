@@ -70,7 +70,7 @@ proc handleChatCommand*(id, code: int): bool =
     openSelectedChat()
     return true
   if code == LBN_DBLCLK and id == ID_LIST_MESSAGES:
-    if activateVideoButton(): return true
+    if activateVideo(): return true
     let idx = selectedMessageIndex()
     if idx >= 0 and idx < shownMessages.len and isMpvMedia(shownMessages[idx]):
       playMediaMessage(shownMessages[idx])

@@ -32,6 +32,7 @@ type
     chatName*: string
     selected*, pinned*, starred*: bool
     playing*: bool                     ## its audio or video is playing (or about to)
+    videos*: seq[string]               ## "Play video: title" of each link that plays here, ready to show
     progress*: string                  ## sending or downloading, text ready to show ("" = nothing going on)
 
 # ------------------------------------------------------------------ kind
@@ -98,7 +99,7 @@ proc parseMessages*(body: string, names: var Table[string, string]): seq[MsgUi] 
 proc you(): string = t("Você", "You", "Tú")
 
 proc durationText(m: MsgUi): string =
-  if m.duracao > 0: " (" & textoDuracao(m.duracao) & ")" else: ""
+  if m.duracao > 0: ", " & textoDuracao(m.duracao) else: ""
 
 proc hasQuote(m: MsgUi): bool =
   m.citAutor.len > 0 or m.citEu or m.citTexto.len > 0 or m.citTipo.len > 0
@@ -110,12 +111,9 @@ proc bodyText(m: MsgUi, s: RowState, names: Table[string, string], ownIds: HashS
   let voice = isVoice(m)
   if voice:
     if not m.euMesmo and not s.group and not hasQuote(m) and m.mencionados.len == 0:
-      return prefix & t("Botão reproduzir mensagem de voz", "Play voice message button",
-                        "Botón reproducir mensaje de voz") & durationText(m)
+      return prefix & t("Mensagem de voz", "Voice message", "Mensaje de voz") & durationText(m)
     if not m.euMesmo and not s.group: who = s.chatName
-    text = (if m.euMesmo: t("botão mensagem de voz", "voice message button", "botón mensaje de voz")
-            else: t("botão reproduzir mensagem de voz", "play voice message button", "botón reproducir mensaje de voz")) &
-           durationText(m)
+    text = t("mensagem de voz", "voice message", "mensaje de voz") & durationText(m)
   else:
     let media = mediaClass(m, s.channel)
     if usaLibMpv(media):
@@ -126,7 +124,9 @@ proc bodyText(m: MsgUi, s: RowState, names: Table[string, string], ownIds: HashS
       text = displayText(m.tipo, m.texto)
       let links = linkCount(m)
       if playsAsVoice(m, s.channel): suffix = durationText(m) & t(" [Reproduzir]", " [Play]", " [Reproducir]")
-      elif links > 0: suffix = " " & rotuloLinksDoTexto(m.texto, links)
+      else:
+        if links > s.videos.len: suffix = " " & rotuloLinksDoTexto(m.texto, links)
+        if s.videos.len > 0: suffix &= ". " & s.videos.join(". ")
   formatarTextoMsgComContexto(prefix, who, text, m.euMesmo, m.mencionados, m.citAutor, m.citTexto, m.citTipo, m.citEu,
                               voice, suffix, names, ownIds)
 
@@ -159,7 +159,9 @@ proc messageRowText*(m: MsgUi, s: RowState, names: Table[string, string], ownIds
     result &= " — " & (if ',' in reactions: t("reações: ", "reactions: ", "reacciones: ")
                        else: t("reação: ", "reaction: ", "reacción: ")) & reactions
   let footer = footerText(m, s)
-  if footer.len > 0: result &= " — " & footer
+  if footer.len > 0:
+    let transcript = m.transcrevendo or m.transcricao.len > 0
+    result &= (if isVoice(m) and not transcript: ", " else: " — ") & footer
 
 proc excerpt*(m: MsgUi): string =
   ## Start of the message, for "Replying to Ana: ...".
