@@ -80,7 +80,28 @@ python tools/check_translations.py
 - Show dates with `shortDate()` and `dayAndMonth()` from `core/i18n.nim`.
 - `neonize-src/` holds modified copies of Neonize, meowcaller and whatsmeow. Read `neonize-src/meowcaller/README_LITEZAPP_DLL.md` before changing it.
 
-## 7. Writing and maintaining this file
+## 7. Commit messages
+
+- Write them in English. Be objective: say what changes for the person or for the code, without filler.
+- Title: one short sentence with the area and the concrete change, starting with a verb in the present. No `feat:`, `fix:` or
+  similar prefix. Good: `Speeds up the release build on Windows`. Bad: `General fixes`, `Update files`.
+- Body: one or two short paragraphs with the reason and the resulting behavior, and limits that matter. Do not repeat the
+  title, list files or report routine tests.
+- One commit per subject. The fix, its tests and the cleanup it brought go together. Independent subjects go apart.
+- Never rewrite a commit that was already pushed. Local ones of the same subject can be joined.
+- End with `Co-Authored-By` of the tool that helped.
+- Add `Requested-by: <name>` only in a cloud session, when the author of the commit is the tool and not the person who asked.
+
+```
+Speeds up the release build on Windows
+
+GCC linked the 83 parts of the program one by one, because it looks for a program called make and MinGW calls it
+mingw32-make. Now they run at the same time, and the executable is the same.
+
+Co-Authored-By: <tool> <email>
+```
+
+## 8. Writing and maintaining this file
 
 - This file is in English, with short sentences and direct topics.
 - Keep the same tone when updating it: direct and easy to scan.
