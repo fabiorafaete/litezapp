@@ -181,6 +181,9 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = false))
   of WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX:
     return cast[LRESULT](tema.tratarCorControle(cast[HDC](wParam), deEdicao = true))
+  of WM_NEXTDLGCTL:
+    focusNextControl(hwnd, wParam, lParam)
+    return 0
   of WM_SIZE:
     layout(hwnd)
     return 0

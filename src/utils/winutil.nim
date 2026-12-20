@@ -219,6 +219,13 @@ proc nextTabStop*(order: openArray[HWND], focus: HWND, backwards: bool): HWND =
   let i = nextTabIndex(stops.len, stops.find(focus), backwards)
   if i >= 0: stops[i] else: 0
 
+proc focusNextControl*(window: HWND, wParam: WPARAM, lParam: LPARAM) =
+  ## Answers WM_NEXTDLGCTL: a multiline text does not leave with Tab by itself, it asks its window to move the focus.
+  ## Dialogs (#32770) already do this. A window with its own class must call it, or the keyboard gets stuck in the text.
+  let target = if LOWORD(lParam.DWORD) != 0: cast[HWND](wParam)
+               else: GetNextDlgTabItem(window, GetFocus(), if wParam != 0: TRUE else: FALSE)
+  if target != 0: discard SetFocus(target)
+
 proc setFont*(hwnd: HWND, hf: HFONT) =
   discard SendMessageW(hwnd, WM_SETFONT, cast[WPARAM](hf), TRUE)
 

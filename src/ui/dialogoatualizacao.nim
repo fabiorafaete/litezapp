@@ -44,6 +44,9 @@ proc WndProcDialogo(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRES
     else: return 0
     discard DestroyWindow(hwnd)
     return 0
+  of WM_NEXTDLGCTL:
+    focusNextControl(hwnd, wParam, lParam)
+    return 0
   of WM_CLOSE:
     respostaFinal = ruLembrarDepois
     discard DestroyWindow(hwnd)

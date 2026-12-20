@@ -369,6 +369,9 @@ proc wndProcAjuda(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESUL
     moverAjuda(hwndCampoAjuda, 12, 12, w - 24, h - 58)
     moverAjuda(hwndBotaoAjuda, w - 128, h - 42, 116, 30)
     return 0
+  of WM_NEXTDLGCTL:
+    focusNextControl(hwnd, wParam, lParam)
+    return 0
   of WM_COMMAND:
     if (wParam and 0xFFFF).int == ID_AJUDA_FECHAR:
       discard DestroyWindow(hwnd)
