@@ -1,6 +1,6 @@
 # whatsmeow local do LiteZapp
 
-Cópia de `go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006`, usada via `replace` em `goneonize/go.mod`.
+Cópia de `go.mau.fi/whatsmeow v0.0.0-20261216173742-6986d8707c02`, usada via `replace` em `goneonize/go.mod`.
 
 Mudanças (todas marcadas com "LiteZapp"):
 
