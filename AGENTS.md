@@ -39,7 +39,7 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`ui/shortcuts.nim`).
 - Never leave text in a single language in a new screen or announcement.
 - When you change an existing text, change the three versions together.
-- Log-only text (`escreverLog`, `registrarEvento`) does not need translation.
+- Log-only text (`escreverLog`, `logInfo`, `registrarEvento`) does not need translation.
 
 ### Notes for the user
 
@@ -72,6 +72,12 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - Put decisions that do not need a window in a rules module, with tests.
 - Split long procs by responsibility when you work on them.
 - Do not add a new abstraction, dependency or pattern when the repository already has a way to do the same thing.
+
+### Log
+
+- `escreverLog` and `registrarExcecao` are for errors, `logInfo` for what is not an error. The file comes from the module.
+- Phone numbers, ids, links and paths are hidden by `utils/log_privacy.nim`. Names of people, chats and files and the
+  text of messages are not: never log them. See `docs/logs.md`.
 
 ## 6. Build and test
 

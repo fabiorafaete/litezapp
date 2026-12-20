@@ -676,7 +676,7 @@ func registerCallClient(uuid string, wa *whatsmeow.Client) {
 	}
 	registrarHistoricoLigacoes(uuid, wa)
 	registrarNomesDaChamada(wa)
-	cc := meowcaller.NewClient(wa, meowcaller.WithLogger(logChamada())) // LiteZapp: log/chamada_*.txt
+	cc := meowcaller.NewClient(wa, meowcaller.WithLogger(logChamada())) // LiteZapp: log/dll-calls.log
 	if err := espiarNosDeChamada(wa); err != nil { // depois da meowcaller: os nomes da lista e da sala de espera
 		lg := logChamada()
 		lg.Error().Err(err).Msg("LiteZapp: nomes da chamada indisponíveis")

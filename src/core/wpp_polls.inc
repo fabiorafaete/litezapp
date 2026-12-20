@@ -29,7 +29,7 @@ proc tratarVotoNeonize(e: var Estado, payload: string, nm: PbNeonizeMessage, cha
     # A enquete ainda pode chegar (histórico): guarda o voto e abre quando ela for registrada.
     if e.votosEsperando.len >= 200: e.votosEsperando.delete(0)
     e.votosEsperando.add VotoEsperando(alvo: alvo, payload: payload, nm: nm, chat: chatCanon, sender: senderCanon)
-    escreverLog("ENQUETE: voto guardado até a enquete chegar: " & alvo)
+    logInfo("ENQUETE: voto guardado até a enquete chegar: " & alvo)
     return
   let r = neonizeAbrirVoto(payload)
   if r.erro.len > 0:
@@ -177,7 +177,7 @@ proc cmdEnqueteVotar(e: var Estado, payload: string) =
     escreverLog("ENQUETE: voto não enviado: " & ret.erro)
     enviarEvento(EV_ERRO, t("Não foi possível enviar o voto. ", "Couldn't send the vote. ", "No se pudo enviar el voto. ") & ret.erro)
     return
-  escreverLog("ENQUETE: voto enviado " & ret.id & " na enquete " & en.msgId & " (" & $nomes.len & " opções)")
+  logInfo("ENQUETE: voto enviado " & ret.id & " na enquete " & en.msgId & " (" & $nomes.len & " opções)")
   try: registrarVotoEnquete(en.msgId, VotoGuardado(eleitor: "eu", opcoes: nomes, eu: true))
   except Exception: discard
   enviarEvento(EV_ENQUETE, jsonDaEnquete(en))

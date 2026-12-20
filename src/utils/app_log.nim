@@ -1,76 +1,120 @@
-## Registro do LiteZapp: um arquivo só, "log/litezapp.log", ao lado do .exe.
+## The log of LiteZapp: the folder "log", beside the program. See docs/logs.md.
 ##
-## Grava os erros (escreverLog/registrarExcecao) e todos os eventos do programa (registrarEvento):
-## conexão, comandos da tela, eventos do núcleo e do WhatsApp. Cada abertura do programa começa
-## com uma linha de separação. Quando o arquivo passa de 1 MB, ele é apagado e recomeça do zero.
+##   litezapp.log   start, end, screens, settings and data        whatsapp.log   connection, messages, groups, status
+##   calls.log      voice and video calls                         media.log      sound, recording, files, transcription
+##   update.log     new versions                                  events.log     every event and command, with its size
+##   errors.log     a copy of the errors of all the others
 ##
-## Nunca levanta exceção e nunca mostra nada ao usuário. Pode ser chamado de qualquer thread.
-import std/[os, times, locks, hashes]
+## The subject and the place in the code come from who calls it. log_privacy.nim hides what identifies a person, but it
+## cannot recognize a name or the text of a message: never put them here.
+##
+## It never raises an exception and never shows anything to the user. It can be called from any thread.
+import std/[os, times, locks, hashes, strutils]
+import log_privacy
+
+type LogFile* = enum
+  lfProgram = "litezapp", lfWhatsApp = "whatsapp", lfCalls = "calls", lfMedia = "media", lfUpdate = "update",
+  lfEvents = "events", lfErrors = "errors"
 
 const
-  PASTA_LOG = "log"
-  ARQ_LOG = "litezapp.log"
-  LIMITE_LOG = 1024 * 1024        ## 1 MB: passou disso, o arquivo recomeça
-  INTERVALO_REPETIDO = 10.0      ## o mesmo erro repetido em menos de 10 s não é gravado de novo
+  SIZE_LIMIT = 1024 * 1024        ## after it the file becomes ".old.log", in place of the earlier one
+  REPEATED_INTERVAL = 10.0        ## seconds: the same error again in less than this is not written
+  FOLDER_VARIABLE = "LITEZAPP_LOG_FOLDER"     ## the DLL reads it: neonize-src/goneonize/litezapp_log.go
 
 var
-  lockRegistro: Lock
-  ultimoHash = 0
-  ultimoEm = 0.0
-  abriuSessao = false
+  logLock: Lock
+  lastHash = 0
+  lastTime = 0.0
+  folder = ""
+  session = "LiteZapp"
+  started: array[LogFile, bool]
+  ids: HiddenIds
+  programFolders: array[2, (string, string)]
 
-initLock(lockRegistro)
+initLock(logLock)
 
-proc gravarLinha(texto: string) =
-  ## Chamar com o lock na mão.
-  let pasta = getAppDir() / PASTA_LOG
-  if not dirExists(pasta): createDir(pasta)
-  let caminho = pasta / ARQ_LOG
-  var modo = fmAppend
-  if fileExists(caminho) and getFileSize(caminho) >= LIMITE_LOG: modo = fmWrite
-  let f = open(caminho, modo)
-  try:
-    let dt = now()
-    let hora = dt.format("yyyy-MM-dd HH:mm:ss'.'fff")
-    if modo == fmWrite: f.write("[" & hora & "] (registro recomeçado: passou de 1 MB)\n")
-    if not abriuSessao:
-      abriuSessao = true
-      f.write("\n[" & hora & "] ===== LiteZapp aberto =====\n")
-    f.write("[" & hora & "] " & texto & "\n")
-  finally:
-    f.close()
+proc logFolder*(): string =
+  if folder.len > 0: folder else: getAppDir() / "log"
 
-proc escreverLog*(texto: string) =
-  acquire(lockRegistro)
-  try:
-    let agora = epochTime()
-    let h = int(hash(texto))
-    if h == ultimoHash and agora - ultimoEm < INTERVALO_REPETIDO: return
-    ultimoHash = h
-    ultimoEm = agora
-    gravarLinha(texto)
-  except Exception:
-    discard      # registrar o erro nunca pode causar outro erro
-  finally:
-    release(lockRegistro)
+proc logFileOf*(source: string): LogFile =
+  ## By the name of the file of code.
+  let name = source.splitFile.name
+  proc starts(prefixes: varargs[string]): bool =
+    for p in prefixes:
+      if name.startsWith(p): return true
+  if starts("call", "wpp_call"): lfCalls
+  elif starts("app_update", "download", "github", "installer", "update_"): lfUpdate
+  elif starts("audio", "sound", "pc_sound", "pc_audio", "transcription", "voice", "media", "wpp_download", "wpp_media",
+              "wpp_transfers", "web_video", "webvideo", "webview2", "link_video", "status_playback"): lfMedia
+  elif starts("wpp", "neonize"): lfWhatsApp
+  else: lfProgram
 
-proc registrarEvento*(texto: string) =
-  ## Eventos do dia a dia: grava sempre, sem o filtro de repetidos.
-  acquire(lockRegistro)
-  try:
-    gravarLinha(texto)
-  except Exception:
-    discard
-  finally:
-    release(lockRegistro)
+proc append(file: LogFile, lines: string) =
+  ## With the lock held.
+  createDir(logFolder())
+  let path = logFolder() / $file & ".log"
+  if fileExists(path) and getFileSize(path) >= SIZE_LIMIT: moveFile(path, logFolder() / $file & ".old.log")
+  let f = open(path, fmAppend)
+  defer: f.close()
+  if not started[file]:
+    started[file] = true
+    f.write("\n[" & now().format("yyyy-MM-dd HH:mm:ss") & "] ===== " & session & " =====\n")
+  f.write(lines)
 
-proc registrarExcecao*(contexto: string) =
-  ## Chamar de dentro de um bloco `except`: grava o contexto, o tipo, a mensagem e a pilha.
-  try:
-    let ex = getCurrentException()
-    if ex == nil:
-      escreverLog(contexto)
-    else:
-      escreverLog(contexto & ": [" & $ex.name & "] " & ex.msg & "\n" & getStackTrace(ex))
-  except Exception:
-    discard
+proc writeLog*(files: set[LogFile], level, text, source: string, line: int) {.gcsafe.} =
+  {.cast(gcsafe).}:
+    acquire(logLock)
+    try:
+      if lfErrors in files:
+        let h = int(hash(text))
+        let t = epochTime()
+        if h == lastHash and t - lastTime < REPEATED_INTERVAL: return
+        lastHash = h
+        lastTime = t
+      if programFolders[0][0].len == 0:
+        programFolders = [(getAppDir(), "<program>"), (getEnv("LOCALAPPDATA", getAppDir()) / "liteZapp", "<data>")]
+      let entry = "[" & now().format("yyyy-MM-dd HH:mm:ss'.'fff") & "] [" & level & "] (" & source & ":" & $line & ") " &
+        ids.hideSensitive(text, programFolders) & "\n"
+      for file in files: append(file, entry)
+    except Exception:
+      discard      # writing an error can never cause another one
+    finally:
+      release(logLock)
+
+proc describeException*(context: string, ex: ref Exception): string =
+  ## The message of a ValueError quotes what was being read, which may be the text of a message: only its start stays.
+  if ex == nil: return context
+  let text = if ex of ValueError: ex.msg.split(':')[0] else: ex.msg
+  context & ": [" & $ex.name & "] " & text & "\n" & getStackTrace(ex)
+
+proc startLog*(version: string, account: int) =
+  ## Once, after knowing that this is the only copy of this account. The other accounts have a folder of their own.
+  session = "LiteZapp " & version & " opened, account " & $account
+  folder = getAppDir() / "log"
+  if account > 1: folder = folder / "account" & $account
+  reset(started)
+  try: putEnv(FOLDER_VARIABLE, folder)
+  except CatchableError: discard
+  writeLog({lfProgram}, "INFO", "Windows " & hostCPU, "app_log.nim", 0)
+
+proc endLog*() =
+  ## A run that does not end with this line was killed or crashed.
+  writeLog({lfProgram}, "INFO", "===== closed =====", "app_log.nim", 0)
+
+template escreverLog*(texto: string) =
+  ## Something went wrong.
+  writeLog({logFileOf(instantiationInfo().filename), lfErrors}, "ERROR", texto, instantiationInfo().filename,
+           instantiationInfo().line)
+
+template logInfo*(texto: string) =
+  ## Something worth knowing later, that is not an error.
+  writeLog({logFileOf(instantiationInfo().filename)}, "INFO", texto, instantiationInfo().filename, instantiationInfo().line)
+
+template registrarEvento*(texto: string) =
+  ## Each step of the day to day: the only ones in events.log.
+  writeLog({lfEvents}, "DEBUG", texto, instantiationInfo().filename, instantiationInfo().line)
+
+template registrarExcecao*(contexto: string) =
+  ## To call inside an `except`: the context, the type, the message and the stack.
+  writeLog({logFileOf(instantiationInfo().filename), lfErrors}, "ERROR", describeException(contexto, getCurrentException()),
+           instantiationInfo().filename, instantiationInfo().line)

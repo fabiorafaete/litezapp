@@ -28,3 +28,4 @@ The first public version of LiteZapp, a WhatsApp client for Windows made for scr
 - **More than one WhatsApp account** at the same time, in **Menu > Accounts**.
 - **Updates from the program itself**: the notice shows what changed, by topic, and the download has a progress bar and can be canceled.
 - **Change history**, in the **Help** menu.
+- **Logs without personal data**: one file for each subject, with phone numbers, links and file names hidden. Open the folder in the **Help** menu.

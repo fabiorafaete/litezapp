@@ -28,3 +28,4 @@ A primeira versão pública do LiteZapp, um cliente de WhatsApp para Windows fei
 - **Mais de uma conta** do WhatsApp ao mesmo tempo, em **Menu > Contas**.
 - **Atualização pelo próprio programa**: o aviso mostra o que mudou, por tópico, e o download tem uma barra de progresso e pode ser cancelado.
 - **Histórico de mudanças**, no menu **Ajuda**.
+- **Logs sem dados pessoais**: um arquivo por assunto, com telefones, links e nomes de arquivos escondidos. Abra a pasta pelo menu **Ajuda**.

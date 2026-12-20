@@ -1,4 +1,4 @@
-## Errors that would close the program go to log/litezapp.log, never to a message box.
+## Errors that would close the program go to the log (litezapp.log and errors.log), never to a message box.
 ##
 ## Nim shows a message box for a fatal signal (SIGSEGV...) or an exception that nobody caught. Here both are written
 ## in the log with what the thread was handling (marcarTarefa) and the Nim lines when the build has them; then the

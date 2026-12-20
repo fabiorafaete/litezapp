@@ -31,18 +31,18 @@ proc cmdAgendar(e: var Estado, payload: string) =
   var ag = Agendada(chatId: normalizarJid(f[0]), grupo: f[1] == "1", nome: f[3], texto: texto, quando: quando)
   var noServidor = false
   if not agendaCabeNoServidor(quando, getTime().toUnix()):
-    escreverLog("AGENDAR: fora do prazo do WhatsApp (10 minutos a 14 dias), fica no LiteZapp.")
+    logInfo("AGENDAR: fora do prazo do WhatsApp (10 minutos a 14 dias), fica no LiteZapp.")
   elif not neonizeAgendaNoServidor():
-    escreverLog("AGENDAR: a DLL não tem LzAgendarMensagem, fica no LiteZapp.")
+    logInfo("AGENDAR: a DLL não tem LzAgendarMensagem, fica no LiteZapp.")
   elif not goRodando or not neonizeConectado():
-    escreverLog("AGENDAR: sem conexão, fica no LiteZapp.")
+    logInfo("AGENDAR: sem conexão, fica no LiteZapp.")
   else:
     let r = neonizeAgendarMensagem(resolverDestinoEnvio(e, ag.chatId), texto, quando)
     if r.erro.len == 0:
       ag.msgId = r.msgId
       ag.rkid = r.rkid
       noServidor = true
-      escreverLog("AGENDAR: guardada no servidor do WhatsApp.")
+      logInfo("AGENDAR: guardada no servidor do WhatsApp.")
     else:
       escreverLog("AGENDAR: servidor recusou, fica no LiteZapp: " & r.erro)
   try:
@@ -115,7 +115,7 @@ proc tratarAgendadaPublicada(e: var Estado, payload: string) {.gcsafe.} =
     for a in carregarAgendadas():
       if a.rkid != aviso.rkid: continue
       if aviso.erro.len == 0:
-        escreverLog("AGENDAR: o servidor do WhatsApp enviou a mensagem.")
+        logInfo("AGENDAR: o servidor do WhatsApp enviou a mensagem.")
         publicarAgendada(e, a)
       else:
         escreverLog("AGENDAR: o servidor do WhatsApp não enviou: " & aviso.erro)
@@ -165,7 +165,7 @@ proc tickAgendadas(e: var Estado) {.gcsafe.} =
       # O aviso pode se perder: passado o tempo, com a conexão de pé, vale como enviada (ele aceitou a mensagem).
       if a.ack != ACK_FALHA and getTime().toUnix() - a.quando > AGENDA_SERVIDOR_FOLGA and
          agora - agendadasConexaoEm > AGENDA_SERVIDOR_FOLGA.float:
-        escreverLog("AGENDAR: sem o aviso do servidor depois da hora, vale como enviada.")
+        logInfo("AGENDAR: sem o aviso do servidor depois da hora, vale como enviada.")
         try: publicarAgendada(e, a)
         except Exception: registrarExcecao("Agendada publicada")
       continue

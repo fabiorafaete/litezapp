@@ -23,7 +23,7 @@ proc enviarCanais(e: var Estado, buscarPrevias = false) =
   let received = r.canais.len
   for i in countdown(r.canais.high, 0):
     if r.canais[i].removido: r.canais.delete(i)
-  if r.canais.len < received: escreverLog("CHANNELS: " & $(received - r.canais.len) & " deleted by the owner, left out of the list")
+  if r.canais.len < received: logInfo("CHANNELS: " & $(received - r.canais.len) & " deleted by the owner, left out of the list")
   proc montar(e: Estado): string =
     var regs: seq[string]
     for c in r.canais:
@@ -111,7 +111,7 @@ proc cmdSeguirCanalLink(e: var Estado, payload: string) =
   var erro = info.erro
   if erro.len == 0 and info.canal.id.len == 0: erro = t("canal não encontrado", "channel not found", "canal no encontrado")
   if erro.len == 0: erro = neonizeSeguirCanal(info.canal.id, true)
-  if erro.len > 0: escreverLog("CANAL seguir pelo link (" & codigo & "): " & erro)
+  if erro.len > 0: escreverLog("CANAL seguir pelo link: " & erro)
   enviarEvento(EV_CANAL_ACAO, info.canal.id & SEP_CAMPO & "link" & SEP_CAMPO & (if erro.len == 0: "1" else: "0") &
                SEP_CAMPO & limpar(if erro.len == 0: info.canal.nome else: erro))
   if erro.len == 0: enviarCanais(e)

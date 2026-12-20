@@ -102,7 +102,7 @@ proc connectionRefused(e: var Estado, reason: string) =
 proc handleLoginResult(e: var Estado, name: string) =
   ## How the pairing ended, in the words of the DLL.
   if e.modo != mLogin or name == "success": return
-  escreverLog("Pairing: " & name)
+  logInfo("Pairing: " & name)
   connectionRefused(e, loginFailureText(name, e.viaFone))
 
 const COLLECTIONS_TO_RELOAD = ["regular_low", "regular_high"]
@@ -113,7 +113,7 @@ proc reloadCollection(e: var Estado, name: string) {.gcsafe.}
 proc handleOfflineSyncDone(e: var Estado) =
   e.offlineSyncConcluido = true
   if e.offlineDesde > 0:
-    try: escreverLog("ABERTURA: mensagens acumuladas recebidas em " & formatFloat(epochTime() - e.offlineDesde, ffDecimal, 1) & " s.")
+    try: logInfo("ABERTURA: mensagens acumuladas recebidas em " & formatFloat(epochTime() - e.offlineDesde, ffDecimal, 1) & " s.")
     except Exception: discard
   if e.modo == mConectado:
     # Concluir a sincronização inicial já relê a agenda: aqui ela só é lida nos outros casos.
@@ -166,7 +166,7 @@ proc handleAppStateSynced(e: var Estado, eventId: int, payload: string) =
   if fromPhone:
     if not collectionLoaded(name):
       markCollectionLoaded(name)
-      escreverLog("APP STATE " & name & ": copy of the phone received")
+      logInfo("APP STATE " & name & ": copy of the phone received")
   else: reloadCollection(e, name)
 
 proc handleChatState(e: var Estado, eventId: int, payload: string) =

@@ -19,7 +19,7 @@ FILES = ["src/main.nim"]
 SKIPPED_FILES = {"emojis.nim"}
 
 # Calls whose text never reaches the user.
-LOG_CALLS = {"escreverLog", "registrarEvento", "registrarExcecao", "logCh", "logMidia", "emit", "quit", "newException",
+LOG_CALLS = {"escreverLog", "logInfo", "registrarEvento", "registrarExcecao", "logCh", "logMidia", "emit", "quit", "newException",
              "raiseAssert", "doAssert", "logarFalhaLigacao"}
 TRANSLATED = {"t", "i18n.t"}
 

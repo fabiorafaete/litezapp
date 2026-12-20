@@ -128,7 +128,7 @@ proc readCommunityMembers(g: PbGroupInfo) =
     escreverLog("COMMUNITY members: " & r.error)
     return
   communityMembers[gId] = r.members
-  escreverLog("COMMUNITY members: " & $g.participants.len & " in the announcements, " & $r.members.len &
+  logInfo("COMMUNITY members: " & $g.participants.len & " in the announcements, " & $r.members.len &
               " in its groups, " & $withCommunityMembers(g, gId).participants.len & " in all")
 
 proc registrarGrupoNeonize(e: var Estado, fromServer: PbGroupInfo, agora: float) {.gcsafe.} =
@@ -263,7 +263,7 @@ proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   reemitirChatComOculto(e)
   let gasto = epochTime() - agora
   if gasto >= 1.0:
-    try: escreverLog("ABERTURA: " & $res.groups.len & " grupos lidos em " & formatFloat(gasto, ffDecimal, 1) & " s.")
+    try: logInfo("ABERTURA: " & $res.groups.len & " grupos lidos em " & formatFloat(gasto, ffDecimal, 1) & " s.")
     except Exception: discard
 
 proc recarregarGrupo(e: var Estado, groupId: string): bool {.gcsafe, discardable.} =

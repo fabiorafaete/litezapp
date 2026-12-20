@@ -50,7 +50,7 @@ proc handleOngoingEvent*(nz: EventoNeonizeCh): bool =
 proc handlePhoneRecord*(nz: EventoNeonizeCh): bool =
   ## "calllog": ligação do registro do celular; não mexe na janela. "calllog_fora": o que do servidor não deu para usar.
   if nz.nome == "calllog_fora":
-    escreverLog("LIGACAO: registro do servidor incompleto: " & nz.detalhe)
+    logInfo("LIGACAO: registro do servidor incompleto: " & nz.detalhe)
     return true
   if nz.nome != "calllog": return false
   var r: RegistroLigacao

@@ -40,7 +40,7 @@ proc vigiarHistoricoInicial(e: var Estado, agora: float) =
   if e.modo != mConectado or e.histReconexoes >= HIST_MAX_RECONEXOES: return
   if agora - e.bootConectadoEm < HIST_ESPERA_RECONECTAR: return
   inc e.histReconexoes
-  try: escreverLog("Histórico do celular não chegou em " & $int(agora - e.histEsperaDesde) &
+  try: logInfo("Histórico do celular não chegou em " & $int(agora - e.histEsperaDesde) &
                    " s: reconectando para recebê-lo (tentativa " & $e.histReconexoes & ").")
   except Exception: discard
   iniciarReconexao(e, false, t("Aguardando as conversas do celular. Reconectando para recebê-las.", "Waiting for the chats from the phone. Reconnecting to receive them.", "Esperando los chats del teléfono. Reconectando para recibirlos."))

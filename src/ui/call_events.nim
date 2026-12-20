@@ -212,7 +212,7 @@ proc handleEvent(ev: EventoChamada) =
       updateScreen()
   of aeAvisoCodec:
     if ev.texto.len > 0:
-      escreverLog("LIGACAO codec: " & ev.texto)
+      logInfo("LIGACAO codec: " & ev.texto)
       if call.ativa: falar(ev.texto, false)
   of aeSalaEspera:
     if call.ativa: onWaitingRoom(ev.texto)

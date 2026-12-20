@@ -139,7 +139,7 @@ proc pedirAgendaAoCelular(e: Estado, totalContatos, salvos: int) =
     try: escreverLog("Agenda: falha ao pedir a cópia completa ao celular: " & err)
     except Exception: discard
     return
-  try: escreverLog("Agenda com " & $salvos & " nomes salvos: cópia completa pedida ao celular.")
+  try: logInfo("Agenda com " & $salvos & " nomes salvos: cópia completa pedida ao celular.")
   except Exception: discard
   try: metaGravar(META_COPIA_AGENDA, "1")
   except Exception: discard
@@ -400,7 +400,7 @@ proc cmdRemoverContato(e: var Estado, payload: string) {.gcsafe.} =
       emitirResultadoContato(false, "r", jid, nome,
         t("Não foi possível remover o contato no WhatsApp. Tente de novo.", "Couldn't remove the contact on WhatsApp. Try again.", "No se pudo quitar el contacto en WhatsApp. Inténtalo de nuevo."))
       return
-    escreverLog("CONTATO_REMOVER: excluído no servidor.")
+    logInfo("CONTATO_REMOVER: excluído no servidor.")
     esquecerContatoLocal(e, jid)
     e.ultimoChats = 0
     atualizarAgendaContatos(e, forcar = true)

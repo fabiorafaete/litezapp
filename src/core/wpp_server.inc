@@ -62,7 +62,7 @@ proc checkAccount(e: var Estado) =
   try:
     let before = metaLer("account")
     if before.len > 0 and before != user:
-      escreverLog("Another account: the chats of the previous one were cleared.")
+      logInfo("Another account: the chats of the previous one were cleared.")
       forgetAccount(e)
       clearLocalData()
       sendStarred(e)
@@ -107,7 +107,7 @@ proc entrarConectado(e: var Estado) =
   e.histReconexoes = 0
   e.histEsperaDesde = if e.syncPrimeira: e.bootConectadoEm else: 0.0
   markPaired()
-  try: escreverLog("ABERTURA: conectado ao WhatsApp.")
+  try: logInfo("ABERTURA: conectado ao WhatsApp.")
   except Exception: discard
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   if e.syncPrimeira:
@@ -149,7 +149,7 @@ proc retomarConectado(e: var Estado) =
   e.bootConectadoEm = epochTime()
   # Reconexão (ou app reaberto) no meio da sincronização inicial: a espera pelo histórico continua de onde
   # estava; com conversas já gravadas, não há o que esperar.
-  try: escreverLog("ABERTURA: conexão retomada.")
+  try: logInfo("ABERTURA: conexão retomada.")
   except Exception: discard
   if not e.syncPrimeira: e.histEsperaDesde = 0.0
   elif e.histEsperaDesde == 0.0: e.histEsperaDesde = e.bootConectadoEm

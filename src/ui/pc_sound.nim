@@ -97,7 +97,7 @@ proc iniciarSomPc(callId: string, f: FonteSomPc): string =
     escreverLog("SOMPC falhou ao capturar (pid " & $pid & ", excluir " & $excluir & ")")
     return TEXTO_SOM_PC_FALHOU
   if modo == SOMPC_GERAL:
-    escreverLog("SOMPC loopback por processo indisponível (build " & $sompcBuildWindows() &
+    logInfo("SOMPC loopback por processo indisponível (build " & $sompcBuildWindows() &
                 "): usando o loopback comum do alto-falante, que inclui a ligação")
   alca = h
   fonteAtual = f

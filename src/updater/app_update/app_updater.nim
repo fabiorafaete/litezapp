@@ -131,7 +131,7 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
 
   if CHAVE_PUBLICA_MINISIGN.len == 0:
     # Without the public key no download can be verified, so it would always be refused at the end.
-    escreverLog("UPDATE: " & release.version & " is available, but this program has no public key.")
+    logInfo("UPDATE: " & release.version & " is available, but this program has no public key.")
     answer(t("Há uma versão nova, ", "There is a new version, ", "Hay una versión nueva, ") & release.version &
       t(", mas esta cópia não consegue se atualizar sozinha. Baixe pela página do LiteZapp no GitHub.",
         ", but this copy can't update itself. Download it from the LiteZapp page on GitHub.",

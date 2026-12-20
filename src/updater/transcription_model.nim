@@ -107,7 +107,7 @@ proc pastaModelosTranscricao*(): string {.gcsafe.} =
       if fileExists(origem) and not fileExists(destino):
         try:
           moveFile(origem, destino)
-          escreverLog("TRANSCRIÇÃO: modelo " & m.arquivo & " movido para " & padrao)
+          logInfo("TRANSCRIÇÃO: modelo " & m.arquivo & " movido para " & padrao)
         except CatchableError as e:
           escreverLog("TRANSCRIÇÃO: não foi possível mover " & origem & ": " & e.msg)
   padrao
@@ -177,7 +177,7 @@ proc adotarModeloJaBaixado*(): bool =
   cfg.transcricaoQualidade = QUALIDADES_TRANSCRICAO[i + 1].codigo
   discard salvarConfigApp(cfg)
   definirQualidadeModelo(i)
-  escreverLog("TRANSCRIÇÃO: modelo " & MODELOS_TRANSCRICAO[i].arquivo & " já estava no computador; passou a ser usado.")
+  logInfo("TRANSCRIÇÃO: modelo " & MODELOS_TRANSCRICAO[i].arquivo & " já estava no computador; passou a ser usado.")
   true
 
 proc caminhoModeloAtivo*(): string {.gcsafe.} =
@@ -324,7 +324,7 @@ proc baixarEmPedacos(url, tempArq: string, total: int64, timeoutMs: int): string
   dlProximo.store(0)
   dlFalhou.store(false)
   if jaTinha > 0:
-    escreverLog("TRANSCRIÇÃO: continuando o download do modelo (" & $jaTinha & " de " & $n & " partes já baixadas).")
+    logInfo("TRANSCRIÇÃO: continuando o download do modelo (" & $jaTinha & " de " & $n & " partes já baixadas).")
 
   var threads: array[CONEXOES_DOWNLOAD, Thread[ArgPedacos]]
   let nThreads = max(1, min(CONEXOES_DOWNLOAD, n - jaTinha))
@@ -411,7 +411,7 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
   let seg = max(0.1, epochTime() - t0)
-  escreverLog("TRANSCRIÇÃO: modelo " & espec.arquivo & " baixado (" & $(obtido div (1024 * 1024)) &
+  logInfo("TRANSCRIÇÃO: modelo " & espec.arquivo & " baixado (" & $(obtido div (1024 * 1024)) &
               " MB em " & $int(seg) & " s, " & formatFloat(obtido.float / seg / (1024 * 1024), ffDecimal, 1) & " MB/s).")
 
   if not arquivoModeloValido(tempArq, tamanhoMinBytes):

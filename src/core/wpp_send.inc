@@ -186,7 +186,7 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
       enviarEvento(EV_ACAO_OK, t("Envio de " & nome & " cancelado.", "Sending " & nome & " was canceled.", "Envío de " & nome & " cancelado."))
       return reGiveUp
     if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
-    escreverLog("ANEXO: upload falhou (" & nome & "): " & uploadError)
+    escreverLog("ANEXO: upload falhou (" & splitFile(nome).ext & "): " & uploadError)
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
 
@@ -195,7 +195,7 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
   let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
-    escreverLog("ANEXO: envio falhou (" & nome & "): " & ret.erro)
+    escreverLog("ANEXO: envio falhou (" & splitFile(nome).ext & "): " & ret.erro)
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
   if tam <= LIMITE_COPIA_LOCAL:

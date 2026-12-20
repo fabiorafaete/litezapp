@@ -255,7 +255,7 @@ Ao atualizar o meowcaller: reaplique as partes marcadas com "LiteZapp".
 29. Fim do diagnóstico e ajustes finos. Substitui o que os itens 10 a 13, 23, 24 e 28 dizem sobre log.
     - Removidos `litezapp_inbound_stats.go`, `litezapp_logthrottle.go`, as listas de aparelhos e relays e os avisos informativos
       que só serviam aos testes. `relayLink.markHeard` mantém a parte funcional: saber em que relay há voz.
-    - `goneonize/litezapp_logchamada.go`: nível Error. Ligação normal não cria `log/chamada_*.txt`. Viram Error as falhas que
+    - `goneonize/litezapp_logchamada.go`: nível Error. Ligação normal não cria `log/dll-calls.log`. Viram Error as falhas que
       deixam a ligação sem áudio: chave não decifrada ou não distribuída, ligação recusada pelo servidor, relay que recusa a
       alocação (uma vez por relay), mídia perdida e codec não suportado. `callFailure`: depois de desligar, é só aviso.
     - `litezapp_mixer.go` (`dropOldest`): quando a fila de uma pessoa passa do limite com a voz tocando, a emenda do corte tem

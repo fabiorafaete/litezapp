@@ -11,10 +11,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"go.mau.fi/libsignal/session"
@@ -35,30 +32,7 @@ type logStatusLz struct {
 	despachar *func(*events.Receipt) // definido depois que o handler de eventos existe
 }
 
-var (
-	diagStatusMu  sync.Mutex
-	diagStatusArq = func() string {
-		base := os.Getenv("LOCALAPPDATA")
-		if base == "" {
-			base = os.TempDir()
-		}
-		return filepath.Join(base, "liteZapp", "neonize_status.log")
-	}()
-)
-
-func diagStatus(format string, args ...interface{}) {
-	diagStatusMu.Lock()
-	defer diagStatusMu.Unlock()
-	if st, err := os.Stat(diagStatusArq); err == nil && st.Size() > 2<<20 {
-		_ = os.Remove(diagStatusArq) // nunca passa de 2 MB
-	}
-	f, err := os.OpenFile(diagStatusArq, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	fmt.Fprintf(f, "[%s] %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
-}
+func diagStatus(format string, args ...interface{}) { writeLog("dll", fmt.Sprintf(format, args...)) }
 
 func novoLogStatusLz(base waLog.Logger) (*logStatusLz, *func(*events.Receipt)) {
 	desp := new(func(*events.Receipt))

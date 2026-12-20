@@ -4,7 +4,7 @@ import dll_folder  # first: registers bin/ for the DLLs that depend on others
 import winim/lean
 from std/os import commandLineParams
 import accounts, app_data, saved_names
-import accessibility, app_updater, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
+import accessibility, app_updater, app_version, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
 import account_menu, global_shortcuts, incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
 import crash_report
 
@@ -17,6 +17,7 @@ proc main() =
     if not finishUpdateIfStartedByIt(): ExitProcess(1)
     pendingLink = commandLineLink()
     if not instanciaUnica(link = pendingLink, quiet = account.background): ExitProcess(0)
+    startLog(VERSAO_APP, accountNumber)
     if accountNumber == 1:             # the others are opened by an account that already did this
       if recoverInterruptedUpdate(): ExitProcess(0)
       registerWhatsAppLinks()
@@ -50,6 +51,7 @@ proc main() =
     instalarBloqueioSetasListas()   # listas: só cima e baixo
     runMessageLoop()
     shutDown()
+    endLog()
   except Exception:
     registrarExcecao("Erro fatal na main")
   ExitProcess(0)
