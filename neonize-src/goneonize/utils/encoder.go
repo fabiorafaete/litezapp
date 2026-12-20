@@ -8,6 +8,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -134,7 +135,7 @@ func EncodeGroupInfo(info *types.GroupInfo) *defproto.GroupInfo {
 	for _, participant := range info.Participants {
 		participants = append(participants, EncodeGroupParticipant(participant))
 	}
-	return &defproto.GroupInfo{
+	group := &defproto.GroupInfo{
 		JID:                  EncodeJidProto(info.JID),
 		OwnerJID:             EncodeJidProto(info.OwnerJID),
 		OwnerPN:              EncodeJidProto(info.OwnerPN),
@@ -151,6 +152,16 @@ func EncodeGroupInfo(info *types.GroupInfo) *defproto.GroupInfo {
 		ParticipantVersionID: &info.ParticipantVersionID,
 		Participants:         participants,
 	}
+	// LiteZapp: settings that GroupInfo of Neonize.proto does not have. 16 = only admins add people, 17 = new people
+	// need the approval of an admin.
+	extraField(group, 16, info.MemberAddMode == types.GroupMemberAddModeAdmin)
+	extraField(group, 17, info.IsJoinApprovalRequired)
+	return group
+}
+
+func extraField(message proto.Message, number protowire.Number, value bool) {
+	raw := protowire.AppendTag(message.ProtoReflect().GetUnknown(), number, protowire.VarintType)
+	message.ProtoReflect().SetUnknown(protowire.AppendVarint(raw, protowire.EncodeBool(value)))
 }
 
 func EncodeMessageDebugTimings(debugTimings whatsmeow.MessageDebugTimings) *defproto.MessageDebugTimings {
@@ -520,12 +531,17 @@ func EncodeNewsletterMessage(message *types.NewsletterMessage) *defproto.Newslet
 			Count: proto.Int64(int64(count)),
 		})
 	}
-	return &defproto.NewsletterMessage{
+	post := &defproto.NewsletterMessage{
 		MessageServerID: proto.Int64(int64(message.MessageServerID)),
 		ViewsCount:      proto.Int64(int64(message.ViewsCount)),
 		Message:         message.Message, // may be nil for deleted messages — field is optional
 		ReactionCounts:  reacts,
 	}
+	if !message.Timestamp.IsZero() { // LiteZapp: 5 = when it was published
+		raw := protowire.AppendTag(post.ProtoReflect().GetUnknown(), 5, protowire.VarintType)
+		post.ProtoReflect().SetUnknown(protowire.AppendVarint(raw, uint64(message.Timestamp.Unix())))
+	}
+	return post
 }
 
 func EncodePrivacySetting(privacy types.PrivacySetting) *defproto.PrivacySettings_PrivacySetting {
@@ -1033,11 +1049,13 @@ func EncodeUndecryptableMessageEvent(undecryptableMessage events.UndecryptableMe
 	case "hide":
 		failMode = defproto.UndecryptableMessage_DECRYPT_FAIL_HIDE
 	}
-	return &defproto.UndecryptableMessage{
+	event := &defproto.UndecryptableMessage{
 		Info:            EncodeMessageInfo(undecryptableMessage.Info),
 		IsUnavailable:   &undecryptableMessage.IsUnavailable,
 		DecryptFailMode: &failMode,
 	}
+	extraField(event, 4, undecryptableMessage.UnavailableType == events.UnavailableTypeViewOnce) // LiteZapp
+	return event
 }
 
 func EncodeStickerPack(pack *types.StickerPack) *defproto.StickerPack {

@@ -126,8 +126,9 @@ func (cli *Client) handleAppStateRecovery(
 		return true
 	}
 	name := appstate.WAPatchName(snapshot.GetCollectionName())
-	// LiteZapp: pinned and locked chats have to reach the program, which asked for this copy.
-	if !cli.EmitAppStateEventsOnFullSync && name != appstate.WAPatchRegularLow {
+	// LiteZapp: pinned and locked chats (regular_low) and starred messages (regular_high) have to reach the program,
+	// which asked for this copy.
+	if !cli.EmitAppStateEventsOnFullSync && name != appstate.WAPatchRegularLow && name != appstate.WAPatchRegularHigh {
 		eventsToDispatchPtr = nil
 	}
 	version := snapshot.GetVersion().GetVersion()

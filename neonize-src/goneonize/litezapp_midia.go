@@ -17,6 +17,7 @@ import "C"
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/krypton-byte/neonize/utils"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -159,8 +161,22 @@ func (a *arquivoBaixando) Truncate(size int64) error {
 	return a.File.Truncate(size)
 }
 
+// DownloadToPath downloads the media of a message to a file.
+//
 //export DownloadToPath
 func DownloadToPath(id *C.char, messageProto *C.uchar, size C.int, path *C.char, tag *C.char) *C.char {
+	return downloadLz(id, messageProto, size, path, tag, nil)
+}
+
+// DownloadToPathOrPhone also asks the phone for the file when the server no longer has it. It may take 40 s more.
+//
+//export DownloadToPathOrPhone
+func DownloadToPathOrPhone(id *C.char, messageProto *C.uchar, size C.int, path *C.char, tag *C.char, chat *C.char, sender *C.char, messageID *C.char, fromMe C.bool) *C.char {
+	return downloadLz(id, messageProto, size, path, tag,
+		mediaInfoLz(C.GoString(chat), C.GoString(sender), C.GoString(messageID), bool(fromMe), ownJIDLz(id)))
+}
+
+func downloadLz(id *C.char, messageProto *C.uchar, size C.int, path *C.char, tag *C.char, info *types.MessageInfo) *C.char {
 	client := getClient(id)
 	if client == nil {
 		return C.CString("client not found for the given uuid")
@@ -195,6 +211,22 @@ func DownloadToPath(id *C.char, messageProto *C.uchar, size C.int, path *C.char,
 		return C.CString(err.Error())
 	}
 	err = client.DownloadToFile(ctx, baixavel, &arquivoBaixando{File: f, t: t})
+	if info != nil && mediaExpiredLz(err) {
+		newPath, askErr := askPhoneForMediaLz(ctx, client, info, baixavel.GetMediaKey())
+		if askErr == nil {
+			setMediaPathLz(baixavel, newPath)
+			if _, askErr = f.Seek(0, io.SeekStart); askErr == nil {
+				askErr = f.Truncate(0)
+			}
+		}
+		if askErr == nil {
+			err = client.DownloadToFile(ctx, baixavel, &arquivoBaixando{File: f, t: t})
+		} else if ctx.Err() != nil {
+			err = ctx.Err()
+		} else {
+			err = fmt.Errorf("%w; %v", err, askErr)
+		}
+	}
 	closeErr := f.Close()
 	if err == nil {
 		err = closeErr

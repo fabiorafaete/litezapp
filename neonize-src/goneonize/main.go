@@ -817,6 +817,7 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice 
 	proto.Merge(store.DeviceProps, &deviceProps)
 	clientLog, despacharReciboStatus := novoLogStatusLz(utils.NewLogger("Client", C.GoString(logLevel), utils.Callback(logCb)))
 	client := whatsmeow.NewClient(deviceStore, clientLog)
+	client.AutomaticMessageRerequestFromPhone = true // LiteZapp: a message that could not be opened is asked from the phone
 	setClient(uuid, client)
 	registerCallClient(uuid, client)
 	if sprSupported {
@@ -1414,6 +1415,7 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice 
 				eventChan <- messageEvent
 			}
 		case *events.MediaRetry:
+			mediaRetryArrivedLz(v) // LiteZapp: DownloadToPathOrPhone is waiting for it
 			if subscribers[29] {
 				mr := defproto.MediaRetry{
 					Ciphertext: v.Ciphertext,
@@ -3705,10 +3707,12 @@ func CallbackFunction(ctx context.Context, callback C.ptr_to_python_function_byt
 			return nil
 		case message := <-channel:
 			bufPtr := getBuf()
-			buff, err := proto.MarshalOptions{}.MarshalAppend((*bufPtr)[:0], message.message)
+			buff, err := marshalEventLz((*bufPtr)[:0], message.message)
 			if err != nil {
+				// LiteZapp: one bad event was ending the loop, and nothing else arrived until a restart.
 				putBuf(bufPtr)
-				return err
+				fmt.Fprintf(os.Stderr, "event %d could not be encoded: %v\n", message.eventType, err)
+				continue
 			}
 			uchars, size := getBytesAndSize(buff)
 			C.call_c_func_callback_bytes(callback, uuid, uchars, size, C.int(message.eventType))
