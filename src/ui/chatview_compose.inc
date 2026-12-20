@@ -124,13 +124,13 @@ proc abrirSeletorEmojisConversa*() =
 
 proc enviarContatos() =
   ## Anexar > Contato: marca um ou mais contatos salvos (o mesmo seletor do Novo grupo) e envia à conversa aberta.
-  if contatosSalvosLista.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
+  if addressBook.len == 0: enviarComando(CMD_LISTAR_CONTATOS)
   let destino = chatAbertoId
   var itens: seq[ItemMarcavel]
   var nomes = initTable[string, string]()
-  for c in prepararContatosSalvos(contatosSalvosLista):
+  for c in prepararContatosSalvos(addressBook):
     var dig = c.item.digitos
-    if dig.len < 8: dig = mapaLidFoneUi.getOrDefault(normalizarJidContato(c.item.jid))
+    if dig.len < 8: dig = lidPhones.getOrDefault(normalizarJidContato(c.item.jid))
     if dig.len < 8 or nomes.hasKey(dig): continue      # sem telefone não há vCard
     nomes[dig] = c.item.nomeCompleto
     itens.add itemMarcavel(dig, c.item.nomeCompleto, dig)

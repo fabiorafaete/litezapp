@@ -85,7 +85,7 @@ proc abrirNovoStatus*() =
   ## Abre o diálogo modal acessível "Novo status".
   if hwndPai == 0: return
   enviarComando(CMD_LISTAR_CONTATOS)
-  abrirNovoStatusDialogo(hwndPai, hFonteChat, contatosSalvosLista, proc(tipo: string) =
+  abrirNovoStatusDialogo(hwndPai, hFonteChat, addressBook, proc(tipo: string) =
     if hwndTabs != 0 and not abaStatusAtiva():
       discard SendMessageW(hwndTabs, TABM_DEF_SEL, TAB_STATUS.WPARAM, 0)
     aplicarSelecaoAba(anunciarSempre = false)
@@ -160,5 +160,5 @@ proc aoMudarRegistroLigacoes*() =
 
 aoMudarChamadasAtivas = redesenharAbaLigacoes
 callPeople = CallPeople(
-  isSaved: proc (id: string): bool {.nimcall.} = buscarEmMapaPorId(mapaNomesSalvos, id).len > 0,
+  isSaved: proc (id: string): bool {.nimcall.} = findName(savedNames, id).len > 0,
   chatName: nomeDaConversaPorId)

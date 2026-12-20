@@ -6,7 +6,7 @@ import convmenu, convregras, emojiview, mencoes, transcricao, contatos, novaconv
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete, agendar
 import status_data, status_host, status_webvideo, status_reply, status_player, status_sync, status_window
-import linkswhatsapp, chat_list, calls_tab, locked_chats
+import linkswhatsapp, chat_list, calls_tab, locked_chats, saved_contacts, own_presence
 export setSecretCode
 from linkregras import contarLinks, rotuloLinks, rotuloLinksDoTexto, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
 import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
@@ -15,7 +15,7 @@ from std/times import epochTime, now, DateTime
 from std/algorithm import sort
 from chamadas import TEXTO_PROPRIO_NUMERO, ChamadaAtiva, ParticipanteChamada,
   TEXTO_LIGACAO_TERMINOU, pessoasDaChamadaAtiva, nomesCurtos, listarNomes, resumirNomes, carregarPerfis
-import registroligacoes, telaligacao, criarlinkchamada, linkwhatsapp, convites
+import registroligacoes, criarlinkchamada, linkwhatsapp, convites
 from neonize_ffi import neonizeConvitesDisponivel
 from telefones import formatarFoneLimpo
 import i18n
@@ -102,10 +102,6 @@ var
   indiceMencao = 0
   ultimoAnunciadoMencao = ""
   ignorarMudancaEdit = false
-  mapaNomesContatosGlobal = initTable[string, string]()
-  mapaNomesSalvos = initTable[string, string]()
-  mapaLidFoneUi = initTable[string, string]()
-  contatosSalvosLista: seq[ItemContatoUi]
   mapaNomesChatAberto = initTable[string, string]()
   comAvisos = false                 ## a conversa aberta é o grupo de avisos de uma comunidade
   alvoOrigemChat = ""              ## responder em particular: o grupo da mensagem citada
@@ -206,7 +202,6 @@ proc entrarTrancadas()
 proc sairTrancadas()
 proc indiceFiltro*(): int
 proc ehConversaPropria*(id: string): bool
-proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string
 proc descartarVoz*(avisar: bool = true, moverFoco: bool = true)
 
 proc nomesGuias*(): array[TAB_TOTAL, string] =
@@ -223,7 +218,13 @@ proc nomesFiltros*(): array[FILTER_TOTAL, string] =
    t("Grupos", "Groups", "Grupos")]
 
 # Partes da tela (na ordem em que o código depende uma da outra):
-include "chatview_tela.inc"
+include "chatview_chat_access.inc"
+include "chatview_history_state.inc"
+include "chatview_controls.inc"
+include "chatview_layout.inc"
+include "chatview_community_list.inc"
+include "chatview_mentions.inc"
+include "chatview_typing.inc"
 include "chatview_canais.inc"
 include "chatview_audio.inc"
 include "chatview_header.inc"
@@ -240,7 +241,12 @@ include "chatview_channel_posts.inc"
 include "chatview_reset.inc"
 include "chatview_midia.inc"
 include "chatview_videoweb.inc"
-include "chatview_acoes.inc"
+include "chatview_groups.inc"
+include "chatview_chat_menu.inc"
+include "chatview_contact_info.inc"
+include "chatview_chat_options.inc"
+include "chatview_pinned.inc"
+include "chatview_whatsapp_links.inc"
 include "chatview_keys_common.inc"
 include "chatview_keys_messages.inc"
 include "chatview_keys_conversation.inc"
@@ -320,7 +326,7 @@ chatScreen = ChatScreenHooks(
   chatTitle: proc (chatId: string): string {.nimcall.} =
     let idx = chats.find(chatId)
     if idx >= 0: chats[idx].name else: "",
-  savedName: proc (chatId: string): string {.nimcall.} = buscarEmMapaPorId(mapaNomesSalvos, chatId),
+  savedName: proc (chatId: string): string {.nimcall.} = findName(savedNames, chatId),
   tabActive: abaStatusAtiva,
   selectTab: proc () {.nimcall.} =
     if hwndTabs != 0: discard SendMessageW(hwndTabs, TABM_DEF_SEL, TAB_STATUS.WPARAM, 0),

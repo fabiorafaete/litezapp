@@ -97,7 +97,7 @@ proc atualizarTextoCabecalho() =
     definirDica(hwndBtnDados, dica)
 
 var versaoGrupoUi: Table[string, int]   ## sobe a cada EV_PARTICIPANTES_GRUPO: a tela Dados do grupo aberta se refaz
-var aoGrupoCarregado: proc (gid: string) = nil   ## definido em chatview_acoes.inc (abrirDadosGrupoPendente)
+var aoGrupoCarregado: proc (gid: string) = nil   ## set in chatview_contact_info.inc (abrirDadosGrupoPendente)
 
 proc aoParticipantesGrupo*(payload: string) =
   ## EV_PARTICIPANTES_GRUPO: groupId SEP_GRUPO souAdmin(1/0) SEP_GRUPO regs SEP_GRUPO meta (parsearMetaGrupo)
@@ -144,8 +144,8 @@ proc aoFonesDosLids*(payload: string) =
     if f.len < 2: continue
     let lid = normalizarJidContato(f[0])
     let dig = extrairNumeroJid(f[1])
-    if lid.len == 0 or dig.len < 8 or mapaLidFoneUi.getOrDefault(lid) == dig: continue
-    mapaLidFoneUi[lid] = dig
+    if lid.len == 0 or dig.len < 8 or lidPhones.getOrDefault(lid) == dig: continue
+    lidPhones[lid] = dig
     mudou = true
   if mudou and chatAbertoId.len > 0:
     reconstruirMapaNomesChatAberto()
@@ -191,7 +191,7 @@ proc aoDigitando*(payload: string) =
   if ehGrupoId(chatAbertoId):
     # Nome que o backend já resolveu (salvo; senão "~perfil"; senão o número). O mapa da conversa é a reserva.
     var nome = if f.len > 4: f[4].strip() else: ""
-    if nome.len == 0: nome = nomeParaMostrar(buscarEmMapaPorId(mapaNomesChatAberto, f[1]))
+    if nome.len == 0: nome = nomeParaMostrar(findName(mapaNomesChatAberto, f[1]))
     if nome.len == 0: nome = t("Alguém", "Someone", "Alguien")
     texto = nome & (if audio: t(" está gravando áudio", " is recording audio", " está grabando audio")
                     else: t(" está digitando", " is typing", " está escribiendo"))

@@ -1,7 +1,7 @@
 ## Part of chatview.nim (`include`: same module, same variables and same order).
 ## Opening a chat: from the list, from a message, or a new one (Ctrl+N), and the way back.
 
-proc abrirTelaComunidade(idx: int)   # chatview_acoes.inc
+proc abrirTelaComunidade(idx: int)   # chatview_groups.inc
 
 var retornoNovaConversa: tuple[chat, chatAntes, nomeAntes, selAntes: string, focoAntes: HWND]
   ## Conversa aberta pelo Ctrl+N e onde o usuário estava antes: ao fechá-la (Esc), o foco volta para lá.
@@ -37,8 +37,8 @@ proc abrirChat(id, nome: string) =
     let ident = lerNome(nome)
     chatAbertoNome = nomeParaMostrar(nome)
     let jLid = if id.endsWith("@lid"): normalizarJidContato(id) else: ""
-    if jLid.len > 0 and ident.fone.len > 0 and jLid notin mapaLidFoneUi:
-      mapaLidFoneUi[jLid] = digitosTelefone(ident.fone)
+    if jLid.len > 0 and ident.fone.len > 0 and jLid notin lidPhones:
+      lidPhones[jLid] = digitosTelefone(ident.fone)
     let ix = chats.find(id)
     if soNumero(chatAbertoNome) and ix >= 0 and chats[ix].name.len > 0:
       chatAbertoNome = chats[ix].name      # a lista já pode saber o nome
@@ -191,7 +191,7 @@ proc abrirNovaConversa*() =
   enviarComando(CMD_LISTAR_CONTATOS)
   var abriu = false
   abrirNovaConversaDialogo(
-    hwndPai, hFonteChat, contatosSalvosLista,
+    hwndPai, hFonteChat, addressBook,
     proc (jid, nome: string) =
       abriu = true
       abrirChat(jid, nome)
@@ -201,7 +201,7 @@ proc abrirNovaConversa*() =
     proc (idAnt, jid, nomeCompleto: string) =
       salvarContatoLocalUi(idAnt, jid, nomeCompleto),
     proc (jid: string) =
-      removerContatoLocalUi(jid),
+      removeContact(jid),
     ddiPadrao = ddiPadraoDeIds(meusContatos)
   )
   if not abriu:

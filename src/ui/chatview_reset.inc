@@ -22,10 +22,10 @@ proc limparEstadoChat*() =
   mencoesAtivas.setLen(0)
   rascunhoMencoesPreEdicao.setLen(0)
   rascunhosMencoes.clear()
-  mapaNomesContatosGlobal.clear()
-  mapaNomesSalvos.clear()
-  mapaLidFoneUi.clear()
-  contatosSalvosLista.setLen(0)
+  knownNames.clear()
+  savedNames.clear()
+  lidPhones.clear()
+  addressBook.setLen(0)
   mapaNomesChatAberto.clear()
   comAvisos = false
   chatSoAdmin = false

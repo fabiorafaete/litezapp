@@ -209,10 +209,10 @@ proc lerTextoCompleto(m: MsgUi) =
   mostrarTextoMensagem(hwndPai, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
   discard SetFocus(hwndListMsg)
 
-proc conversarComContatoDaMsg(m: MsgUi): bool   # em chatview_acoes.inc
-proc adicionarContatoDaMsg(m: MsgUi)            # em chatview_acoes.inc
-proc contatosDaMsgSalvos(m: MsgUi): bool        # em chatview_acoes.inc
-proc irParaMsgRespondida(m: MsgUi)              # em chatview_acoes.inc
+proc conversarComContatoDaMsg(m: MsgUi): bool   # chatview_contact_info.inc
+proc adicionarContatoDaMsg(m: MsgUi)            # chatview_contact_info.inc
+proc contatosDaMsgSalvos(m: MsgUi): bool        # chatview_contact_info.inc
+proc irParaMsgRespondida(m: MsgUi)              # chatview_pinned.inc
 
 proc tentarReenviarFalha(m: MsgUi) =
   ## "Tentar novamente": refaz o envio que falhou de vez (chave local, ack ACK_FALHA).

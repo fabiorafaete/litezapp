@@ -185,7 +185,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   if tab != TAB_CHATS or filter != FILTER_ALL or lockedCount(chats) == 0: modoTrancadas = false
   let view = ChatListView(tab: tab, filter: filter, query: normalizarBusca(getWinText(hwndEditBusca).strip()),
                           lockedMode: modoTrancadas, contentHits: buscaIds)
-  let visible = visibleRows(chats, contatosSalvosLista, view)
+  let visible = visibleRows(chats, addressBook, view)
   chatVisiveis = visible.rows
   buscaContatos = visible.contacts
   var ids, texts: seq[string]
@@ -206,7 +206,7 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
 
 proc refazerLinha(c: var Chat) =
   ## Text of the row, after something in the chat or in the names changed.
-  let preview = limparMencoesNoTexto(displayPreview(c.lastText), mapaNomesContatosGlobal, meusContatos)
+  let preview = limparMencoesNoTexto(displayPreview(c.lastText), knownNames, meusContatos)
   c.row = chatRowText(c, preview, (if c.lastTime > 0: horaLocalCurta(c.lastTime) else: ""), int64(epochTime()))
 
 proc prepararLeituraNaoLidas*() =
@@ -259,9 +259,9 @@ proc preencherChats*(payload: string, doCache: bool = false) =
   for c in novas:
     if c.id.endsWith("@lid") and c.phone.len >= 8:
       let jLid = normalizarJidContato(c.id)
-      if jLid.len > 0: mapaLidFoneUi[jLid] = c.phone
+      if jLid.len > 0: lidPhones[jLid] = c.phone
     if not c.isGroup and c.name.len > 0 and not pareceTelefone(c.name):
-      adicionarMapaNomes(mapaNomesContatosGlobal, c.id, c.name)
+      adicionarMapaNomes(knownNames, c.id, c.name)
   for c in novas.mitems: refazerLinha(c)
 
   # Lista salva (cache) é só uma prévia: quando a lista real chega pela primeira vez, a seleção volta
