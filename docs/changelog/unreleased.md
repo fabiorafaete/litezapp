@@ -4,6 +4,7 @@
 
 - **Manual do LiteZapp**, em **Ajuda > Manual**: o passo a passo de cada recurso, separado por assunto, com busca.
 - **`Ctrl+S` salva o arquivo** da mensagem selecionada: foto, vídeo, áudio, mensagem de voz ou documento.
+- **`Alt+Enter` abre o texto e os dados** da mensagem selecionada numa janela só, mesmo quando ela tem link ou é uma mídia com legenda. O texto vem primeiro, para ler linha por linha e copiar um trecho, e com `Tab` vêm a hora, a entrega, as menções e as reações. No menu da tecla Aplicação, **Ler texto completo** e **Dados da mensagem** viraram **Texto e dados da mensagem**.
 
 ### Alterado
 

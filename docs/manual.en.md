@@ -90,7 +90,7 @@ When you open a chat, `Alt+2` goes to the newest message and `E`, in the message
 
 The arrows move from one message to another. `Ctrl+Home` goes to the oldest and `Ctrl+End`, to the end. At the start of the list, the up arrow fetches older messages.
 
-**Read full text**, in the Application key menu, opens a long message in a window where you can read line by line and copy just a part. **Message info** shows when it was delivered and read, and who reacted.
+`Alt+Enter`, or **Message text and info** in the Application key menu, opens the message in a window. First comes the text, which you read line by line and copy just a part of. With `Tab`, the info comes: the time, when it was delivered and read, who was mentioned and who reacted. In a group, WhatsApp does not say who read it.
 
 After the list, `Tab` goes through the buttons of the selected message, such as **Open document** and **Save as**. Only what `Enter` and the shortcuts do not do appears: on a photo with a link in the caption, for example, there is the **Open link** button.
 

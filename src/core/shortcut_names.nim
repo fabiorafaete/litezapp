@@ -10,6 +10,7 @@ proc keyName(vk: int): string =
   of ord('0') .. ord('9'), ord('A') .. ord('Z'): return $chr(vk)
   of VK_F1 .. VK_F24: return "F" & $(vk - VK_F1 + 1)
   of VK_SPACE: return t("Espaço", "Space", "Espacio")
+  of VK_RETURN: return "Enter"
   of VK_DELETE: return t("Delete", "Delete", "Supr")
   of VK_BACK: return "Backspace"
   of VK_PAUSE: return "Pause"
@@ -105,6 +106,8 @@ proc actionName*(a: ShortcutAction): string =
   of saVideoCall: t("Fazer chamada de vídeo", "Make a video call", "Hacer una videollamada")
   of saReply: t("Responder à mensagem", "Reply to the message", "Responder al mensaje")
   of saGoToReplied: t("Ir para a mensagem respondida", "Go to the replied message", "Ir al mensaje respondido")
+  of saMessageInfo: t("Ler o texto e os dados da mensagem", "Read the text and the info of the message",
+                      "Leer el texto y los datos del mensaje")
   of saEditMessage: t("Editar a mensagem", "Edit the message", "Editar el mensaje")
   of saCopyMessage: t("Copiar a mensagem", "Copy the message", "Copiar el mensaje")
   of saForward: t("Encaminhar a mensagem", "Forward the message", "Reenviar el mensaje")

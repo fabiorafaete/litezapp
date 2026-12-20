@@ -9,7 +9,7 @@ import accessibility, winutil, message_tools, link_rules, transcription, i18n, s
 type
   AcaoMsg* = enum
     amNenhuma
-    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
+    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
@@ -78,7 +78,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   if unica and msgEhContato(m):                                                            # só contato
     result.add amConversarContato
     if not contatoSalvo: result.add amAdicionarContato
-  if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0 or m.reacoes.len > 0): result.add amDados # 1
+  if unica and not ehApagada(m) and (m.id.len > 0 or m.chave.len > 0): result.add amDados  # 1 (texto e dados)
   if unica and not ehApagada(m): result.add amResponder                                    # 2
   if unica and not ehApagada(m) and m.citTipo.len > 0 and not m.citTipo.startsWith("status"):
     result.add amIrRespondida                                                              # 2b (só em respostas)
@@ -88,7 +88,6 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
     result.add amAbrirLink
     if not deveConfirmarAbertura(): result.add amConfirmarLinks                            # 6 (só se silenciou o aviso)
   if algumCopiavel: result.add amCopiar                                                    # 7
-  if unica and podeCopiar(m): result.add amLerTexto                                        # 7b
   if unica and not ehApagada(m): result.add amReagir                                       # 8
   if not algumaApagada: result.add amEncaminhar                                            # 9
   if unica and not ehApagada(m): result.add amFixar                                        # 10
@@ -105,7 +104,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   result.add amApagar                                                                      # 16
 
-const CHANNEL_ACTIONS = {amCopiar, amLerTexto, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
+const CHANNEL_ACTIONS = {amCopiar, amDados, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
 
 const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amAbrirLink,
                          amVisualizar, amOpenDocument, amSalvar]
@@ -134,7 +133,7 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amAbrirEnquete: t("Abrir enquete", "Open poll", "Abrir encuesta")
   of amConversarContato: t("Conversar", "Message", "Enviar mensaje")
   of amAdicionarContato: t("Adicionar", "Add", "Añadir")
-  of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
+  of amDados: t("Texto e dados da mensagem", "Message text and info", "Texto y datos del mensaje") & menuKeys(saMessageInfo)
   of amResponder: t("Responder", "Reply", "Responder") & menuKeys(saReply)
   of amIrRespondida: t("Ir para a mensagem respondida", "Go to the replied message", "Ir al mensaje respondido") & menuKeys(saGoToReplied)
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
@@ -147,7 +146,6 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
     else: t("Abrir link", "Open link", "Abrir enlace")
   of amConfirmarLinks: t("Voltar a perguntar antes de abrir links", "Ask again before opening links", "Volver a preguntar antes de abrir enlaces")
   of amCopiar: t("Copiar", "Copy", "Copiar") & menuKeys(saCopyMessage)
-  of amLerTexto: t("Ler texto completo", "Read full text", "Leer texto completo")
   of amReagir: t("Reagir", "React", "Reaccionar")
   of amEncaminhar: t("Encaminhar", "Forward", "Reenviar") & menuKeys(saForward)
   of amFixar: (if fixada: t("Desafixar", "Unpin", "Dejar de fijar") else: t("Fixar", "Pin", "Fijar"))
@@ -352,7 +350,7 @@ proc escolherReacaoRapida*(pai: HWND, paraStatus: bool, escolhido: var string): 
   escolhido = if paraStatus: REACOES_STATUS[idx] else: REACOES_CHAT[idx]
   true
 
-proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)
+proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false, dados = "")
 
 proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   ## Delete: lista com "Apagar para mim" (sempre) e "Apagar para todos" (só se todas forem suas), já visível
@@ -366,13 +364,12 @@ proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
   of 1: oaParaTodos
   else: oaNenhuma
 
-proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
+proc mostrarMensagem*(pai: HWND, titulo: string, m: MsgUi, grupo: bool,
                       meusIds: HashSet[string] = initHashSet[string](),
                       mapaExtra: Table[string, string] = initTable[string, string](), reactions: seq[string] = @[]) =
-  ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados, num campo só de leitura. Esc ou
-  ## Enter fecham.
-  mostrarTextoMensagem(pai, t("Dados da mensagem", "Message info", "Datos del mensaje"),
-                       (linhasDados(m, grupo, meusIds, mapaExtra) & reactions).join("\n"), enterFecha = true)
+  ## The text of the message, to read line by line and copy a part, and below it its info: time, delivery,
+  ## mentions and reactions. Without text, only the info.
+  mostrarTextoMensagem(pai, titulo, textoCopiavel(m), dados = (linhasDados(m, grupo, meusIds, mapaExtra) & reactions).join("\n"))
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um
@@ -481,12 +478,13 @@ proc abrirLinksDaMensagem*(pai: HWND, texto: string, forcarPergunta: bool = fals
     if escolhido < 0 or escolhido >= links.len: return false
   abrirLinkComAviso(pai, links[escolhido].url, forcarPergunta)
 
-proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false) =
-  ## Texto longo (mensagem, dados da mensagem, quem votou) num campo só de leitura: setas e Ctrl+setas leem, Shift seleciona, Ctrl+A seleciona
+proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false, dados = "") =
+  ## Texto longo (mensagem, quem votou) num campo só de leitura: setas e Ctrl+setas leem, Shift seleciona, Ctrl+A seleciona
   ## tudo, Ctrl+C copia o que estiver selecionado. Botões Copiar tudo e Fechar. Esc fecha
-  ## (`enterFecha`: Enter no campo também).
-  if texto.len == 0: return
-  let corpo = texto.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+  ## (`enterFecha`: Enter no campo também). `dados` vem num segundo campo, "Dados da mensagem", depois do texto; sem
+  ## texto, só ele aparece e recebe o foco. Copiar tudo copia o texto.
+  if texto.len == 0 and dados.len == 0: return
+  proc crlf(s: string): string = s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
   let font = fontePadraoDialogo()
   let dlg = criarDialogoModal(pai, titulo, 620, 440)
   if dlg == 0: return
@@ -494,20 +492,37 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let ch = rc.bottom.int
-  let edt = criarControleDlg(dlg, "EDIT", corpo,
-    WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_NOHIDESEL).DWORD,
-    12, 12, cw - 24, ch - 70, 9971, font, WS_EX_CLIENTEDGE)
-  definirNomeAcessivel(edt, titulo)
+  const
+    ESTILO = WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or
+             (ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_NOHIDESEL).DWORD
+    ALTURA_DADOS = 110
+  let nomeDados = t("Dados da mensagem", "Message info", "Datos del mensaje")
+  var edt, edtDados: HWND
+  let alturaTexto = if dados.len > 0: ch - 70 - ALTURA_DADOS - 30 else: ch - 70
+  if texto.len > 0:
+    edt = criarControleDlg(dlg, "EDIT", crlf(texto), ESTILO, 12, 12, cw - 24, alturaTexto, 9971, font, WS_EX_CLIENTEDGE)
+    definirNomeAcessivel(edt, titulo)
+  if dados.len > 0:
+    let topo = if texto.len > 0: 12 + alturaTexto + 8 else: 12
+    discard criarControleDlg(dlg, "STATIC", nomeDados, SS_NOPREFIX, 12, topo, cw - 24, 18, 0, font)
+    edtDados = criarControleDlg(dlg, "EDIT", crlf(dados), ESTILO, 12, topo + 20,
+                                cw - 24, (if texto.len > 0: ALTURA_DADOS else: ch - 70 - 20), 9974, font, WS_EX_CLIENTEDGE)
+    definirNomeAcessivel(edtDados, nomeDados)
+  let campos = if edt == 0: @[edtDados] elif edtDados == 0: @[edt] else: @[edt, edtDados]
   let btnCopiar = criarControleDlg(dlg, "BUTTON", t("Copiar tudo", "Copy all", "Copiar todo"), WS_TABSTOP or BS_PUSHBUTTON,
     12, ch - 46, 160, 34, 9972, font)
   let btnFechar = criarControleDlg(dlg, "BUTTON", t("Fechar", "Close", "Cerrar"), WS_TABSTOP or BS_PUSHBUTTON,
     cw - 122, ch - 46, 110, 34, 9973, font)
-  let ordem = [edt, btnCopiar, btnFechar]
+  if texto.len == 0:              # nothing to copy: only the info, which Ctrl+A and Ctrl+C copy
+    discard EnableWindow(btnCopiar, FALSE)
+    discard ShowWindow(btnCopiar, SW_HIDE)
+  let ordem = campos & (if texto.len > 0: @[btnCopiar] else: @[]) & @[btnFechar]
+  proc nomeDoCampo(h: HWND): string = (if h == edtDados: nomeDados else: titulo)
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(dlg)
-  discard SetFocus(edt)
-  discard SendMessageW(edt, EM_SETSEL, 0, 0)
-  falar(titulo & t(". Somente leitura. Setas leem, Shift seleciona, Control A seleciona tudo, Control C copia. Esc fecha.",
+  discard SetFocus(campos[0])
+  discard SendMessageW(campos[0], EM_SETSEL, 0, 0)
+  falar(nomeDoCampo(campos[0]) & t(". Somente leitura. Setas leem, Shift seleciona, Control A seleciona tudo, Control C copia. Esc fecha.",
         ". Read only. Arrows read, Shift selects, Control A selects all, Control C copies. Esc closes.",
         ". Solo lectura. Las flechas leen, Shift selecciona, Control A selecciona todo, Control C copia. Esc cierra."), false)
 
@@ -530,23 +545,23 @@ proc mostrarTextoMensagem*(pai: HWND, titulo, texto: string, enterFecha = false)
         if i < 0: i = 0
         let n = (i + (if GetKeyState(VK_SHIFT) < 0: ordem.len - 1 else: 1)) mod ordem.len
         discard SetFocus(ordem[n])
-        if ordem[n] == edt: discard SendMessageW(edt, EM_SETSEL, 0, 0)
-        if not leitorDeTelaAtivo(): falar(if ordem[n] == edt: titulo else: getWinText(ordem[n]))
+        if ordem[n] in campos: discard SendMessageW(ordem[n], EM_SETSEL, 0, 0)
+        if not leitorDeTelaAtivo(): falar(if ordem[n] in campos: nomeDoCampo(ordem[n]) else: getWinText(ordem[n]))
         continue
-      if foco == edt and ctrl and msg.wParam == ord('A').WPARAM:
-        discard SendMessageW(edt, EM_SETSEL, 0, -1)
+      if foco in campos and ctrl and msg.wParam == ord('A').WPARAM:
+        discard SendMessageW(foco, EM_SETSEL, 0, -1)
         falar(t("Tudo selecionado.", "All selected.", "Todo seleccionado."))
         continue
-      if foco == edt and ctrl and msg.wParam == ord('C').WPARAM:
+      if foco in campos and ctrl and msg.wParam == ord('C').WPARAM:
         var ini, fim: DWORD
-        discard SendMessageW(edt, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
+        discard SendMessageW(foco, EM_GETSEL, cast[WPARAM](ini.addr), cast[LPARAM](fim.addr))
         if fim > ini:
-          discard SendMessageW(edt, WM_COPY, 0, 0)
+          discard SendMessageW(foco, WM_COPY, 0, 0)
           falar(t("Copiado.", "Copied.", "Copiado."))
         else:
           falar(t("Nada selecionado. Use Shift com as setas, ou Control A para tudo.", "Nothing selected. Use Shift with the arrows, or Control A for all.", "Nada seleccionado. Usa Shift con las flechas, o Control A para todo."))
         continue
-      if enterFecha and foco == edt and msg.wParam == VK_RETURN and not repeticao: break
+      if enterFecha and foco in campos and msg.wParam == VK_RETURN and not repeticao: break
       if (msg.wParam == VK_RETURN or msg.wParam == VK_SPACE) and foco in [btnCopiar, btnFechar]:
         if repeticao: continue
         if foco == btnFechar: break

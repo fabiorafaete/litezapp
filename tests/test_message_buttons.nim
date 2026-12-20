@@ -1,6 +1,6 @@
 ## Buttons of the focused message, and documents that open.
 import std/[strutils, unittest]
-import config, media_storage, message_popup, message_tools
+import config, media_storage, message_popup, message_status, message_tools
 
 proc message(kind: string, text = "x"): MsgUi = MsgUi(id: "1", tipo: kind, texto: text, hora: "10:00")
 proc buttons(m: MsgUi, channel = false): seq[AcaoMsg] = messageButtons(m, group = false, channel = channel)
@@ -31,6 +31,15 @@ suite "Buttons of the message":
       let label = buttonLabel(a, message("document"))
       checkpoint $a
       check label.len > 0 and '\t' notin label
+
+suite "Text and info of the message":
+  setup: idiomaUi = idPt.ord
+
+  test "every message has it, with the time it arrived":
+    check amDados in acoesDisponiveis(@[message("chat")], false)
+    check amDados in acoesDisponiveis(@[message("image", "")], false)
+    check linhasDados(message("chat"), false)[0] == "Recebida às 10:00"
+    check "Enviada às 10:00" in linhasDados(MsgUi(id: "1", tipo: "chat", texto: "x", hora: "10:00", euMesmo: true, ack: ACK_ENTREGUE), false)
 
 suite "Documents that open":
   test "programs ask first, whatever the name looks like":

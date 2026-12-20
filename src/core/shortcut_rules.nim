@@ -41,7 +41,7 @@ const
   KEY_SCROLL_LOCK = 0x91
   KEY_COMMA = 0xBC
   MODIFIER_KEYS = [0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5]
-  NEVER = [KEY_TAB, KEY_ENTER, KEY_CAPS, KEY_ESCAPE, KEY_INSERT, KEY_APPS, KEY_NUM_LOCK, KEY_SCROLL_LOCK]
+  NEVER = [KEY_TAB, KEY_CAPS, KEY_ESCAPE, KEY_INSERT, KEY_APPS, KEY_NUM_LOCK, KEY_SCROLL_LOCK]
     ## used to move, to confirm, to leave or by the screen reader
   TEXT_LETTERS = [ord('A'), ord('C'), ord('V'), ord('X'), ord('Y'), ord('Z')]
 
@@ -61,7 +61,7 @@ type
     # Open chat.
     saFocusField, saRecordVoice, saEmojis, saComputerAudio, saMoreOptions, saChatDetails, saVoiceCall, saVideoCall,
     # Selected message.
-    saReply, saGoToReplied, saEditMessage, saCopyMessage, saForward, saTranscribe, saSaveMedia, saMark, saDeleteMessage, saReactionMenu,
+    saReply, saGoToReplied, saMessageInfo, saEditMessage, saCopyMessage, saForward, saTranscribe, saSaveMedia, saMark, saDeleteMessage, saReactionMenu,
     saReact1, saReact2, saReact3, saReact4, saReact5, saReact6, saOldest, saNewest,
     # Voice messages, audio files and videos.
     saFaster, saSlower, saSayPosition, saBack5, saForward5, saBack30, saForward30, saVolumeUp, saVolumeDown,
@@ -106,7 +106,7 @@ const
     "help", "settings", "new_chat", "refresh", "search",
     "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all",
     "message_field", "record_voice", "emojis", "computer_audio", "more_options", "chat_details", "voice_call", "video_call",
-    "reply", "go_to_replied", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
+    "reply", "go_to_replied", "message_info", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
     "reaction_menu", "reaction_1", "reaction_2", "reaction_3", "reaction_4", "reaction_5", "reaction_6",
     "oldest_message", "newest_message",
     "faster", "slower", "say_position", "back_5", "forward_5", "back_30", "forward_30", "volume_up", "volume_down",
@@ -185,6 +185,7 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saVideoCall: @[ctrlShift(ord('L'))]
   of saReply: @[alt(ord('R')), plain(ord('R'))]
   of saGoToReplied: @[altShift(ord('Q'))]
+  of saMessageInfo: @[alt(KEY_ENTER)]
   of saEditMessage: @[alt(ord('E'))]
   of saCopyMessage: @[ctrl(ord('C'))]
   of saForward: @[ctrl(ord('E'))]
@@ -260,6 +261,7 @@ func comboProblem*(a: ShortcutAction, c: KeyCombo): ComboProblem =
   let moves = key in KEY_PAGE_UP .. KEY_DOWN
   if key notin 1 .. 254 or key in NEVER or isModifierKey(key): return cpReserved
   if hasWin and plAnywhere notin places: return cpWindowsKey
+  if key == KEY_ENTER and not hasAlt: return cpReserved     # opens, sends and makes new lines; Alt+Enter is free
   if key == KEY_SPACE and c.mods in [0, MOD_KEY_SHIFT, MOD_KEY_ALT]: return cpReserved
   if key == KEY_F4 and hasAlt: return cpReserved
   if key == KEY_F10 and c.mods in [0, MOD_KEY_SHIFT]: return cpReserved      # menu bar and context menu

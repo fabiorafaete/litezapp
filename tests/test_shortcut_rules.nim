@@ -100,6 +100,12 @@ suite "changing":
     all.giveFirst(saReply)
     check all[saReply] == firstCombos(saReply) and combo(0, ord('R')) notin all[saTranscribe]
 
+  test "Enter only with Alt":
+    check comboProblem(saMessageInfo, combo(ALT, 0x0D)) == cpNone
+    for mods in [0, CTRL, SHIFT, CTRL or SHIFT]:
+      check comboProblem(saMessageInfo, combo(mods, 0x0D)) == cpReserved
+      check comboProblem(saNewChat, combo(mods, 0x0D)) == cpReserved
+
 suite "file":
   test "a new default does not take a combination that the person chose":
     var all = firstShortcuts()

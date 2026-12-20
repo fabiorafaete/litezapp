@@ -93,7 +93,7 @@ proc shortcutHelp*(all: Shortcuts): string =
       "Go through the buttons of the message, up to the message field",
       "Pasar por los botones del mensaje, hasta el campo de mensaje")),
     line(contextKey, t("Todas as opções da mensagem", "Every option of the message", "Todas las opciones del mensaje")),
-    all.commands([saFocusField, saReply, saGoToReplied, saEditMessage, saCopyMessage, saForward, saDeleteMessage, saTranscribe, saSaveMedia,
+    all.commands([saFocusField, saMessageInfo, saReply, saGoToReplied, saEditMessage, saCopyMessage, saForward, saDeleteMessage, saTranscribe, saSaveMedia,
       saMark]),
     all.together([saReact1, saReact2, saReact3, saReact4, saReact5, saReact6], t("Reagir rapidamente; de novo, tirar a reação",
       "React quickly; again, remove the reaction", "Reaccionar rápido; de nuevo, quitar la reacción")),

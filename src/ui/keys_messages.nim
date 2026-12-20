@@ -11,6 +11,14 @@ from config import nil
 proc handleMessageShortcuts*(key: KeyPress): KeyOutcome =
   ## Shortcuts of the selected message. Alt+letter arrives as WM_SYSKEYDOWN.
   if key.focus != hwndMessageList: return keyNotMine
+  if key.asks(saMessageInfo):
+    if not key.repeated:
+      let ix = selectedMessageIndex()
+      if ix in 0 ..< shownMessages.len and amDados in acoesDisponiveis(@[shownMessages[ix]], false):
+        showMessage(shownMessages[ix])
+      else: falar(t("Esta mensagem não tem dados para mostrar.", "This message has no info to show.",
+                    "Este mensaje no tiene datos para mostrar."))
+    return keyHandled
   if key.asks(saReply):
     if not key.repeated:
       let ix = selectedMessageIndex()
@@ -195,7 +203,7 @@ proc activateMessage*(key: KeyPress): KeyOutcome =
         elif linkCount(shownMessages[idx]) > 0:
           openMessageLink(shownMessages[idx], key.shift)   # Shift+Enter shows the warning even with "don't ask again"
         elif podeCopiar(shownMessages[idx]):
-          readFullText(shownMessages[idx])
+          showMessage(shownMessages[idx])
         else:
           falar(listaTexto(hwndMessageList, SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int))
       elif idx == UNREAD_ROW and messageOfRow.len > 0:

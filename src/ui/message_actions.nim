@@ -256,16 +256,13 @@ proc reactToSelectedWith*(emoji: string) =
   reagirMsg(openChatId, m.id, alt.emojiFinal, anunciarPadrao = false)
   falar(if alt.removida: t("Reação removida.", "Reaction removed.", "Reacción quitada.") else: alt.emojiFinal)
 
-proc readFullText*(m: MsgUi) =
-  ## Enter numa mensagem de texto (ou "Ler texto completo" no menu): abre o texto só de leitura para ler
-  ## com calma, selecionar e copiar. Na mensagem de voz ou áudio transcrito, abre a transcrição.
-  let texto = textoCopiavel(m)
-  if texto.len == 0: return
+proc messageTitle*(m: MsgUi): string =
+  ## "Mensagem de Ana, 10:30"; on a voice message or audio, its transcript.
   let autor = if m.euMesmo: t("Você", "You", "Tú") elif m.remetente.len > 0: m.remetente else: openChatName
-  let tipo = if canHaveTranscript(m): t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
+  let tipo = if canHaveTranscript(m) and textoCopiavel(m).len > 0:
+               t("Transcrição da mensagem de ", "Transcript of the message from ", "Transcripción del mensaje de ")
              else: t("Mensagem de ", "Message from ", "Mensaje de ")
-  mostrarTextoMensagem(hwndChatParent, tipo & autor & (if m.hora.len > 0: ", " & m.hora else: ""), texto)
-  discard SetFocus(hwndMessageList)
+  tipo & autor & (if m.hora.len > 0: ", " & m.hora else: "")
 
 proc retryFailedMessage*(m: MsgUi) =
   ## "Tentar novamente": refaz o envio que falhou de vez (chave local, ack ACK_FALHA).

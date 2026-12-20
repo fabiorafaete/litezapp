@@ -19,10 +19,15 @@ proc reactionLines(m: MsgUi): seq[string] =
                                 elif r.name.len > 0: r.name else: t("sem nome guardado", "name not saved", "sin nombre guardado"))
   if result.len == 1: result.add formatarReacoesMsg(m.reacoes)
 
+proc showMessage*(m: MsgUi) =
+  ## Enter on a text message, Alt+Enter or the menu: the text to read and copy, and the info of the message.
+  mostrarMensagem(hwndChatParent, messageTitle(m), m, isGroupId(openChatId), myContacts, openChatNames, reactionLines(m))
+  discard SetFocus(hwndMessageList)
+
 proc runMessageAction(acao: AcaoMsg, alvos: seq[MsgUi], emoji = "") =
   let grupo = isGroupId(openChatId)
   case acao
-  of amDados: mostrarDadosMsg(hwndChatParent, alvos[0], grupo, myContacts, openChatNames, reactionLines(alvos[0]))
+  of amDados: showMessage(alvos[0])
   of amResponder: startReply(alvos[0])
   of amResponderPrivado: replyPrivately(alvos[0])
   of amIrRespondida:
@@ -33,7 +38,6 @@ proc runMessageAction(acao: AcaoMsg, alvos: seq[MsgUi], emoji = "") =
   of amConfirmarLinks:
     discard definirConfirmarAbertura(true)
     falar(t("Vou voltar a perguntar antes de abrir links.", "I'll ask again before opening links.", "Volveré a preguntar antes de abrir enlaces."))
-  of amLerTexto: readFullText(alvos[0])
   of amCopiar:
     if copiarMsgs(hwndChatParent, alvos) and selIds.len > 0:
       limparSel()
@@ -102,7 +106,7 @@ proc openMessageMenu*() =
   let acao = escolherAcaoMsg(hwndChatParent, alvos, grupo, emoji,
                              contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]))
   runMessageAction(acao, alvos, emoji)
-  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amNenhuma}:
+  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amNenhuma}:
     discard SetFocus(hwndMessageList)
 
 contactsAreSaved = messageContactsSaved

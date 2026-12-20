@@ -90,7 +90,7 @@ Al abrir un chat, `Alt+2` va al mensaje más reciente y `E`, en la lista de mens
 
 Las flechas pasan de un mensaje a otro. `Ctrl+Inicio` va al más antiguo y `Ctrl+Fin`, al final. Al comienzo de la lista, la flecha arriba busca mensajes más antiguos.
 
-**Leer texto completo**, en la tecla Aplicación, abre un mensaje largo en una ventana en la que lees línea por línea y copias solo una parte. **Datos del mensaje** muestra cuándo se entregó y se leyó, y quién reaccionó.
+`Alt+Enter`, o **Texto y datos del mensaje** en la tecla Aplicación, abre el mensaje en una ventana. Primero viene el texto, que lees línea por línea y del que copias solo una parte. Con `Tab`, vienen los datos: la hora, cuándo se entregó y se leyó, quién fue mencionado y quién reaccionó. En un grupo, WhatsApp no informa quién lo leyó.
 
 Después de la lista, `Tab` pasa por los botones del mensaje seleccionado, como **Abrir documento** y **Guardar como**. Solo aparece lo que `Enter` y los atajos no hacen: en una foto con un enlace en la leyenda, por ejemplo, está el botón **Abrir enlace**.
 

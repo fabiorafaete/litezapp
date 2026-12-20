@@ -90,7 +90,7 @@ Ao abrir uma conversa, `Alt+2` vai para a mensagem mais recente e `E`, na lista 
 
 As setas passam de uma mensagem para a outra. `Ctrl+Home` vai para a mais antiga e `Ctrl+End`, para o fim. No começo da lista, a seta para cima busca mensagens mais antigas.
 
-**Ler texto completo**, na tecla Aplicação, abre uma mensagem longa numa janela em que você lê linha por linha e copia só um trecho. **Dados da mensagem** mostra quando ela foi entregue e lida, e quem reagiu.
+`Alt+Enter`, ou **Texto e dados da mensagem** na tecla Aplicação, abre a mensagem numa janela. Primeiro vem o texto, que você lê linha por linha e copia só um trecho. Com `Tab`, vêm os dados: a hora, quando ela foi entregue e lida, quem foi mencionado e quem reagiu. Num grupo, o WhatsApp não informa quem leu.
 
 Depois da lista, `Tab` passa pelos botões da mensagem selecionada, como **Abrir documento** e **Salvar como**. Só aparece o que o `Enter` e os atalhos não fazem: numa foto com link na legenda, por exemplo, há o botão **Abrir link**.
 

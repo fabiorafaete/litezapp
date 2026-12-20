@@ -190,7 +190,9 @@ proc linhasDados*(m: MsgUi, grupo: bool,
                   mapaExtra: Table[string, string] = initTable[string, string]()): seq[string] =
   ## "Dados da mensagem" como no WhatsApp: uma linha por etapa alcançada + lista completa de menções.
   ## O servidor só informa o horário do envio e o da etapa mais recente; as etapas anteriores
-  ## aparecem sem horário. Em grupo só existem "enviada" e "entregue".
+  ## aparecem sem horário. Em grupo só existem "enviada" e "entregue". A recebida diz só a hora.
+  if not m.euMesmo and m.hora.len > 0:
+    result.add t("Recebida às ", "Received at ", "Recibida a las ") & m.hora
   if m.euMesmo:
     let atual = normalizarAck(m.ack)
     if atual == ACK_FALHA:
