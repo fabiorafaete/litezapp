@@ -149,7 +149,7 @@ var
   fnFreeBytesStruct: FnFreeBytes
   fnFreeString: FnFreePtr
   fnGetUserInfo*: FnGetBytesPayload
-  fnGetGroupInfo*: FnGetBytesPayload
+  fnGetGroupInfo*, fnCommunityMembers*: FnGetBytesPayload
   fnCreateGroup*: FnGetBytesPayload
   fnLinkGroup*: FnLinkGroup
   fnGruposDaComunidade*, fnSairComunidade*: FnLzCom1   ## LiteZapp (litezapp_comunidade.go)
@@ -268,6 +268,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnGetUserInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetUserInfo")))
   # Grupos, temporárias e foto do perfil: opcionais, uma DLL sem eles só avisa "indisponível".
   fnGetGroupInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetGroupInfo")))
+  fnCommunityMembers = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetLinkedGroupsParticipants")))
   fnCreateGroup = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("CreateGroup")))
   fnLinkGroup = cast[FnLinkGroup](winGetProcAddress(dllHandle, cstring("LinkGroup")))
   fnGruposDaComunidade = cast[FnLzCom1](winGetProcAddress(dllHandle, cstring("LzGruposDaComunidade")))

@@ -21,6 +21,11 @@ suite "comunidade":
     check gruposParaParticipar(c).len == 2
     check textoGrupoCom(gruposParaParticipar(c)[1]) == "Obras — pedido enviado"
 
+  test "a group the person is in shows its last message, the others do not":
+    check textoGrupoCom(GrupoCom(nome: "Futebol", estado: egcParticipa)) == "Futebol"
+    check textoGrupoCom(GrupoCom(nome: "Futebol", estado: egcParticipa, linha: "Futebol: Bia: Oi")) == "Futebol: Bia: Oi"
+    check textoGrupoCom(GrupoCom(nome: "Feira", estado: egcDisponivel, linha: "x")) == "Feira"
+
   test "membro não vê opções de admin; admin vê":
     let m = lerComunidade(payload("0", @[]))
     check itensComunidade(m) == @[icNome, icAvisos]

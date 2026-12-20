@@ -161,3 +161,18 @@ proc decodificarUpdateParticipantsRet*(buf: string): tuple[falhas: seq[tuple[jid
         else: pularCampo(item, p2, w2)
       if codigo != 0: result.falhas.add (jid: (if fone.user.len > 0: fone else: jid), codigo: codigo)
     else: pularCampo(buf, pos, wt)
+
+proc decodeCommunityMembers*(buf: string): tuple[members: seq[PbJid], error: string] =
+  ## ReturnFunctionWithError: Error = 1, GetLinkedGroupsParticipants = 4 (JIDArray: JIDS = 1).
+  var pos = 0
+  var field, wt: int
+  while lerTag(buf, pos, field, wt):
+    if field == 1 and wt == 2: result.error = lerSlice(buf, pos)
+    elif field == 4 and wt == 2:
+      let list = lerSlice(buf, pos)
+      var p = 0
+      var f, w: int
+      while lerTag(list, p, f, w):
+        if f == 1 and w == 2: result.members.add decodificarJid(lerSlice(list, p))
+        else: pularCampo(list, p, w)
+    else: pularCampo(buf, pos, wt)

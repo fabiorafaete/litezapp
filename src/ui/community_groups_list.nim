@@ -2,43 +2,39 @@
 
 import winim/lean
 import winutil, i18n
-import chat_layout, chat_windows, group_state
+import chat_layout, chat_list_view, chat_windows, group_state
+
+var shownRows: seq[string]   ## what the list shows now
+
+proc refreshCommunityRows*() =
+  ## Rows of the list: the announcements (where the person is), the groups the person is in, with the last message, and
+  ## then the others, which say so in their own text. Every row opens something. Nothing is touched when nothing
+  ## changed, and the selection stays on the same group.
+  if hwndCommunityList == 0 or not messagePanelOpen or not communityNotices: return
+  var rows = @[t("Avisos da comunidade — você está aqui", "Community announcements — you are here", "Avisos de la comunidad — estás aquí")]
+  var map = @[-1]
+  for i in 0 ..< communityGroupIds.len:
+    if communityJoined[i]:
+      rows.add communityGroupRow(communityGroupIds[i], communityGroupNames[i])
+      map.add i
+  for i in 0 ..< communityGroupIds.len:
+    if not communityJoined[i]:
+      rows.add communityGroupNames[i] & (if i < communityRequested.len and communityRequested[i]: t(" — pedido enviado", " — request sent", " — solicitud enviada")
+                                         else: t(" — disponível para entrar", " — open to join", " — puedes unirte"))
+      map.add i
+  if rows == shownRows and map == communityRowMap: return
+  let before = SendMessageW(hwndCommunityList, LB_GETCURSEL, 0, 0).int
+  let selected = if before >= 0 and before < communityRowMap.len: max(0, map.find(communityRowMap[before])) else: 0
+  communityRowMap = map
+  shownRows = rows
+  replaceListRows(hwndCommunityList, rows, selected)
 
 proc refreshCommunityUi*() =
   ## Lista "Grupos da comunidade" (1ª linha = avisos, onde você está) e campo de escrever só para administrador.
   if hwndCommunityList == 0 or hwndLblCommunity == 0: return
   let mostrar = messagePanelOpen and communityNotices
   if mostrar:
-    let linhaAntes = SendMessageW(hwndCommunityList, LB_GETCURSEL, 0, 0).int
-    discard SendMessageW(hwndCommunityList, WM_SETREDRAW, 0, 0)
-    try:
-      discard SendMessageW(hwndCommunityList, LB_RESETCONTENT, 0, 0)
-      communityRowMap.setLen(0)
-      listaAdicionar(hwndCommunityList, t("Avisos da comunidade — você está aqui", "Community announcements — you are here", "Avisos de la comunidad — estás aquí"))
-      communityRowMap.add(-1)
-      var nPart = 0
-      for i in 0 ..< communityGroupIds.len:
-        if communityJoined[i]: inc nPart
-      let nDisp = communityGroupIds.len - nPart
-      if nPart > 0:
-        listaAdicionar(hwndCommunityList, t("Grupos que você participa (", "Groups you are in (", "Grupos en los que participas (") & $nPart & ")")
-        communityRowMap.add(-2)
-        for i in 0 ..< communityGroupIds.len:
-          if communityJoined[i]:
-            listaAdicionar(hwndCommunityList, communityGroupNames[i])
-            communityRowMap.add i
-      if nDisp > 0:
-        listaAdicionar(hwndCommunityList, t("Outros grupos para participar (", "Other groups you can join (", "Otros grupos para unirte (") & $nDisp & ")")
-        communityRowMap.add(-2)
-        for i in 0 ..< communityGroupIds.len:
-          if not communityJoined[i]:
-            listaAdicionar(hwndCommunityList, communityGroupNames[i] & (if i < communityRequested.len and communityRequested[i]: t(" — pedido enviado", " — request sent", " — solicitud enviada")
-                                                       else: t(" — disponível para entrar", " — open to join", " — puedes unirte")))
-            communityRowMap.add i
-      discard SendMessageW(hwndCommunityList, LB_SETCURSEL, min(max(linhaAntes, 0), communityRowMap.len - 1).WPARAM, 0)
-    finally:
-      discard SendMessageW(hwndCommunityList, WM_SETREDRAW, 1, 0)
-      discard InvalidateRect(hwndCommunityList, nil, TRUE)
+    refreshCommunityRows()
     let rotCom = if communityGroupIds.len == 0: t("Grupos da comunidade: nenhum além dos avisos", "Community groups: none besides announcements", "Grupos de la comunidad: ninguno aparte de los avisos")
             elif communityGroupIds.len == 1: t("Grupos da comunidade: 1 grupo", "Community groups: 1 group", "Grupos de la comunidad: 1 grupo")
             else: t("Grupos da comunidade: ", "Community groups: ", "Grupos de la comunidad: ") & $communityGroupIds.len & t(" grupos", " groups", " grupos")

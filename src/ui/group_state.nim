@@ -14,7 +14,7 @@ var
   openChatNames* = initTable[string, string]()
   communityNotices* = false                 ## a conversa aberta é o grupo de avisos de uma comunidade
   openCommunityName* = ""                ## nome da comunidade da conversa aberta
-  communityRowMap*: seq[int]                 ## por linha da lista de grupos: -1 avisos, -2 título de seção, >= 0 índice em communityGroupIds
+  communityRowMap*: seq[int]                 ## por linha da lista de grupos: -1 avisos, >= 0 índice em communityGroupIds
   communityAdmin* = ""                     ## "" ainda não sei, "1" sou administrador, "0" não sou, "?" o servidor não soube dizer
   openCommunityParent* = ""                 ## id da comunidade aberta
   communityGroupIds*, communityGroupNames*: seq[string]     ## grupos da comunidade (sem os avisos), na ordem da lista

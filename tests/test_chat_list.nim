@@ -59,8 +59,12 @@ suite "Row text":
       "Ana — fixada — 1 mensagem não lida: Você: Áudio — 0:04 16:21 Entregue — silenciada"
 
   test "group author, and a mute that already ended":
-    let c = Chat(id: "g@g.us", name: "Grupo", lastAuthor: "Bia", mutedUntil: 50)
+    var c = Chat(id: "g@g.us", name: "Grupo", lastAuthor: "Bia", mutedUntil: 50)
     check chatRowText(c, "Oi", "", 100) == "Grupo: Bia: Oi"
+    c.communityKind = COMMUNITY_GROUP
+    c.communityName = "Bairro"
+    check chatRowText(c, "Oi", "", 100) == "Grupo — grupo da comunidade Bairro: Bia: Oi"
+    check chatRowText(c, "Oi", "", 100, withCommunity = false) == "Grupo: Bia: Oi"
 
   test "a preview that says You does not get a second You":
     let c = Chat(name: "Ana", lastFromMe: true, lastAck: ACK_DESCONHECIDO)

@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, winutil, qr_view, background, i18n, status_player, status_sync,
-  chat_list_state, chat_list_view, chat_reset
+  chat_list_state, chat_list_view, chat_reset, community_groups_list
 import incoming_links, login_screen, main_screens, main_window_state, sync_progress, window_return
 
 proc handleError*(s: string) =
@@ -48,6 +48,8 @@ proc handleConnected*(s: string) =
 
 proc handleChats*(s: string) =
   fillChats(s)
+  refreshCommunityRows()
+  refreshUnreadCount()
   if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
   # Atualiza e transiciona a tela mesmo em segundo plano/menu aberto; o foco é restaurado ao reaparecer/sair do menu.
   if awaitingChats or currentScreen in {tCarregando, tSync}:
@@ -58,6 +60,7 @@ proc handleCachedChats*(s: string) =
   ## Saved chats, shown while the connection is not ready.
   if currentScreen in {tCarregando, tSync} and not awaitingChats:
     fillChats(s, true)
+    refreshUnreadCount()
     if chats.len > 0:
       offlineCache = true
       showScreen(tChat, initialChatsFocus())

@@ -97,10 +97,45 @@ proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.} =
   reemitirChatComOculto(e)
   statusSinalizar()   # a lista de Status refaz os nomes (só vai à tela se algum mudou)
 
-proc registrarGrupoNeonize(e: var Estado, g: PbGroupInfo, agora: float) {.gcsafe.} =
-  ## Um grupo vindo do Neonize (GetJoinedGroups ou GetGroupInfo): metadados, participantes, admins e vínculos.
+var communityMembers {.threadvar.}: Table[string, seq[PbJid]]   ## announcements group -> everyone in the community
+
+proc withCommunityMembers(g: PbGroupInfo, gId: string): PbGroupInfo =
+  ## The announcements group with the members of the community that the server left out of it. Each person once, even if
+  ## one list has the phone and the other the @lid.
+  result = g
+  if gId notin communityMembers: return
+  var known: HashSet[string]
+  for p in g.participants:
+    for j in [p.jid, p.lid, p.phoneNumber]:
+      let id = normalizarJid(jidParaString(j))
+      if id.len > 0: known.incl id
+  for member in communityMembers[gId]:
+    let id = normalizarJid(jidParaString(member))
+    if id.len == 0 or id in known: continue
+    var same = false
+    for other in jidsDaPessoa(id):
+      if other in known: same = true
+    known.incl id
+    if not same: result.participants.add PbGroupParticipant(jid: member)
+
+proc readCommunityMembers(g: PbGroupInfo) =
+  ## Asks who is in the community of this announcements group. Only numbers go to the log.
+  let community = normalizarJid(jidParaString(g.linkedParentJid))
+  if not g.isDefaultSubGroup or community.len == 0: return
   let gId = normalizarJid(jidParaString(g.jid))
+  let r = neonizeCommunityMembers(community)
+  if r.error.len > 0:
+    escreverLog("COMMUNITY members: " & r.error)
+    return
+  communityMembers[gId] = r.members
+  escreverLog("COMMUNITY members: " & $g.participants.len & " in the announcements, " & $r.members.len &
+              " in its groups, " & $withCommunityMembers(g, gId).participants.len & " in all")
+
+proc registrarGrupoNeonize(e: var Estado, fromServer: PbGroupInfo, agora: float) {.gcsafe.} =
+  ## Um grupo vindo do Neonize (GetJoinedGroups ou GetGroupInfo): metadados, participantes, admins e vínculos.
+  let gId = normalizarJid(jidParaString(fromServer.jid))
   if gId.len == 0 or not ehGrupo(gId): return
+  let g = withCommunityMembers(fromServer, gId)
   e.gruposMeta[gId] = g
   myMembership.del gId
   let parentId = normalizarJid(jidParaString(g.linkedParentJid))
@@ -209,6 +244,7 @@ proc recarregarGrupo(e: var Estado, groupId: string) {.gcsafe.} =
   if e.modo != mConectado: return
   let r = neonizeGetGroupInfo(groupId)
   if r.erro.len == 0 and r.info.jid.user.len > 0:
+    readCommunityMembers(r.info)
     registrarGrupoNeonize(e, r.info, epochTime())
     reemitirChatComOculto(e)
   else:
@@ -227,7 +263,9 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   if e.agendaAtualizadaEm == 0.0: atualizarAgendaContatos(e)
   if e.grupoParticipantes.hasKey(groupId):
     emitirParticipantesGrupo(e, groupId)
-    if epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
+    # The list of all the groups has no members of the community: for announcements, that is asked the first time.
+    let missing = groupId notin communityMembers and e.gruposMeta.getOrDefault(groupId).isDefaultSubGroup
+    if not missing and epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
       return
   if e.modo != mConectado: return
   if groupId notin groupsToReload: groupsToReload.add groupId

@@ -2,9 +2,9 @@
 
 import winim/lean
 import std/[strutils, tables]
-import accessibility, winutil, wppapi, group_rules, group_actions, new_group, community_rules, community_screen,
+import accessibility, wppapi, group_rules, group_actions, new_group, community_rules, community_screen, question_dialog,
   chat_list, saved_contacts, i18n
-import chat_list_state, chat_opening, chat_windows, group_state, open_chat_state
+import chat_contact, chat_list_state, chat_list_view, chat_opening, chat_windows, contact_info, group_state, open_chat_state
 
 proc startNewGroup*() =
   ## Mais opções > Novo grupo: escolher membros (agenda) e nome; o servidor cria e a conversa nova abre.
@@ -28,6 +28,12 @@ proc startNewCommunity*() =
   let r = fluxoNovaComunidade(hwndChatParent, groupsForCommunity())
   if r.ok: criarComunidade(r.nome, r.descricao, r.grupos)
 
+proc withLastMessages(c: ComunidadeUI): ComunidadeUI =
+  ## The groups the person is in get the row of the chat list, with the last message.
+  result = c
+  for g in result.grupos.mitems:
+    if g.estado == egcParticipa: g.linha = communityGroupRow(g.id, g.nome)
+
 proc openCommunityScreen*(idx: int) =
   ## Enter numa comunidade da guia Comunidades: a tela com avisos, grupos (participo / para participar) e
   ## opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
@@ -38,7 +44,16 @@ proc openCommunityScreen*(idx: int) =
   c.avisos = avisos
   c.id = com
   if c.nome.len == 0: c.nome = (if chats[idx].communityName.len > 0: chats[idx].communityName else: chats[idx].name)
+  c = withLastMessages(c)
+  let info = chatInfoOf(idx)
+  proc members(): GrupoPerfilUI =
+    ## Everyone in the community is in the announcements. Without the admin actions: they would act on that group only.
+    result = profileGroupOf(info)
+    result.usuarioAtualEhAdmin = false
   var versaoVista = communityVersion.getOrDefault(avisos, 0)
+  var membersSeen = groupUiVersion.getOrDefault(avisos, 0)
+  var later: proc () = nil
+  enviarComando(CMD_PARTICIPANTES_GRUPO, avisos)
   enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
   let pedirDeNovo = proc () = enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
   var abrir: tuple[id, nome: string]
@@ -66,24 +81,34 @@ proc openCommunityScreen*(idx: int) =
         falar(t("Adicionando os grupos.", "Adding the groups.", "Añadiendo los grupos."))
         enviarComando(CMD_VINCULAR_GRUPOS, com & SEP_CAMPO & avisos & SEP_CAMPO & marcados.join(",")),
     sair: proc (dlg: HWND): bool =
-      if MessageBoxW(dlg, t("Sair da comunidade ", "Leave the community ", "Salir de la comunidad ") & c.nome & t("? Você também sairá de todos os grupos dela.", "? You will also leave all of its groups.", "? También saldrás de todos sus grupos."),
-                     t("Sair da comunidade", "Leave the community", "Salir de la comunidad"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+      if not askQuestion(dlg, t("Sair da comunidade", "Leave the community", "Salir de la comunidad"),
+          t("Sair da comunidade ", "Leave the community ", "¿Salir de la comunidad ") & c.nome & "?",
+          t("Você também sairá de todos os grupos dela.", "You will also leave all of its groups.", "También saldrás de todos sus grupos."),
+          t("Sair", "Leave", "Salir"), t("Cancelar", "Cancel", "Cancelar")):
         falar(t("Cancelado.", "Canceled.", "Cancelado."))
         return false
       falar(t("Saindo da comunidade.", "Leaving the community.", "Saliendo de la comunidad."))
       enviarComando(CMD_SAIR_COMUNIDADE, com)
-      true)
-  mostrarComunidade(hwndChatParent, c, acoes,
-    proc (): tuple[mudou: bool, c: ComunidadeUI] =
+      true,
+    membro: proc (dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): bool =
+      let r = memberAction(dlg, acao, p)
+      later = r.later
+      r.closes)
+  mostrarComunidade(hwndChatParent, c, members(), acoes,
+    proc (): tuple[mudou: bool, c: ComunidadeUI, membros: GrupoPerfilUI] =
       let v = communityVersion.getOrDefault(avisos, 0)
-      if v == versaoVista or not communityCache.hasKey(avisos): return (false, ComunidadeUI())
+      let m = groupUiVersion.getOrDefault(avisos, 0)
+      var novo = if v != versaoVista and communityCache.hasKey(avisos): lerComunidade(communityCache[avisos]) else: c
+      novo = withLastMessages(novo)
+      if v == versaoVista and m == membersSeen and novo.grupos == c.grupos: return
       versaoVista = v
-      var novo = lerComunidade(communityCache[avisos])
+      membersSeen = m
       if novo.nome.len == 0: novo.nome = c.nome
       if novo.id.len == 0: novo.id = com
       c = novo
-      (true, novo))
-  if abrir.id.len > 0:
+      (true, novo, members()))
+  if later != nil: later()
+  elif abrir.id.len > 0:
     openChat(abrir.id, abrir.nome)
     falar(abrir.nome & ".")
   else:
@@ -108,9 +133,6 @@ proc openCommunityGroup*() =
   if m == -1:
     discard SetFocus(hwndMessageList)
     falar(t("Avisos da comunidade.", "Community announcements.", "Avisos de la comunidad."))
-    return
-  if m == -2:
-    falar(listaTexto(hwndCommunityList, r))
     return
   let i = m
   if i >= communityGroupIds.len: return

@@ -178,6 +178,22 @@ proc memberInfoOf(p: ParticipanteGrupoUI): ConversaInfo =
              else: p.numeroFormatado
   ConversaInfo(id: p.jid, nome: nome, salvoAgenda: (if p.nomeSalvo.len > 0: 1'i8 else: 0'i8))
 
+proc memberAction*(dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): tuple[closes: bool, later: proc ()] =
+  ## What anyone can do with a member, in Group info and in the Community screen. `closes`: the screen closes and then
+  ## `later` runs.
+  case acao
+  of ambConversar:
+    let c = memberChat(p)
+    (true, proc () = openChat(c.id, c.nome))
+  of ambLigar, ambVideo:
+    let c = memberChat(p)
+    (true, proc () = solicitarLigacao(c.id, c.nome, acao == ambVideo))
+  of ambDados:
+    showContactDetails(dlg, memberInfoOf(p), -1, false)
+    (false, nil)
+  of ambAdicionarContato: (true, proc () = openAddContact(memberInfoOf(p), -1))
+  else: (false, nil)
+
 proc openGroupDetails(info: ConversaInfo, foco: HWND) =
   ## Tela "Dados do grupo". O que precisa fechar a tela antes (abrir outra conversa, outro diálogo do
   ## programa) fica em `depois` e roda quando ela fecha; o resto acontece com a tela aberta.
@@ -195,25 +211,14 @@ proc openGroupDetails(info: ConversaInfo, foco: HWND) =
       true,
     membro: proc (dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): bool =
       case acao
-      of ambConversar:
-        let c = memberChat(p)
-        depois = proc () = openChat(c.id, c.nome)
-        true
-      of ambLigar, ambVideo:
-        let c = memberChat(p)
-        depois = proc () = solicitarLigacao(c.id, c.nome, acao == ambVideo)
-        returnFocus = false         # a janela da chamada fica na frente
-        true
-      of ambDados:
-        showContactDetails(dlg, memberInfoOf(p), -1, false)
-        false
-      of ambAdicionarContato:
-        depois = proc () = openAddContact(memberInfoOf(p), -1)
-        true
       of ambTornarAdmin, ambRemoverAdmin, ambRemoverDoGrupo:
         membroDoGrupo(dlg, info.id, acao, p.jid, nomeDoMembro(p))
         false                        # a lista nova chega pelo servidor; a tela segue aberta e se refaz
-      of ambNenhuma: false),
+      else:
+        if acao in {ambLigar, ambVideo}: returnFocus = false   # a janela da chamada fica na frente
+        let r = memberAction(dlg, acao, p)
+        depois = r.later
+        r.closes),
     proc (): tuple[mudou: bool, ui: GrupoPerfilUI] =
       let v = groupUiVersion.getOrDefault(info.id, 0)
       if v == versaoVista: return (false, GrupoPerfilUI())

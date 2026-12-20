@@ -15,6 +15,7 @@ type
   GrupoCom* = object
     id*, nome*: string
     estado*: EstadoGrupoCom
+    linha*: string   ## with the last message, when the person is in it; empty = only the name
 
   ComunidadeUI* = object
     avisos*, id*, nome*, descricao*: string
@@ -85,7 +86,8 @@ proc textoItemComunidade*(c: ComunidadeUI, it: ItemComunidade): string =
 
 proc textoGrupoCom*(g: GrupoCom): string =
   case g.estado
-  of egcParticipa, egcDisponivel: g.nome
+  of egcParticipa: (if g.linha.len > 0: g.linha else: g.nome)
+  of egcDisponivel: g.nome
   of egcPedido: g.nome & t(" — pedido enviado", " — request sent", " — solicitud enviada")
 
 proc tituloGruposQueParticipo*(n: int): string =

@@ -59,7 +59,7 @@ proc headerHint(): string =
   result = if openChatId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
            elif openChatId.endsWith("@newsletter"): t("Dados do canal", "Channel info", "Datos del canal")
            else: t("Dados do contato", "Contact info", "Datos del contacto")
-  if not isGroupId(openChatId) or communityNotices or openGroupMembers.len == 0: return
+  if not isGroupId(openChatId) or openGroupMembers.len == 0: return
   var ps: seq[ParticipanteGrupoUI]
   for p in openGroupMembers: ps.add memberForUi(p)
   ordenarParticipantes(ps, adminsPrimeiro = false)
@@ -83,7 +83,7 @@ proc headerText(): string =
                elif openCommunityName.len > 0: openChatName & t(" — grupo da comunidade ", " — community group ", " — grupo de la comunidad ") & openCommunityName
                else: openChatName
   let grupo = isGroupId(openChatId)
-  textoBotaoDados(titulo, (if grupo and not communityNotices: openGroupMembers.len else: 0),
+  textoBotaoDados(titulo, (if grupo: openGroupMembers.len else: 0),   # announcements: everyone in the community
                   (if typingInOpenChat.len > 0: typingInOpenChat else: openContactStatus))
 
 proc refreshHeaderText*() =

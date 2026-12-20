@@ -1,7 +1,7 @@
 ## LiteZapp — tela "Comunidade" (Enter numa comunidade da guia Comunidades), como no WhatsApp.
 ##
 ## Com Tab: nome e descrição num campo só de leitura, Grupos de que você participa, Grupos para participar e os
-## botões de Opções (avisos, sair e, para admin, editar, convidar e adicionar grupos). Enter num grupo de que participa abre a conversa; num grupo
+## membros e os botões de Opções (avisos, sair e, para admin, editar, convidar e adicionar grupos). Enter num grupo de que participa abre a conversa; num grupo
 ## para participar, pede para entrar (grupo aberto: entra; com aprovação: o pedido vai aos admins).
 ## A tela acompanha o servidor: o grupo em que você entrou passa de parte sozinho, sem fechar.
 ## Só monta e mostra: o que cada ação faz fica em AcoesComunidade (group_creation.nim).
@@ -18,13 +18,16 @@ type
     convidar*: proc ()
     adicionarGrupos*: proc (dlg: HWND)
     sair*: proc (dlg: HWND): bool
+    membro*: proc (dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): bool
 
-  AtualizacaoComunidade* = proc (): tuple[mudou: bool, c: ComunidadeUI]
+  AtualizacaoComunidade* = proc (): tuple[mudou: bool, c: ComunidadeUI, membros: GrupoPerfilUI]
     ## Relida enquanto a tela está aberta: mudou = true quando o servidor mandou a comunidade de novo.
 
-proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade,
+proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, membrosIniciais: GrupoPerfilUI, acoes: AcoesComunidade,
                         atualizado: AtualizacaoComunidade = nil) =
+  ## `membrosIniciais`: the announcements group, where everyone in the community is.
   var c = inicial
+  var membros = membrosIniciais
   var opcoes: seq[ItemComunidade]
   var participo, paraEntrar: seq[GrupoCom]
 
@@ -45,9 +48,13 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
     var s2 = SecaoLista(nome: tituloGruposParaParticipar(paraEntrar.len))
     for g in paraEntrar: s2.textos.add textoGrupoCom(g)
     if paraEntrar.len == 0: s2.textos.add textoSemGrupos(c, participo = false)
+    var sm = SecaoLista(nome: if membros.participantes.len > 0: textoContagemMembros(membros.participantes.len)
+                              else: t("Membros: carregando...", "Members: loading...", "Miembros: cargando..."))
+    for p in membros.participantes: sm.textos.add textoMembro(p, comunidade = true)
+    if sm.textos.len == 0: sm.textos.add t("Carregando...", "Loading...", "Cargando...")
     var s3 = SecaoLista(nome: t("Opções", "Options", "Opciones"), botoes: true)
     for it in opcoes: s3.textos.add textoItemComunidade(c, it)
-    @[s0, s1, s2, s3]
+    @[s0, s1, s2, sm, s3]
 
   proc acionarItem(dlg: HWND, it: ItemComunidade): bool =
     var novo = ""
@@ -72,6 +79,7 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
       let a = atualizado()
       if not a.mudou: return
       c = a.c
+      membros = a.membros
       montar()
 
   mostrarSecoesAcionaveis(pai, t("Comunidade ", "Community ", "Comunidad ") & c.nome, montar(),
@@ -85,6 +93,13 @@ proc mostrarComunidade*(pai: HWND, inicial: ComunidadeUI, acoes: AcoesComunidade
         if i >= paraEntrar.len: falar(textoSemGrupos(c, participo = false))
         elif paraEntrar[i].estado == egcPedido: falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin la apruebe."))
         else: acoes.entrar(paraEntrar[i])
+      of 3:
+        if i >= membros.participantes.len: return
+        let p = membros.participantes[i]
+        if p.ehVoce: falar(textoMembro(p, comunidade = true))
+        else:
+          let acao = escolherAcaoMembro(dlg, GetFocus(), membros, p)
+          if acao != ambNenhuma: result.fechar = acoes.membro(dlg, acao, p)
       else:
         if i < opcoes.len: result.fechar = acionarItem(dlg, opcoes[i]),
     recarregar)

@@ -293,10 +293,11 @@ proc nomeDoMembro*(p: ParticipanteGrupoUI): string =
   result = nomeParaMostrar(identidade(p.nomeSalvo, push, fone))
   if result.len == 0: result = if ehLid: t("Contato", "Contact", "Contacto") else: p.numero
 
-proc textoMembro*(p: ParticipanteGrupoUI): string =
+proc textoMembro*(p: ParticipanteGrupoUI, comunidade = false): string =
   result = nomeDoMembro(p)
   if p.etiqueta.len > 0: result.add ", " & p.etiqueta
-  if p.ehAdmin: result.add t(", Admin do grupo", ", Group admin", ", Admin del grupo")
+  if p.ehAdmin and comunidade: result.add t(", Admin da comunidade", ", Community admin", ", Admin de la comunidad")
+  elif p.ehAdmin: result.add t(", Admin do grupo", ", Group admin", ", Admin del grupo")
 
 proc textoEtiquetaVoce*(p: ParticipanteGrupoUI): string =
   if p.etiqueta.len > 0: t("Etiqueta de membro: ", "Member label: ", "Etiqueta de miembro: ") & p.etiqueta &

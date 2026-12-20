@@ -154,10 +154,19 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
   let pos = rowToSelect(ids, selected, SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int)
   showChatRows(ids, texts, pos, emptyListText(tab, chats.len > 0, view.query.len > 0), selected.len == 0)
 
+proc rowTextNow(c: Chat, withCommunity = true): string =
+  let preview = limparMencoesNoTexto(displayPreview(c.lastText), knownNames, myContacts)
+  chatRowText(c, preview, (if c.lastTime > 0: horaLocalCurta(c.lastTime) else: ""), int64(epochTime()), withCommunity)
+
 proc rebuildChatRow*(c: var Chat) =
   ## Text of the row, after something in the chat or in the names changed.
-  let preview = limparMencoesNoTexto(displayPreview(c.lastText), knownNames, myContacts)
-  c.row = chatRowText(c, preview, (if c.lastTime > 0: horaLocalCurta(c.lastTime) else: ""), int64(epochTime()))
+  c.row = rowTextNow(c)
+
+proc communityGroupRow*(id, name: string): string =
+  ## A group the person is in, in the lists of its community: the same as in the chat list, with the last message and
+  ## the unread count. Only the name when there is no chat yet, or when it is locked.
+  let i = chats.find(id)
+  if i < 0 or chats[i].locked: name else: rowTextNow(chats[i], withCommunity = false)
 
 proc mergeMyContactsIntoChats*() =
   if chats.len == 0: return
@@ -188,11 +197,10 @@ proc chatCountText*(): string =
   countText(tab, visibleChats, searchContacts.len, getWinText(hwndEditSearch).strip().len > 0)
 
 proc prepareUnreadReading*() =
-  ## Atalho que traz a janela. Com uma conversa aberta que tem não lidas, fala quantas são e entra nela na mais
-  ## antiga; sem não lidas, o foco continua onde estava. Sem conversa aberta, vai à primeira com não lidas.
+  ## Atalho que traz a janela. Com uma conversa aberta que tem não lidas, entra nela na linha que diz quantas
+  ## são, acima da mais antiga; sem não lidas, o foco continua onde estava. Sem conversa aberta, vai à primeira com não lidas.
   if openChatId.len > 0:
     if unreadOnEntry > 0:
-      falar(unreadText(unreadOnEntry), false)
       historyVisited = false
       focusMessages()
     return

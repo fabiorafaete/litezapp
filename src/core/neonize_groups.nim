@@ -20,6 +20,13 @@ proc neonizeGetGroupInfo*(grupo: string): tuple[info: PbGroupInfo, erro: string]
   if raw.len == 0: return (PbGroupInfo(), t("Resposta vazia em GetGroupInfo.", "Empty response from GetGroupInfo.", "Respuesta vacía de GetGroupInfo."))
   decodificarGetGroupInfoRet(raw)
 
+proc neonizeCommunityMembers*(community: string): tuple[members: seq[PbJid], error: string] =
+  ## Everyone in any group of the community. The announcements group may not have all of them.
+  if dllHandle == nil or fnCommunityMembers == nil: return (@[], "GetLinkedGroupsParticipants" & SEM_FUNCAO)
+  let b = jidBytes(community)
+  if b.len == 0: return (@[], "invalid JID")
+  decodeCommunityMembers(lerBytesRet(fnCommunityMembers(cstring(GO_UUID), unsafeAddr b[0], cint(b.len))))
+
 proc neonizeCriarGrupo*(nome: string, jids: seq[string], comunidade = false): tuple[info: PbGroupInfo, erro: string] =
   ## Cria um grupo (com os participantes) ou uma comunidade (sem participantes; o WhatsApp cria junto o grupo
   ## de avisos). Devolve o grupo como o servidor o registrou.

@@ -121,13 +121,13 @@ proc startsWithYou(preview: string): bool =
                 t("Você reagiu ", "You reacted ", "Tú reaccionaste ")]:
     if preview.startsWith(start): return true
 
-proc chatRowText*(c: Chat, preview, clock: string, now: int64): string =
-  ## The whole row. `preview` = last message ready to show; `clock` = its time ("16:21"); `now` = Unix seconds.
+proc chatRowText*(c: Chat, preview, clock: string, now: int64, withCommunity = true): string =
+  ## The whole row. `withCommunity` = false leaves out the community, for a list that is already about it. `preview` = last message ready to show; `clock` = its time ("16:21"); `now` = Unix seconds.
   result = c.name
   if c.pinned: result &= t(" — fixada", " — pinned", " — fijada")
   if c.unread == 1: result &= t(" — 1 mensagem não lida", " — 1 unread message", " — 1 mensaje no leído")
   elif c.unread > 1: result &= " — " & $c.unread & t(" mensagens não lidas", " unread messages", " mensajes no leídos")
-  result &= communityText(c.communityKind, c.communityName)
+  if withCommunity: result &= communityText(c.communityKind, c.communityName)
   if preview.len > 0:
     var status = ""
     if c.lastFromMe:
