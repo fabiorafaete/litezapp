@@ -1,10 +1,9 @@
-# Build, tests and translation check for every pull request and every push to main or to a refactor branch.
+# Build, tests and translation check for every pull request, or by hand. Who pushes runs them before (see AGENTS.md), and
+# release.yml runs them again before publishing.
 name: Checks
 
 on:
   pull_request:
-  push:
-    branches: [main, "refactor/**"]
   workflow_dispatch:
 
 permissions:
