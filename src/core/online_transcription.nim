@@ -1,13 +1,12 @@
 ## Transcrição de mensagens de voz por IA online (Gemini, OpenAI e Grok).
 ## As chaves de API ficam protegidas pelo Windows (DPAPI, db_key.nim) em transcricao_ia.dat;
 ## a chamada HTTP roda na thread da transcrição (transcription.nim), nunca na interface.
-import std/[os, strutils, httpclient, json, base64]
-import app_data, db_key, i18n
+import std/[os, strutils, json, base64]
+import app_data, db_key, i18n, win_http
 
 const
   ARQ_CHAVES = "transcricao_ia.dat"
   TIMEOUT_ONLINE_MS = 120_000
-  UA_ONLINE = "LiteZapp-Transcricao"
   MAX_BYTES_GEMINI = 14 * 1024 * 1024   ## 20 MB por pedido, já contando o aumento do base64
   MAX_BYTES_OPENAI = 25 * 1024 * 1024
 
@@ -126,6 +125,22 @@ proc mimeDoAudio(caminho: string): string {.gcsafe.} =
   of ".webm": "audio/webm"
   else: "audio/ogg"                    # mensagem de voz do WhatsApp: Ogg/Opus
 
+proc multipartForm*(fields: openArray[(string, string)], fileName, mime, data, boundary: string): string =
+  ## The file goes last, as Grok requires.
+  for (name, value) in fields:
+    result.add "--" & boundary & "\r\nContent-Disposition: form-data; name=\"" & name & "\"\r\n\r\n" & value & "\r\n"
+  result.add "--" & boundary & "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" & fileName &
+    "\"\r\nContent-Type: " & mime & "\r\n\r\n"
+  result.add data
+  result.add "\r\n--" & boundary & "--\r\n"
+
+proc sendForm(url, key: string, fields: openArray[(string, string)], fileName, mime, data: string): HttpAnswer {.gcsafe.} =
+  var boundary = "LiteZappFormBoundary"
+  while boundary in data: boundary.add "x"
+  httpRequest("POST", url, [("Authorization", "Bearer " & key),
+                            ("Content-Type", "multipart/form-data; boundary=" & boundary)],
+              multipartForm(fields, fileName, mime, data, boundary), TIMEOUT_ONLINE_MS)
+
 proc transcreverOnline*(motor, chave, caminhoAudio, idioma: string,
                         texto, erro: var string): bool {.gcsafe.} =
   ## Envia o arquivo de áudio original (sem converter) ao serviço escolhido.
@@ -149,39 +164,31 @@ proc transcreverOnline*(motor, chave, caminhoAudio, idioma: string,
   let mime = mimeDoAudio(caminhoAudio)
   let nomeArq = "audio" & (if mime == "audio/ogg": ".ogg" else: caminhoAudio.splitFile.ext)
 
-  var cliente = newHttpClient(timeout = TIMEOUT_ONLINE_MS, userAgent = UA_ONLINE)
-  defer: cliente.close()
   try:
-    var resp: Response
+    var resp: HttpAnswer
     case m
     of "gemini":
-      cliente.headers = newHttpHeaders({"x-goog-api-key": chave, "Content-Type": "application/json"})
       var cfgAudio = %*{}
       if idioma.len > 0: cfgAudio["languageCodes"] = %*[idioma]
       let corpo = %*{
         "contents": [{"parts": [{"inlineData": {"mimeType": mime, "data": encode(dados)}}]}],
         "generationConfig": {"audioTranscriptionConfig": cfgAudio}
       }
-      resp = cliente.request(URL_GEMINI, httpMethod = HttpPost, body = $corpo)
+      resp = httpRequest("POST", URL_GEMINI, [("x-goog-api-key", chave), ("Content-Type", "application/json")],
+                         $corpo, TIMEOUT_ONLINE_MS)
     of "openai":
-      cliente.headers = newHttpHeaders({"Authorization": "Bearer " & chave})
-      var mp = newMultipartData()
-      mp["model"] = MODELO_OPENAI
-      if idioma.len > 0: mp["languages[]"] = idioma
-      mp["response_format"] = "json"
-      mp["file"] = (nomeArq, mime, dados)
-      resp = cliente.request(URL_OPENAI, httpMethod = HttpPost, multipart = mp)
+      var fields = @[("model", MODELO_OPENAI)]
+      if idioma.len > 0: fields.add ("languages[]", idioma)
+      fields.add ("response_format", "json")
+      resp = sendForm(URL_OPENAI, chave, fields, nomeArq, mime, dados)
     of "grok":
-      cliente.headers = newHttpHeaders({"Authorization": "Bearer " & chave})
-      var mp = newMultipartData()
-      mp["model"] = MODELO_GROK
-      if idioma.len > 0: mp["language"] = idioma
-      mp["file"] = (nomeArq, mime, dados)   # o Grok exige o arquivo como último campo
-      resp = cliente.request(URL_GROK, httpMethod = HttpPost, multipart = mp)
+      var fields = @[("model", MODELO_GROK)]
+      if idioma.len > 0: fields.add ("language", idioma)
+      resp = sendForm(URL_GROK, chave, fields, nomeArq, mime, dados)
     else:
       erro = t("Serviço de transcrição desconhecido.", "Unknown transcription service.", "Servicio de transcripción desconocido.")
       return false
-    let codigo = resp.code.int
+    let codigo = resp.status
     let corpoResp = resp.body
     if codigo < 200 or codigo >= 300:
       erro = mensagemDeErroHttp(codigo, corpoResp)

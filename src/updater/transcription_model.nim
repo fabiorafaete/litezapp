@@ -1,8 +1,8 @@
 ## Download em segundo plano e validação local dos modelos Whisper: qualidade média
 ## (ggml-small-q8_0.bin) ou alta (ggml-large-v3-turbo-q5_0.bin), conforme a escolha nas Configurações.
 import winim/lean
-import std/[os, httpclient, atomics, locks, strutils, times]
-import app_data, app_log, config_rules, i18n
+import std/[os, atomics, locks, strutils, times]
+import app_data, app_log, config_rules, i18n, win_http
 
 type
   EspecModelo* = object
@@ -219,7 +219,6 @@ proc removerSilencioso(caminho: string) =
 # download continua de onde parou na próxima vez (fechar o app ou perder a rede não perde nada).
 
 const
-  UA_DOWNLOAD = "LiteZapp-Transcricao"
   TAM_PEDACO = 8'i64 * 1024 * 1024   ## por requisição: o máximo que se perde numa queda
   CONEXOES_DOWNLOAD = 4              ## mais que isso o CDN não acelera e a rede lenta congestiona
   TENTATIVAS_PEDACO = 6              ## por pedaço, esperando 1, 2, 4, 8, 16 s entre elas
@@ -238,13 +237,7 @@ var
 
 initLock(dlLock)
 
-proc progressoCancelavel(total, prog, vel: BiggestInt) {.gcsafe.} =
-  ## Chamado durante a leitura: interrompe a requisição na hora se o download foi cancelado.
-  if cancelarDownloadModelo.load: raise newException(IOError, "cancelado")
-
-proc novoClienteDownload(timeoutMs: int): HttpClient =
-  result = newHttpClient(timeout = timeoutMs, maxRedirects = 10, userAgent = UA_DOWNLOAD)
-  result.onProgressChanged = progressoCancelavel
+proc downloadCanceled(): bool {.gcsafe.} = cancelarDownloadModelo.load
 
 proc esperarCancelavel(ms: int) =
   var resta = ms
@@ -260,10 +253,6 @@ proc gravarProgresso(arq: string) =
   except CatchableError: discard
 
 proc baixarPedacos(arg: ArgPedacos) {.thread.} =
-  var c = novoClienteDownload(arg.timeoutMs)
-  defer:
-    try: c.close()
-    except CatchableError: discard
   while not dlFalhou.load and not cancelarDownloadModelo.load:
     let i = dlProximo.fetchAdd(1)
     if i >= dlNumPedacos: break
@@ -276,10 +265,10 @@ proc baixarPedacos(arg: ArgPedacos) {.thread.} =
     for tentativa in 1 .. TENTATIVAS_PEDACO:
       if cancelarDownloadModelo.load or dlFalhou.load: break
       try:
-        c.headers = newHttpHeaders({"Range": "bytes=" & $ini & "-" & $fim})
-        let r = c.get(arg.url)
+        let r = httpRequest("GET", arg.url, [("Range", "bytes=" & $ini & "-" & $fim)], timeoutMs = arg.timeoutMs,
+                            canceled = downloadCanceled)
         let corpo = r.body
-        if r.code == Http206 and corpo.len.int64 == fim - ini + 1:
+        if r.status == 206 and corpo.len.int64 == fim - ini + 1:
           acquire(dlLock)
           try:
             dlArquivo.setFilePos(ini)
@@ -291,12 +280,9 @@ proc baixarPedacos(arg: ArgPedacos) {.thread.} =
             release(dlLock)
           ok = true
           break
-        ultimoErro = r.status & " (" & $corpo.len & " bytes)"
+        ultimoErro = "HTTP " & $r.status & " (" & $corpo.len & " bytes)"
       except CatchableError as e:
         ultimoErro = e.msg
-        try: c.close()                  # conexão possivelmente quebrada: abre outra
-        except CatchableError: discard
-        c = novoClienteDownload(arg.timeoutMs)
       esperarCancelavel(espera)
       espera = min(espera * 2, 16_000)
     if not ok:
@@ -307,15 +293,8 @@ proc baixarPedacos(arg: ArgPedacos) {.thread.} =
 
 proc tamanhoRemotoComPedacos(url: string, timeoutMs: int): int64 =
   ## Tamanho do arquivo se o servidor aceita pedaços (Range); 0 = baixar de uma vez só.
-  var c = novoClienteDownload(timeoutMs)
-  defer:
-    try: c.close()
-    except CatchableError: discard
-  let r = c.head(url)
-  if r.code != Http200: return 0
-  if "bytes" notin r.headers.getOrDefault("accept-ranges").toLowerAscii(): return 0
-  try: parseBiggestInt(r.headers.getOrDefault("content-length").strip()).int64
-  except ValueError: 0
+  let r = httpRequest("HEAD", url, timeoutMs = timeoutMs)
+  if r.status == 200 and r.acceptsRanges: max(0'i64, r.contentLength) else: 0
 
 proc baixarEmPedacos(url, tempArq: string, total: int64, timeoutMs: int): string =
   ## "" = arquivo completo em tempArq; senão a mensagem de erro (o progresso fica para a próxima vez).
@@ -371,12 +350,8 @@ proc baixarEmPedacos(url, tempArq: string, total: int64, timeoutMs: int): string
 proc baixarArquivoUnico(url, tempArq: string, timeoutMs: int): string =
   ## Servidor sem suporte a pedaços: uma conexão só, gravando direto no disco.
   removerSilencioso(tempArq)
-  var c = novoClienteDownload(timeoutMs)
-  defer:
-    try: c.close()
-    except CatchableError: discard
   try:
-    c.downloadFile(url, tempArq)
+    downloadTo(url, tempArq, timeoutMs, canceled = downloadCanceled)
     ""
   except CatchableError as e:
     removerSilencioso(tempArq)
@@ -390,11 +365,6 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
   let espec = MODELOS_TRANSCRICAO[max(0, min(MODELOS_TRANSCRICAO.high, indice))]
   let url = if urlAlternativa.len > 0: urlAlternativa else: espec.url
   let tamanhoMinBytes = espec.tamanhoMin
-  when not defined(ssl):
-    if url.toLowerAscii().startsWith("https://"):
-      let msg = "Suporte SSL indisponível para baixar o modelo de transcrição (compile com -d:ssl)."   # i18n-ok: só log
-      escreverLog("TRANSCRIÇÃO: " & msg)
-      return ResultadoDownloadModelo(ok: false, erro: msg)
 
   let dirModelos = if pasta.len > 0: pasta else: pastaModelosTranscricao()
   try:

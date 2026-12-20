@@ -142,3 +142,11 @@ suite "transcricao":
         check ctx == nil
       finally:
         definirPastaModelosPersonalizada("")
+
+suite "form of the online services":
+  test "fields first, the file last and its bytes untouched":
+    check multipartForm([("model", "m"), ("language", "pt")], "audio.ogg", "audio/ogg", "a\r\n\0b", "B") ==
+      "--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n" &
+      "--B\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\npt\r\n" &
+      "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.ogg\"\r\n" &
+      "Content-Type: audio/ogg\r\n\r\na\r\n\0b\r\n--B--\r\n"
