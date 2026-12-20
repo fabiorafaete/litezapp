@@ -50,7 +50,9 @@ proc removeName(jid: string) =
   if not isGroup(jid) and not norm.endsWith("@lid"):
     let digits = extrairNumeroJid(norm)
     if digits.len >= MIN_PHONE_DIGITS:
-      for k in phoneKeys(digits): savedNames.del(k)
+      for k in phoneKeys(digits):
+        savedNames.del(k)
+        knownNames.del(k)
 
 proc contactItem(jid, fullName: string): ItemContatoUi =
   let (first, last) = dividirNomeSobrenome(fullName)
