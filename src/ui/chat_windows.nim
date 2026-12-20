@@ -31,6 +31,8 @@ const
   ID_LIST_LINKS* = 269
   ID_MESSAGE_BUTTON_BASE* = 270   # buttons of the focused message: 270 + position in BUTTON_ACTIONS
   TIMER_SEARCH_ID* = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
+  ID_BTN_REMOVE_PREVIEW* = 215
+  TIMER_LINK_PREVIEW_ID* = 7702   # the person stopped typing: looks for the preview of the link
   TIMER_OWN_PRESENCE_ID* = 7701   # de tempos em tempos: avisa os outros que estou digitando ou gravando
   TIMER_TYPING_ID* = 7     # "digitando" que não recebeu o aviso de parou: some sozinho
   EDIT_CHANGED* = 0x0300
@@ -62,6 +64,7 @@ var
   hwndLblCommunity*, hwndCommunityList*: HWND   ## rótulo + lista dos grupos da comunidade (só nos avisos de uma comunidade)
   hwndMentionList*: HWND            ## lista de sugestões de `@` (flutuante acima do campo de texto)
   hwndBtnPlay*, hwndBtnEmojis*, hwndBtnAttach*, hwndBtnSend*, hwndBtnRecord*: HWND
+  hwndBtnRemovePreview*: HWND   ## only while the link in the field has a preview
   hwndBtnPcAudio*: HWND   ## menu: todo o sistema ou aplicativos escolhidos
   hwndBtnMoreOptions*, hwndBtnDiscard*, hwndBtnCall*: HWND
   hwndLinkList*: HWND   ## addresses of the focused message; only visible when it has some

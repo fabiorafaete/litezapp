@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, chat_list, i18n
-import chat_header, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing
+import composer_preview, chat_header, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing
 
 proc onSearchTyped*() =
   if clearingSearch: return
@@ -44,6 +44,9 @@ proc handleChatTimer*(id: int): bool =
     return true
   if id == TIMER_TYPING_ID:
     clearTyping()
+    return true
+  if id == TIMER_LINK_PREVIEW_ID:
+    checkLinkPreview()
     return true
   if id == TIMER_OWN_PRESENCE_ID:
     refreshOwnPresence()

@@ -3,11 +3,11 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, message_tools, attachments, chat_list, i18n
-import message_buttons, chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
+import composer_preview, message_buttons, chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
 
 proc chatScreenControls*(): seq[HWND] =
   result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
-             hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
+             hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
   result.add hwndLinkList
   result.add messageButtonWindows
   result.add ctlItens
@@ -25,7 +25,8 @@ proc barButtons*(): seq[HWND] =
   of 1: result = @[hwndBtnRecord, hwndBtnDiscard, hwndBtnSend]   # gravando: parar, descartar ou enviar o áudio
   of 2: result = @[hwndBtnPlay, hwndBtnDiscard, hwndBtnSend]   # pronta: ouvir, descartar ou enviar
   else:
-    result = @[hwndBtnEmojis, hwndBtnAttach]
+    if hasPreview(): result.add hwndBtnRemovePreview
+    result.add @[hwndBtnEmojis, hwndBtnAttach]
     if hasSomethingToSend(): result.add hwndBtnSend
     result.add hwndBtnRecord
     result.add hwndBtnPcAudio

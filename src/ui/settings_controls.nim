@@ -30,7 +30,7 @@ proc nomeGrupo(g: GrupoCfg): string =
   of gcDispositivos: t("Dispositivos", "Devices", "Dispositivos")
   of gcTesteMic: t("Teste do microfone", "Microphone test", "Prueba del micrófono")
   of gcDownload: t("Download automático", "Automatic download", "Descarga automática")
-  of gcLinkVideo: t("Vídeos de links", "Videos from links", "Videos de enlaces")
+  of gcLinkVideo: t("Links", "Links", "Enlaces")
   of gcPastaMidia: t("Pasta das mídias", "Media folder", "Carpeta de archivos")
   of gcLimpeza: t("Limpeza", "Cleanup", "Limpieza")
   of gcTranscricao: t("Como transcrever", "How to transcribe", "Cómo transcribir")

@@ -4,7 +4,7 @@ import winim/lean
 import std/[strutils, tables]
 import accessibility, winutil, wppapi, audio, message_tools, attachments, emoji_picker, mentions, contact_rules, new_group,
   poll_dialog, schedule_dialog, saved_contacts, i18n
-import chat_access, chat_layout, chat_windows, group_state, mention_picker, mention_state, open_chat_state,
+import composer_preview, chat_access, chat_layout, chat_windows, group_state, mention_picker, mention_state, open_chat_state,
   message_typing, saved_drafts, voice_recording
 
 proc sendText*() =
@@ -65,6 +65,7 @@ proc sendText*() =
     limparFila()
     if lastLayoutW > 0: layoutChatScreen(lastLayoutW, lastLayoutH)
 
+  let preview = takeLinkPreview(if legendaUsada: "" else: textoEnvio)
   let rotuloSaida = textoEnvio.replace('\r', ' ').replace('\n', ' ')
   if textoEnvio.len > 0 and not legendaUsada:
     if nextOutgoingMeta.len > 32: nextOutgoingMeta.delete(0)
@@ -77,12 +78,13 @@ proc sendText*() =
         citTipo: replyMeta.tipo,
         citEu: replyMeta.eu
       )
-      enviarResposta(openChatId, alvoEnvioId, textoEnvio, mencoesCsv, replyOriginChat)
+      enviarResposta(openChatId, alvoEnvioId, textoEnvio, mencoesCsv, replyOriginChat, preview)
       leaveSendMode(false)
     else:
       nextOutgoingMeta.add OutgoingMeta(rotuloMatch: rotuloSaida, mencionados: mencoesEnvioJids)
       var cmdPayload = openChatId & SEP_CAMPO & grp & SEP_CAMPO & textoEnvio
-      if mencoesCsv.len > 0: cmdPayload &= SEP_CAMPO & mencoesCsv
+      if mencoesCsv.len > 0 or preview.len > 0: cmdPayload &= SEP_CAMPO & mencoesCsv
+      if preview.len > 0: cmdPayload &= SEP_CAMPO & preview
       enviarComando(CMD_ENVIAR, cmdPayload)
 
   activeMentions.setLen(0)

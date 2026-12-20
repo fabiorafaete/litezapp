@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, winutil, wppapi, message_tools, attachments, i18n
-import message_buttons, chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
+import message_buttons, composer_preview, chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
   chat_windows, contact_info, group_creation, link_video_player, media_playback, mention_picker, mention_state,
   message_actions, message_composer, message_menu, message_popup, message_rows, open_chat_state, pc_audio_recording, pinned_messages,
   message_typing, question_dialog, voice_playback, voice_recording
@@ -147,6 +147,9 @@ proc handleChatCommand*(id, code: int): bool =
     return true
   of ID_BTN_DISCARD:
     discardVoice()
+    return true
+  of ID_BTN_REMOVE_PREVIEW:
+    removeLinkPreview()
     return true
   of ID_BTN_EMOJIS:
     openChatEmojiPicker()

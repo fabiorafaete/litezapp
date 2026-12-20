@@ -130,4 +130,4 @@ proc cmdResponder(e: var Estado, payload: string, messageId = ""): ResEnvio =
   let origem = if f.len >= 6: f[5] else: ""
   enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes,
                           t("Falha ao responder.", "Failed to reply.", "Error al responder."),
-                          t("Resposta enviada.", "Reply sent.", "Respuesta enviada."), origem, messageId)
+                          t("Resposta enviada.", "Reply sent.", "Respuesta enviada."), origem, messageId, (if f.len >= 7: f[6] else: ""))

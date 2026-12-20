@@ -36,6 +36,7 @@ Alt+letra — Aciona o botão ou vai para o campo com aquela letra sublinhada. O
 Enter ou Espaço nas listas — Abre a conversa, a ligação, o canal, o status, a mensagem ou a fixada selecionada.
 Enter no campo de mensagem — Envia o texto.
 Shift+Enter — Insere uma nova linha no campo de mensagem.
+Link no campo de mensagem — O LiteZapp avisa quando a prévia fica pronta, e ela vai junto com a mensagem. O botão Remover prévia do link, no Tab depois do campo, tira. Para desligar: Configurações, categoria Mídia.
 Shift+Tab no campo de mensagem — Volta para as mensagens, na que estava selecionada. Na primeira vez, para na linha que diz quantas não foram lidas; sem não lidas, na mais recente.
 {record_voice} — Inicia a gravação de voz. O botão Enviar entra no Tab para enviar o áudio. De novo, finaliza e envia.
 Gravar áudio do sistema — Enter, Espaço ou {computer_audio} abre o menu (não grava na hora). Setas escolhem, Enter confirma, Esc fecha e volta ao botão. A opção Incluir minha voz vem marcada: a voz entra junto. Desmarcada, fica só o som do computador.
@@ -156,6 +157,7 @@ Alt+letter — Activates the button or goes to the field with that underlined le
 Enter or Space in the lists — Opens the selected chat, call, channel, status, message or pinned message.
 Enter in the message field — Sends the text.
 Shift+Enter — Inserts a new line in the message field.
+Link in the message field — LiteZapp says when the preview is ready, and it goes with the message. The Remove link preview button, with Tab after the field, takes it out. To turn it off: Settings, Media category.
 Shift+Tab in the message field — Returns to the messages, at the one that was selected. The first time, it stops at the row that says how many are unread; with none unread, at the newest.
 {record_voice} — Starts voice recording. The Send button joins the Tab order to send the audio. Press again to finish and send.
 Record system audio — Enter, Space, or {computer_audio} opens the menu (it does not record right away). Arrows choose, Enter confirms, Esc closes and returns to the button. Include my voice starts checked: your voice is recorded too. Unchecked, only the computer sound is kept.
@@ -276,6 +278,7 @@ Alt+letra — Activa el botón o va al campo con esa letra subrayada. El lector 
 Enter o Espacio en las listas — Abre el chat, la llamada, el canal, el estado, el mensaje o el fijado seleccionado.
 Enter en el campo de mensaje — Envía el texto.
 Shift+Enter — Inserta una línea nueva en el campo de mensaje.
+Enlace en el campo de mensaje — LiteZapp avisa cuando la vista previa está lista, y va junto con el mensaje. El botón Quitar vista previa del enlace, con Tab después del campo, la quita. Para desactivarla: Ajustes, categoría Multimedia.
 Shift+Tab en el campo de mensaje — Vuelve a los mensajes, en el que estaba seleccionado. La primera vez, se detiene en la línea que dice cuántos no se han leído; sin no leídos, en el más reciente.
 {record_voice} — Empieza la grabación de voz. El botón Enviar entra en el Tab para enviar el audio. Otra vez, termina y envía.
 Grabar audio del sistema — Enter, Espacio o {computer_audio} abre el menú (no graba al momento). Las flechas eligen, Enter confirma, Esc cierra y vuelve al botón. Incluir mi voz viene marcada: tu voz entra también. Desmarcada, queda solo el sonido del computador.

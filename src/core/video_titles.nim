@@ -2,7 +2,7 @@
 
 import std/[strutils, uri, json]
 import video_links
-from std/unicode import validateUtf8, runeLen, runeSubStr, Rune, toUTF8
+from std/unicode import validateUtf8, runeLen, runeSubStr, Rune, toUTF8, toLower
 
 # Título do vídeo
 type
@@ -39,6 +39,23 @@ proc entidade(nome: string): string =
   of "quot": return "\""
   of "apos": return "'"
   of "nbsp": return " "
+  of "ndash": return "–"
+  of "mdash": return "—"
+  of "hellip": return "…"
+  of "lsquo": return "‘"
+  of "rsquo": return "’"
+  of "ldquo": return "“"
+  of "rdquo": return "”"
+  of "laquo": return "«"
+  of "raquo": return "»"
+  of "iexcl": return "¡"
+  of "iquest": return "¿"
+  of "ordf": return "ª"
+  of "ordm": return "º"
+  of "middot": return "·"
+  of "copy": return "©"
+  of "reg": return "®"
+  of "trade": return "™"
   else: discard
   if nome.len < 2 or nome[0] != '#': return ""
   try:
@@ -46,13 +63,25 @@ proc entidade(nome: string): string =
     if n >= 32 and n <= 0x10FFFF and n notin 0xD800 .. 0xDFFF: result = toUTF8(Rune(n))
   except ValueError: discard
 
-proc semEntidades(s: string): string =
+proc accentedLetter(name: string): string =
+  ## "eacute" -> "é": pages in Portuguese and Spanish still write them this way.
+  const LETTERS = [("grave", "AEIOU", "ÀÈÌÒÙ"), ("acute", "AEIOU", "ÁÉÍÓÚ"), ("circ", "AEIOU", "ÂÊÎÔÛ"),   # i18n-ok: letters
+                   ("tilde", "ANO", "ÃÑÕ"), ("uml", "AEIOU", "ÄËÏÖÜ"), ("cedil", "C", "Ç")]   # i18n-ok: letters
+  if name.len < 4: return
+  for (mark, bases, letters) in LETTERS:
+    let i = bases.find(strutils.toUpperAscii(name[0]))
+    if i < 0 or name[1 .. ^1] != mark: continue
+    let letter = letters[2 * i .. 2 * i + 1]          # all of them have two bytes
+    return if name[0] in {'a' .. 'z'}: unicode.toLower(letter) else: letter
+
+proc withoutEntities*(s: string): string =
   var i = 0
   while i < s.len:
     if s[i] == '&':
       let f = s.find(';', i + 1, min(i + 12, s.high))
       if f > i + 1:
-        let u = entidade(s[i + 1 ..< f])
+        var u = entidade(s[i + 1 ..< f])
+        if u.len == 0: u = accentedLetter(s[i + 1 ..< f])
         if u.len > 0:
           result.add u
           i = f + 1
@@ -72,7 +101,7 @@ proc semTags(s: string): string =
 proc limparTitulo*(bruto: string): string =
   ## Uma linha só, sem entidades HTML nem o nome do site no fim. "" quando o site não disse nada de útil.
   if validateUtf8(bruto) >= 0: return ""
-  var plano = semEntidades(bruto).multiReplace(("\u00A0", " "), ("\u200E", ""), ("\u200F", ""),
+  var plano = withoutEntities(bruto).multiReplace(("\u00A0", " "), ("\u200E", ""), ("\u200F", ""),
     ("\u202A", ""), ("\u202B", ""), ("\u202C", ""), ("\u202D", ""), ("\u202E", ""),
     ("\u2066", ""), ("\u2067", ""), ("\u2068", ""), ("\u2069", ""))
   for c in plano.mitems:
@@ -112,7 +141,7 @@ proc atributo(tag, nome: string): string =
   let f = tag.find(tag[i], i + 1)
   if f > i: result = tag[i + 1 ..< f]
 
-proc metaDoHtml(html, nome: string): string =
+proc metaContent*(html, nome: string): string =
   var i = 0
   while true:
     i = html.find("<meta", i)
@@ -123,17 +152,21 @@ proc metaDoHtml(html, nome: string): string =
     if atributo(tag, "property") == nome or atributo(tag, "name") == nome: return atributo(tag, "content")
     i = f
 
-proc tituloDoHtml*(html: string, plat: Plataforma): string =
-  ## Título no começo da página. No Facebook o og:title começa com visualizações e reações: a descrição é melhor.
-  let nomes = if plat == platFacebook: @["description", "og:description", "og:title"] else: @["og:title", "twitter:title"]
-  for nome in nomes:
-    result = limparTitulo(metaDoHtml(html, nome))
-    if result.len > 0: return
+proc titleOfPage*(html: string): string =
+  ## What is inside <title>, as it was written.
   let ini = html.find("<title")
   if ini < 0: return
   let abre = html.find('>', ini)
   let fim = html.find("</title", ini)
-  if abre > 0 and fim > abre: result = limparTitulo(html[abre + 1 ..< fim])
+  if abre > 0 and fim > abre: result = html[abre + 1 ..< fim]
+
+proc tituloDoHtml*(html: string, plat: Plataforma): string =
+  ## Título no começo da página. No Facebook o og:title começa com visualizações e reações: a descrição é melhor.
+  let nomes = if plat == platFacebook: @["description", "og:description", "og:title"] else: @["og:title", "twitter:title"]
+  for nome in nomes:
+    result = limparTitulo(metaContent(html, nome))
+    if result.len > 0: return
+  result = limparTitulo(titleOfPage(html))
 
 proc tituloLocal*(info: InfoVideo): string =
   ## Arquivo de vídeo direto: o nome do arquivo já serve, sem rede.

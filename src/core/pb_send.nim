@@ -1,6 +1,7 @@
 ## Messages to send: text, voice, media, contacts, forwarded messages and pins.
 
-import pb_jid, pb_message, pb_replies, pb_wire
+import std/strutils
+import link_previews, pb_jid, pb_message, pb_replies, pb_wire
 
 proc midiaTemEndereco*(raw: string, prof = 0): bool =
   ## waE2E.Message com mídia: true se a mídia tem url (1) ou directPath. Sem os dois a DLL responde
@@ -54,12 +55,14 @@ proc codificarMensagemTexto*(texto: string, quotedId: string = "",
                              quotedParticipant: string = "",
                              quotedRemoteJid: string = "",
                              mentionedJids: seq[string] = @[],
-                             quotedMsgRaw: string = ""): string =
+                             quotedMsgRaw: string = "",
+                             preview = LinkPreview()): string =
   ## Codifica `waE2E.Message` como texto simples (`conversation=1`) ou com resposta/menções (`extendedTextMessage=6`).
   ## quotedMsgRaw: a mensagem citada original (mídia com prévia, legenda, duração); senão vai só o texto.
   ## quotedRemoteJid: só quando a citada é de OUTRA conversa (ex.: responder em particular a um grupo).
   result = ""
-  if quotedId.len == 0 and mentionedJids.len == 0:
+  let hasPreview = preview.title.len > 0 and preview.matched in texto
+  if quotedId.len == 0 and mentionedJids.len == 0 and not hasPreview:
     addStr(result, 1, texto)
     return
 
@@ -71,9 +74,15 @@ proc codificarMensagemTexto*(texto: string, quotedId: string = "",
 
   var ext = ""
   addStr(ext, 1, texto)
-  addTag(ext, 17, 2)
-  addVarint(ext, uint64(ctx.len))
-  ext.add ctx
+  if hasPreview:
+    addStr(ext, 2, preview.matched)
+    if preview.description.len > 0: addStr(ext, 5, preview.description)
+    addStr(ext, 6, preview.title)
+    if preview.thumbnail.len > 0: addStr(ext, 16, preview.thumbnail)
+  if ctx.len > 0:
+    addTag(ext, 17, 2)
+    addVarint(ext, uint64(ctx.len))
+    ext.add ctx
 
   addTag(result, 6, 2)
   addVarint(result, uint64(ext.len))

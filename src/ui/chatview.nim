@@ -36,6 +36,7 @@ proc applyChatTexts*() =
   if hwndRadUnread != 0: setWinText(hwndRadUnread, filtros[1])
   if hwndRadGroups != 0: setWinText(hwndRadGroups, filtros[2])
   if hwndRadCommunities != 0: setWinText(hwndRadCommunities, filtros[3])
+  if hwndBtnRemovePreview != 0: setWinText(hwndBtnRemovePreview, t("Remover prévia do link", "Remove link preview", "Quitar vista previa del enlace"))
   if hwndBtnNewStatus != 0: setWinText(hwndBtnNewStatus, t("Novo status", "New status", "Nuevo estado"))
   if hwndBtnCreateLink != 0: setWinText(hwndBtnCreateLink, ROTULO_CRIAR_LINK)
   if hwndChatHeader != 0: setWinText(hwndChatHeader, currentTabName())

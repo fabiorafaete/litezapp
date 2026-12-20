@@ -6,7 +6,7 @@ import accessibility, winutil, qr_view, wppapi, web_video, main_menu, background
   transcription_model, transcription, app_updater, theme, app_log, i18n, media_player, video_title_fetcher,
   chat_opening, chat_tabs, chat_window_creation, chat_windows, chatview, link_video_player, media_playback,
   voice_transcripts
-import account_menu, accounts, app_events, global_shortcuts, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
+import composer_preview, link_preview_fetcher, account_menu, accounts, app_events, global_shortcuts, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
   sync_progress, window_closing, window_focus, window_return
 import crash_report
 
@@ -64,6 +64,9 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       return 0
     of WM_TITULO_VIDEO:
       onVideoTitle()
+      return 0
+    of WM_LINK_PREVIEW:
+      onLinkPreview()
       return 0
     of WM_WPP_EVENTO:
       var k = 0

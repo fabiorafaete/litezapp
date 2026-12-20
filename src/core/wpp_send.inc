@@ -67,7 +67,8 @@ proc replyContext(e: var Estado, chatNorm, quotedId, originChat: string): string
 
 proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: string,
                            quotedId: string, mencoes: seq[string],
-                           msgFalha, msgOk: string, origemChat: string = "", messageId = ""): ResEnvio =
+                           msgFalha, msgOk: string, origemChat: string = "", messageId = "", preview = ""): ResEnvio =
+  ## preview: what link_previews.packPreview made, "" = none.
   if not goRodando or not neonizeConectado():
     return reOffline
   let chatNorm = normalizarJid(chatId)
@@ -75,7 +76,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
 
   let sendStart = epochTime()
   let ret = sendToChat(e, chatNorm, codificarMensagemTexto(msg, quotedId, quoted.text, quoted.participant,
-    (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quoted.raw), messageId)
+    (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quoted.raw, unpackPreview(preview)), messageId)
   registrarEvento("envio: o WhatsApp respondeu em " & $int((epochTime() - sendStart) * 1000) & " ms")
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado():
@@ -145,7 +146,8 @@ proc cmdEnviar(e: var Estado, payload: string, messageId = ""): ResEnvio =
   let mencoes = if f.len >= 4: parsearJidsCsv(f[3]) else: @[]
   enviarMensagemNeonize(e, chatId, grupo, msg, "", mencoes,
                           t("Falha ao enviar mensagem.", "Failed to send message.", "Error al enviar el mensaje."),
-                          t("Mensagem enviada.", "Message sent.", "Mensaje enviado."), messageId = messageId)
+                          t("Mensagem enviada.", "Message sent.", "Mensaje enviado."), messageId = messageId,
+                          preview = (if f.len >= 5: f[4] else: ""))
 
 proc guardarCopiaEnviada(chatId, msgId, arq: string, c: CategoriaMidia) =
   ## Mídia que EU enviei: o servidor costuma não conseguir baixá-la de volta ("Salvar mídia" falhava).

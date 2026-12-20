@@ -192,7 +192,7 @@ proc handleEmojiPickerShortcut*(key: KeyPress): KeyOutcome =
 proc handleFocusComposer*(key: KeyPress): KeyOutcome =
   ## Outside the text fields: goes to the message field.
   if openChatId.len > 0 and key.asks(saFocusField) and
-     (key.focus == hwndMessageList or key.focus == hwndBtnInfo or key.focus == hwndBtnMoreOptions or key.focus == hwndBtnCall or key.focus == hwndBtnPlay or
+     (key.focus == hwndMessageList or key.focus == hwndBtnInfo or key.focus == hwndBtnMoreOptions or key.focus == hwndBtnCall or key.focus == hwndBtnPlay or key.focus == hwndBtnRemovePreview or
       key.focus == hwndBtnEmojis or key.focus == hwndBtnAttach or key.focus == hwndBtnSend or key.focus == hwndBtnRecord or
       key.focus == hwndLinkList or key.focus in messageButtonWindows):
     focusComposer()
@@ -224,7 +224,7 @@ proc handleActivate*(key: KeyPress): KeyOutcome =
         sendText()
         return keyHandled
     # Bar buttons and attachments work with both Enter and Space.
-    for b in @[hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnDiscard] & ctlRemover & messageButtonWindows:
+    for b in @[hwndBtnPlay, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnDiscard] & ctlRemover & messageButtonWindows:
       if key.focus == b:
         if not key.repeated:
           discard SendMessageW(key.focus, BM_CLICK, 0, 0)

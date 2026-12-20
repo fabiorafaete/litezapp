@@ -63,6 +63,7 @@ type
     baixarMidiasAuto: bool
     autoDownloadSkip: set[CategoriaMidia]   ## kinds that do not download by themselves
     videoNaConversa: bool        ## chave geral do vídeo de link tocado dentro da conversa
+    linkPreviews: bool           ## looks for the title and the image of the links that the person sends
     dispositivoSaidaId: string
     dispositivoEntradaId: string
     velocidadeAudio: float       ## mensagens de voz
@@ -91,6 +92,7 @@ proc padroes(): Config =
     baixarMidiasAuto: false,
     autoDownloadSkip: DEFAULT_SKIP,
     videoNaConversa: false,
+    linkPreviews: true,
     dispositivoSaidaId: "",
     dispositivoEntradaId: "",
     velocidadeAudio: 1.0,
@@ -127,6 +129,7 @@ proc salvarConfig*() =
     t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
     t.add "audio_split=1\n"   # the list above knows audio files apart from voice messages
     t.add "video_in_chat=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
+    t.add "link_previews=" & (if cfg.linkPreviews: "1" else: "0") & "\n"
     t.add "output_device_id=" & cfg.dispositivoSaidaId & "\n"
     t.add "input_device_id=" & cfg.dispositivoEntradaId & "\n"
     t.add "voice_speed=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
@@ -171,6 +174,7 @@ proc carregarConfig*() =
       of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
       of "audio_split": audioSplit = valor == "1"
       of "video_in_chat": cfg.videoNaConversa = valor != "0"
+      of "link_previews": cfg.linkPreviews = valor != "0"
       of "output_device_id": cfg.dispositivoSaidaId = valor
       of "input_device_id": cfg.dispositivoEntradaId = valor
       of "voice_speed", "media_speed":
@@ -259,6 +263,15 @@ proc videoNaConversa*(): bool =
   ## Configurações, categoria Reprodução (video_in_chat no config.cfg). Desligada, o padrão: sem botão "Reproduzir vídeo", sem busca de título e sem player.
   garantirConfig()
   cfg.videoNaConversa
+
+proc linkPreviews*(): bool =
+  garantirConfig()
+  cfg.linkPreviews
+
+proc setLinkPreviews*(on: bool) =
+  garantirConfig()
+  cfg.linkPreviews = on
+  salvarConfig()
 
 proc dispositivoSaidaId*(): string =
   garantirConfig()

@@ -106,6 +106,7 @@ proc createChatControls*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
   hwndEditMessage   = campo(ID_EDIT_MESSAGE, (ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_WANTRETURN).DWORD)
   
   hwndBtnPlay = btn(t("Reproduzir", "Play", "Reproducir"), ID_BTN_PLAY)
+  hwndBtnRemovePreview = btn(t("Remover prévia do link", "Remove link preview", "Quitar vista previa del enlace"), ID_BTN_REMOVE_PREVIEW)
   hwndBtnEmojis = btn(t("Emojis", "Emojis", "Emojis"), ID_BTN_EMOJIS)
   hwndBtnAttach = btn(t("Anexar", "Attach file", "Adjuntar"), ID_BTN_ATTACH)
   hwndBtnSend = btn(t("Enviar", "Send", "Enviar"), ID_BTN_SEND)

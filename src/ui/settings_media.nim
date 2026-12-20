@@ -14,13 +14,14 @@ const
   ID_SKIP_LIST             = 504
   SKIP_LIST_HEIGHT         = 92
   ID_CHK_VIDEO_LINK        = 550   ## desmarcado por padrão: vídeo de link tocado dentro da conversa
+  ID_CHK_LINK_PREVIEW      = 551
 
 var
-  hwndChkVideoLink, hwndChkBaixarMidias, hwndLblMidia, hwndEditMidia, skipLabel, skipList: HWND
+  previewCheck, hwndChkVideoLink, hwndChkBaixarMidias, hwndLblMidia, hwndEditMidia, skipLabel, skipList: HWND
   fillingSkipList = false   ## the list is being written by the program, not by the person
 
 type MediaSnapshot* = object
-  autoDownload, linkVideo: bool
+  autoDownload, linkVideo, linkPreviews: bool
   skip: set[CategoriaMidia]
 
 proc kindName(c: CategoriaMidia): string =
@@ -72,6 +73,7 @@ proc handleNotify*(lParam: LPARAM): bool =
 proc loadValues*() =
   setChecked(hwndChkBaixarMidias, config.baixarMidiasAuto())
   setChecked(hwndChkVideoLink, config.videoNaConversa())
+  setChecked(previewCheck, config.linkPreviews())
   fillSkipList()
   enableSkipList()
 
@@ -91,6 +93,8 @@ proc applyTexts*() =
   definirDica(hwndChkVideoLink, t("O vídeo toca dentro da conversa, sem abrir o navegador.",
     "The video plays inside the chat, without opening the browser.",
     "El video se reproduce dentro del chat, sin abrir el navegador."))
+  if previewCheck != 0: setWinText(previewCheck, t("Enviar links com prévia (título e imagem da página)",
+    "Send links with a preview (title and image of the page)", "Enviar enlaces con vista previa (título e imagen de la página)"))
   if hwndLblMidia != 0: setWinText(hwndLblMidia, t(
     "Onde ficam as mídias baixadas do WhatsApp",
     "Where media downloaded from WhatsApp is kept",
@@ -143,6 +147,8 @@ proc handleCommand*(id, code: int) =
       enableSkipList()
   of ID_CHK_VIDEO_LINK:
     if code == BN_CLICKED: config.definirVideoNaConversa(isChecked(hwndChkVideoLink))
+  of ID_CHK_LINK_PREVIEW:
+    if code == BN_CLICKED: config.setLinkPreviews(isChecked(previewCheck))
   else: discard
 
 proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
@@ -158,10 +164,11 @@ proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   var column = LVCOLUMNW(mask: LVCF_WIDTH, cx: 330)
   discard SendMessageW(skipList, LVM_INSERTCOLUMNW, 0, cast[LPARAM](column.addr))
   let linkTop = CONTENT_TOP + SKIP_LIST_HEIGHT + 90
-  let linkGroup = newGroup(hInst, pai, gcLinkVideo, 8, linkTop, GROUP_WIDTH, 50)
+  let linkGroup = newGroup(hInst, pai, gcLinkVideo, 8, linkTop, GROUP_WIDTH, 78)
   hwndChkVideoLink = newCheckbox(hInst, pai, ID_CHK_VIDEO_LINK, 16, linkTop + 20, 580)
   startGroup(hwndChkVideoLink)
-  let y0 = linkTop + 24   # the next group starts 34 below
+  previewCheck = newCheckbox(hInst, pai, ID_CHK_LINK_PREVIEW, 16, linkTop + 46, 580)
+  let y0 = linkTop + 52   # the next group starts 34 below
   let quadroPasta = newGroup(hInst, pai, gcPastaMidia, 8, y0 + 34, GROUP_WIDTH, 110)
   hwndLblMidia = newLabel(hInst, pai, 16, y0 + 54, 500, 20)
   # Campo só de leitura: entra no Tab, então o caminho pode ser lido e copiado pelo teclado.
@@ -174,16 +181,17 @@ proc createMediaPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   let btnLimpar = newButton(hInst, pai, ID_BTN_LIMPAR_MIDIA, 16, y0 + 176, 220, WS_GROUP)
   let btnLimparTodas = newButton(hInst, pai, ID_BTN_LIMPAR_TODAS, 246, y0 + 176, 220)
   startGroup(hwndLblMidia)
-  result = @[downloadGroup, hwndChkBaixarMidias, skipLabel, skipList, linkGroup, hwndChkVideoLink, quadroPasta, hwndLblMidia, hwndEditMidia, btnAbrir,
+  result = @[downloadGroup, hwndChkBaixarMidias, skipLabel, skipList, linkGroup, hwndChkVideoLink, previewCheck, quadroPasta, hwndLblMidia, hwndEditMidia, btnAbrir,
              quadroLimpeza, btnLimpar, btnLimparTodas]
 
 proc takeSnapshot*(): MediaSnapshot =
-  MediaSnapshot(autoDownload: config.baixarMidiasAuto(), linkVideo: config.videoNaConversa(),
+  MediaSnapshot(autoDownload: config.baixarMidiasAuto(), linkVideo: config.videoNaConversa(), linkPreviews: config.linkPreviews(),
                 skip: config.autoDownloadSkip())
 
 proc restore*(s: MediaSnapshot) =
   if takeSnapshot() == s: return
   config.definirBaixarMidiasAuto(s.autoDownload)
   config.definirVideoNaConversa(s.linkVideo)
+  config.setLinkPreviews(s.linkPreviews)
   config.setAutoDownloadSkip(s.skip)
   loadValues()

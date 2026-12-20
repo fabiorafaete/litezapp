@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, message_tools, attachments, group_rules, web_video, i18n
-import message_buttons, chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state,
+import composer_preview, message_buttons, chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state,
   open_chat_state
 
 proc placeVideoPanel*() =
@@ -142,10 +142,10 @@ proc refreshVoiceBar*() =
   if messagePanelOpen:
     let ativos = if isReadOnlyChat(): newSeq[HWND]() else: barButtons()
     let f = GetFocus()
-    for hb in [hwndBtnPlay, hwndBtnDiscard, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio]:
+    for hb in [hwndBtnPlay, hwndBtnDiscard, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio]:
       showControl(hb, hb in ativos)
     if f != 0 and f notin ativos and
-       f in [hwndBtnPlay, hwndBtnDiscard, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio]:
+       f in [hwndBtnPlay, hwndBtnDiscard, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio]:
       discard SetFocus(if isReadOnlyChat(): hwndMessageList else: hwndEditMessage)
   if lastLayoutW > 0: layoutChatScreen(lastLayoutW, lastLayoutH)
 
@@ -161,7 +161,7 @@ proc showMessagePanel*(visivel: bool) =
   for h in messagePanelControls():
     showControl(h, visivel)
   if not visivel:
-    for hb in [hwndBtnPlay, hwndBtnDiscard, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio,
+    for hb in [hwndBtnPlay, hwndBtnDiscard, hwndBtnRemovePreview, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio,
                hwndLblMessage, hwndEditMessage, hwndAdminsOnlyNotice, hwndLblCommunity, hwndCommunityList]:
       showControl(hb, false)
   refreshMessageButtons()
@@ -290,3 +290,5 @@ proc focusLastMessage*() =
 
 proc pcAudioButtonName*(expandido: bool) =
   definirNomeAcessivel(hwndBtnPcAudio, rotuloAudioSistema(expandido))
+
+previewChanged = refreshVoiceBar

@@ -3,7 +3,7 @@
 import winim/lean
 import std/[strutils, tables]
 import accessibility, winutil, message_tools, mentions, own_presence, i18n, separators
-import chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows, open_chat_state
+import composer_preview, chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows, open_chat_state
 
 proc refreshOwnPresence*() =
   updateOwnPresence(hwndChatParent, TIMER_OWN_PRESENCE_ID, openChatId, recording = voiceState == 1,
@@ -15,6 +15,7 @@ proc onMessageTyped*() =
     noteTyping()
     refreshOwnPresence()
   syncSendButton()
+  scheduleLinkPreview()
   if modoEnvio == meEditar or openChatId.len == 0 or not isGroupId(openChatId):
     if modoEnvio != meEditar:
       sincronizarMencoesNoTexto(activeMentions, getWinText(hwndEditMessage))

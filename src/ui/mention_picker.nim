@@ -3,7 +3,7 @@
 import winim/lean
 import std/[strutils, tables]
 import accessibility, winutil, mentions, saved_contacts, i18n
-import chat_layout, chat_windows, group_state, mention_state, open_chat_state
+import composer_preview, chat_layout, chat_windows, group_state, mention_state, open_chat_state
 from phone_numbers import formatarFoneLimpo
 
 proc setEditTextSilently*(texto: string, cursorByte: int = -1) =
@@ -17,6 +17,7 @@ proc setEditTextSilently*(texto: string, cursorByte: int = -1) =
   finally:
     ignoreEditChange = false
   syncSendButton()
+  scheduleLinkPreview()      # a draft may have a link, and the chat before may have left its preview
 
 proc refreshMentionList*(abrirVisivel: bool) =
   if hwndMentionList == 0: return
