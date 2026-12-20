@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[os, strutils]
-import accessibility, audio, contact_rules, i18n, new_status_controls, status_audience, status_modal, status_rules, winutil
+import accessibility, audio, contact_rules, i18n, new_status_controls, question_dialog, status_audience, status_rules, winutil
 
 const
   TIMER_VOICE*          = 11.UINT_PTR
@@ -112,6 +112,6 @@ proc hasUnpostedContent*(d: NewStatusDialog): bool =
 
 proc confirmDiscard*(d: NewStatusDialog): bool =
   if not d.hasUnpostedContent(): return true
-  confirmarSimNaoAcessivel(d.dlg, d.hFont, t("Novo status", "New status", "Nuevo estado"),
+  askQuestion(d.dlg, t("Novo status", "New status", "Nuevo estado"),
     t("Descartar o conteúdo deste status?", "Discard this status?", "¿Descartar el contenido de este estado?"),
-    t("Não", "No", "No"), t("Sim", "Yes", "Sí"))
+    "", t("Descartar", "Discard", "Descartar"), t("Continuar editando", "Keep editing", "Seguir editando"))

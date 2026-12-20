@@ -1,7 +1,7 @@
 ## Settings, Transcripts page. The choices themselves live in transcription_choices.nim; here are the controls.
 
 import winim/lean
-import accessibility, transcription_choices, i18n, settings_controls, winutil
+import accessibility, transcription_choices, i18n, question_dialog, settings_controls, winutil
 
 const
   ID_CHK_TRANSCREVER   = 800
@@ -69,24 +69,26 @@ proc downloadPendingQuality*() =
 
 proc confirmarTranscreverTodas(): bool =
   ## Marcou "Transcrever automaticamente todas as mensagens de voz": avisa que pesa. true = manter marcada.
-  MessageBoxW(settingsWindow,
+  askQuestion(settingsWindow,
+    t("Transcrição automática", "Automatic transcription", "Transcripción automática"),
+    t("Transcrever automaticamente todas as mensagens de voz?", "Transcribe every voice message automatically?",
+      "¿Transcribir automáticamente todos los mensajes de voz?"),
     t("Transcrever todas as mensagens de voz deixa o computador mais pesado: cada áudio que chegar ocupa o " &
       "processador enquanto é transcrito, e grupos movimentados mandam muitos áudios. Com um serviço online, " &
       "cada áudio também gasta da sua cota.\n\n" &
       "Para só algumas conversas, deixe esta caixa desmarcada e marque cada conversa no menu dela " &
-      "(tecla Aplicação, \"Transcrever áudios automaticamente\").\n\nContinuar mesmo assim?",
+      "(tecla Aplicação, \"Transcrever áudios automaticamente\").",
       "Transcribing every voice message makes the computer heavier: each incoming audio keeps the processor " &
       "busy while it is transcribed, and busy groups send many audios. With an online service, each audio " &
       "also uses your quota.\n\n" &
       "For just some chats, leave this box unchecked and mark each chat in its menu " &
-      "(Applications key, \"Transcribe voice messages automatically\").\n\nContinue anyway?",
+      "(Applications key, \"Transcribe voice messages automatically\").",
       "Transcribir todos los mensajes de voz hace más pesado el equipo: cada audio que llega ocupa el " &
       "procesador mientras se transcribe, y los grupos con mucho movimiento mandan muchos audios. Con un " &
       "servicio en línea, cada audio también gasta de tu cuota.\n\n" &
       "Para solo algunos chats, deja esta casilla sin marcar y marca cada chat en su menú " &
-      "(tecla Aplicación, \"Transcribir audios automáticamente\").\n\n¿Continuar de todos modos?"),
-    t("Transcrição automática", "Automatic transcription", "Transcripción automática"),
-    MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES
+      "(tecla Aplicación, \"Transcribir audios automáticamente\")."),
+    t("Transcrever todas", "Transcribe all", "Transcribir todos"), t("Cancelar", "Cancel", "Cancelar"))
 
 proc handleCommand*(id, code: int) =
   case id

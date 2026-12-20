@@ -5,12 +5,25 @@ import accessibility, winutil, wppapi, message_tools, attachments, i18n
 import chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
   chat_windows, contact_info, group_creation, link_video_player, media_playback, mention_picker, mention_state,
   message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording, pinned_messages,
-  message_typing, voice_playback, voice_recording
+  message_typing, question_dialog, voice_playback, voice_recording
 
 proc askToDisconnect*() =
-  ## Item do menu principal (Alt): pergunta e, se confirmado, desconecta o aparelho.
-  if MessageBoxW(hwndChatParent, t("Desconectar este aparelho do WhatsApp?", "Disconnect this device from WhatsApp?", "¿Desconectar este dispositivo de WhatsApp?"), t("Confirmar", "Confirm", "Confirmar"),
-                 MB_YESNO or MB_ICONQUESTION) == IDYES:
+  ## Main menu item: asks and, if confirmed, disconnects this device.
+  if askQuestion(hwndChatParent,
+      t("Desconectar deste dispositivo", "Disconnect this device", "Desconectar este dispositivo"),
+      t("Deseja desconectar este dispositivo do WhatsApp?",
+        "Do you want to disconnect this device from WhatsApp?",
+        "¿Quieres desconectar este dispositivo de WhatsApp?"),
+      t("Atenção: as conversas e as mídias baixadas pelo LiteZapp serão apagadas deste computador. " &
+        "No celular, nada é apagado.\n\n" &
+        "Para usar o LiteZapp de novo, será preciso conectar outra vez, por número de telefone ou QR Code.",
+        "Warning: the chats and the media downloaded by LiteZapp will be deleted from this computer. " &
+        "Nothing is deleted from your phone.\n\n" &
+        "To use LiteZapp again, you will need to connect once more, with a phone number or QR code.",
+        "Atención: los chats y los archivos descargados por LiteZapp se eliminarán de este equipo. " &
+        "En el teléfono no se elimina nada.\n\n" &
+        "Para volver a usar LiteZapp, tendrás que conectarte otra vez, con número de teléfono o código QR."),
+      t("Desconectar", "Disconnect", "Desconectar"), t("Cancelar", "Cancel", "Cancelar")):
     enviarComando(CMD_SAIR)
 
 proc handleChatCommand*(id, code: int): bool =

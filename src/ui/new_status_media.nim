@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/os
-import accessibility, attachments, i18n, new_status_state, new_status_controls, status_modal, status_rules, winutil
+import accessibility, attachments, i18n, new_status_state, new_status_controls, question_dialog, status_rules, winutil
 
 proc mediaDetails*(d: NewStatusDialog): string =
   let nome = extractFilename(d.midiaCaminho)
@@ -15,9 +15,9 @@ proc mediaDetails*(d: NewStatusDialog): string =
 
 proc confirmTextToMedia(d: NewStatusDialog): bool =
   ## Media pasted over a text status: asks first, then the text becomes the caption.
-  if not confirmarSimNaoAcessivel(d.dlg, d.hFont, t("Novo status", "New status", "Nuevo estado"),
+  if not askQuestion(d.dlg, t("Novo status", "New status", "Nuevo estado"),
       t("Colar essa mídia muda o status para foto ou vídeo. Continuar?", "Pasting this media changes the status to photo or video. Continue?", "Pegar este archivo cambia el estado a foto o video. ¿Seguir?"),
-      t("Não", "No", "No"), t("Sim", "Yes", "Sí")):
+      "", t("Continuar", "Continue", "Seguir"), t("Cancelar", "Cancel", "Cancelar")):
     discard SetFocus(d.ui.edTexto)
     return false
   let txtAtual = getWinText(d.ui.edTexto)
@@ -30,9 +30,9 @@ proc confirmTextToMedia(d: NewStatusDialog): bool =
   true
 
 proc confirmReplaceMedia(d: NewStatusDialog, focoErro: HWND): bool =
-  if not confirmarSimNaoAcessivel(d.dlg, d.hFont, t("Novo status", "New status", "Nuevo estado"),
+  if not askQuestion(d.dlg, t("Novo status", "New status", "Nuevo estado"),
       t("Substituir a mídia atual?", "Replace the current media?", "¿Reemplazar el archivo actual?"),
-      t("Não", "No", "No"), t("Sim", "Yes", "Sí")):
+      "", t("Substituir", "Replace", "Reemplazar"), t("Cancelar", "Cancel", "Cancelar")):
     if focoErro != 0: discard SetFocus(focoErro)
     return false
   true

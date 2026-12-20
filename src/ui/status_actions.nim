@@ -2,7 +2,7 @@
 ## posting and replying.
 import std/[json, strutils, tables]
 import winim/lean
-import accessibility, i18n, message_tools, new_status, status_modal, status_playback, status_viewers, wppapi
+import accessibility, i18n, message_tools, new_status, question_dialog, status_playback, status_viewers, wppapi
 import status_controls, status_data, status_host, status_player, status_reply, status_sync
 from std/times import epochTime
 
@@ -57,9 +57,10 @@ proc excluirMeuStatusAtual*() =
     falar(t("Selecione um status seu para excluir.", "Select one of your status updates to delete.", "Selecciona un estado tuyo para eliminar."))
     return
   let paiDlg = if hwndJanelaStatus != 0: hwndJanelaStatus else: chatScreen.mainWindow()
-  if not confirmarSimNaoAcessivel(paiDlg, chatScreen.font(), t("Excluir status", "Delete status", "Eliminar estado"),
-      t("Excluir este status? Ele sai para todos que podem vê-lo.", "Delete this status? It will disappear for everyone who can see it.", "¿Eliminar este estado? Desaparece para todos los que pueden verlo."),
-      t("Não, manter", "No, keep it", "No, mantener"), t("Sim, excluir", "Yes, delete", "Sí, eliminar")):
+  if not askQuestion(paiDlg, t("Excluir status", "Delete status", "Eliminar estado"),
+      t("Excluir este status?", "Delete this status?", "¿Eliminar este estado?"),
+      t("Ele sai para todos que podem vê-lo.", "It will disappear for everyone who can see it.", "Desaparece para todos los que pueden verlo."),
+      t("Excluir", "Delete", "Eliminar"), t("Cancelar", "Cancel", "Cancelar")):
     return
   falar(t("Excluindo status...", "Deleting status...", "Eliminando estado..."))
   enviarComando(CMD_REMOVER_STATUS, it.messageId)

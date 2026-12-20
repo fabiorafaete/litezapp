@@ -1,7 +1,7 @@
 ## Settings, Media storage and Playback pages: downloaded files, clearing chats, and videos from links.
 
 import winim/[lean, inc/commctrl]
-import accessibility, config, i18n, media_storage, settings_controls, winutil
+import accessibility, config, i18n, media_storage, question_dialog, settings_controls, winutil
 from attachment_rules import formatFileSize
 from chat_menus import EscolhaLimparTodas, perguntarLimparTodas
 from chat_menu_actions import limparTodasConversas
@@ -110,19 +110,17 @@ proc handleCommand*(id, code: int) =
     if code == BN_CLICKED: openWithWindows(media_storage.pastaMidia())
   of ID_BTN_LIMPAR_MIDIA:
     if code == BN_CLICKED:
-      if MessageBoxW(settingsWindow,
+      if askQuestion(settingsWindow,
+          t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
+          t("Limpar toda a mídia baixada?", "Clear all downloaded media?", "¿Borrar todos los archivos descargados?"),
           t("Isso vai apagar todas as fotos, vídeos, áudios e documentos baixados do WhatsApp.\n\n" &
             "As conversas continuam, só a mídia já baixada é removida (o que ainda não foi aberto " &
-            "precisa ser baixado de novo quando você for ver). Esta ação não pode ser desfeita.\n\n" &
-            "Continuar?",
+            "precisa ser baixado de novo quando você for ver). Esta ação não pode ser desfeita.",
             "This deletes every photo, video, audio and document already downloaded from WhatsApp.\n\n" &
-            "Chats stay. Only downloaded media is removed (anything not opened yet has to be downloaded again). This cannot be undone.\n\n" &
-            "Continue?",
+            "Chats stay. Only downloaded media is removed (anything not opened yet has to be downloaded again). This cannot be undone.",
             "Esto borra todas las fotos, videos, audios y documentos ya descargados de WhatsApp.\n\n" &
-            "Los chats siguen. Solo se quitan los archivos descargados (lo que todavía no se abrió hay que bajarlo de nuevo). No se puede deshacer.\n\n" &
-            "¿Continuar?"),
-          t("Limpar mídia baixada", "Clear downloaded media", "Borrar archivos descargados"),
-          MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) == IDYES:
+            "Los chats siguen. Solo se quitan los archivos descargados (lo que todavía no se abrió hay que bajarlo de nuevo). No se puede deshacer."),
+          t("Limpar", "Clear", "Borrar"), t("Cancelar", "Cancel", "Cancelar")):
         media_storage.apagarMidiaBaixada()
         falar(t("Mídia baixada removida.", "Downloaded media removed.", "Archivos descargados eliminados."))
   of ID_BTN_LIMPAR_TODAS:

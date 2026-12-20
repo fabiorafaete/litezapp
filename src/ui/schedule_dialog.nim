@@ -4,7 +4,7 @@
 ## fora disso, só sai com o LiteZapp aberto e conectado na hora marcada (a tela avisa e pede confirmação).
 import winim/lean
 import std/[strutils, times]
-import accessibility, winutil, wppapi, i18n, database, status_modal, message_status
+import accessibility, winutil, wppapi, i18n, database, question_dialog, message_status
 
 const
   ID_AG_LBL_TEXTO  = 9701
@@ -137,12 +137,13 @@ proc agendarMensagem*(pai: HWND, chatId: string, grupo: bool, nomeConversa, text
       return false
     # 5 s de folga: até o núcleo receber o comando, o prazo não pode ter vencido.
     if not agendaCabeNoServidor(unixQuando, getTime().toUnix() + 5) and
-       not confirmarSimNaoAcessivel(dlg, HFONT(font), t("Agendar mensagem", "Schedule message", "Programar mensaje"),
+       not askQuestion(dlg, t("Agendar mensagem", "Schedule message", "Programar mensaje"),
+         t("Agendar assim mesmo?", "Schedule anyway?", "¿Programar igualmente?"),
          t("O WhatsApp só envia sozinho de 10 minutos a 14 dias à frente. Nesse horário, o LiteZapp precisa estar aberto.",
            "WhatsApp only sends by itself from 10 minutes to 14 days ahead. At that time, LiteZapp must be open.",
            "WhatsApp solo envía por su cuenta de 10 minutos a 14 días de antelación. A esa hora, LiteZapp debe estar abierto."),
-         t("Mudar horário", "Change time", "Cambiar hora"),
-         t("Agendar assim mesmo", "Schedule anyway", "Programar igualmente")):
+         t("Agendar assim mesmo", "Schedule anyway", "Programar igualmente"),
+         t("Mudar horário", "Change time", "Cambiar hora")):
       discard SetFocus(edtHora)
       return false
     enviarComando(CMD_AGENDAR, chatId & SEP_CAMPO & (if grupo: "1" else: "0") & SEP_CAMPO & $unixQuando &
@@ -257,9 +258,9 @@ proc listarAgendadas*(pai: HWND) =
   proc tirarSelecionada() =
     let i = SendMessageW(lst, LB_GETCURSEL, 0, 0).int
     if i < 0 or i >= itens.len: return
-    if not confirmarSimNaoAcessivel(dlg, HFONT(font), t("Cancelar agendamento", "Cancel scheduled message", "Cancelar programación"),
-         t("Cancelar esta mensagem agendada? ", "Cancel this scheduled message? ", "¿Cancelar este mensaje programado? ") &
-         textoDaAgendada(itens[i]), t("Não", "No", "No"), t("Sim, cancelar", "Yes, cancel", "Sí, cancelar")):
+    if not askQuestion(dlg, t("Cancelar agendamento", "Cancel scheduled message", "Cancelar programación"),
+         t("Cancelar esta mensagem agendada?", "Cancel this scheduled message?", "¿Cancelar este mensaje programado?"),
+         textoDaAgendada(itens[i]), t("Sim, cancelar", "Yes, cancel", "Sí, cancelar"), t("Não", "No", "No")):
       discard SetFocus(lst)
       return
     enviarComando(CMD_DESAGENDAR, $itens[i].id)

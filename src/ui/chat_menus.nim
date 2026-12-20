@@ -3,7 +3,7 @@
 ## Aqui fica só a interface e QUAIS itens aparecem; o estado e a execução estão em chat_menu_actions.nim.
 ## O popup é o mesmo das mensagens (message_popup.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
-import accessibility, winutil, message_popup, chat_menu_actions, group_rules, i18n
+import accessibility, winutil, message_popup, chat_menu_actions, group_rules, question_dialog, i18n
 
 const
   BASE_LISTA = 3000
@@ -107,96 +107,52 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   if podeAdicionarMembros(info): result.add acAdicionarMembros
   if podeSairDoGrupo(info): result.add acSairGrupo
 
-proc rodarConfirmacao(pai, dlg, foco, btnOk, btnCancelar: HWND, fala = "",
-                      aoMarcar: proc (h: HWND) = nil, podeConfirmar: proc (): bool = nil): bool =
-  ## Laço dos diálogos de confirmação (limpar e apagar conversas): desativa `pai`, põe o foco em `foco` e fala
-  ## `fala`, se houver. Sem fala, o leitor de tela lê o campo focado inteiro (falar() interromperia essa
-  ## leitura). true = confirmou. Enter ou Espaço só agem nos botões; Esc e Alt+F4 cancelam. `aoMarcar` recebe a
-  ## caixa que o Espaço ou o clique acabou de mudar; `podeConfirmar` = false segura o OK (quem chama avisa o
-  ## porquê). O diálogo continua aberto, para quem chama ler as escolhas antes de fecharConfirmacao.
-  discard EnableWindow(pai, FALSE)
-  discard SetForegroundWindow(dlg)
-  discard SetFocus(foco)
-  if fala.len > 0: falar(fala)
-  proc confirma(): bool = podeConfirmar == nil or podeConfirmar()
-  var msg: MSG
-  darTeclas(dlg)
-  while IsWindow(dlg) != 0 and nextModalMessage(msg):
-    traduzirTeclaAcesso(dlg, msg)
-    let atual = GetFocus()
-    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
-      if msg.wParam == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and msg.wParam == VK_F4):
-        return false
-      if msg.wParam == VK_RETURN or msg.wParam == VK_SPACE:
-        if atual == btnOk:
-          if confirma(): return true
-          continue
-        if atual == btnCancelar: return false
-        if msg.wParam == VK_RETURN: continue       # Enter fora dos botões não faz nada
-    if msg.message == WM_LBUTTONUP:
-      if msg.hwnd == btnOk:
-        if confirma(): return true
-        continue
-      if msg.hwnd == btnCancelar: return false
-    if IsDialogMessage(dlg, msg.addr) == 0:
-      discard TranslateMessage(msg.addr)
-      discard DispatchMessage(msg.addr)
-    if aoMarcar != nil:
-      if msg.message == WM_KEYUP and msg.wParam == VK_SPACE: aoMarcar(atual)
-      elif msg.message == WM_LBUTTONUP: aoMarcar(msg.hwnd)
-  false
-
-proc fecharConfirmacao(pai, dlg: HWND) =
-  discard EnableWindow(pai, TRUE)
-  if IsWindow(dlg) != 0: discard DestroyWindow(dlg)
-  discard SetForegroundWindow(pai)
-
 proc perguntarLimpar*(pai: HWND, nome: string, apagarMidias: var bool, apagar = false, saiDoGrupo = false): bool =
-  ## Diálogo "Limpar conversa" (ou "Apagar conversa", com apagar = true), como no WhatsApp: texto, caixa
-  ## "apagar também as mídias" (desmarcada), botões Limpar/Apagar e Cancelar. Tab percorre texto -> caixa ->
-  ## botão -> Cancelar. Esc cancela.
+  ## Diálogo "Limpar conversa" (ou "Apagar conversa", com apagar = true), como no WhatsApp: pergunta, campo
+  ## "Informação", caixa "apagar também as mídias" (desmarcada), botões Limpar/Apagar e Cancelar. Tab percorre
+  ## campo -> caixa -> botão -> Cancelar. Esc cancela.
   const
-    ID_LIMP_TEXTO  = 7001
     ID_LIMP_CHK    = 7002
     ID_LIMP_OK     = 7003
     ID_LIMP_CANCEL = 7004
   apagarMidias = false
   let titulo = if apagar: t("Apagar conversa", "Delete chat", "Eliminar chat")
                else: t("Limpar conversa", "Clear chat", "Vaciar chat")
-  let dlg = criarDialogoModal(pai, titulo, 460, 250)
+  let dlg = criarDialogoModal(pai, titulo, 460, 290)
   if dlg == 0: return false
   var rc: RECT
   discard GetClientRect(dlg, rc.addr)
   let cw = rc.right.int
   let font = fontePadraoDialogo()
-  let texto = if apagar and saiDoGrupo:
-                t("Sair e apagar o grupo ", "Leave and delete the group ", "Salir y eliminar el grupo ") & nome &
-                  t("? Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
-                    "? You will leave the group, it leaves the chat list, and all messages will be deleted from this device and from WhatsApp.",
-                    "? Saldrás del grupo, desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
-              elif apagar:
-                t("Apagar a conversa com ", "Delete the chat with ", "Eliminar el chat con ") & nome &
-                  t("? Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
-                    "? It leaves the chat list and all messages will be deleted from this device and from WhatsApp.",
-                    "? Desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
-              else:
-                t("Limpar a conversa com ", "Clear the chat with ", "Vaciar el chat con ") & nome &
-                  t("? Todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
-                    "? All messages will be deleted from this device and from WhatsApp.",
-                    "? Todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
-  let edTexto = criarControleDlg(dlg, "EDIT", texto,
-    WS_TABSTOP or (ES_MULTILINE or ES_READONLY).DWORD, 12, 12, cw - 24, 70, ID_LIMP_TEXTO, font, WS_EX_CLIENTEDGE)
-  definirNomeAcessivel(edTexto, titulo)
+  let pergunta = if apagar and saiDoGrupo:
+                   t("Sair e apagar o grupo ", "Leave and delete the group ", "¿Salir y eliminar el grupo ") & nome & "?"
+                 elif apagar:
+                   t("Apagar a conversa com ", "Delete the chat with ", "¿Eliminar el chat con ") & nome & "?"
+                 else:
+                   t("Limpar a conversa com ", "Clear the chat with ", "¿Vaciar el chat con ") & nome & "?"
+  let informacao = if apagar and saiDoGrupo:
+                     t("Você sairá do grupo, ele sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                       "You will leave the group, it leaves the chat list, and all messages will be deleted from this device and from WhatsApp.",
+                       "Saldrás del grupo, desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
+                   elif apagar:
+                     t("Ela sai da lista de conversas e todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                       "It leaves the chat list and all messages will be deleted from this device and from WhatsApp.",
+                       "Desaparece de la lista de chats y todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
+                   else:
+                     t("Todas as mensagens serão apagadas deste aparelho e do WhatsApp.",
+                       "All messages will be deleted from this device and from WhatsApp.",
+                       "Todos los mensajes se eliminarán de este dispositivo y de WhatsApp.")
+  let campo = addQuestionText(dlg, pergunta, informacao, cw - 24, 64, font)
   let chk = mkCheck(dlg, t("Apagar também as mídias desta conversa", "Also delete media from this chat", "Eliminar también los archivos de este chat"),
-    12, 96, cw - 24, 26, ID_LIMP_CHK, false, font)
+    12, 148, cw - 24, 26, ID_LIMP_CHK, false, font)
   let btnLimpar = criarControleDlg(dlg, "BUTTON", (if apagar: t("Apagar", "Delete", "Eliminar") else: t("Limpar", "Clear", "Vaciar")),
-    WS_TABSTOP or BS_PUSHBUTTON, 12, 150, (cw - 36) div 2, 36, ID_LIMP_OK, font)
+    WS_TABSTOP or BS_PUSHBUTTON, 12, 188, (cw - 36) div 2, 36, ID_LIMP_OK, font)
   let btnCancelar = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"),
-    WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 150, (cw - 36) div 2, 36, ID_LIMP_CANCEL, font)
+    WS_TABSTOP or BS_PUSHBUTTON, 24 + (cw - 36) div 2, 188, (cw - 36) div 2, 36, ID_LIMP_CANCEL, font)
 
-  result = rodarConfirmacao(pai, dlg, edTexto, btnLimpar, btnCancelar, titulo & ". " & texto)
+  result = runQuestion(pai, dlg, campo, btnLimpar, btnCancelar)
   apagarMidias = isChecked(chk)
-  fecharConfirmacao(pai, dlg)
+  closeQuestion(pai, dlg)
 
 type EscolhaLimparTodas* = object
   noWhatsapp*: bool        ## também nos outros aparelhos
@@ -263,12 +219,12 @@ proc perguntarLimparTodas*(pai: HWND, tamanhoMidias: string, escolha: var Escolh
       falar(t("Marque onde limpar com a barra de espaço.", "Check where to clear with the space bar.",
         "Marca dónde vaciar con la barra espaciadora."))
 
-  result = rodarConfirmacao(pai, dlg, chkAqui, btnLimpar, btnCancelar,
-                            aoMarcar = soUmaOpcao, podeConfirmar = temOndeLimpar)
+  result = runQuestion(pai, dlg, chkAqui, btnLimpar, btnCancelar,
+                       onToggle = soUmaOpcao, mayConfirm = temOndeLimpar)
   escolha.noWhatsapp = isChecked(chkTudo)
   escolha.apagarConversas = isChecked(chkConversas)
   escolha.apagarMidias = isChecked(chkMidias)
-  fecharConfirmacao(pai, dlg)
+  closeQuestion(pai, dlg)
 
 proc escolherAcaoLista*(pai: HWND): AcaoLista =
   ## Devolve a opção escolhida (alNenhuma = menu fechado com Esc).

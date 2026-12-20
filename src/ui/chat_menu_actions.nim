@@ -10,7 +10,7 @@
 ## As ações de grupo e de dados do contato que vão ao servidor ficam em group_actions.nim.
 import winim/lean
 import std/[strutils, times, sets]
-import accessibility, wppapi, group_rules, meta_ai_rules, group_actions, i18n, config_rules
+import accessibility, wppapi, group_rules, meta_ai_rules, group_actions, i18n, config_rules, question_dialog
 
 type
   ConversaInfo* = object
@@ -110,13 +110,13 @@ proc alternarBloqueioContato*(pai: HWND, jid, nome: string) =
   ## Mesma regra para o menu da conversa e a lista de contatos (Nova conversa): bloquear pede confirmação.
   if jid.len == 0 or jid.endsWith("@g.us"): return
   let bloquear = not contatoBloqueado(jid)
-  if bloquear and MessageBoxW(pai,
-      t("Bloquear ", "Block ", "Bloquear ") & nome &
-      t("? Contatos bloqueados não podem ligar nem enviar mensagens para você.",
-        "? Blocked contacts can't call you or send you messages.",
-        "? Los contactos bloqueados no pueden llamarte ni enviarte mensajes."),
+  if bloquear and not askQuestion(pai,
       t("Bloquear contato", "Block contact", "Bloquear contacto"),
-      MB_YESNO or MB_ICONQUESTION) != IDYES:
+      t("Bloquear ", "Block ", "¿Bloquear a ") & nome & "?",
+      t("Contatos bloqueados não podem ligar nem enviar mensagens para você.",
+        "Blocked contacts can't call you or send you messages.",
+        "Los contactos bloqueados no pueden llamarte ni enviarte mensajes."),
+      t("Bloquear", "Block", "Bloquear"), t("Cancelar", "Cancel", "Cancelar")):
     falar(t("Cancelado.", "Cancelled.", "Cancelado."))
     return
   if bloquear: bloqueadosUi.incl jid else: bloqueadosUi.excl jid
@@ -209,12 +209,12 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
   of acAdicionarMembros: discard        # quem chama escolhe os contatos e usa adicionarMembros
   of acDados: discard                   # a tela (Dados do contato / do grupo) é aberta pela UI
   of acSairGrupo:
-    if MessageBoxW(pai,
-        t("Sair do grupo ", "Leave the group ", "Salir del grupo ") & nomeDaConversa(info) &
-        t("? Você deixará de receber as mensagens dele.",
-          "? You will stop receiving its messages.",
-          "? Dejarás de recibir sus mensajes."),
-        t("Sair do grupo", "Leave group", "Salir del grupo"), MB_YESNO or MB_ICONQUESTION) == IDYES:
+    if askQuestion(pai, t("Sair do grupo", "Leave group", "Salir del grupo"),
+        t("Sair do grupo ", "Leave the group ", "¿Salir del grupo ") & nomeDaConversa(info) & "?",
+        t("Você deixará de receber as mensagens dele.",
+          "You will stop receiving its messages.",
+          "Dejarás de recibir sus mensajes."),
+        t("Sair", "Leave", "Salir"), t("Cancelar", "Cancel", "Cancelar")):
       falar(t("Saindo do grupo.", "Leaving the group.", "Saliendo del grupo."))
       enviarComando(CMD_SAIR_GRUPO, info.id)
   of acTranscreverSozinha:

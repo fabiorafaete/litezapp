@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[json, strutils]
-import accessibility, audio, i18n, new_status_state, new_status_controls, status_audience, status_modal, status_rules,
+import accessibility, audio, i18n, new_status_state, new_status_controls, question_dialog, status_audience, status_modal, status_rules,
   winutil
 from wppapi import enviarComando, CMD_PUBLICAR_STATUS
 
@@ -101,12 +101,11 @@ proc enableControlsAgain(d: NewStatusDialog) =
     discard EnableWindow(d.ui.btnTxtPub, if getWinText(d.ui.edTexto).strip().len > 0: TRUE else: FALSE)
 
 proc askTryAgain(d: NewStatusDialog): bool =
-  let detalhe = if postError.len > 0: "\n" & postError else: ""
-  falar(t("Não foi possível publicar. Seu conteúdo continua aqui.", "Could not post. Your content is still here.", "No se pudo publicar. Tu contenido sigue aquí."))
-  confirmarSimNaoAcessivel(d.dlg, d.hFont, t("Erro ao publicar", "Could not post", "Error al publicar"),
-    t("Não foi possível publicar.", "Could not post.", "No se pudo publicar.") & detalhe &
-    t("\n\nSeu conteúdo continua aqui.", "\n\nYour content is still here.", "\n\nTu contenido sigue aquí."),
-    t("Cancelar", "Cancel", "Cancelar"), t("Tentar novamente", "Try again", "Intentar de nuevo"))
+  askQuestion(d.dlg, t("Erro ao publicar", "Could not post", "Error al publicar"),
+    t("Não foi possível publicar. Tentar novamente?", "Could not post. Try again?", "No se pudo publicar. ¿Intentar de nuevo?"),
+    (if postError.len > 0: postError & "\n\n" else: "") &
+      t("Seu conteúdo continua aqui.", "Your content is still here.", "Tu contenido sigue aquí."),
+    t("Tentar novamente", "Try again", "Intentar de nuevo"), t("Cancelar", "Cancel", "Cancelar"))
 
 proc postNow*(d: NewStatusDialog) =
   var payload = newJObject()
