@@ -54,7 +54,7 @@ proc extrairNumeroJid*(id: string): string =
   if u.len > 0 and u.allCharsInSet(Digits): u else: ""
 
 proc formatarSeFone*(nome: string): string =
-  ## Nome que é só um número (ex.: "559392088821" ou "+5593...") vira o número formatado.
+  ## Nome que é só um número (ex.: "5511999999999" ou "+5511...") vira o número formatado.
   let t = nome.strip()
   if t.len == 0: return t
   for c in t:
