@@ -1,11 +1,11 @@
 ## Barra de menus nativa (tecla Alt) da janela principal do LiteZapp:
 ##   &Menu:           Nova conversa (Ctrl+N), Contas (account_menu.nim), Desconectar deste dispositivo, Fechar (Alt+F4)
 ##   &Configurações:  Configurações do aplicativo (Ctrl+,)
-##   A&juda:          Atalhos (F1), Verificar atualizações
+##   A&juda:          Atalhos (F1), Histórico de mudanças, Verificar atualizações
 import winim/lean
 import winutil
 import account_menu, chat_commands, chat_list_open, settings, shortcuts
-import app_updater
+import app_updater, topic_dialog
 import config, i18n, shortcut_names, shortcut_rules
 
 const
@@ -15,6 +15,7 @@ const
   ID_MENU_CONFIGURACOES*          = 9004
   ID_MENU_NOVA_CONVERSA*          = 9006
   ID_MENU_ATALHOS*                = 9007
+  ID_MENU_HISTORY                 = 9008
   ACCOUNTS_POSITION               = 1      ## inside Menu: on the bar, no letter is free in the chat screen
 
 var
@@ -45,6 +46,8 @@ proc aplicarTextosMenu() =
   var w7 = textoMenu(t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_ATALHOS), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_ATALHOS), w6[0].addr)
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_VERIFICAR_ATUALIZACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), w7[0].addr)
+  var w8 = textoMenu(t("&Histórico de mudanças", "Change &history", "&Historial de cambios"))
+  discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_HISTORY), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_HISTORY), w8[0].addr)
   var m0 = textoMenu(t("&Menu", "&Menu", "&Menú"))
   var m1 = textoMenu(t("&Configurações", "&Settings", "&Ajustes"))
   var m2 = textoMenu(t("A&juda", "&Help", "A&yuda"))
@@ -71,6 +74,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
 
   hSubAjuda = CreatePopupMenu()
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), t("&Atalhos", "&Shortcuts", "&Atajos") & menuKeys(saHelp))
+  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_HISTORY), t("&Histórico de mudanças", "Change &history", "&Historial de cambios"))
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubAjuda), t("A&juda", "&Help", "A&yuda"))
 
@@ -102,6 +106,9 @@ proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT = 0): bool =
     return true
   if id == ID_MENU_ATALHOS:
     mostrarAjudaAtalhos(hwnd)
+    return true
+  if id == ID_MENU_HISTORY:
+    showHistory(hwnd)
     return true
   if id == ID_MENU_VERIFICAR_ATUALIZACOES:
     app_updater.verificarAtualizacoes(hwnd, true)

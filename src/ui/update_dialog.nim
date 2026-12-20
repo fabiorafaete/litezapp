@@ -1,125 +1,102 @@
-## Janela acessível de confirmação de atualização (3 botões + notas da versão num campo somente
-## leitura). Roda inteiramente na thread de atualização (não na da GUI) com seu próprio laço de
-## mensagens — não interfere no laço de mensagens de main.nim. Fecha assim que o usuário escolhe.
-## O progresso em si (download/instalação) é só falado (falar()), que não depende de foco de janela;
-## cancelar é feito pela tecla Esc tratada no próprio main.nim (ver integração no main.nim).
+## Windows of an update: the notice of the new version, with what changed in it, and the progress of the download.
+## Both run in the update thread, with their own message loops, and do not touch the one of the main window.
+
 import winim/lean
-import winutil
-import app_updater
-import i18n
+import winim/inc/commctrl
+import app_updater, changelog, i18n, question_dialog, semver, topic_dialog, winutil
 
 const
-  ID_BTN_ATUALIZAR = 1
-  ID_BTN_DEPOIS = 2
-  ID_BTN_PULAR = 3
-  ID_EDIT_NOTAS = 5
-  ID_LBL_MSG = 6
-  CLASSE = "LitZapDialogoAtualizacaoClass"
+  PROGRESS_TIMER = 1
+  PROGRESS_INTERVAL = 150       ## ms
+  BAR_RANGE = 1000
 
-var
-  classeRegistrada = false
-  hwndDlg: HWND = 0
-  hwndLbl, hwndEdit: HWND = 0
-  hwndBtnAtualizar: HWND = 0
-  respostaFinal: RespostaUsuario = ruLembrarDepois
+proc askToUpdate*(owner: HWND, current, newVersion, notes: string): RespostaUsuario =
+  var summary = t("Versão nova: ", "New version: ", "Versión nueva: ") & newVersion &
+    t(". A sua: ", ". Yours: ", ". La tuya: ") & current & "."
+  if isPreRelease(newVersion):
+    summary.add "\n" & t("É uma versão alfa, de testes, e pode ter erros.", "It is an alpha version, for testing, and may have errors.",
+                         "Es una versión alfa, de pruebas, y puede tener errores.")
+  let topic = parseTopics(notes, t("O que mudou nesta versão", "What changed in this version", "Qué cambió en esta versión"))
+  let topics = if topic.isEmpty: @[] else: @[topic]
+  case readTopics(owner, t("Atualização disponível", "Update available", "Actualización disponible"), summary, topics,
+      t("As notas desta versão não foram publicadas.", "The notes of this version were not published.",
+        "Las notas de esta versión no se publicaron."),
+      [t("Baixar e instalar", "Download and install", "Descargar e instalar"),
+       t("Pular esta versão", "Skip this version", "Omitir esta versión"),
+       t("Agora não", "Not now", "Ahora no")])
+  of 0: ruAtualizarAgora
+  of 1: ruPularVersao
+  else: ruLembrarDepois
 
-proc centralizar(hwnd, hOwner: HWND, w, h: int) =
+proc megabytes(bytes: int64): string =
+  let tenths = bytes div 100_000
+  $(tenths div 10) & t(",", ".", ",") & $(tenths mod 10) & " MB"
+
+proc showDownload*(owner: HWND, version: string) =
+  ## Stays open until the download ends, well or not. Esc, Alt+F4 and Cancel ask it to stop and wait for it.
+  const
+    WIDTH = 480
+    HEIGHT = 210
+    MARGIN = QUESTION_MARGIN
+  let dlg = criarDialogoModal(owner, t("Baixando atualização", "Downloading update", "Descargando actualización"), WIDTH, HEIGHT)
+  if dlg == 0: return           # without the window, the main one speaks the progress
+  discard SetWindowPos(dlg, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE)
   var rc: RECT
-  if hOwner != 0 and GetWindowRect(hOwner, rc.addr) != 0:
-    let cx = (rc.left + rc.right) div 2
-    let cy = (rc.top + rc.bottom) div 2
-    discard SetWindowPos(hwnd, 0, (cx - w div 2).int32, (cy - h div 2).int32,
-                          w.int32, h.int32, SWP_NOZORDER)
-  else:
-    discard SetWindowPos(hwnd, 0, 200, 200, w.int32, h.int32, SWP_NOZORDER)
+  discard GetClientRect(dlg, rc.addr)
+  let font = fontePadraoDialogo()
+  let width = rc.right.int - 2 * MARGIN
+  let status = criarControleDlg(dlg, "STATIC", t("Preparando o download da versão ", "Preparing the download of version ",
+    "Preparando la descarga de la versión ") & version & ".", SS_NOPREFIX, MARGIN, MARGIN, width, 20, 0, font)
+  let bar = criarControleDlg(dlg, "msctls_progress32", "", 0, MARGIN, MARGIN + 28, width, 22, 0, font)
+  definirNomeAcessivel(bar, t("Progresso do download", "Download progress", "Progreso de la descarga"))
+  discard SendMessageW(bar, PBM_SETRANGE32, 0, BAR_RANGE)
+  let detail = criarControleDlg(dlg, "STATIC", t("Aguardando o servidor.", "Waiting for the server.", "Esperando al servidor."),
+    SS_NOPREFIX, MARGIN, MARGIN + 60, width, 20, 0, font)
+  let cancel = criarControleDlg(dlg, "BUTTON", t("Cancelar", "Cancel", "Cancelar"), WS_TABSTOP or BS_PUSHBUTTON,
+    rc.right.int - MARGIN - 130, rc.bottom.int - MARGIN - 32, 130, 32, 0, font)
+  discard EnableWindow(owner, FALSE)
+  discard SetForegroundWindow(dlg)
+  discard SetFocus(cancel)
+  darTeclas(dlg)
+  discard SetTimer(dlg, PROGRESS_TIMER, PROGRESS_INTERVAL, nil)
 
-proc closeDialog(hwnd: HWND) =
-  ## The owner first: with it still disabled, Windows gives the focus to another program and LiteZapp goes behind it.
-  let owner = GetWindow(hwnd, GW_OWNER)
-  if owner != 0: discard EnableWindow(owner, TRUE)
-  discard DestroyWindow(hwnd)
+  var canceling = false
+  proc stop() =
+    if canceling: return
+    canceling = true
+    cancelarDownloadAtualizacao()
+    setWinText(status, t("Cancelando...", "Canceling...", "Cancelando..."))
+    setWinText(detail, t("Aguarde um momento.", "Wait a moment.", "Espera un momento."))
 
-proc WndProcDialogo(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.} =
-  case msg
-  of WM_COMMAND:
-    let id = (wParam and 0xFFFF).int
-    case id
-    of ID_BTN_ATUALIZAR: respostaFinal = ruAtualizarAgora
-    of ID_BTN_DEPOIS: respostaFinal = ruLembrarDepois
-    of ID_BTN_PULAR: respostaFinal = ruPularVersao
-    else: return 0
-    closeDialog(hwnd)
-    return 0
-  of WM_NEXTDLGCTL:
-    focusNextControl(hwnd, wParam, lParam)
-    return 0
-  of WM_CLOSE:
-    respostaFinal = ruLembrarDepois
-    closeDialog(hwnd)
-    return 0
-  of WM_KEYDOWN:
-    if wParam == VK_ESCAPE:
-      discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
-      return 0
-    return DefWindowProc(hwnd, msg, wParam, lParam)
-  of WM_DESTROY:
-    hwndDlg = 0   # o laço sai sozinho. PostQuitMessage aqui fecharia o LiteZapp inteiro (ver settings.nim)
-    return 0
-  else:
-    return DefWindowProc(hwnd, msg, wParam, lParam)
+  proc refresh() =
+    let now = downloadState()
+    downloadInFront(GetForegroundWindow() == dlg)
+    if canceling or now.total <= 0: return
+    let percent = int(now.received * 100 div now.total)
+    discard SendMessageW(bar, PBM_SETPOS, WPARAM(now.received * BAR_RANGE div now.total), 0)
+    let texts = [t("Baixando a versão ", "Downloading version ", "Descargando la versión ") & version & ".",
+      megabytes(now.received) & t(" de ", " of ", " de ") & megabytes(now.total) & " (" & $percent & "%)"]
+    for i, field in [status, detail]:
+      if getWinText(field) != texts[i]: setWinText(field, texts[i])
 
-proc registrarClasse(hInst: HINSTANCE) =
-  if classeRegistrada: return
-  var wc: WNDCLASSEX
-  wc.cbSize = sizeof(wc).UINT
-  wc.lpfnWndProc = WndProcDialogo
-  wc.hInstance = hInst
-  wc.hbrBackground = cast[HBRUSH](COLOR_BTNFACE + 1)
-  wc.hCursor = LoadCursor(0, IDC_ARROW)
-  wc.lpszClassName = CLASSE
-  discard RegisterClassEx(wc.addr)
-  classeRegistrada = true
-
-proc criarControles(hwnd: HWND, hInst: HINSTANCE) =
-  hwndLbl = CreateWindowW("STATIC", "", WS_CHILD or WS_VISIBLE or SS_LEFT,
-    16, 12, 420, 40, hwnd, cast[HMENU](ID_LBL_MSG), hInst, nil)
-  hwndEdit = CreateWindowExW(WS_EX_CLIENTEDGE, "EDIT", "",
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_READONLY or ES_AUTOVSCROLL or ES_AUTOHSCROLL,
-    16, 56, 420, 160, hwnd, cast[HMENU](ID_EDIT_NOTAS), hInst, nil)
-  definirNomeAcessivel(hwndEdit, t("Notas da versão", "Release notes", "Notas de la versión"))
-  hwndBtnAtualizar = CreateWindowW("BUTTON", t("&Atualizar agora", "&Update now", "&Actualizar ahora"),
-    WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON or BS_DEFPUSHBUTTON,
-    16, 226, 130, 28, hwnd, cast[HMENU](ID_BTN_ATUALIZAR), hInst, nil)
-  discard CreateWindowW("BUTTON", t("&Lembrar depois", "&Remind me later", "&Recordar después"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
-    152, 226, 130, 28, hwnd, cast[HMENU](ID_BTN_DEPOIS), hInst, nil)
-  discard CreateWindowW("BUTTON", t("&Pular esta versão", "&Skip this version", "&Omitir esta versión"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON,
-    288, 226, 148, 28, hwnd, cast[HMENU](ID_BTN_PULAR), hInst, nil)
-
-proc perguntarAtualizacaoDialogo*(hwndOwner: HWND, atual, nova, notas: string): RespostaUsuario =
-  let hInst = cast[HINSTANCE](GetModuleHandle(nil))
-  registrarClasse(hInst)
-  respostaFinal = ruLembrarDepois
-  hwndDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, CLASSE, t("Atualização do LiteZapp", "LiteZapp update", "Actualización de LiteZapp"),
-    WS_POPUP or WS_CAPTION or WS_SYSMENU,
-    0, 0, 470, 290, hwndOwner, 0, hInst, nil)
-  if hwndDlg == 0: return ruLembrarDepois
-  criarControles(hwndDlg, hInst)
-  centralizar(hwndDlg, hwndOwner, 470, 290)
-  setWinText(hwndLbl, t("Versão atual: ", "Current version: ", "Versión actual: ") & atual &
-    t("   Versão nova disponível: ", "   New version available: ", "   Versión nueva disponible: ") & nova)
-  setWinText(hwndEdit, if notas.len > 0: comQuebras(notas) else: t("(sem notas de versão)", "(no release notes)", "(sin notas de la versión)"))
-  if hwndOwner != 0: discard EnableWindow(hwndOwner, FALSE)
-  discard ShowWindow(hwndDlg, SW_SHOW)
-  discard SetFocus(hwndBtnAtualizar)
-
+  refresh()
   var msg: MSG
-  while nextModalMessage(msg):
-    if hwndDlg == 0 or IsDialogMessage(hwndDlg, msg.addr) == 0:
+  while IsWindow(dlg) != 0 and not downloadState().finished and nextModalMessage(msg):
+    traduzirTeclaAcesso(dlg, msg)
+    if msg.hwnd == dlg and msg.message == WM_TIMER:
+      refresh()
+      continue
+    if msg.message == WM_KEYDOWN or msg.message == WM_SYSKEYDOWN:
+      let key = msg.wParam
+      if key == VK_ESCAPE or (msg.message == WM_SYSKEYDOWN and key == VK_F4) or key == VK_RETURN or key == VK_SPACE:
+        # The Enter that chose "Download and install" may still be held down.
+        if (msg.lParam and (1 shl 30)) == 0: stop()
+        continue
+    if (msg.message == WM_COMMAND and msg.hwnd == dlg and LOWORD(msg.wParam.DWORD).int == IDCANCEL) or
+       (msg.message == WM_LBUTTONUP and msg.hwnd == cancel):
+      stop()
+    if IsDialogMessage(dlg, msg.addr) == 0:
       discard TranslateMessage(msg.addr)
-      discard DispatchMessageW(msg.addr)
-    if hwndDlg == 0: break
-
-  if hwndOwner != 0:
-    discard EnableWindow(hwndOwner, TRUE)
-    discard SetForegroundWindow(hwndOwner)
-  respostaFinal
+      discard DispatchMessage(msg.addr)
+  downloadInFront(false)
+  closeQuestion(owner, dlg)

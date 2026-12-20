@@ -41,6 +41,12 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - When you change an existing text, change the three versions together.
 - Log-only text (`escreverLog`, `registrarEvento`) does not need translation.
 
+### Notes for the user
+
+- A change that the user notices goes into `docs/changelog/unreleased.md`, `.en.md` and `.es.md`, in the same commit.
+- Say what the person can do now, not how the code does it. The three files must have the same topics and items.
+- Do not list a correction of something that was never published. See `docs/updates.md`.
+
 ## 4. Code language: English, migrated gradually
 
 - Write new code in English: file names, identifiers, comments, tests, documentation and commit messages.

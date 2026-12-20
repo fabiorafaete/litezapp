@@ -65,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          options=(--draft --generate-notes --title "LiteZapp ${GITHUB_REF_NAME#v}")
+          options=(--draft --notes-file dist/release-notes.md --title "LiteZapp ${GITHUB_REF_NAME#v}")
           case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" "${options[@]}"
           gh release upload "$GITHUB_REF_NAME" dist/*

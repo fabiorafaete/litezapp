@@ -15,6 +15,8 @@ const
 type
   RespostaUsuario* = enum ruAtualizarAgora, ruLembrarDepois, ruPularVersao
   PerguntarAoUsuario* = proc(hwndOwner: HWND, atual, nova, notas: string): RespostaUsuario
+  ShowDownload* = proc(owner: HWND, version: string)     ## returns when the download ends
+  DownloadState* = tuple[received, total: int64, finished: bool]
 
 var
   beforeInstall*: proc (): string {.nimcall, gcsafe.} = nil    ## closes what else uses the files. "" = go on; otherwise why not
@@ -23,13 +25,25 @@ var
   cancelamentoPedidoFlag: Atomic[bool]
   pedidoFechamentoFlag: Atomic[bool]   ## true: instalou com sucesso, main.nim deve fechar esta instância
   perguntarCb: PerguntarAoUsuario
+  showDownload: ShowDownload
+  downloading: ReleaseInfo               ## written before the download thread starts
+  downloaded: DownloadedUpdate           ## read after it ends
+  bytesReceived, bytesTotal: Atomic[int64]
+  downloadFinished, progressWindowInFront: Atomic[bool]
   hwndAtual: HWND = 0
 
 proc atualizacaoEmAndamento*(): bool = atualizacaoEmAndamentoFlag.load
 
-proc definirPerguntaUsuario*(cb: PerguntarAoUsuario) =
-  ## main.nim registra aqui a função que mostra o diálogo acessível (ui/update_dialog.nim).
-  perguntarCb = cb
+proc setUpdateWindows*(ask: PerguntarAoUsuario, download: ShowDownload) =
+  ## The interface gives its windows here (ui/update_dialog.nim).
+  perguntarCb = ask
+  showDownload = download
+
+proc downloadState*(): DownloadState = (bytesReceived.load, bytesTotal.load, downloadFinished.load)
+
+proc downloadInFront*(yes: bool) =
+  ## The screen reader already follows the progress bar of the window in front: the percentage is only spoken without it.
+  progressWindowInFront.store(yes)
 
 proc cancelarDownloadAtualizacao*() =
   cancelamentoPedidoFlag.store(true)
@@ -52,13 +66,41 @@ proc reportDownload(phase: DownloadPhase, received, total: int64) {.gcsafe.} =
   {.cast(gcsafe).}:
     case phase
     of dpDownloading:
-      if total <= 0: return
+      bytesReceived.store(received)
+      bytesTotal.store(total)
+      if total <= 0 or progressWindowInFront.load: return
       let detail = $(received div 1_000_000) & t(" de ", " of ", " de ") & $(total div 1_000_000) & " MB"
       update_progress.reportarPercentual(t("Baixando atualização", "Downloading update", "Descargando actualización"),
                                          int(received * 100 div total), detail)
     of dpChecking:
       update_progress.reportarFase(t("Verificando segurança da atualização", "Checking the update security",
                                      "Comprobando la seguridad de la actualización"))
+
+proc downloadThreadMain() {.thread.} =
+  {.cast(gcsafe).}:
+    try: downloaded = downloadUpdate(downloading, appFolder(), appName(), reportDownload, addr cancelamentoPedidoFlag)
+    except CatchableError:
+      registrarExcecao("UPDATE: download failed")
+      downloaded = DownloadedUpdate(error: t("O download não terminou. Tente novamente mais tarde.",
+        "The download didn't finish. Try again later.", "La descarga no terminó. Inténtalo más tarde."))
+    finally: downloadFinished.store(true)
+
+proc download(release: ReleaseInfo): DownloadedUpdate =
+  ## In a thread of its own, so that the window with the progress answers even when the server does not.
+  var thread: Thread[void]
+  downloading = release
+  bytesReceived.store(0)
+  bytesTotal.store(0)
+  downloadFinished.store(false)
+  createThread(thread, downloadThreadMain)
+  if showDownload != nil: showDownload(hwndAtual, release.version)
+  joinThread(thread)
+  downloaded
+
+proc showFailure(text: string) =
+  ## The person was waiting for the update: only speaking could be missed.
+  discard MessageBoxW(hwndAtual, text, t("Atualização do LiteZapp", "LiteZapp update", "Actualización de LiteZapp"),
+                      MB_OK or MB_ICONERROR or MB_SETFOREGROUND)
 
 proc upToDateText(channel: ReleaseChannel): string =
   if channel == rcStable and isPreRelease(VERSAO_APP):
@@ -97,7 +139,7 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
     return
   if not manual and release.version == versaoPulada(): return
   if perguntarCb == nil: return
-  case perguntarCb(hwndAtual, VERSAO_APP, release.version, release.notes)
+  case perguntarCb(hwndAtual, VERSAO_APP, release.version, localizedNotes(release))
   of ruLembrarDepois: return
   of ruPularVersao:
     marcarVersaoPulada(release.version)
@@ -113,11 +155,11 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
   defer:
     if not installed: stopUpdating()     # installed: kept until this copy closes
   cancelamentoPedidoFlag.store(false)   # an Esc from before the question does not count
-  let update = downloadUpdate(release, appFolder(), appName(), reportDownload, addr cancelamentoPedidoFlag)
+  let update = download(release)
   if not update.ok:
-    update_progress.enviarProgresso(
-      if update.canceled: t("Atualização cancelada.", "Update cancelled.", "Actualización cancelada.")
-      else: update.error, true)
+    if update.canceled:
+      update_progress.enviarProgresso(t("Atualização cancelada.", "Update cancelled.", "Actualización cancelada."), true)
+    else: showFailure(update.error)
     return
   update_progress.enviarProgresso(t("Instalando. O LiteZapp vai fechar e abrir de novo.",
     "Installing. LiteZapp will close and open again.",
@@ -126,7 +168,7 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
   if problem.len == 0: problem = installAndStart(update.files)
   if problem.len > 0:
     if afterFailedInstall != nil: afterFailedInstall()
-    update_progress.enviarProgresso(problem, true)
+    showFailure(problem)
     return
   # The new version is open and waits for this one to close.
   installed = true

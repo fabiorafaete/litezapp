@@ -28,7 +28,7 @@ proc startServices*(aposAceite: bool) =
       showScreen(tChat, initialChatsFocus())
   createThread(whatsAppThread, threadWpp)
   enviarComando(CMD_INICIAR)
-  app_updater.definirPerguntaUsuario(update_dialog.perguntarAtualizacaoDialogo)
+  app_updater.setUpdateWindows(update_dialog.askToUpdate, update_dialog.showDownload)
   app_updater.beforeInstall = closeForUpdate
   app_updater.afterFailedInstall = reopenAfterUpdate
   if config.verificarAtualizacoesAuto() and accountNumber == 1:   # one question is enough for all the accounts

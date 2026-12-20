@@ -51,6 +51,28 @@ def version_problems(tag: str = "") -> list[str]:
     return [f'{place} has "{value}", expected "{wanted}"' for place, (value, wanted) in found.items() if value != wanted]
 
 
+def notes_files() -> dict[str, pathlib.Path]:
+    """Name in the release -> file. A test version uses what is not published yet."""
+    version = app_version()
+    name = "unreleased" if "-" in version else version
+    return {f"release-notes{language}.md": ROOT / f"docs/changelog/{name}{language}.md" for language in ("", ".en", ".es")}
+
+
+def notes_problems() -> list[str]:
+    problems = []
+    for path in notes_files().values():
+        place = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            problems.append(f"{place} is missing: write the notes of this version")
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if not any(line.startswith("- ") for line in lines):
+            problems.append(f"{place} has no changes")
+        if path.name[0].isdigit() and not re.fullmatch(rf"## \[{re.escape(app_version())}\] - \d{{4}}-\d\d-\d\d", lines[0]):
+            problems.append(f'{place} must start with "## [{app_version()}] - year-month-day"')
+    return problems
+
+
 def sha256(path: pathlib.Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
@@ -88,6 +110,8 @@ def pack(out: pathlib.Path) -> list[str]:
                 data = subprocess.run(["git", "show", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=True)
                 archive.writestr(f"LiteZapp/{path}", data.stdout)
     sums.append(f"{sha256(package)}  {package.name}")
+    for name, source in notes_files().items():
+        shutil.copyfile(source, out / name)
     (out / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8", newline="\n")
     print(f"LiteZapp {version}: {len(sums) - 1} files in {out}")
     return []
@@ -96,9 +120,9 @@ def pack(out: pathlib.Path) -> list[str]:
 def main() -> int:
     args = sys.argv[1:]
     if args[:1] == ["check"] and len(args) <= 2:
-        problems = version_problems(args[1] if len(args) == 2 else "")
+        problems = version_problems(args[1] if len(args) == 2 else "") + notes_problems()
     elif args[:1] == ["pack"] and len(args) == 2:
-        problems = version_problems() or pack(pathlib.Path(args[1]).resolve())
+        problems = version_problems() + notes_problems() or pack(pathlib.Path(args[1]).resolve())
     else:
         print(__doc__)
         return 2

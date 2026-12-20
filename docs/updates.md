@@ -32,11 +32,28 @@ The DLLs come from the list in `tools/dlls.json`, and Neonize is built from the 
 
 1. Set the version in `src/updater/app_update/app_version.nim`, `litezapp.nimble` (numbers only) and
    `src/utils/app_manifest.rc`. `python tools/make_release.py check` tells what is different.
-2. Merge it into `main`.
-3. Push the tag: `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`.
+2. Write the notes (see below).
+3. Merge it into `main`.
+4. Push the tag: `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`.
 
 `.github/workflows/release.yml` builds, tests, signs and publishes. People download `LiteZapp-<version>.zip`. The other
 files are for the updater, which only downloads the ones that changed.
+
+## Notes of each version
+
+`docs/changelog` has one file for each version and language: `1.2.0.md` in Portuguese, `1.2.0.en.md` and `1.2.0.es.md`.
+What is not published yet is in `unreleased.md`, `unreleased.en.md` and `unreleased.es.md`.
+
+- Test version: uses the `unreleased` files as they are.
+- Final version: rename the three to the version, change their first line to `## [1.2.0] - 2026-12-20`, and create new
+  `unreleased` files with only their first line.
+
+`###` is a topic and `####` is inside it. The three languages must have the same topics and items: `test_changelog`
+checks it, and `make_release.py check` stops a version without notes.
+
+The Portuguese text becomes the text of the release; the others go as `release-notes.en.md` and `release-notes.es.md`.
+The notice of a new version shows the one of the interface language. The program has a copy of all of them, for
+*Help → Change history*.
 
 ## Repository used by the app
 
