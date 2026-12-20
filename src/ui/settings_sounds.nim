@@ -52,7 +52,7 @@ proc nomesSons(): array[Som, string] =
    t("Conexão fraca na ligação", "Weak connection in call", "Conexión débil en la llamada"),
    t("Alguém entrou na ligação", "Someone joined the call", "Alguien entró en la llamada"),
    t("Alguém saiu da ligação", "Someone left the call", "Alguien salió de la llamada"),
-   t("Ligação de newGroup recebida", "Incoming group call", "Llamada de newGroup entrante"),
+   t("Ligação de grupo recebida", "Incoming group call", "Llamada de grupo entrante"),
    t("Gravação descartada", "Recording discarded", "Grabación descartada"),
    t("Gravação parada para ouvir", "Recording stopped to review", "Grabación detenida para escuchar")]
 

@@ -5,6 +5,8 @@
 
 A literal is accepted when it is inside t(...), inside a log call, or on a line marked with `# i18n-ok: reason`
 (text that is stored, compared or sent by protocol, and translated somewhere else).
+
+Translated text with a name of the code in the middle ("the newGroup") is also listed: a rename changed it by mistake.
 """
 import collections
 import pathlib
@@ -29,6 +31,7 @@ WORDS = re.compile(
     r"ontem|hoje|amanhã|sem conexão|aguarde|carregando|pelo|pela|desconhecido|usuário|senha|chave)\b",
     re.IGNORECASE)
 ACCENTS = re.compile(r"[ãõçâêô]|ção|ções", re.IGNORECASE)
+CODE_NAME = re.compile(r"(?<![\\\w])(?!liteZapp)[a-z]+[A-Z][a-z]\w*\b")   # not "\\nText" nor the name of the data folder
 # SQL fragments (statements or column lists) are never interface text.
 SQL_KEYWORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|PRAGMA|ALTER|VALUES|CREATE|excluded)\b")
 COLUMN_LIST = re.compile(r"[\w\s(),.=*'?:%<>]*")
@@ -88,6 +91,9 @@ def findings(path):
     for position, text, calls in literals(source):
         while starts[number + 1] <= position:
             number += 1
+        if TRANSLATED & set(calls) and " " in text and CODE_NAME.search(text) and "i18n-ok" not in lines[number]:
+            yield number + 1, "name of the code inside the text: " + CODE_NAME.search(text).group()
+            continue
         if not (WORDS.search(text) or ACCENTS.search(text)) or is_sql(text):
             continue
         if TRANSLATED & set(calls) or any(c.split(".")[-1] in LOG_CALLS for c in calls):
