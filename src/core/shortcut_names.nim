@@ -59,15 +59,6 @@ proc spokenKeys*(a: ShortcutAction): string =
   let combos = config.shortcutsOf(a)
   if combos.len > 0: comboSpeech(combos[0]) else: ""
 
-proc withShortcuts*(text: string): string =
-  ## The help, with the keys of now in the place of each {command}.
-  result = text
-  for a in ShortcutAction:
-    if placeholder(a) in result:
-      let keys = shortcutText(a)
-      result = result.replace(placeholder(a),
-        if keys.len > 0: keys else: t("(sem atalho)", "(no shortcut)", "(sin atajo)"))
-
 proc groupName*(g: ShortcutGroup): string =
   case g
   of sgAnywhere: t("Globais, de qualquer programa", "Global, from any program", "Globales, desde cualquier programa")

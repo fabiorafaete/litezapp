@@ -100,7 +100,7 @@ const
   TABS* = [saTab1, saTab2, saTab3, saTab4, saTab5]
   LASTING_PREFIX* = "global_shortcut."         ## a single account can own these: see accounts.copySettings
 
-  NAMES: array[saShowWindow .. saStatusReact8, string] = [     ## in config.cfg and in the texts of the help
+  NAMES: array[saShowWindow .. saStatusReact8, string] = [     ## in config.cfg
     "show_window", "hide_window", "new_chat", "search", "settings", "say_unread", "play_pause",
     "answer_call", "end_call", "call_microphone", "call_camera",
     "help", "settings", "new_chat", "refresh", "search",
@@ -229,10 +229,6 @@ func settingKey*(a: ShortcutAction): string =
   elif a in LASTING: LASTING_PREFIX & name(a)
   elif a.worksAnywhere: "shortcut.anywhere." & name(a)
   else: "shortcut." & name(a)
-
-func placeholder*(a: ShortcutAction): string =
-  ## How the help writes the keys of this command: {reply}, {anywhere.answer_call}.
-  "{" & (if a.worksAnywhere: "anywhere." else: "") & name(a) & "}"
 
 func fallback*(a: ShortcutAction): KeyCombo =
   ## Used when another program already owns every shortcut of the call command. key 0 = none.

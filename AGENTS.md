@@ -36,7 +36,7 @@ Any PR or commit that adds UI without this care is considered incomplete.
 
 The LiteZapp interface is in Portuguese, English and Spanish. Every new or changed text must ship in all three:
 
-- Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`ui/shortcuts.nim`).
+- Use `t("português", "english", "español")` from `core/i18n.nim` for everything the user sees or hears: labels, buttons, menus, `falar()` messages, warnings, errors, window titles, sound names in Settings and the shortcut list (`core/shortcut_help.nim`).
 - Never leave text in a single language in a new screen or announcement.
 - When you change an existing text, change the three versions together.
 - Log-only text (`escreverLog`, `logInfo`, `registrarEvento`) does not need translation.

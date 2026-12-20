@@ -25,12 +25,10 @@ suite "the first shortcuts":
     for a in [saAnswerCall, saEndCall, saAnywhereMicrophone]:
       for c in firstCombos(a) & fallback(a): check c.mods notin [ALT, CTRL, SHIFT]
 
-  test "every command has a name of its own in the file and in the help":
-    var keys, places: HashSet[string]
-    for a in ShortcutAction:
-      keys.incl settingKey(a)
-      places.incl placeholder(a)
-    check keys.len == ShortcutAction.high.ord + 1 and places.len == keys.len
+  test "every command has a name of its own in the file":
+    var keys: HashSet[string]
+    for a in ShortcutAction: keys.incl settingKey(a)
+    check keys.len == ShortcutAction.high.ord + 1
     check settingKey(saShowWindow) == "show_shortcut"      # saved by older versions
     for a in LASTING - {saShowWindow}: check settingKey(a).startsWith(LASTING_PREFIX)
 
@@ -117,18 +115,3 @@ suite "file":
     all.readShortcut("shortcut.forward", "x,y")
     all.readShortcut("shortcut.nothing", "2,75")
     check all[saForward] == firstCombos(saForward)
-
-suite "help (F1)":
-  test "every command is there, and nothing else is in braces":
-    const help = staticRead("../src/ui/shortcuts.nim")
-    var known: HashSet[string]
-    for a in ShortcutAction:
-      known.incl placeholder(a)
-      if a notin {saAccount2 .. saAccount8, saStatusReact7}:       # "1 to 9", "1 to 8"
-        checkpoint placeholder(a)
-        check help.count(placeholder(a)) >= 3               # the three languages
-    for piece in help.split('{')[1 .. ^1]:
-      let name = "{" & piece.split('}')[0] & "}"
-      if name.allCharsInSet({'a'..'z', '0'..'9', '_', '.', '{', '}'}) and not name.startsWith("{.") and name.len > 2:
-        checkpoint name
-        check name in known
