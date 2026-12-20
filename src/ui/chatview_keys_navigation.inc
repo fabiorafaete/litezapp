@@ -6,7 +6,7 @@ proc handleTabSwitch(key: KeyPress): KeyOutcome =
   if key.wParam == VK_TAB and key.ctrl and not key.alt and
      (key.focus == hwndTabs or key.focus == hwndListConv or ehBotaoFiltro(key.focus)):
     if not key.repeated:
-      let n = N_GUIAS
+      let n = TAB_TOTAL
       let prox = if key.shift: (indiceGuia() + n - 1) mod n else: (indiceGuia() + 1) mod n
       selecionarAbaPorIndice(prox, key.focus)
     return keyHandled
@@ -116,7 +116,7 @@ proc handleSearchAndTabNumbers(key: KeyPress): KeyOutcome =
       if k >= ord('1') and k <= ord('9'): k - ord('1')
       elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
       else: -1
-    if abaIdx >= 0 and abaIdx < N_GUIAS:
+    if abaIdx >= 0 and abaIdx < TAB_TOTAL:
       if not key.repeated:
         selecionarAbaPorIndice(abaIdx, key.focus, irParaLista = true)
       return keyHandled
@@ -157,7 +157,7 @@ proc handleTabOrder(key: KeyPress): KeyOutcome =
 proc handleRefresh(key: KeyPress): KeyOutcome =
   ## F5: refreshes the list of the current tab.
   if key.wParam == VK_F5:
-    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+    if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
       requestStatusList()
       falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))
       return keyHandled

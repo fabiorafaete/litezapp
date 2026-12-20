@@ -239,8 +239,8 @@ proc abrirMenuConversa() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= chatVisiveis.len: return
   var idx = chatVisiveis[linha]
-  if idx == LINHA_SEM_CONVERSA and linha < listaConvIds.len and menuDoLink(listaConvIds[linha]): return
-  if idx == LINHA_SEM_CONVERSA:            # aba Ligações: a conversa com a pessoa ou o grupo, se houver
+  if idx == ROW_NO_CHAT and linha < listaConvIds.len and menuDoLink(listaConvIds[linha]): return
+  if idx == ROW_NO_CHAT:            # aba Ligações: a conversa com a pessoa ou o grupo, se houver
     var r: RegistroLigacao
     if linha < listaConvIds.len and acharLigacao(listaConvIds[linha], r): idx = chatIds.find(alvoParaLigarDeNovo(r))
   if idx < 0 or idx >= chatIds.len or idx >= chatNomes.len: return

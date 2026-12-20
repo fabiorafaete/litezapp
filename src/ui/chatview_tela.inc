@@ -318,16 +318,16 @@ proc ehBotaoFiltro*(h: HWND): bool =
 
 proc focarFiltroMarcado*() =
   let alvo =
-    if indiceFiltro() == FILTRO_NAO_LIDAS: hwndRadNaoLidas
-    elif indiceFiltro() == FILTRO_GRUPOS: hwndRadGrupos
+    if indiceFiltro() == FILTER_UNREAD: hwndRadNaoLidas
+    elif indiceFiltro() == FILTER_GROUPS: hwndRadGrupos
     else: hwndRadTodas
   if alvo != 0: discard SetFocus(alvo)
 
 proc marcarFiltro*(indice: int) =
   if hwndRadTodas == 0: return
-  discard SendMessageW(hwndRadTodas, BM_SETCHECK, (if indice == FILTRO_TODAS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
-  discard SendMessageW(hwndRadNaoLidas, BM_SETCHECK, (if indice == FILTRO_NAO_LIDAS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
-  discard SendMessageW(hwndRadGrupos, BM_SETCHECK, (if indice == FILTRO_GRUPOS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadTodas, BM_SETCHECK, (if indice == FILTER_ALL: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadNaoLidas, BM_SETCHECK, (if indice == FILTER_UNREAD: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
+  discard SendMessageW(hwndRadGrupos, BM_SETCHECK, (if indice == FILTER_GROUPS: BST_CHECKED else: BST_UNCHECKED).WPARAM, 0)
 
 proc definirRotuloBusca*(texto: string) =
   ## Chamado a cada tecla da pesquisa: só mexe no nome do campo quando ele muda de verdade.

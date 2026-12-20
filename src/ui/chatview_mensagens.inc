@@ -695,7 +695,7 @@ proc limparEstadoChat*() =
   transcricoesAutomaticas.clear()
   fecharJanelaStatus()
   resetStatusData()
-  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_CONVERSAS])
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_CHATS])
   definirRotuloBusca(rotuloBuscaAtual())
   ultimoPayloadMsgs = ""
   chatIds.setLen(0)
@@ -716,7 +716,7 @@ proc limparEstadoChat*() =
   listaConvLinhas.setLen(0)
   buscaIds.setLen(0)
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, 0, 0)
-  marcarFiltro(FILTRO_TODAS)
+  marcarFiltro(FILTER_ALL)
   ultimaChaveLista = -1
   setWinText(hwndEditBusca, "")
   msgsAtuais.setLen(0)

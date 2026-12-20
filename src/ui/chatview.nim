@@ -59,25 +59,25 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  ABA_CONVERSAS = 0
-  ABA_ARQUIVADAS = 1
-  ABA_STATUS = 2
-  ABA_COMUNIDADES = 3
-  ABA_LIGACOES = 4
-  ABA_CANAIS = 5
-  N_GUIAS = 6
-  N_FILTROS = 3
-  FILTRO_TODAS = 0
-  FILTRO_NAO_LIDAS = 1
-  FILTRO_GRUPOS = 2
+  TAB_CHATS = 0
+  TAB_ARCHIVED = 1
+  TAB_STATUS = 2
+  TAB_COMMUNITIES = 3
+  TAB_CALLS = 4
+  TAB_CHANNELS = 5
+  TAB_TOTAL = 6
+  FILTER_TOTAL = 3
+  FILTER_ALL = 0
+  FILTER_UNREAD = 1
+  FILTER_GROUPS = 2
   WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
   WM_CARGA_HISTORICO* = WM_APP + 82 ## histórico local da conversa recém-aberta, fora do foco inicial
-  LINHA_SEM_CONVERSA = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
-  LINHA_TRANCADAS = -2               # em chatVisiveis: "Conversas trancadas, N" (Enter entra nelas)
-  LINHA_SAIR_TRANCADAS = -3          # em chatVisiveis: "Voltar para as conversas" (dentro das trancadas)
-  ID_LINHA_TRANCADAS = "__trancadas__"
-  ID_LINHA_SAIR_TRANCADAS = "__sair_trancadas__"
-  PREFIXO_ID_LIGACAO = "__ligacao__:"
+  ROW_NO_CHAT = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
+  ROW_LOCKED_ENTRY = -2               # em chatVisiveis: "Conversas trancadas, N" (Enter entra nelas)
+  ROW_LOCKED_EXIT = -3          # em chatVisiveis: "Voltar para as conversas" (dentro das trancadas)
+  ID_LOCKED_ENTRY = "__trancadas__"
+  ID_LOCKED_EXIT = "__sair_trancadas__"
+  CALL_ROW_PREFIX = "__ligacao__:"
 
 type
   ItemAba = object   # TCITEMW
@@ -237,7 +237,7 @@ proc ehConversaPropria*(id: string): bool
 proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string
 proc descartarVoz*(avisar: bool = true, moverFoco: bool = true)
 
-proc nomesGuias*(): array[N_GUIAS, string] =
+proc nomesGuias*(): array[TAB_TOTAL, string] =
   [t("Conversas", "Chats", "Chats"),
    t("Arquivadas", "Archived", "Archivadas"),
    t("Status", "Status", "Estados"),
@@ -245,7 +245,7 @@ proc nomesGuias*(): array[N_GUIAS, string] =
    t("Ligações", "Calls", "Llamadas"),
    t("Canais", "Channels", "Canales")]
 
-proc nomesFiltros*(): array[N_FILTROS, string] =
+proc nomesFiltros*(): array[FILTER_TOTAL, string] =
   [t("Todas", "All", "Todas"),
    t("Não lidas", "Unread", "No leídas"),
    t("Grupos", "Groups", "Grupos")]
@@ -341,7 +341,7 @@ chatScreen = ChatScreenHooks(
   savedName: proc (chatId: string): string {.nimcall.} = buscarEmMapaPorId(mapaNomesSalvos, chatId),
   tabActive: abaStatusAtiva,
   selectTab: proc () {.nimcall.} =
-    if hwndTabs != 0: discard SendMessageW(hwndTabs, TABM_DEF_SEL, ABA_STATUS.WPARAM, 0),
+    if hwndTabs != 0: discard SendMessageW(hwndTabs, TABM_DEF_SEL, TAB_STATUS.WPARAM, 0),
   refreshTab: renderizarStatusNaListaConv,
   focusTabRow: proc (row: int) {.nimcall.} =
     if hwndListConv != 0:

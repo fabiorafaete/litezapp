@@ -298,34 +298,34 @@ proc carregarHistoricoLocal*() =
     listaAviso(t("Carregando...", "Loading...", "Cargando..."))
 
 proc indiceGuia*(): int =
-  if hwndTabs == 0: return ABA_CONVERSAS
+  if hwndTabs == 0: return TAB_CHATS
   let i = SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int
-  if i >= 0 and i < N_GUIAS: i else: ABA_CONVERSAS
+  if i >= 0 and i < TAB_TOTAL: i else: TAB_CHATS
 
 proc indiceFiltro*(): int =
   if hwndRadNaoLidas != 0 and SendMessageW(hwndRadNaoLidas, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
-    FILTRO_NAO_LIDAS
+    FILTER_UNREAD
   elif hwndRadGrupos != 0 and SendMessageW(hwndRadGrupos, BM_GETCHECK, 0, 0).int == BST_CHECKED.int:
-    FILTRO_GRUPOS
+    FILTER_GROUPS
   else:
-    FILTRO_TODAS
+    FILTER_ALL
 
 proc naGuiaConversas*(): bool =
-  indiceGuia() == ABA_CONVERSAS
+  indiceGuia() == TAB_CHATS
 
 proc abaStatusAtiva*(): bool =
-  indiceGuia() == ABA_STATUS
+  indiceGuia() == TAB_STATUS
 
 proc abaLigacoesAtiva*(): bool =
-  indiceGuia() == ABA_LIGACOES
+  indiceGuia() == TAB_CALLS
 
 proc rotuloBuscaAtual*(): string =
   case indiceGuia()
-  of ABA_STATUS: t("Pesquisar nos status", "Search status", "Buscar en estados")
-  of ABA_LIGACOES: t("Pesquisar ligações", "Search calls", "Buscar llamadas")
-  of ABA_COMUNIDADES: t("Pesquisar comunidades", "Search communities", "Buscar comunidades")
-  of ABA_ARQUIVADAS: t("Pesquisar conversas arquivadas", "Search archived chats", "Buscar chats archivados")
-  of ABA_CANAIS: t("Pesquisar canais", "Search channels", "Buscar canales")
+  of TAB_STATUS: t("Pesquisar nos status", "Search status", "Buscar en estados")
+  of TAB_CALLS: t("Pesquisar ligações", "Search calls", "Buscar llamadas")
+  of TAB_COMMUNITIES: t("Pesquisar comunidades", "Search communities", "Buscar comunidades")
+  of TAB_ARCHIVED: t("Pesquisar conversas arquivadas", "Search archived chats", "Buscar chats archivados")
+  of TAB_CHANNELS: t("Pesquisar canais", "Search channels", "Buscar canales")
   else: t("Pesquisar conversas", "Search chats", "Buscar chats")
 
 proc textoContagemStatus(): string =
@@ -339,7 +339,7 @@ proc textoContagemStatus(): string =
 proc renderizarStatusNaListaConv(erroVazio: string = "") =
   ## Exibe os Status diretamente na lista principal (no lugar das conversas) quando a aba Status está ativa.
   discard podarStatusExpiradosMemoria()
-  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_STATUS])
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_STATUS])
   definirRotuloBusca(rotuloBuscaAtual())
   if hwndListConv == 0: return
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
@@ -449,7 +449,7 @@ proc sairTrancadas() =
 
 proc abrirConversaSelecionada*() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
     if linha < 0 or linha >= statusGruposVisiveis.len:
       falar(textoContagemStatus())
       return
@@ -461,16 +461,16 @@ proc abrirConversaSelecionada*() =
   if linha < 0 or linha >= chatVisiveis.len:
     return
   let idx = chatVisiveis[linha]
-  if idx == LINHA_TRANCADAS:
+  if idx == ROW_LOCKED_ENTRY:
     entrarTrancadas()
     return
-  if idx == LINHA_SAIR_TRANCADAS:
+  if idx == ROW_LOCKED_EXIT:
     sairTrancadas()
     return
-  if idx == LINHA_SEM_CONVERSA:
+  if idx == ROW_NO_CHAT:
     if linha < listaConvIds.len: acionarLigacao(listaConvIds[linha])
     return
-  if idx < chatIds.len and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_COMUNIDADES:
+  if idx < chatIds.len and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_COMMUNITIES:
     abrirTelaComunidade(idx)
     return
   if idx >= chatIds.len:
@@ -780,11 +780,11 @@ proc escolherAnexoComMenu*() =
 
 proc nomeAbaAtual*(): string =
   let i = indiceGuia()
-  if i >= 0 and i < N_GUIAS: nomesGuias()[i] else: nomesGuias()[0]
+  if i >= 0 and i < TAB_TOTAL: nomesGuias()[i] else: nomesGuias()[0]
 
 proc nomeFiltroAtual*(): string =
   let i = indiceFiltro()
-  if i >= 0 and i < N_FILTROS: nomesFiltros()[i] else: nomesFiltros()[0]
+  if i >= 0 and i < FILTER_TOTAL: nomesFiltros()[i] else: nomesFiltros()[0]
 
 proc listaInserirEm(lista: HWND, i: int, texto: string) =
   var w = utf8ToWchar(texto)
@@ -827,9 +827,9 @@ proc linhaDaLigacao(r: RegistroLigacao, agora: DateTime): string =
   semNumeroOculto(textoRegistro(r, nomeDaLigacao(r), agora))
 
 proc acharLigacao(idLinha: string, r: var RegistroLigacao): bool =
-  if not idLinha.startsWith(PREFIXO_ID_LIGACAO): return false
+  if not idLinha.startsWith(CALL_ROW_PREFIX): return false
   for x in ligacoesGuardadas:
-    if x.id == idLinha[PREFIXO_ID_LIGACAO.len .. ^1]:
+    if x.id == idLinha[CALL_ROW_PREFIX.len .. ^1]:
       r = x
       return true
 
@@ -844,12 +844,12 @@ proc linhasDeLigacao(q: string): tuple[ids, linhas: seq[string]] =
   var ativas: seq[string]
   for a in listaChamadasAtivas():
     ativas.add a.id
-    por(PREFIXO_ID_LIGACAO & a.id, textoLinhaAtiva(nomesDaLigacaoAtiva(a), a.video))
+    por(CALL_ROW_PREFIX & a.id, textoLinhaAtiva(nomesDaLigacaoAtiva(a), a.video))
   let agora = now()
   for r in ligacoesGuardadas:
-    if ehLink(r): por(PREFIXO_ID_LIGACAO & r.id, linhaDaLigacao(r, agora))
+    if ehLink(r): por(CALL_ROW_PREFIX & r.id, linhaDaLigacao(r, agora))
   for r in ligacoesGuardadas:
-    if r.id notin ativas and not ehLink(r): por(PREFIXO_ID_LIGACAO & r.id, linhaDaLigacao(r, agora))
+    if r.id notin ativas and not ehLink(r): por(CALL_ROW_PREFIX & r.id, linhaDaLigacao(r, agora))
 
 proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   ## Monta a lista visível: aba escolhida + texto da pesquisa (nome ou conteúdo das mensagens).
@@ -857,22 +857,22 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   ## sem consultar a seleção atual da caixa (que, depois de trocar as conversas, aponta para outra posição).
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
   let aba = indiceGuia()
-  let filtro = if aba == ABA_CONVERSAS: indiceFiltro() else: FILTRO_TODAS
-  if aba == ABA_STATUS:
+  let filtro = if aba == TAB_CHATS: indiceFiltro() else: FILTER_ALL
+  if aba == TAB_STATUS:
     ultimaAbaFiltro = aba
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     return
-  if aba == ABA_CANAIS:
+  if aba == TAB_CHANNELS:
     ultimaAbaFiltro = aba
     renderizarCanaisNaListaConv()
     return
   if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[aba])
   definirRotuloBusca(rotuloBuscaAtual())
-  if aba >= 0 and aba < N_GUIAS:
+  if aba >= 0 and aba < TAB_TOTAL:
     ultimaAbaConversas = aba
   statusGruposVisiveis.setLen(0)
   var idLinhaSel = ""            # aba Ligações: a linha é a ligação, não a conversa
-  if aba == ABA_LIGACOES and ultimaAbaFiltro == ABA_LIGACOES and not irParaTopo:
+  if aba == TAB_CALLS and ultimaAbaFiltro == TAB_CALLS and not irParaTopo:
     let sel = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
     if sel >= 0 and sel < listaConvIds.len: idLinhaSel = listaConvIds[sel]
   var idSel = manterId
@@ -881,12 +881,12 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     if sel >= 0 and sel < chatVisiveis.len and chatVisiveis[sel] >= 0 and chatVisiveis[sel] < chatIds.len:
       idSel = chatIds[chatVisiveis[sel]]
 
-  if aba == ABA_LIGACOES and not ligacoesLidas:
+  if aba == TAB_CALLS and not ligacoesLidas:
     ligacoesGuardadas = ligacoesLocal()
     carregarPerfis(lerPerfisLigacao())   # quem não está salvo nem tem conversa: o nome que a pessoa definiu
     ligacoesLidas = true
   ultimaAbaFiltro = aba
-  if aba != ABA_CONVERSAS or filtro != FILTRO_TODAS: modoTrancadas = false
+  if aba != TAB_CHATS or filtro != FILTER_ALL: modoTrancadas = false
   var nTrancadas = 0
   for i in 0 ..< min(chatIds.len, chatTrancada.len):
     if chatTrancada[i]: inc nTrancadas
@@ -894,11 +894,11 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
   chatVisiveis.setLen(0)
   var novosIds, novasLinhas: seq[string]
   # Linha de entrada (ou saída) das trancadas, sempre no topo da guia Conversas, como no WhatsApp.
-  if modoTrancadas: chatVisiveis.add LINHA_SAIR_TRANCADAS
-  elif aba == ABA_CONVERSAS and filtro == FILTRO_TODAS and q.len == 0 and nTrancadas > 0:
-    chatVisiveis.add LINHA_TRANCADAS
+  if modoTrancadas: chatVisiveis.add ROW_LOCKED_EXIT
+  elif aba == TAB_CHATS and filtro == FILTER_ALL and q.len == 0 and nTrancadas > 0:
+    chatVisiveis.add ROW_LOCKED_ENTRY
   for i in 0 ..< chatIds.len:
-    if aba == ABA_LIGACOES: break
+    if aba == TAB_CALLS: break
     let tranc = i < chatTrancada.len and chatTrancada[i]
     if modoTrancadas:                          # só as trancadas (arquivadas ou não); a pesquisa filtra entre elas
       if not tranc: continue
@@ -907,17 +907,17 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       continue
     if tranc: continue                         # trancada não aparece em nenhuma guia, filtro ou pesquisa
     let arq = i < chatArq.len and chatArq[i]
-    if aba == ABA_ARQUIVADAS:
+    if aba == TAB_ARCHIVED:
       if not arq: continue
     elif arq and q.len == 0: continue        # arquivadas só aparecem na guia própria (ou na pesquisa)
-    if aba == ABA_CONVERSAS and filtro == FILTRO_NAO_LIDAS and chatNaoLidas[i] == 0: continue
-    if aba == ABA_CONVERSAS and filtro == FILTRO_GRUPOS and not ehGrupoId(chatIds[i]): continue
+    if aba == TAB_CHATS and filtro == FILTER_UNREAD and chatNaoLidas[i] == 0: continue
+    if aba == TAB_CHATS and filtro == FILTER_GROUPS and not ehGrupoId(chatIds[i]): continue
     # Comunidades: uma linha por comunidade (a conversa de avisos dela); Enter abre a tela da comunidade.
-    if aba == ABA_COMUNIDADES and (i >= chatComTipo.len or chatComTipo[i] != "C"): continue
+    if aba == TAB_COMMUNITIES and (i >= chatComTipo.len or chatComTipo[i] != "C"): continue
     if q.len > 0 and q notin chatNomesNorm[i] and chatIds[i] notin buscaIds: continue
     chatVisiveis.add i
   buscaContatos.setLen(0)
-  if q.len > 0 and aba == ABA_CONVERSAS and filtro == FILTRO_TODAS and not modoTrancadas:
+  if q.len > 0 and aba == TAB_CHATS and filtro == FILTER_ALL and not modoTrancadas:
     # Contatos sem conversa não ficam na lista principal; só aparecem aqui, na pesquisa.
     var numerosComConversa = initHashSet[string]()
     for id in chatIds: numerosComConversa.incl id.split('@')[0]
@@ -932,17 +932,17 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       if not (casaNome or casaNum): continue
       chatVisiveis.add chatIds.len + buscaContatos.len
       buscaContatos.add c
-  if aba == ABA_LIGACOES:
+  if aba == TAB_CALLS:
     (novosIds, novasLinhas) = linhasDeLigacao(q)
-    for _ in novosIds: chatVisiveis.add LINHA_SEM_CONVERSA
+    for _ in novosIds: chatVisiveis.add ROW_NO_CHAT
   for i in chatVisiveis:
-    if i == LINHA_SEM_CONVERSA: break
-    if i == LINHA_TRANCADAS:
-      novosIds.add ID_LINHA_TRANCADAS
+    if i == ROW_NO_CHAT: break
+    if i == ROW_LOCKED_ENTRY:
+      novosIds.add ID_LOCKED_ENTRY
       novasLinhas.add t("Conversas trancadas, ", "Locked chats, ", "Chats bloqueados, ") & $nTrancadas
       continue
-    if i == LINHA_SAIR_TRANCADAS:
-      novosIds.add ID_LINHA_SAIR_TRANCADAS
+    if i == ROW_LOCKED_EXIT:
+      novosIds.add ID_LOCKED_EXIT
       novasLinhas.add t("Voltar para as conversas", "Back to chats", "Volver a los chats")
       continue
     if i >= chatIds.len:
@@ -955,8 +955,8 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
     novasLinhas.add chatLinhas[i]
 
   # Sem seleção anterior: cai na primeira conversa, não na linha das trancadas.
-  var pos = if chatVisiveis.len > 1 and chatVisiveis[0] in [LINHA_TRANCADAS, LINHA_SAIR_TRANCADAS]: 1 else: 0
-  if aba == ABA_LIGACOES:
+  var pos = if chatVisiveis.len > 1 and chatVisiveis[0] in [ROW_LOCKED_ENTRY, ROW_LOCKED_EXIT]: 1 else: 0
+  if aba == TAB_CALLS:
     pos = novosIds.find(idLinhaSel)
     if pos < 0:                    # a linha saiu: fica a que ocupou o lugar dela
       pos = if idLinhaSel.len > 0: max(0, min(listaConvIds.find(idLinhaSel), novosIds.high)) else: 0
@@ -999,8 +999,8 @@ proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false) =
       replaceListRows(hwndListConv, novasLinhas, max(0, pos))
     else:
       # Nunca vazia (o leitor diria "desconhecido"): linha informativa que não é conversa.
-      replaceListRows(hwndListConv, [if aba == ABA_LIGACOES and q.len > 0: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada.")
-                                   elif aba == ABA_LIGACOES: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
+      replaceListRows(hwndListConv, [if aba == TAB_CALLS and q.len > 0: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada.")
+                                   elif aba == TAB_CALLS: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
                                    elif chatIds.len == 0: t("Carregando...", "Loading...", "Cargando...")
                                    elif q.len > 0: t("Nenhuma conversa encontrada.", "No chats found.", "Ningún chat encontrado.")
                                    else: t("Nenhuma conversa nesta aba.", "No chats on this tab.", "Ningún chat en esta pestaña.")], 0)
@@ -1030,7 +1030,7 @@ proc detalheDaLigacao(id: string, d: var DetalheLigacao): bool =
     d = detalheAtiva(nomes)
     return true
   var r: RegistroLigacao
-  if not acharLigacao(PREFIXO_ID_LIGACAO & id, r): return false
+  if not acharLigacao(CALL_ROW_PREFIX & id, r): return false
   let nome = semNumeroOculto(nomeDaLigacao(r))
   if r.grupo:
     var nomes: seq[string]
@@ -1045,7 +1045,7 @@ proc detalheDaLigacao(id: string, d: var DetalheLigacao): bool =
 proc acionarLigacao(idLinha: string) =
   ## Enter na aba Ligações: abre os detalhes; o botão escolhido entra na ligação ou liga de novo.
   ## No link de chamada, entra direto na chamada dele como host.
-  let id = idLinha[PREFIXO_ID_LIGACAO.len .. ^1]
+  let id = idLinha[CALL_ROW_PREFIX.len .. ^1]
   var link: RegistroLigacao
   if acharLigacao(idLinha, link) and ehLink(link):
     entrarNoLinkChamada(link.link, link.video, ord(link.aprovacao))
@@ -1116,7 +1116,7 @@ proc abrirConversaDaLigacao(id, nome: string) {.nimcall.} =
 
 proc redesenharAbaLigacoes() {.nimcall.} =
   ## Uma ligação em grupo ficou ativa, mudou de participantes ou acabou: a aba Ligações (se aberta) se refaz.
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_LIGACOES: aplicarFiltroConversas()
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_CALLS: aplicarFiltroConversas()
 
 proc aoMudarRegistroLigacoes*() =
   ## EV_LIGACOES: uma ligação terminou aqui ou chegou do celular.
@@ -1215,8 +1215,8 @@ proc atualizarConversasComMeusContatos() =
 
 proc textoContagemConversas(): string =
   let abaAtual = indiceGuia()
-  if abaAtual == ABA_STATUS: return textoContagemStatus()
-  if abaAtual == ABA_CANAIS: return textoContagemCanais()
+  if abaAtual == TAB_STATUS: return textoContagemStatus()
+  if abaAtual == TAB_CHANNELS: return textoContagemCanais()
   let nContatos = buscaContatos.len
   let n = chatVisiveis.len - nContatos
   let semBusca = getWinText(hwndEditBusca).strip().len == 0
@@ -1225,13 +1225,13 @@ proc textoContagemConversas(): string =
     let tCont = if nContatos == 1: t("1 contato sem conversa", "1 contact with no chat", "1 contacto sin chat")
                 else: $nContatos & t(" contatos sem conversa", " contacts with no chat", " contactos sin chat")
     return tConv & t(" e ", " and ", " y ") & tCont & "."
-  if n == 0 and abaAtual == ABA_ARQUIVADAS and semBusca: t("Nenhuma conversa arquivada.", "No archived chats.", "Ningún chat archivado.")
-  elif abaAtual == ABA_LIGACOES:
+  if n == 0 and abaAtual == TAB_ARCHIVED and semBusca: t("Nenhuma conversa arquivada.", "No archived chats.", "Ningún chat archivado.")
+  elif abaAtual == TAB_CALLS:
     if n == 0: (if semBusca: t("Nenhuma ligação registrada.", "No calls recorded.", "Ninguna llamada registrada.")
                 else: t("Nenhuma ligação encontrada.", "No calls found.", "Ninguna llamada encontrada."))
     elif n == 1: t("1 ligação.", "1 call.", "1 llamada.")
     else: $n & t(" ligações.", " calls.", " llamadas.")
-  elif abaAtual == ABA_COMUNIDADES:
+  elif abaAtual == TAB_COMMUNITIES:
     if n == 0: (if semBusca: t("Nenhuma comunidade.", "No communities.", "Ninguna comunidad.")
                 else: t("Nenhuma comunidade encontrada.", "No communities found.", "Ninguna comunidad encontrada."))
     elif n == 1: t("1 comunidade.", "1 community.", "1 comunidad.")
@@ -1257,7 +1257,7 @@ proc dispararBuscaConteudo(anunciar: bool) =
     aplicarFiltroConversas()
     if anunciar: falar(textoContagemStatus())
     return
-  if q.len < 2 or SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_LIGACOES:   # ligações: já filtradas
+  if q.len < 2 or SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_CALLS:   # ligações: já filtradas
     if anunciar: falar(textoContagemConversas())
     return
   buscaAnunciar = anunciar
@@ -1324,7 +1324,7 @@ proc tratarTimerChat*(id: int): bool =
 proc voltarDaAbaStatus() =
   ## Ao fechar a janela de Status, atualiza a aba Status e devolve o foco.
   gruposStatus = agruparStatus(itensStatus)
-  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_STATUS:
+  if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_STATUS:
     renderizarStatusNaListaConv(ultimoErroStatusLista)
     if hwndListConv != 0: discard SetFocus(hwndListConv)
   elif chatIds.len > 0:
@@ -1344,7 +1344,7 @@ proc listaConvProvisoria*(texto: string) =
 proc chaveListaAtual(): int =
   ## Guia e, em Conversas, o filtro. Trocar qualquer um deles limpa a pesquisa.
   let g = indiceGuia()
-  if g == ABA_CONVERSAS: g * 10 + indiceFiltro() else: g * 10
+  if g == TAB_CHATS: g * 10 + indiceFiltro() else: g * 10
 
 proc limparBuscaAoTrocarAba(chaveNova: int) =
   ## A pesquisa vale só para a guia e o filtro em que foi digitada: ao trocar, o campo é apagado.
@@ -1380,9 +1380,9 @@ proc concluirAnuncioLista*() =
   let comGuia = anuncioListaComGuia
   anuncioListaComNome = false
   anuncioListaComGuia = false
-  if indiceGuia() == ABA_STATUS:
+  if indiceGuia() == TAB_STATUS:
     anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), comNome)
-  elif indiceGuia() == ABA_CONVERSAS:
+  elif indiceGuia() == TAB_CHATS:
     # Ao chegar à guia, diz também o filtro marcado: "Conversas, Todas. 120 conversas."
     if comGuia and (comNome or not leitorDeTelaAtivo()):
       anunciarGuia(nomeAbaAtual() & ", " & nomeFiltroAtual(), textoContagemConversas(), true)
@@ -1398,16 +1398,16 @@ proc aplicarSelecaoAba(anunciarSempre: bool) =
   if ultimoLayoutW > 0: layoutChat(ultimoLayoutW, ultimoLayoutH)
   limparBuscaAoTrocarAba(chaveListaAtual())
   ultimaChaveLista = chaveListaAtual()
-  if indiceGuia() == ABA_STATUS:
-    ultimaAbaFiltro = ABA_STATUS
+  if indiceGuia() == TAB_STATUS:
+    ultimaAbaFiltro = TAB_STATUS
     ultimoErroStatusLista = ""
     if not statusSincronizadoUmaVez: requestStatusList()
     renderizarStatusNaListaConv()
     anunciarGuia(t("Status", "Status", "Estados"), textoContagemStatus(), anunciarSempre)
     return
-  if indiceGuia() == ABA_CANAIS: pedirCanais(forcar = true)   # pega o que mudou no celular
+  if indiceGuia() == TAB_CHANNELS: pedirCanais(forcar = true)   # pega o que mudou no celular
   aplicarFiltroConversas()
-  if indiceGuia() == ABA_CONVERSAS:
+  if indiceGuia() == TAB_CHATS:
     pedirAnuncioLista(anunciarSempre, comGuia = true)
   else:
     anunciarGuia(nomeAbaAtual(), textoContagemConversas(), anunciarSempre)
@@ -1418,7 +1418,7 @@ proc abrirNovoStatus*() =
   enviarComando(CMD_LISTAR_CONTATOS)
   abrirNovoStatusDialogo(hwndPai, hFonteChat, contatosSalvosLista, proc(tipo: string) =
     if hwndTabs != 0 and not abaStatusAtiva():
-      discard SendMessageW(hwndTabs, TABM_DEF_SEL, ABA_STATUS.WPARAM, 0)
+      discard SendMessageW(hwndTabs, TABM_DEF_SEL, TAB_STATUS.WPARAM, 0)
     aplicarSelecaoAba(anunciarSempre = false)
   )
 
@@ -1434,10 +1434,10 @@ proc selecionarAbaPorIndice*(idx: int, focoAtual: HWND = 0, irParaLista = false)
   ## Seleciona uma guia (Ctrl+1..Ctrl+6) e anuncia a guia, o filtro marcado (em Conversas) e a contagem.
   ## irParaLista (Ctrl+1..Ctrl+6): o foco sempre cai na lista. Sem ele (Ctrl+Tab), nas guias, na pesquisa ou
   ## no filtro que continua na tela o foco fica onde está.
-  if hwndTabs == 0 or idx < 0 or idx >= N_GUIAS: return
+  if hwndTabs == 0 or idx < 0 or idx >= TAB_TOTAL: return
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, idx.WPARAM, 0)
   let fica = not irParaLista and (focoAtual in [hwndTabs, hwndListConv, hwndEditBusca] or
-             (ehBotaoFiltro(focoAtual) and idx == ABA_CONVERSAS))
+             (ehBotaoFiltro(focoAtual) and idx == TAB_CHATS))
   aplicarSelecaoAba(anunciarSempre = true)
   # Só depois de montar a lista da guia: o leitor de tela lê a linha certa, e não a da guia anterior.
   if focoAtual != 0 and not fica and hwndListConv != 0:

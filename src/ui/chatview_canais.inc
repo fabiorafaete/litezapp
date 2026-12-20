@@ -31,7 +31,7 @@ var
   versaoAtualizacoesCanal = initTable[string, int]()
 
 proc abaCanaisAtiva*(): bool =
-  hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == ABA_CANAIS
+  hwndTabs != 0 and SendMessageW(hwndTabs, TABM_LER_SEL, 0, 0).int == TAB_CHANNELS
 
 proc numeroFalado(n: int64): string =
   ## 12345 -> "12.345" (o leitor de tela lê o número inteiro).
@@ -78,7 +78,7 @@ proc textoContagemCanais(): string =
 
 proc renderizarCanaisNaListaConv() =
   ## Mostra os canais na lista principal quando a guia Canais está ativa. A última linha segue um canal pelo link.
-  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_CANAIS])
+  if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_CHANNELS])
   definirRotuloBusca(t("Pesquisar canais", "Search channels", "Buscar canales"))
   if hwndListConv == 0: return
   let q = normalizarBusca(getWinText(hwndEditBusca).strip())
