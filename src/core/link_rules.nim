@@ -473,6 +473,20 @@ proc abrirUrl*(pai: HWND, entrada: string): ResultadoAbertura =
     discard
   ResultadoAbertura(ok: false, codigo: codigo, mensagem: mensagemDeErro(codigo))
 
+proc openDocumentFile*(owner: HWND, path: string): ResultadoAbertura =
+  ## Opens a document in the program that Windows uses for it. For what runs when opened, the person was asked before.
+  carregarApis()
+  if fnShellExecute != nil and fileExists(path):
+    var file = paraUtf16(path)
+    # Without a verb, the default one of that type. Windows itself asks which program to use when there is none.
+    result.codigo = fnShellExecute(owner, nil, cast[pointer](file[0].addr), nil, nil, SW_MOSTRAR_NORMAL)
+    if result.codigo > 32: return ResultadoAbertura(ok: true, codigo: result.codigo)
+  result.mensagem =
+    if result.codigo in [27, 31]: t("Nenhum programa deste computador abre este tipo de arquivo. Use Salvar como.",
+                                    "No program on this computer opens this type of file. Use Save as.",
+                                    "Ningún programa de este equipo abre este tipo de archivo. Usa Guardar como.")
+    else: t("Não foi possível abrir o documento.", "Couldn't open the document.", "No se pudo abrir el documento.")
+
 proc abrirArquivoMidia*(pai: HWND, caminho: string): ResultadoAbertura =
   ## Abre um arquivo de mídia local no aplicativo padrão do Windows. Aceita somente arquivos de mídia existentes.
   if not fileExists(caminho):

@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, message_tools, message_popup, poll_dialog, i18n
-import chat_layout, chat_list_open, chat_windows, contact_info, group_state, message_actions, message_rows,
+import message_buttons, chat_layout, chat_list_open, chat_windows, contact_info, group_state, message_actions, message_rows,
   open_chat_state, pinned_messages, voice_transcripts
 from link_rules import definirConfirmarAbertura
 from app_data import minhaReacaoNaMsg, formatarReacoesMsg
@@ -19,15 +19,8 @@ proc reactionLines(m: MsgUi): seq[string] =
                                 elif r.name.len > 0: r.name else: t("sem nome guardado", "name not saved", "sin nombre guardado"))
   if result.len == 1: result.add formatarReacoesMsg(m.reacoes)
 
-proc openMessageMenu*() =
-  ## Tecla Aplicação: opções iguais ao WhatsApp (regras em message_popup.acoesDisponiveis).
-  let alvos = targetMessages()
-  if alvos.len == 0: return
+proc runMessageAction(acao: AcaoMsg, alvos: seq[MsgUi], emoji = "") =
   let grupo = isGroupId(openChatId)
-  var emoji = ""
-  soAcoesDeCanal = openChatId.endsWith("@newsletter")
-  let acao = escolherAcaoMsg(hwndChatParent, alvos, grupo, emoji,
-                             contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]))
   case acao
   of amDados: mostrarDadosMsg(hwndChatParent, alvos[0], grupo, myContacts, openChatNames, reactionLines(alvos[0]))
   of amResponder: startReply(alvos[0])
@@ -66,6 +59,7 @@ proc openMessageMenu*() =
       redrawMessagesById(@[alvos[0].id])
   of amEditar: startEdit(alvos[0])
   of amVisualizar: viewMedia(alvos[0])
+  of amOpenDocument: openDocument(alvos[0])
   of amConversarContato:
     if not chatWithMessageContact(alvos[0]): discard SetFocus(hwndMessageList)
   of amAdicionarContato: addMessageContact(alvos[0])
@@ -75,5 +69,28 @@ proc openMessageMenu*() =
   of amApagar: deleteTargets()
   of amTentarNovamente: retryFailedMessage(alvos[0])
   of amNenhuma: discard
-  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amNenhuma}:
+
+proc pressMessageButton*(action: AcaoMsg) =
+  ## A button of the focused message. The focus stays in it when the action does not take it to another place.
+  let m = focusedMessage()
+  let button = GetFocus()
+  if action notin messageButtons(m, isGroupId(openChatId), openChatId.endsWith("@newsletter")): return
+  runMessageAction(action, @[m])
+  refreshMessageButtons()
+  if action in {amAdicionarContato, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amTentarNovamente}:
+    discard SetFocus(if button in visibleMessageButtons(): button else: hwndMessageList)
+
+proc openMessageMenu*() =
+  ## Tecla Aplicação: opções iguais ao WhatsApp (regras em message_popup.acoesDisponiveis).
+  let alvos = targetMessages()
+  if alvos.len == 0: return
+  let grupo = isGroupId(openChatId)
+  var emoji = ""
+  soAcoesDeCanal = openChatId.endsWith("@newsletter")
+  let acao = escolherAcaoMsg(hwndChatParent, alvos, grupo, emoji,
+                             contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]))
+  runMessageAction(acao, alvos, emoji)
+  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amNenhuma}:
     discard SetFocus(hwndMessageList)
+
+contactsAreSaved = messageContactsSaved

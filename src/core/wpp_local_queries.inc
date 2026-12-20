@@ -19,37 +19,41 @@ proc savedDraftsLocal*(): tuple[ok: bool, json: string] =
   try: result = (true, metaLer("drafts"))
   except Exception: fecharBanco()
 
-proc nomeSugeridoMidia*(msgId: string): string =
+proc mediaFileName(msgId: string, canRead: bool): string =
   ## Nome para a janela Salvar como: o nome original do documento ou, sem ele, tipo + data e hora
   ## ("Imagem_2026-12-08_1530.jpg"). Sem caracteres que o Windows não aceita em nome de arquivo.
   var nome, ext = ""
   var tipo = t("Arquivo", "File", "Archivo")
-  if not leituraLocalBloqueada and abrirBancoLeitura():
-    try:
-      let local = arquivoLocalDaMidia(msgId)
-      if local.len > 0: ext = splitFile(local).ext
-      let mp = carregarMidiaProto(msgId)
-      if mp.achou:
-        let em = decodificarE2EMessage(mp.proto)
-        nome = em.filename.strip()
-        tipo = case em.kind
-               of "image", "sticker": t("Imagem", "Image", "Imagen")
-               of "video": t("Vídeo", "Video", "Video")
-               of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz")
-               of "audio", "audio_sticker": t("Áudio", "Audio", "Audio")
-               of "document": t("Documento", "Document", "Documento")
-               else: tipo
-        if ext.len == 0:
-          let mime = if mp.mime.len > 0: mp.mime else: em.mimetype
-          if mime.len > 0 and extensaoDeMime(mime) != ".bin": ext = extensaoDeMime(mime)
-    except Exception:
-      fecharBanco()
+  if canRead:
+    let local = arquivoLocalDaMidia(msgId)
+    if local.len > 0: ext = splitFile(local).ext
+    let mp = carregarMidiaProto(msgId)
+    if mp.achou:
+      let em = decodificarE2EMessage(mp.proto)
+      nome = em.filename.strip()
+      tipo = case em.kind
+             of "image", "sticker": t("Imagem", "Image", "Imagen")
+             of "video": t("Vídeo", "Video", "Video")
+             of "ptt": t("Mensagem de voz", "Voice message", "Mensaje de voz")
+             of "audio", "audio_sticker": t("Áudio", "Audio", "Audio")
+             of "document": t("Documento", "Document", "Documento")
+             else: tipo
+      if ext.len == 0:
+        let mime = if mp.mime.len > 0: mp.mime else: em.mimetype
+        if mime.len > 0 and extensaoDeMime(mime) != ".bin": ext = extensaoDeMime(mime)
   if nome.len == 0: nome = tipo & "_" & now().format("yyyy-MM-dd'_'HHmm") & ext
   elif splitFile(nome).ext.len == 0: nome.add ext
   for c in nome:
     result.add(if c in {'<', '>', ':', '"', '/', '\\', '|', '?', '*'} or ord(c) < 32: '_' else: c)
   result = result.strip(chars = {' ', '.'})
   if result.len == 0: result = t("Arquivo", "File", "Archivo") & ext
+
+proc nomeSugeridoMidia*(msgId: string): string =
+  ## For the window, with its own connection to the database.
+  if not leituraLocalBloqueada and abrirBancoLeitura():
+    try: return mediaFileName(msgId, canRead = true)
+    except Exception: fecharBanco()
+  mediaFileName(msgId, canRead = false)
 
 proc listaChatsLocal*(): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""

@@ -4,7 +4,7 @@ import winim/lean
 import std/json
 import accessibility, wppapi, audio, message_tools, media_player, media_rules, i18n, shortcut_rules
 import chat_layout, chat_windows, key_press, media_state, message_rows, open_chat_state, voice_playback
-from link_rules import abrirArquivoMidia
+from link_rules import abrirArquivoMidia, openDocumentFile
 
 proc startMediaFromFile(msgId, caminho: string) =
   mediaAwaitingId = ""
@@ -113,6 +113,10 @@ proc onMediaReady*(payload: string) =
     let caminho = resposta{"response", "path"}.getStr()
     if caminho.len == 0:
       falar(t("O WhatsApp não retornou o arquivo para visualização.", "WhatsApp did not return the file to view.", "WhatsApp no devolvió el archivo para verlo."))
+      return
+    if resposta{"document"}.getBool():
+      let opened = openDocumentFile(hwndChatParent, caminho)
+      if not opened.ok: falar(opened.mensagem)
       return
     let abriu = abrirArquivoMidia(hwndChatParent, caminho)
     if abriu.ok: falar(t("Mídia aberta no aplicativo padrão.", "Media opened in the default app.", "Archivo abierto en la aplicación predeterminada."))

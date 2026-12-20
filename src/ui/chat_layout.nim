@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, message_tools, attachments, group_rules, web_video, i18n
-import chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state,
+import message_buttons, chat_access, chat_controls, chat_tab_info, chat_windows, group_state, mention_state,
   open_chat_state
 
 proc placeVideoPanel*() =
@@ -103,7 +103,10 @@ proc layoutChatScreen*(w, h: int) =
     mover(hwndLblHistory, lw, topo, rw, 22)
     topo += 22
   let altAviso = 36
-  mover(hwndMessageList, lw, topo, rw, max(base - topo - (if isReadOnlyChat(): altAviso else: 140), 50))
+  # The place of the buttons of the message is always reserved: the list must not change size at each arrow.
+  let listEnd = base - (if isReadOnlyChat(): altAviso else: 140) - MESSAGE_BUTTONS_HEIGHT
+  mover(hwndMessageList, lw, topo, rw, max(listEnd - topo, 50))
+  reserveMessageButtons(lw, listEnd, rw)
   mover(hwndAdminsOnlyNotice, lw, base - altAviso, rw, altAviso)
   if mentionPickerOpen and mentionCandidates.len > 0 and messagePanelOpen and not isReadOnlyChat():
     var altItem = SendMessageW(hwndMentionList, LB_GETITEMHEIGHT, 0, 0).int
@@ -161,6 +164,7 @@ proc showMessagePanel*(visivel: bool) =
     for hb in [hwndBtnPlay, hwndBtnDiscard, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio,
                hwndLblMessage, hwndEditMessage, hwndAdminsOnlyNotice, hwndLblCommunity, hwndCommunityList]:
       showControl(hb, false)
+  refreshMessageButtons()
   refreshVoiceBar()
 
 proc refreshPinnedUi*() =

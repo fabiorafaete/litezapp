@@ -44,6 +44,7 @@ proc applyChatTexts*() =
   if openChatId.len > 0: refreshHeaderText()
   if hwndLblHistory != 0: setWinText(hwndLblHistory, historyLabel())
   if hwndAdminsOnlyNotice != 0: definirNomeAcessivel(hwndAdminsOnlyNotice, t("Aviso", "Notice", "Aviso"))
+  if hwndLinkList != 0: definirNomeAcessivel(hwndLinkList, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"))
   if hwndMentionList != 0: definirNomeAcessivel(hwndMentionList, t("Sugestões de menção", "Mention suggestions", "Sugerencias de mención"))
   if hwndLblPinned != 0: setWinText(hwndLblPinned, t("Mensagens fixadas", "Pinned messages", "Mensajes fijados"))
   if hwndLblCommunity != 0: setWinText(hwndLblCommunity, t("Grupos da comunidade", "Community groups", "Grupos de la comunidad"))

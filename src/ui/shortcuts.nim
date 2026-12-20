@@ -61,6 +61,7 @@ Enter ou Espaço na mensagem com link de vídeo (YouTube, TikTok, Instagram e ou
 {back_30} / {forward_30} — Volta/avança 30 segundos no áudio ou vídeo.
 {volume_up} / {volume_down} — Aumenta/diminui o volume do vídeo ou do áudio tocando.
 Tecla Aplicação (ou Shift+F10) — Abre as opções da conversa ou da mensagem selecionada.
+Tab na lista de mensagens — Passa pela lista de links da mensagem selecionada, se ela tiver algum, e pelos botões, como Abrir documento, Salvar como e Transcrever. Depois vai para o campo. Enter ou Espaço abre o link ou aciona o botão.
 Tecla Aplicação numa conversa da lista — A primeira opção é Dados do contato ou Dados do grupo.
 Conversas trancadas — Trancar conversa, no menu da conversa (tecla Aplicação) ou em Dados do contato, tira a conversa da lista. Ela fica na linha Conversas trancadas, no topo da guia Conversas: Enter ou Espaço entra, Esc volta.
 {message_field} (nas mensagens, no nome do contato ou nos botões da conversa) — Vai para o campo de mensagem.
@@ -180,6 +181,7 @@ Enter or Space on a message with a video link (YouTube, TikTok, Instagram, and o
 {back_30} / {forward_30} — Goes back or forward 30 seconds in the audio or video.
 {volume_up} / {volume_down} — Raises or lowers the volume of the video or audio that is playing.
 Application key (or Shift+F10) — Opens options for the chat or the selected message.
+Tab in the message list — Goes through the list of links of the selected message, if it has any, and the buttons, such as Open document, Save as and Transcribe. Then it goes to the field. Enter or Space opens the link or presses the button.
 Application key on a chat in the list — The first option is Contact info or Group info.
 Locked chats — Lock chat, in the chat menu (Applications key) or in Contact info, takes the chat out of the list. It goes to the Locked chats line, at the top of the Chats tab: Enter or Space goes in, Escape goes back.
 {message_field} (in messages, on the contact name, or on the chat buttons) — Goes to the message field.
@@ -299,6 +301,7 @@ Enter o Espacio en un mensaje con enlace de video (YouTube, TikTok, Instagram y 
 {back_30} / {forward_30} — Retrocede o avanza 30 segundos en el audio o video.
 {volume_up} / {volume_down} — Sube o baja el volumen del video o del audio en reproducción.
 Tecla Aplicación (o Shift+F10) — Abre las opciones del chat o del mensaje seleccionado.
+Tab en la lista de mensajes — Pasa por la lista de enlaces del mensaje seleccionado, si tiene alguno, y por los botones, como Abrir documento, Guardar como y Transcribir. Después va al campo. Enter o Espacio abre el enlace o acciona el botón.
 Tecla Aplicación en un chat de la lista — La primera opción es Datos del contacto o Datos del grupo.
 Chats bloqueados — Bloquear chat, en el menú del chat (tecla Aplicación) o en Datos del contacto, saca el chat de la lista. Queda en la línea Chats bloqueados, arriba de la pestaña Chats: Enter o Espacio entra, Esc vuelve.
 {message_field} (en los mensajes, en el nombre del contacto o en los botones del chat) — Va al campo de mensaje.

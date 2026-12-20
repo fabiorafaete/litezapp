@@ -28,6 +28,8 @@ const
   ID_BTN_CALL* = 239   # "Ligar" no cabeçalho: menu com chamada de voz e de vídeo
   ID_BTN_INFO* = 214   # nome no alto da conversa: abre os dados do contato ou do grupo
   ID_BTN_PC_AUDIO* = 238   # "Gravar áudio do computador" (abre menu, não grava na hora)
+  ID_LIST_LINKS* = 269
+  ID_MESSAGE_BUTTON_BASE* = 270   # buttons of the focused message: 270 + position in BUTTON_ACTIONS
   TIMER_SEARCH_ID* = 2     # espera 0,6 s sem digitar para pesquisar dentro das mensagens
   TIMER_OWN_PRESENCE_ID* = 7701   # de tempos em tempos: avisa os outros que estou digitando ou gravando
   TIMER_TYPING_ID* = 7     # "digitando" que não recebeu o aviso de parou: some sozinho
@@ -62,6 +64,8 @@ var
   hwndBtnPlay*, hwndBtnEmojis*, hwndBtnAttach*, hwndBtnSend*, hwndBtnRecord*: HWND
   hwndBtnPcAudio*: HWND   ## menu: todo o sistema ou aplicativos escolhidos
   hwndBtnMoreOptions*, hwndBtnDiscard*, hwndBtnCall*: HWND
+  hwndLinkList*: HWND   ## addresses of the focused message; only visible when it has some
+  messageButtonWindows*: seq[HWND]   ## one for each item of BUTTON_ACTIONS; only those of the focused message are visible
   hwndAdminsOnlyNotice*: HWND   ## no lugar do campo de escrever, quando só admins enviam (somente leitura, focável)
   hwndLblSearch*, hwndEditSearch*, hwndTabs*: HWND
   hwndFilterGroup*: HWND   ## quadro "Filtros" em volta dos botões de opção

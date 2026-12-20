@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, winutil, wppapi, audio, message_tools, sounds, status_reply, media_player, web_video, i18n
-import chat_windows, media_state, message_rows, open_chat_state
+import chat_windows, media_state, message_buttons, message_rows, open_chat_state
 from config import nil
 
 proc announcePlayback*(paused: bool) =
@@ -39,6 +39,8 @@ proc playButtonLabel(t: string) =
     setWinText(hwndBtnPlay, t)
 
 proc refreshPlayButton*() =
+  ## Runs whenever the focused message changes, so the buttons of the message follow it too.
+  refreshMessageButtons()
   atualizarBotaoReprodStatus()
   if voiceState == 2:
     discard EnableWindow(hwndBtnPlay, TRUE)

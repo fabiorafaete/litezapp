@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, wppapi, audio, message_tools, attachments, call_screen_window, i18n, shortcut_rules
-import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
+import message_buttons, chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
   chat_options, chat_tab_info, chat_windows, contact_info, key_press, media_state, mention_picker,
   mention_state, message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording,
   message_typing, voice_playback, voice_recording
@@ -193,7 +193,8 @@ proc handleFocusComposer*(key: KeyPress): KeyOutcome =
   ## Outside the text fields: goes to the message field.
   if openChatId.len > 0 and key.asks(saFocusField) and
      (key.focus == hwndMessageList or key.focus == hwndBtnInfo or key.focus == hwndBtnMoreOptions or key.focus == hwndBtnCall or key.focus == hwndBtnPlay or
-      key.focus == hwndBtnEmojis or key.focus == hwndBtnAttach or key.focus == hwndBtnSend or key.focus == hwndBtnRecord):
+      key.focus == hwndBtnEmojis or key.focus == hwndBtnAttach or key.focus == hwndBtnSend or key.focus == hwndBtnRecord or
+      key.focus == hwndLinkList or key.focus in messageButtonWindows):
     focusComposer()
     return keyHandled
   keyNotMine
@@ -214,13 +215,16 @@ proc handleActivate*(key: KeyPress): KeyOutcome =
     if key.focus == hwndChatList and key.activates:
       if not key.repeated: openSelectedChat()
       return keyHandled
+    if key.focus == hwndLinkList and not key.ctrl and not key.alt:
+      if not key.repeated: openSelectedLink(askAlways = key.shift)   # Shift+Enter asks even with "don't ask again"
+      return keyHandled
     if key.focus == hwndEditMessage:
       if key.wParam == VK_RETURN:
         if (GetKeyState(VK_SHIFT) and 0x8000) != 0: return keyPassThrough
         sendText()
         return keyHandled
     # Bar buttons and attachments work with both Enter and Space.
-    for b in @[hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnDiscard] & ctlRemover:
+    for b in @[hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnDiscard] & ctlRemover & messageButtonWindows:
       if key.focus == b:
         if not key.repeated:
           discard SendMessageW(key.focus, BM_CLICK, 0, 0)

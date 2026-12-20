@@ -2,9 +2,9 @@
 
 import winim/lean
 import accessibility, winutil, wppapi, message_tools, attachments, i18n
-import chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
+import message_buttons, chat_header, chat_layout, chat_list_menu, chat_list_open, chat_options, chat_search, chat_tabs,
   chat_windows, contact_info, group_creation, link_video_player, media_playback, mention_picker, mention_state,
-  message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording, pinned_messages,
+  message_actions, message_composer, message_menu, message_popup, message_rows, open_chat_state, pc_audio_recording, pinned_messages,
   message_typing, question_dialog, voice_playback, voice_recording
 
 proc askToDisconnect*() =
@@ -63,6 +63,10 @@ proc handleChatCommand*(id, code: int): bool =
         (if fila.len == 0: t("Fila vazia.", "Queue empty.", "Cola vacía.") else: $fila.len & t(" na fila.", " in the queue.", " en la cola.")))
     return true
 
+  if id == ID_LIST_LINKS:
+    if code == LBN_DBLCLK: openSelectedLink()
+    elif code == LBN_SELCHANGE and not leitorDeTelaAtivo(): falar(selectedLink())
+    return true
   if code == LBN_DBLCLK and id == ID_LIST_PINNED:
     goToSelectedPinned()
     return true
@@ -109,6 +113,10 @@ proc handleChatCommand*(id, code: int): bool =
     if not leitorDeTelaAtivo():
       let idx = SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int
       if idx >= 0: falar(listaTexto(hwndMessageList, idx))
+    return true
+
+  if id in ID_MESSAGE_BUTTON_BASE ..< ID_MESSAGE_BUTTON_BASE + BUTTON_ACTIONS.len:
+    if code == BN_CLICKED: pressMessageButton(BUTTON_ACTIONS[id - ID_MESSAGE_BUTTON_BASE])
     return true
 
   case id

@@ -7,6 +7,8 @@ import chat_access, chat_header, chat_layout, chat_list_open, chat_list_state, c
   community_groups_list, group_state, mention_picker, mention_state, message_history, message_rows,
   open_chat_state
 from app_data import alternarReacaoMsg
+from media_storage import runsWhenOpened
+from question_dialog import askQuestion
 
 proc onCommunity(payload: string) =
   ## Resposta do CMD_COMUNIDADE (chega pelo EV_FIXADAS com o prefixo "COM").
@@ -196,6 +198,25 @@ proc viewMedia*(m: MsgUi) =
   if not isPicture(m) or m.id.len == 0: return
   falar(t("Preparando a prévia da mídia.", "Preparing the media preview.", "Preparando la vista previa del archivo."), false)
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & "\x02PREVIEW\x02")
+
+proc openDocument*(m: MsgUi) =
+  ## Any type opens. A program, a script or a shortcut only after a warning.
+  if m.id.len == 0: return
+  let name = nomeSugeridoMidia(m.id)
+  let isProgram = runsWhenOpened(name)
+  if isProgram and not askQuestion(hwndChatParent, t("Abrir arquivo", "Open file", "Abrir archivo"),
+      t("Este arquivo pode executar um programa no seu computador. Abrir mesmo assim?",
+        "This file can run a program on your computer. Open it anyway?",
+        "Este archivo puede ejecutar un programa en tu equipo. ¿Abrirlo de todos modos?"),
+      t("Arquivo: ", "File: ", "Archivo: ") & name & "\n" &
+      t("Um programa pode instalar vírus ou roubar os seus dados.\nAbra só se você esperava este arquivo e confia em quem enviou. A conta de um amigo também pode ter sido invadida.",
+        "A program can install a virus or steal your data.\nOpen it only if you expected this file and trust who sent it. The account of a friend may also have been hacked.",
+        "Un programa puede instalar un virus o robar tus datos.\nÁbrelo solo si esperabas este archivo y confías en quien lo envió. La cuenta de un amigo también puede haber sido hackeada."),
+      t("Abrir mesmo assim", "Open anyway", "Abrir de todos modos"), t("Cancelar", "Cancel", "Cancelar")):
+    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
+    return
+  falar(t("Abrindo documento.", "Opening document.", "Abriendo documento."), false)
+  enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & (if isProgram: "\x02OPENPROGRAM\x02" else: "\x02OPEN\x02"))
 
 proc refreshReactionInList(msgId, reacoesNovas: string, anunciarLista: bool = false) =
   for m in loadedMessages.mitems:

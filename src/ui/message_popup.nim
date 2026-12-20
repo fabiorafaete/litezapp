@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amApagar, amTentarNovamente
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -95,12 +95,32 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   if unica and podeEditar(m): result.add amEditar                                          # 12
   if unica and not ehApagada(m) and isVisualKind(kindOf(m)):
     result.add amVisualizar                                                               # 13
+  if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and kindOf(m) == "document":
+    result.add amOpenDocument
   if unica and m.chave.len == 0 and m.id.len > 0 and not ehApagada(m) and
      canHaveTranscript(m) and m.transcricao.strip().len == 0 and
      not m.transcrevendo and not transcricaoEmAndamento(m.id) and transcricaoDisponivel():
     result.add amTranscrever
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
   result.add amApagar                                                                      # 16
+
+const CHANNEL_ACTIONS = {amCopiar, amLerTexto, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
+
+const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amVisualizar,
+                         amOpenDocument, amSalvar, amTranscrever]
+  ## What has a button of its own after the messages, in the order of Tab. Links have a list, and the rest is in the menu.
+
+proc messageLinks*(m: MsgUi): seq[string] =
+  ## The addresses of the focused message, each one once.
+  if amAbrirLink notin acoesDisponiveis(@[m], false, false): return
+  for link in extrairLinks(m.texto):
+    if link.url notin result: result.add link.url
+
+proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false): seq[AcaoMsg] =
+  ## The buttons of the focused message: what can be opened or saved in it, with the rules of the menu.
+  let available = acoesDisponiveis(@[m], group, contactSaved)
+  for a in BUTTON_ACTIONS:
+    if a in available and (not channel or a in CHANNEL_ACTIONS): result.add a
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
@@ -127,11 +147,18 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amFavoritar: (if favorita: t("Desfavoritar", "Unfavorite", "Quitar de favoritos") else: t("Favoritar", "Favorite", "Marcar como favorito"))
   of amEditar: t("Editar", "Edit", "Editar") & menuKeys(saEditMessage)
   of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
+  of amOpenDocument: t("Abrir documento", "Open document", "Abrir documento")
   of amTranscrever: t("Transcrever mídia", "Transcribe media", "Transcribir archivo") & menuKeys(saTranscribe)
-  of amSalvar: t("Salvar", "Save", "Guardar")
+  of amSalvar: t("Salvar como", "Save as", "Guardar como")
   of amApagar: t("Apagar", "Delete", "Eliminar") & menuKeys(saDeleteMessage)
   of amTentarNovamente: t("Tentar novamente", "Retry", "Reintentar")
   of amNenhuma: ""
+
+proc buttonLabel*(a: AcaoMsg, m: MsgUi): string =
+  ## The name in the menu, without the shortcut: it belongs to the list, not to the button.
+  result = rotulo(a, @[m], fixada = false, favorita = false)
+  let tab = result.find('\t')
+  if tab >= 0: result.setLen(tab)
 
 # ---------------------------------------------------------------------------------------------
 # Popup (Tab/Shift+Tab andam como as setas, como no diálogo do WhatsApp)
@@ -216,7 +243,7 @@ proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var stri
   if soAcoesDeCanal:
     var so: seq[AcaoMsg]
     for a in acoes:
-      if a in [amCopiar, amLerTexto, amAbrirLink, amConfirmarLinks, amReagir]: so.add a
+      if a in CHANNEL_ACTIONS: so.add a
     acoes = so
   if acoes.len == 0: return amNenhuma
   let fixada = alvos.len == 1 and estaFixada(alvos[0].id)

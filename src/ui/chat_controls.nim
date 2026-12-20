@@ -3,11 +3,13 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, message_tools, attachments, chat_list, i18n
-import chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
+import message_buttons, chat_access, chat_tab_info, chat_windows, group_state, open_chat_state
 
 proc chatScreenControls*(): seq[HWND] =
   result = @[hwndBtnListOptions, hwndLblSearch, hwndEditSearch, hwndTabs, hwndFilterGroup, hwndRadAll, hwndRadUnread, hwndRadGroups, hwndRadCommunities, hwndBtnNewStatus, hwndBtnCreateLink, hwndChatHeader, hwndChatList, hwndBtnInfo, hwndLblPinned, hwndPinnedList, hwndLblCommunity, hwndCommunityList, hwndLblHistory, hwndMessageList,
              hwndMentionList, hwndAdminsOnlyNotice, hwndLblMessage, hwndEditMessage, hwndBtnPlay, hwndBtnEmojis, hwndBtnAttach, hwndBtnSend, hwndBtnRecord, hwndBtnPcAudio, hwndBtnMoreOptions, hwndBtnDiscard]
+  result.add hwndLinkList
+  result.add messageButtonWindows
   result.add ctlItens
   result.add ctlRemover
 
@@ -43,6 +45,7 @@ proc messagePanelControls*(): seq[HWND] =
     result.add hwndCommunityList
   result.add hwndLblHistory
   result.add hwndMessageList
+  result.add visibleMessageButtons()
   if isReadOnlyChat():
     result.add hwndAdminsOnlyNotice
   else:

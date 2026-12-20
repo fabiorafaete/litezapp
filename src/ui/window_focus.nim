@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, winutil, background, transcription_choices, i18n, chat_controls, chat_layout, chat_tab_info,
   chat_windows, message_rows
-import main_screens, main_window_state
+import message_buttons, main_screens, main_window_state
 from status_controls import statusJanelaAberta
 
 proc focusDescription(h: HWND): string =
@@ -16,6 +16,7 @@ proc focusDescription(h: HWND): string =
     if idx >= 0: listaTexto(hwndMessageList, idx)
     else: t("Histórico de mensagens", "Message history", "Historial de mensajes")
   elif h == hwndPinnedList: pinnedDescription()
+  elif h == hwndLinkList: t("Links da mensagem", "Links in the message", "Enlaces del mensaje") & ". " & selectedLink()
   elif h == hwndEditMessage: messageFieldLabel()
   elif h == hwndEditSearch: currentSearchLabel()
   elif h == hwndTabs: currentTabName()

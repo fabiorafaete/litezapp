@@ -40,20 +40,54 @@ proc removePartialDownloads*(folder = pastaMidia()) =
     try: removeFile(path)
     except OSError: discard
 
+proc nomeArquivoSeguro*(msgId: string): string =
+  ## Mesma regra que o audio.nim sempre usou, para os nomes continuarem batendo.
+  for c in msgId:
+    result.add(if c in {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}: c else: '_')
+  if result.len > 120: result = result[^120 .. ^1]
+
+const PROGRAM_FILES = [".exe", ".com", ".scr", ".pif", ".cpl", ".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appxbundle",
+  ".appinstaller", ".application", ".appref-ms", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".ps1xml", ".vbs", ".vbe", ".vb",
+  ".js", ".jse", ".ws", ".wsf", ".wsh", ".wsc", ".sct", ".hta", ".jar", ".jnlp", ".reg", ".inf", ".lnk", ".url", ".scf", ".dll",
+  ".sys", ".ocx", ".gadget", ".msc", ".chm", ".hlp", ".iso", ".img", ".vhd", ".vhdx", ".settingcontent-ms", ".library-ms",
+  ".search-ms", ".website", ".diagcab", ".theme", ".themepack", ".py", ".pyw", ".pyz", ".rdp", ".xll", ".iqy", ".slk", ".wll"]
+  ## They run something as soon as they open.
+
+proc runsWhenOpened*(name: string): bool =
+  ## Windows ignores spaces and dots at the end of a name. A file without an extension asks what to open it with.
+  splitFile(name.strip(leading = false, chars = {' ', '.'})).ext.toLowerAscii().strip() in PROGRAM_FILES
+
+proc openedFolder*(): string = pastaMidia() / "opened"   ## copies of documents, with their real names
+
+proc clearOpened*() =
+  ## What is still open in another program stays for the next time.
+  try:
+    for path in walkDirRec(openedFolder()): discard tryRemoveFile(path)
+    removeDir(openedFolder())
+  except OSError: discard
+
+proc copyToOpen*(source, id, name: string): string =
+  ## The file kept here has a code as its name; the program that opens it must show the real one. The copy is read-only,
+  ## so nobody loses what they write in it, and Windows knows that it came from the internet.
+  let folder = openedFolder() / nomeArquivoSeguro(id)
+  result = folder / name
+  if fileExists(result) and getFileSize(result) == getFileSize(source): return
+  createDir(folder)
+  discard tryRemoveFile(result)
+  copyFile(source, result)
+  try: writeFile(result & ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n")
+  except IOError: discard                    # a disk that is not NTFS has no such mark
+  setFilePermissions(result, {fpUserRead, fpGroupRead, fpOthersRead})
+
 proc apagarMidiaBaixada*() =
   ## Apaga os arquivos de todas as pastas; as pastas ficam (pastaCategoria as recria se faltar).
+  clearOpened()
   for c in CategoriaMidia:
     try:
       for arquivo in walkFiles(pastaCategoria(c) / "*"):
         try: removeFile(arquivo)
         except OSError: discard
     except OSError: discard
-
-proc nomeArquivoSeguro*(msgId: string): string =
-  ## Mesma regra que o audio.nim sempre usou, para os nomes continuarem batendo.
-  for c in msgId:
-    result.add(if c in {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}: c else: '_')
-  if result.len > 120: result = result[^120 .. ^1]
 
 proc cachedAudio*(msgId: string): string =
   ## File of a voice message or audio already on this computer ("" = none). Both folders: old versions kept the audio

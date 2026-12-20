@@ -23,7 +23,10 @@ proc extensaoParaSalvar(mime, nomeOriginal: string): string =
       return extN
   "bin"
 
-const MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
+const
+  MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
+  OPEN_DOCUMENT_MODE = "\x02OPEN\x02"
+  OPEN_PROGRAM_MODE = "\x02OPENPROGRAM\x02"   ## the person read the warning and wants to open it
 
 proc openMedia(path: string) =
   enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "response": {"path": path}}))
@@ -49,6 +52,28 @@ proc cmdVisualizarMidia(e: var Estado, msgId: string) =
       enviarEvento(EV_ERRO, t("A prévia está disponível para fotos e vídeos.", "Preview is available for photos and videos.", "La vista previa está disponible para fotos y videos."))
     else: openMedia(caminhoAbsoluto(path)))
 
+proc openDocument(msgId, path: string, warned: bool) =
+  let name = mediaFileName(msgId, canRead = true)
+  if not warned and runsWhenOpened(name):      # the window asks before; here only if it could not read the name
+    enviarEvento(EV_ERRO, t("Este arquivo é um programa ou atalho e não foi aberto. Tente de novo em instantes.",
+                            "This file is a program or a shortcut and was not opened. Try again in a moment.",
+                            "Este archivo es un programa o un acceso directo y no se abrió. Inténtalo de nuevo en unos instantes."))
+    return
+  try: enviarEvento(EV_MIDIA_ABERTA, $(%* {"status": "success", "document": true, "response": {"path": copyToOpen(path, msgId, name)}}))
+  except Exception:
+    registrarExcecao("Could not prepare the document to open it")
+    enviarEvento(EV_ERRO, t("Não foi possível abrir o documento.", "Couldn't open the document.", "No se pudo abrir el documento."))
+
+proc cmdOpenDocument(e: var Estado, msgId: string, warned: bool) =
+  let local = arquivoLocalDaMidia(msgId)
+  if local.len > 0:
+    openDocument(msgId, local, warned)
+    return
+  downloadToCache(e, msgId, tlFileDownload, true, proc (e: var Estado, path, mime, error: string) {.closure, gcsafe.} =
+    if path.len > 0: openDocument(msgId, caminhoAbsoluto(path), warned)
+    else: enviarEvento(EV_ERRO, (if error.len > 0: error else: t("Não foi possível baixar o documento.",
+                                                                 "Couldn't download the document.", "No se pudo descargar el documento."))))
+
 proc saveFailed(folder: string) =
   enviarEvento(EV_ERRO, t("Não foi possível salvar o arquivo na pasta ", "Couldn't save the file in the folder ",
                           "No se pudo guardar el archivo en la carpeta ") & nomeDaPasta(folder) & ".")
@@ -72,6 +97,7 @@ proc notePartialSave(path: string, running: bool) =
 proc removePartialFiles() =
   ## When the program starts: what was being downloaded when it was closed by force.
   removePartialDownloads()
+  clearOpened()
   try:
     let saved = metaLer(PARTIAL_SAVES)
     if saved.len == 0: return
@@ -92,6 +118,9 @@ proc cmdSalvarMidia(e: var Estado, payload: string) =
   let pedida = if f.len > 1: f[1].strip() else: ""
   if pedida == MODO_PREVIA_MIDIA:
     cmdVisualizarMidia(e, msgId)
+    return
+  if pedida in [OPEN_DOCUMENT_MODE, OPEN_PROGRAM_MODE]:
+    cmdOpenDocument(e, msgId, warned = pedida == OPEN_PROGRAM_MODE)
     return
 
   var destino = pedida

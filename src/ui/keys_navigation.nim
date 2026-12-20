@@ -5,7 +5,7 @@ import std/strutils
 import accessibility, winutil, wppapi, attachments, status_data, status_sync, chat_list, calls_tab,
   call_log, whatsapp_link_dialog, i18n, shortcut_rules
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view, chat_selection,
-  chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press, message_history, message_rows,
+  chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press, message_buttons, message_history, message_rows,
   open_chat_state, pinned_messages, voice_playback
 
 proc handleTabSwitch*(key: KeyPress): KeyOutcome =
@@ -178,12 +178,14 @@ proc handleListShortcuts*(key: KeyPress): KeyOutcome =
     return keyHandled
   keyNotMine
 
-proc conversationTabOrder(): seq[HWND] =
+proc conversationTabOrder*(): seq[HWND] =
   ## Every Tab stop of the open conversation, from the top to the attachments.
   result = @[hwndBtnMoreOptions, hwndBtnCall, hwndBtnInfo]
   if pinnedVisible(): result.add hwndPinnedList
   if communityNotices: result.add hwndCommunityList
   result.add hwndMessageList
+  refreshMessageButtons()
+  result.add visibleMessageButtons()
   if openChatId.endsWith("@newsletter"): return   # channels are read-only: nothing below the messages
   if isReadOnlyChat():
     result.add hwndAdminsOnlyNotice

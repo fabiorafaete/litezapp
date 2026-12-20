@@ -1,7 +1,7 @@
 ## Creates the controls of the chat screen.
 
 import winim/lean
-import winutil, wppapi, audio, message_popup, call_screen_window, contact_rules, group_rules, saved_contacts, create_call_link,
+import winutil, wppapi, audio, message_popup, message_tools, call_screen_window, contact_rules, group_rules, saved_contacts, create_call_link,
   i18n
 import chat_access, chat_controls, chat_tab_info, chat_tabs, chat_windows, message_rows, whatsapp_links_screen
 
@@ -90,6 +90,13 @@ proc createChatControls*(pai: HWND, hInst: HINSTANCE, hFont: HFONT) =
     WS_CHILD or WS_CLIPSIBLINGS or WS_CLIPCHILDREN or SS_BLACKRECT, 0, 0, 0, 0, pai, 0, hInst, nil)
   discard SetWindowLongPtrW(hwndMessageList, GWL_STYLE,
     GetWindowLongPtrW(hwndMessageList, GWL_STYLE) or WS_CLIPSIBLINGS.LONG_PTR)
+  hwndLinkList = lista(ID_LIST_LINKS)
+  definirNomeAcessivel(hwndLinkList, t("Links da mensagem", "Links in the message", "Enlaces del mensaje"))
+  discard EnableWindow(hwndLinkList, FALSE)
+  for i, action in BUTTON_ACTIONS:     # hidden and disabled until a message has them
+    let button = btn(buttonLabel(action, MsgUi()), ID_MESSAGE_BUTTON_BASE + i)
+    discard EnableWindow(button, FALSE)
+    messageButtonWindows.add button
   hwndMentionList = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", "",
     WS_CHILD or WS_BORDER or WS_VSCROLL or LBS_NOINTEGRALHEIGHT or LBS_NOTIFY,
     0, 0, 0, 0, pai, cast[HMENU](ID_LIST_MENTIONS), GetModuleHandleW(nil), nil)
