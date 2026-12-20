@@ -56,6 +56,8 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - In `src/core`, the prefix tells the area: `pb_` protobuf, `db_` local database, `neonize_` DLL bridge, `call_` calls,
   `video_` link videos, `wpp_` connection. `protobuf_mini`, `database`, `neonize_ffi`, `calls`, `player_rules` and
   `mentions` only gather their modules. Add code to the module of the subject, not to them.
+- In `src/ui`, the chat screen is split by subject. `*_state` and `chat_windows` hold shared data and import no screen.
+  Lower modules never import higher ones: `chatview` and `main_window` sit at the top and fill the hooks.
 - Keep state in the module that owns it. Expose procs instead of exporting variables when possible.
 - Put decisions that do not need a window in a rules module, with tests.
 - Split long procs by responsibility when you work on them.

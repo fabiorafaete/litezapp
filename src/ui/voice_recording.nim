@@ -3,7 +3,7 @@
 import winim/lean
 import std/os
 import accessibility, wppapi, audio, sounds, i18n
-import chat_controls, chat_layout, chat_windows, media_state, open_chat_state, typing_state, voice_playback
+import chat_controls, chat_layout, chat_windows, media_state, open_chat_state, message_typing, voice_playback
 
 proc playVoicePreview*() =
   if voiceFile.len == 0: return

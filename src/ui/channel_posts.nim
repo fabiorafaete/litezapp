@@ -5,7 +5,7 @@ import std/[strutils, tables]
 import accessibility, wppapi, audio, message_tools, group_rules, i18n
 import channel_screen, channels_tab, chat_header, chat_layout, chat_windows, community_groups_list,
   group_state, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,
-  typing_state, voice_playback, voice_recording
+  message_typing, voice_playback, voice_recording
 from std/algorithm import sort
 
 var firstChannelLoad = false

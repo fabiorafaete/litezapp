@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import accessibility, winutil, wppapi, background, sounds, config, i18n
+import accessibility, winutil, wppapi, background, sounds, config, progress_rules, i18n
 import main_screens, main_window_state
 
 proc stopWindowStage*() =
@@ -11,23 +11,6 @@ proc stopWindowStage*() =
   if windowStage == ejNormal: return
   windowStage = ejNormal
   setWinText(hwndMain, "LiteZapp")
-
-proc progressMilestone(pct: int): int =
-  ## Marcos dinâmicos para sincronização (Evita encher o buffer do leitor de tela)
-  ## Fala 1, 2, 3, 4, 5, 10, 15, 20, 30, 40...
-  if pct >= 20: (pct div 10) * 10
-  elif pct >= 5: (pct div 5) * 5
-  else: pct
-
-proc passedMilestone(pct: int, ultimoMarco, ultimoPct: var int): bool =
-  ## true quando `pct` chegou a um marco novo que vale a pena falar. Se a porcentagem voltou atrás
-  ## (começou outra sincronização), recomeça a contar. Serve à sincronização inicial e à em segundo plano.
-  if pct < ultimoPct: ultimoMarco = 0
-  ultimoPct = pct
-  let m = progressMilestone(pct)
-  if m <= ultimoMarco: return false
-  ultimoMarco = m
-  true
 
 proc isWindowActive*(): bool =
   ## O LiteZapp (ou uma caixa de diálogo dele) está em primeiro plano? O progresso de sincronização

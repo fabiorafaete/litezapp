@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, winutil, audio, message_popup, i18n
-import chat_access, chat_layout, chat_windows, open_chat_state, typing_state
+import chat_access, chat_layout, chat_windows, open_chat_state, message_typing
 
 const
   ID_MENU_AUDIO_SYSTEM = 9101
