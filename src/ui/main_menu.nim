@@ -1,7 +1,7 @@
 ## Barra de menus nativa (tecla Alt) da janela principal do LiteZapp:
 ##   &Menu:           Nova conversa (Ctrl+N), Contas (account_menu.nim), Desconectar deste dispositivo, Fechar (Alt+F4)
 ##   &Configurações:  Configurações do aplicativo (Ctrl+,)
-##   A&juda:          Atalhos (F1), Histórico de mudanças, Pasta de logs, Verificar atualizações
+##   A&juda:          Manual, Atalhos (F1), Histórico de mudanças, Pasta de logs, Verificar atualizações
 import winim/lean
 import winim/inc/shellapi
 import accessibility, app_log, winutil
@@ -18,6 +18,7 @@ const
   ID_MENU_ATALHOS*                = 9007
   ID_MENU_HISTORY                 = 9008
   ID_MENU_LOGS                    = 9009
+  ID_MENU_MANUAL                  = 9010
   ACCOUNTS_POSITION               = 1      ## inside Menu: on the bar, no letter is free in the chat screen
 
 var
@@ -52,6 +53,8 @@ proc aplicarTextosMenu() =
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_HISTORY), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_HISTORY), w8[0].addr)
   var w9 = textoMenu(t("Abrir a &pasta de logs", "Open the &log folder", "Abrir la carpeta de &registros"))
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_LOGS), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_LOGS), w9[0].addr)
+  var w10 = textoMenu(t("&Manual", "&Manual", "&Manual"))
+  discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_MANUAL), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_MANUAL), w10[0].addr)
   var m0 = textoMenu(t("&Menu", "&Menu", "&Menú"))
   var m1 = textoMenu(t("&Configurações", "&Settings", "&Ajustes"))
   var m2 = textoMenu(t("A&juda", "&Help", "A&yuda"))
@@ -77,6 +80,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), t("&Configurações", "&Settings", "&Ajustes"))
 
   hSubAjuda = CreatePopupMenu()
+  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_MANUAL), t("&Manual", "&Manual", "&Manual"))
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), t("&Atalhos", "&Shortcuts", "&Atajos") & menuKeys(saHelp))
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_HISTORY), t("&Histórico de mudanças", "Change &history", "&Historial de cambios"))
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_LOGS), t("Abrir a &pasta de logs", "Open the &log folder", "Abrir la carpeta de &registros"))
@@ -111,6 +115,9 @@ proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT = 0): bool =
     return true
   if id == ID_MENU_ATALHOS:
     mostrarAjudaAtalhos(hwnd)
+    return true
+  if id == ID_MENU_MANUAL:
+    showManual(hwnd)
     return true
   if id == ID_MENU_HISTORY:
     showHistory(hwnd)

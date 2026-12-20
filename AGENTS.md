@@ -46,6 +46,8 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - A change that the user notices goes into `docs/changelog/unreleased.md`, `.en.md` and `.es.md`, in the same commit.
 - Say what the person can do now, not how the code does it. The three files must have the same topics and items.
 - Do not list a correction of something that was never published. See `docs/updates.md`.
+- The manual is `docs/manual.md`, `.en.md` and `.es.md`. When a feature, a limit or the name of a button that it mentions
+  changes, change the three in the same commit. `##` is a section and `###` is a topic. Do not use tables.
 
 ## 4. Code language: English, migrated gradually
 

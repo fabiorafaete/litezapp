@@ -139,7 +139,10 @@ proc shortcutHelp*(all: Shortcuts): string =
     all.commands([saAnswerCall, saEndCall, saAnywhereMicrophone, saAnywhereCamera, saShowWindow, saHideWindow, saAnywhereNewChat,
       saAnywhereSearch, saAnywhereSettings, saSayUnread, saPlayPause]))
 
-  result.add section(t("Personalização", "Customization", "Personalización"),
+  result.add section(t("Saber mais", "Learn more", "Saber más"),
+    line(t("Ajuda > Manual", "Help > Manual", "Ayuda > Manual"),
+      t("Ler o passo a passo de cada recurso", "Read how to use each feature, step by step",
+        "Leer el paso a paso de cada función")),
     line(t("Configurações > Atalhos", "Settings > Shortcuts", "Ajustes > Atajos"),
       t("Mudar, adicionar ou remover atalhos e criar atalhos globais", "Change, add or remove shortcuts and create global ones",
         "Cambiar, agregar o quitar atajos y crear atajos globales")))
