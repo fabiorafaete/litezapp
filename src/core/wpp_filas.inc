@@ -165,10 +165,6 @@ const
   EV_CODIGO_TRANCADAS* = 66 ## UserPassword do código secreto das trancadas, em hexadecimal (vazio = sem código)
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
-  SEP_REG*   = '\x1e'
-  SEP_CAMPO* = '\x1f'
-  SEP_GRUPO* = '\x1d'
-
   HIST_MAX_PASSADAS     = 1      ## em segundo plano só as últimas 100 de cada conversa; mais antigas só quando o usuário sobe no topo
   MAX_MSGS_CHAT         = 20000
   MAX_CONVERSAS         = 5000

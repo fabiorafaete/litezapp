@@ -6,11 +6,10 @@ import convmenu, convregras, emojiview, mencoes, transcricao, contatos, novaconv
 import dadoscontato, dadosgrupo, gruporegras, grupoacoes, metaiaregras, novogrupo, comunidaderegras, telacomunidade
 import enquete, agendar
 import status_data, status_host, status_webvideo, status_reply, status_player, status_sync, status_window
-import linkswhatsapp
+import linkswhatsapp, chat_list, calls_tab, locked_chats
+export setSecretCode
 from linkregras import contarLinks, rotuloLinks, rotuloLinksDoTexto, definirConfirmarAbertura, abrirArquivoMidia, extrairLinks
 import mediaplayer, midiaregras, regras_player, videoweb, titulosvideo
-from cripto import conferirSenhaUsuario
-from protobuf_mini import decodificarSenhaUsuario
 from config import nil
 from std/times import epochTime, now, DateTime
 from std/algorithm import sort
@@ -59,25 +58,8 @@ const
   TABM_LER_SEL       = 0x130B   # TCM_GETCURSEL
   TABM_DEF_SEL       = 0x130C   # TCM_SETCURSEL
   TABN_MUDOU         = -551'i32 # TCN_SELCHANGE
-  TAB_CHATS = 0
-  TAB_ARCHIVED = 1
-  TAB_STATUS = 2
-  TAB_COMMUNITIES = 3
-  TAB_CALLS = 4
-  TAB_CHANNELS = 5
-  TAB_TOTAL = 6
-  FILTER_TOTAL = 3
-  FILTER_ALL = 0
-  FILTER_UNREAD = 1
-  FILTER_GROUPS = 2
   WM_ANUNCIO_LISTA* = WM_APP + 81   ## um só anúncio da contagem, depois que o filtro assentou
   WM_CARGA_HISTORICO* = WM_APP + 82 ## histórico local da conversa recém-aberta, fora do foco inicial
-  ROW_NO_CHAT = -1            # em chatVisiveis: linha da guia Ligações (quem é está em listaConvIds)
-  ROW_LOCKED_ENTRY = -2               # em chatVisiveis: "Conversas trancadas, N" (Enter entra nelas)
-  ROW_LOCKED_EXIT = -3          # em chatVisiveis: "Voltar para as conversas" (dentro das trancadas)
-  ID_LOCKED_ENTRY = "__trancadas__"
-  ID_LOCKED_EXIT = "__sair_trancadas__"
-  CALL_ROW_PREFIX = "__ligacao__:"
 
 type
   ItemAba = object   # TCITEMW
@@ -125,13 +107,11 @@ var
   mapaLidFoneUi = initTable[string, string]()
   contatosSalvosLista: seq[ItemContatoUi]
   mapaNomesChatAberto = initTable[string, string]()
-  chatComTipo, chatComPai, chatComNome: seq[string]   ## por conversa: "C" avisos / "S" subgrupo / ""; id e nome da comunidade
   comAvisos = false                 ## a conversa aberta é o grupo de avisos de uma comunidade
   alvoOrigemChat = ""              ## responder em particular: o grupo da mensagem citada
   chatSoAdmin = false               ## só administrador envia aqui (avisos, ou subgrupo da comunidade com announce)
   comNomeAberta = ""                ## nome da comunidade da conversa aberta
   comMapa: seq[int]                 ## por linha da lista de grupos: -1 avisos, -2 título de seção, >= 0 índice em comIds
-  chatComAnn: seq[string]           ## por conversa: "1" = só administradores enviam
   comAdmin = ""                     ## "" ainda não sei, "1" sou administrador, "0" não sou, "?" o servidor não soube dizer
   comPaiAberta = ""                 ## id da comunidade aberta
   comIds, comNomes: seq[string]     ## grupos da comunidade (sem os avisos), na ordem da lista
@@ -159,28 +139,12 @@ var
   chatsPrimeiraCarga* = true
   cacheMostrado = false            ## a lista na tela veio do cache e ainda não foi trocada pela real
   msgPrimeiraCarga* = false
-  chatIds*, chatNomes*, chatLinhas*: seq[string]   ## TODAS as conversas (o encaminhar usa estas)
-  chatNaoLidas*: seq[int]
-  chatArq*: seq[bool]            ## conversa arquivada (mesma posição de chatIds)
-  chatSilAte*: seq[int64]        ## silenciada até: 0 = não, -1 = sempre, senão segundos Unix
-  chatFix*: seq[bool]            ## conversa fixada
-  chatGrupoFlags*: seq[string]   ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
-  chatProprio*: seq[bool]        ## conversa consigo mesmo (sem opções de chamada de voz/vídeo)
-  chatUltimaMsg: seq[string]     ## prévia da última mensagem (texto, ou rótulo de mídia tipo "Foto")
-  chatUltimaDeMim: seq[bool]     ## a última mensagem foi enviada por mim
-  chatUltimoAck: seq[int]        ## estado de entrega da última mensagem (só quando é minha)
-  chatUltimoAutor: seq[string]   ## em grupo, quem enviou a última mensagem (vazio se fui eu)
-  chatUltimoT: seq[int64]        ## horário (segundos Unix) da última mensagem
-  chatUltimaDuracao: seq[int]    ## duração em segundos da última mensagem (áudio/vídeo/voz); 0 se não for mídia com duração
-  chatTrancada: seq[bool]        ## conversa trancada: fora da lista, só em "Conversas trancadas"
+  chats*: seq[Chat]              ## every chat, in list order (the list shows part of them: chatVisiveis)
   modoTrancadas: bool            ## a guia Conversas mostra só as trancadas
-  codigoTrancadas: string        ## código secreto do WhatsApp (UserPassword em bytes); vazio = sem código
-  chatNomesNorm: seq[string]     ## nomes sem acento/minúsculos, para a pesquisa
-  chatTelefones: seq[string]     ## dígitos com DDI de chats 1:1 (inclui resolvidos de @lid)
   listaConvIds: seq[string]      ## o que está de fato na ListBox agora: permite atualizar sem esvaziá-la
   listaConvLinhas: seq[string]
-  chatVisiveis*: seq[int]        ## linha da lista -> posição em chatIds (depois de aba e pesquisa)
-                                 ## (>= chatIds.len: contato sem conversa achado na pesquisa, em buscaContatos)
+  chatVisiveis*: seq[int]        ## linha da lista -> posição em chats (depois de aba e pesquisa)
+                                 ## (>= chats.len: contato sem conversa achado na pesquisa, em buscaContatos)
   buscaContatos: seq[ItemContatoUi]   ## contatos sem conversa que casam com a pesquisa atual
   buscaIds: seq[string]          ## conversas achadas pelo conteúdo das mensagens
   buscaAnunciar = false
@@ -232,6 +196,14 @@ proc abaLigacoesAtiva*(): bool
 proc abrirConversaDaLigacao(id, nome: string) {.nimcall.}
 proc abrirLinkWhatsAppNaTela(url: string): bool {.nimcall.}
 proc naGuiaConversas*(): bool
+proc indiceGuia*(): int
+proc rotuloBuscaAtual*(): string
+proc textoContagemStatus(): string
+proc textoContagemConversas(): string
+proc aplicarFiltroConversas(manterId: string = "", irParaTopo = false)
+proc atualizarConversasComMeusContatos()
+proc entrarTrancadas()
+proc sairTrancadas()
 proc indiceFiltro*(): int
 proc ehConversaPropria*(id: string): bool
 proc buscarEmMapaPorId(mapa: Table[string, string], id: string): string
@@ -254,7 +226,12 @@ proc nomesFiltros*(): array[FILTER_TOTAL, string] =
 include "chatview_tela.inc"
 include "chatview_canais.inc"
 include "chatview_audio.inc"
+include "chatview_header.inc"
+include "chatview_opening.inc"
+include "chatview_compose.inc"
 include "chatview_conversas.inc"
+include "chatview_search.inc"
+include "chatview_tabs.inc"
 include "chatview_mensagens.inc"
 include "chatview_midia.inc"
 include "chatview_videoweb.inc"
@@ -336,8 +313,8 @@ chatScreen = ChatScreenHooks(
   font: proc (): HFONT {.nimcall.} = hFonteChat,
   isOwnChat: ehConversaPropria,
   chatTitle: proc (chatId: string): string {.nimcall.} =
-    let idx = chatIds.find(chatId)
-    if idx >= 0 and idx < chatNomes.len: chatNomes[idx] else: "",
+    let idx = chats.find(chatId)
+    if idx >= 0: chats[idx].name else: "",
   savedName: proc (chatId: string): string {.nimcall.} = buscarEmMapaPorId(mapaNomesSalvos, chatId),
   tabActive: abaStatusAtiva,
   selectTab: proc () {.nimcall.} =

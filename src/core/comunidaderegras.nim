@@ -4,8 +4,7 @@
 ## WhatsApp: a comunidade (nome, descrição, avisos), os grupos de que você participa, os grupos para
 ## participar e as opções (as de admin só para admin).
 import std/strutils
-from wppapi import SEP_GRUPO, SEP_REG, SEP_CAMPO
-import i18n
+import i18n, separators
 
 type
   EstadoGrupoCom* = enum

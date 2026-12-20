@@ -88,6 +88,11 @@ proc guardarCodigoTrancadas(e: var Estado, codigo: string) =
   except Exception: registrarExcecao("Erro ao gravar o código das conversas trancadas")
   enviarEvento(EV_CODIGO_TRANCADAS, hex)
 
+proc forgetLockedChats(e: var Estado) =
+  ## Another sign-in: the next list reads the locked chats and the code from the database again, and tells the screen.
+  e.trancCarregado = false
+  e.trancadas.clear()
+
 proc garantirTrancadas(e: var Estado) =
   if e.trancCarregado: return
   e.trancCarregado = true

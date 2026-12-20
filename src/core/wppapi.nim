@@ -13,8 +13,8 @@ import statusregras                         # regras dos Status (privacidade, fo
 from linkregras import extrairLinks
 import linkswhatsapp, convites
 from regras_player import InfoVideo, analisarVideo, limparTitulo
-import attachment_rules, message_kinds
-export registro
+import attachment_rules, message_kinds, separators
+export registro, separators
 
 
 # Partes do módulo, na ordem em que o código precisa delas (ver cada arquivo .inc).
@@ -61,6 +61,7 @@ proc cmdSair(e: var Estado) =
   e.convSil.clear()
   e.srvArquivadas.clear()
   e.srvSilencio.clear()
+  forgetLockedChats(e)
   e.convFix.clear()
   e.srvFixadas.clear()
   e.srvGrupo.clear()

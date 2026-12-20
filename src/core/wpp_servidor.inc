@@ -54,6 +54,7 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
 proc entrarConectado(e: var Estado) =
   e.esperaConnectedEv = true
   esquecerMemoriaChat()
+  forgetLockedChats(e)
   resetarSyncStatus()
   reiniciarEtapaMidia()
   ultimaRetomadaEm = epochTime()

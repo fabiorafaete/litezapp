@@ -4,6 +4,12 @@
 
 proc normalizarIdContato(id: string): string = normalizarJidContato(id)
 
+proc posicaoDaConversa(id: string): int =
+  ## Position in `chats`, by the id as it came or by its normalized form; -1 if it is not in the list.
+  if id.len == 0: return -1
+  result = chats.find(id)
+  if result < 0: result = chats.find(normalizarIdContato(id))
+
 proc ehConversaPropria*(id: string): bool =
   let norm = normalizarIdContato(id)
   if norm.len == 0 or ehGrupoId(norm): return false
@@ -12,30 +18,18 @@ proc ehConversaPropria*(id: string): bool =
     let i = norm.find('@')
     let u = if i > 0: norm[0 ..< i] else: norm
     if u.len > 0 and u in meusContatos: return true
-  let ix = chatIds.find(id)
-  if ix >= 0 and ix < chatProprio.len and chatProprio[ix]: return true
-  if norm != id:
-    let ixNorm = chatIds.find(norm)
-    if ixNorm >= 0 and ixNorm < chatProprio.len and chatProprio[ixNorm]: return true
-  false
+  let ix = posicaoDaConversa(id)
+  ix >= 0 and chats[ix].own
 
 proc conversaArquivada*(id: string): bool =
   ## true quando a conversa (individual ou grupo) está marcada como arquivada na lista atual.
-  if id.len == 0: return false
-  let ix = chatIds.find(id)
-  if ix >= 0 and ix < chatArq.len: return chatArq[ix]
-  let norm = normalizarIdContato(id)
-  if norm.len > 0 and norm != id:
-    let ixNorm = chatIds.find(norm)
-    if ixNorm >= 0 and ixNorm < chatArq.len: return chatArq[ixNorm]
-  false
+  let ix = posicaoDaConversa(id)
+  ix >= 0 and chats[ix].archived
 
 proc conversaTrancada*(id: string): bool =
   ## Mensagem nova de conversa trancada: o aviso não mostra quem nem o quê (como no WhatsApp).
-  if id.len == 0: return false
-  var ix = chatIds.find(id)
-  if ix < 0: ix = chatIds.find(normalizarIdContato(id))
-  ix >= 0 and ix < chatTrancada.len and chatTrancada[ix]
+  let ix = posicaoDaConversa(id)
+  ix >= 0 and chats[ix].locked
 
 proc semOpcaoLigacao(): bool =
   ## Sem "Chamada de voz/vídeo" no cabeçalho: avisos de comunidade, conversa consigo mesmo e robôs (Meta IA).
@@ -187,19 +181,19 @@ proc nomeDaConversaPorId(id: string): string =
   if id == chatAbertoId and chatAbertoNome.len > 0:
     if not pareceTelefone(chatAbertoNome): return chatAbertoNome
     fallback = chatAbertoNome
-  for i in 0 ..< chatIds.len:
-    if chatIds[i] == id and i < chatNomes.len and chatNomes[i].len > 0:
-      if not pareceTelefone(chatNomes[i]): return chatNomes[i]
-      if fallback.len == 0: fallback = chatNomes[i]
+  let ix = chats.find(id)
+  if ix >= 0 and chats[ix].name.len > 0:
+    if not pareceTelefone(chats[ix].name): return chats[ix].name
+    if fallback.len == 0: fallback = chats[ix].name
   if not ehGrupoId(id) and not id.endsWith("@lid"):
     let num = extrairNumeroJid(id)
     let alt = chaveBrAlternativa(num)
-    for i in 0 ..< chatIds.len:
-      if not ehGrupoId(chatIds[i]) and not chatIds[i].endsWith("@lid") and i < chatNomes.len:
-        let u = extrairNumeroJid(chatIds[i])
-        if u.len > 0 and (u == num or (alt.len > 0 and u == alt)) and chatNomes[i].len > 0:
-          if not pareceTelefone(chatNomes[i]): return chatNomes[i]
-          if fallback.len == 0: fallback = chatNomes[i]
+    for c in chats:
+      if c.isGroup or c.id.endsWith("@lid") or c.name.len == 0: continue
+      let u = extrairNumeroJid(c.id)
+      if u.len > 0 and (u == num or (alt.len > 0 and u == alt)):
+        if not pareceTelefone(c.name): return c.name
+        if fallback.len == 0: fallback = c.name
   let noMapa = buscarEmMapaPorId(mapaNomesContatosGlobal, id)
   if noMapa.len > 0 and not pareceTelefone(noMapa): return noMapa
   fallback
@@ -244,7 +238,6 @@ proc atualizarBotaoReproduzir*()
 proc preencherMsgs*(payload: string)
 proc redesenharMarcas(i: int = -1)
 proc linhaDaMsg(i: int): int
-proc atualizarConversasComMeusContatos()
 proc fecharSeletorMencoes*(anunciar: bool = false)
 
 proc rotuloHistorico(): string = t("Histórico de mensagens", "Message history", "Historial de mensajes")

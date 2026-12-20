@@ -655,7 +655,7 @@ proc irParaMaisRecente() =
 
 proc limparEstadoChat*() =
   liberarLeituraLocal()    # chamado no fim do logout (EV_DESCONECTADO): o banco novo já existe
-  ligacoesLidas = false
+  forgetCalls()
   msgIdAguardandoDownload = ""
   pararReproducao()
   pararMidiaChat()
@@ -698,19 +698,9 @@ proc limparEstadoChat*() =
   if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[TAB_CHATS])
   definirRotuloBusca(rotuloBuscaAtual())
   ultimoPayloadMsgs = ""
-  chatIds.setLen(0)
-  chatNomes.setLen(0)
-  chatLinhas.setLen(0)
-  chatNaoLidas.setLen(0)
-  chatProprio.setLen(0)
-  chatUltimaMsg.setLen(0)
-  chatUltimaDeMim.setLen(0)
-  chatUltimoAck.setLen(0)
-  chatUltimoAutor.setLen(0)
-  chatUltimoT.setLen(0)
-  chatUltimaDuracao.setLen(0)
-  chatNomesNorm.setLen(0)
-  chatTelefones.setLen(0)
+  chats.setLen(0)
+  modoTrancadas = false
+  setSecretCode("")              # the next account must not inherit this one's code
   chatVisiveis.setLen(0)
   listaConvIds.setLen(0)
   listaConvLinhas.setLen(0)
@@ -843,7 +833,7 @@ proc apagarAlvos() =
 
 proc encaminharAlvos() =
   let ms = alvosMsgs()
-  if ms.len > 0 and encaminharMsgs(hwndPai, hFonteChat, chatAbertoId, ms, chatIds, chatNomes):
+  if ms.len > 0 and encaminharMsgs(hwndPai, hFonteChat, chatAbertoId, ms, chats.mapIt(it.id), chats.mapIt(it.name)):
     limparSel()
     redesenharMarcas()
   discard SetFocus(hwndListMsg)

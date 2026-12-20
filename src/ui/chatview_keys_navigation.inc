@@ -87,7 +87,7 @@ proc handleChatList(key: KeyPress): KeyOutcome =
   if key.focus == hwndListConv and key.wParam == ord('C') and key.ctrl and not key.alt and not key.shift and abaLigacoesAtiva():
     let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
     var r: RegistroLigacao
-    if linha >= 0 and linha < listaConvIds.len and acharLigacao(listaConvIds[linha], r) and ehLink(r):
+    if linha >= 0 and linha < listaConvIds.len and findCall(listaConvIds[linha], r) and ehLink(r):
       if not key.repeated: copiarLink(hwndPai, r.link)
       return keyHandled
   # Up on the first row -> search (or the tab button). Holding the key stops at the top.

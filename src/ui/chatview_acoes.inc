@@ -16,11 +16,8 @@ proc pedirEntradaNaComunidade(grupo, nome, comunidade, avisos: string) =
 
 proc gruposParaComunidade(): seq[tuple[id, nome: string]] =
   ## Grupos que podem entrar numa comunidade: sou admin e ainda não estão em nenhuma.
-  for i in 0 ..< chatIds.len:
-    if not ehGrupoId(chatIds[i]) or i >= chatNomes.len: continue
-    let flags = if i < chatGrupoFlags.len: chatGrupoFlags[i] else: ""
-    let tipo = if i < chatComTipo.len: chatComTipo[i] else: ""
-    if podeEntrarNaComunidade(flags, tipo): result.add (id: chatIds[i], nome: chatNomes[i])
+  for c in chats:
+    if c.isGroup and podeEntrarNaComunidade(c.groupFlags, c.communityKind): result.add (id: c.id, nome: c.name)
 
 proc novaComunidade() =
   ## Mais opções > Nova comunidade: nome, descrição e, se houver, grupos de que você é admin para incluir.
@@ -30,13 +27,13 @@ proc novaComunidade() =
 proc abrirTelaComunidade(idx: int) =
   ## Enter numa comunidade da guia Comunidades: a tela com avisos, grupos (participo / para participar) e
   ## opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
-  if idx < 0 or idx >= chatIds.len or idx >= chatComPai.len or chatComPai[idx].len == 0: return
-  let avisos = chatIds[idx]
-  let com = chatComPai[idx]
+  if idx < 0 or idx >= chats.len or chats[idx].communityId.len == 0: return
+  let avisos = chats[idx].id
+  let com = chats[idx].communityId
   var c = if comCache.hasKey(avisos): lerComunidade(comCache[avisos]) else: ComunidadeUI()
   c.avisos = avisos
   c.id = com
-  if c.nome.len == 0: c.nome = (if idx < chatComNome.len and chatComNome[idx].len > 0: chatComNome[idx] else: chatNomes[idx])
+  if c.nome.len == 0: c.nome = (if chats[idx].communityName.len > 0: chats[idx].communityName else: chats[idx].name)
   var versaoVista = versaoComunidade.getOrDefault(avisos, 0)
   enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
   let pedirDeNovo = proc () = enviarComando(CMD_COMUNIDADE, avisos & SEP_CAMPO & com)
@@ -115,21 +112,13 @@ proc abrirMenuLista() =
 
 proc aplicarEfeitoConv(info: ConversaInfo, ef: EfeitoConv) =
   ## Atualiza a tela na hora; a lista que o WPP manda logo depois confirma o mesmo estado.
-  let i = chatIds.find(info.id)
-  if i < 0 or i >= chatArq.len or i >= chatSilAte.len or i >= chatFix.len or i >= chatLinhas.len: return
+  let i = chats.find(info.id)
+  if i < 0: return
   let linhaAntes = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
-  if ef.mudouSil: chatSilAte[i] = ef.silAte
-  if ef.mudouFix: chatFix[i] = ef.fix
-  if ef.mudouArq: chatArq[i] = ef.arq
-  if ef.mudouSil or ef.mudouFix:
-    let ultima = if i < chatUltimaMsg.len: chatUltimaMsg[i] else: ""
-    let deMim = i < chatUltimaDeMim.len and chatUltimaDeMim[i]
-    let ack = if i < chatUltimoAck.len: chatUltimoAck[i] else: ACK_DESCONHECIDO
-    let autor = if i < chatUltimoAutor.len: chatUltimoAutor[i] else: ""
-    let t = if i < chatUltimoT.len: chatUltimoT[i] else: 0'i64
-    let dur = if i < chatUltimaDuracao.len: chatUltimaDuracao[i] else: 0
-    chatLinhas[i] = linhaDaConversa(chatNomes[i], chatNaoLidas[i], chatSilAte[i], chatFix[i], sufixoDaConversa(i),
-                                     ultima, deMim, ack, autor, ehGrupoId(info.id), t, dur)
+  if ef.mudouSil: chats[i].mutedUntil = ef.silAte
+  if ef.mudouFix: chats[i].pinned = ef.fix
+  if ef.mudouArq: chats[i].archived = ef.arq
+  refazerLinha(chats[i])
   aplicarFiltroConversas(info.id)
   if ef.mudouArq and chatVisiveis.len > 0:       # a conversa saiu desta aba: o foco fica na vizinha
     let nova = min(max(linhaAntes, 0), chatVisiveis.len - 1)
@@ -143,39 +132,35 @@ proc salvoNaAgenda(id: string): int8 =
   else: 0'i8
 
 proc infoDaConversa(idx: int): ConversaInfo =
-  ## Estado da conversa na posição `idx` de chatIds, lido só da memória da tela (sem rede).
+  ## Estado da conversa na posição `idx` de chats, lido só da memória da tela (sem rede).
   var totalFix = 0
-  for fx in chatFix:
-    if fx: inc totalFix
-  ConversaInfo(id: chatIds[idx], nome: chatNomes[idx], grupo: ehGrupoId(chatIds[idx]),
-               arquivada: idx < chatArq.len and chatArq[idx],
-               silenciadaAte: (if idx < chatSilAte.len: chatSilAte[idx] else: 0'i64),
-               fixada: idx < chatFix.len and chatFix[idx], totalFixadas: totalFix,
-               grupoFlags: (if idx < chatGrupoFlags.len: chatGrupoFlags[idx] else: ""),
-               salvoAgenda: salvoNaAgenda(chatIds[idx]),
-               trancada: idx < chatTrancada.len and chatTrancada[idx])
+  for c in chats:
+    if c.pinned: inc totalFix
+  let c = chats[idx]
+  ConversaInfo(id: c.id, nome: c.name, grupo: c.isGroup, arquivada: c.archived, silenciadaAte: c.mutedUntil,
+               fixada: c.pinned, totalFixadas: totalFix, grupoFlags: c.groupFlags,
+               salvoAgenda: salvoNaAgenda(c.id), trancada: c.locked)
 
 type ConversaAberta = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
 
 proc conversaAberta(): ConversaAberta =
-  ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chatIds, ou -1 (contato sem conversa na
+  ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chats, ou -1 (contato sem conversa na
   ## lista). ok = false (e aviso falado) quando não há conversa aberta.
   if chatAbertoId.len == 0:
     falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
     return
   result.ok = true
-  result.idx = chatIds.find(chatAbertoId)
-  result.info = if result.idx >= 0 and result.idx < chatNomes.len: infoDaConversa(result.idx)
+  result.idx = chats.find(chatAbertoId)
+  result.info = if result.idx >= 0: infoDaConversa(result.idx)
                 else: ConversaInfo(id: chatAbertoId, nome: chatAbertoNome, grupo: ehGrupoId(chatAbertoId),
                                    salvoAgenda: salvoNaAgenda(chatAbertoId))
-  if result.idx >= chatNomes.len: result.idx = -1
   result.propria = chatAbertoProprio or ehConversaPropria(chatAbertoId)
 
 proc digitosDaConversa(id, nome: string, idx: int): string =
   ## Telefone (só dígitos, com DDI) de uma conversa 1:1: do id, do cache da lista, do mapa @lid ou do nome.
   result = digitosTelefone(id)
-  if result.len < 8 and idx >= 0 and idx < chatTelefones.len and chatTelefones[idx].len >= 8:
-    result = chatTelefones[idx]
+  if result.len < 8 and idx >= 0 and idx < chats.len and chats[idx].phone.len >= 8:
+    result = chats[idx].phone
   if result.len < 8:
     result = mapaLidFoneUi.getOrDefault(normalizarJidContato(id))
   if result.len < 8 and pareceTelefone(nome):
@@ -203,11 +188,10 @@ proc abrirAdicionarContato(info: ConversaInfo, idx: int, nome = "", numero = "")
     proc (idAnt, jid, nomeCompleto: string) =
       salvarContatoLocalUi(idAnt, jid, nomeCompleto)
       let chAlvo = chaveCanonicaContato(jid)
-      for ci in 0 ..< chatIds.len:
-        if chatIds[ci] == jid or chatIds[ci] == info.id or
-           (chAlvo.len > 0 and chaveCanonicaContato(chatIds[ci]) == chAlvo):
-          if ci < chatNomes.len: chatNomes[ci] = nomeCompleto
-          if ci < chatNomesNorm.len: chatNomesNorm[ci] = normalizarBusca(nomeCompleto)
+      for c in chats.mitems:
+        if c.id == jid or c.id == info.id or (chAlvo.len > 0 and chaveCanonicaContato(c.id) == chAlvo):
+          c.name = nomeCompleto
+          c.searchName = normalizarBusca(nomeCompleto)
       atualizarConversasComMeusContatos(),
     nil,
     ddiPadrao = ddiPadraoDeIds(meusContatos),
@@ -219,10 +203,10 @@ proc abrirAdicionarContato(info: ConversaInfo, idx: int, nome = "", numero = "")
 proc adicionarMembrosAoGrupo(info: ConversaInfo) =
   ## Escolhe contatos (pesquisa e marcação, o mesmo seletor do Novo grupo) e pede ao servidor para adicioná-los.
   var itens: seq[ItemMarcavel]
-  for j in 0 ..< chatIds.len:
-    if chatIds[j].endsWith("@c.us") and j < chatNomes.len:
-      let numero = chatIds[j].split('@')[0]
-      itens.add itemMarcavel(numero, chatNomes[j], numero)
+  for c in chats:
+    if c.id.endsWith("@c.us"):
+      let numero = c.id.split('@')[0]
+      itens.add itemMarcavel(numero, c.name, numero)
   if itens.len == 0:
     falar(t("Nenhum contato disponível.", "No contact available.", "Ningún contacto disponible."))
     return
@@ -239,11 +223,11 @@ proc abrirMenuConversa() =
   let linha = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
   if linha < 0 or linha >= chatVisiveis.len: return
   var idx = chatVisiveis[linha]
-  if idx == ROW_NO_CHAT and linha < listaConvIds.len and menuDoLink(listaConvIds[linha]): return
+  if idx == ROW_NO_CHAT and linha < listaConvIds.len and showLinkMenu(hwndPai, listaConvIds[linha]): return
   if idx == ROW_NO_CHAT:            # aba Ligações: a conversa com a pessoa ou o grupo, se houver
     var r: RegistroLigacao
-    if linha < listaConvIds.len and acharLigacao(listaConvIds[linha], r): idx = chatIds.find(alvoParaLigarDeNovo(r))
-  if idx < 0 or idx >= chatIds.len or idx >= chatNomes.len: return
+    if linha < listaConvIds.len and findCall(listaConvIds[linha], r): idx = chats.find(alvoParaLigarDeNovo(r))
+  if idx < 0 or idx >= chats.len: return
   let info = infoDaConversa(idx)
   var duracao = dsNenhuma
   let acao = escolherAcaoConversa(hwndPai, info, duracao)
@@ -371,12 +355,12 @@ proc conversaDoMembro(p: ParticipanteGrupoUI): tuple[id, nome: string] =
   var dig = digitosTelefone(jid)
   if dig.len < 8: dig = mapaLidFoneUi.getOrDefault(jid)
   let chave = if dig.len >= 8: chaveCanonicaContato(dig & "@c.us") else: ""
-  for i in 0 ..< chatIds.len:
-    let c = chatIds[i]
+  for chat in chats:
+    let c = chat.id
     if c == p.jid or c == jid or (dig.len >= 8 and digitosTelefone(c) == dig) or
        (chave.len > 0 and chaveCanonicaContato(c) == chave):
       result.id = c
-      if i < chatNomes.len and chatNomes[i].len > 0: result.nome = chatNomes[i]
+      if chat.name.len > 0: result.nome = chat.name
       return
   result.id = if dig.len >= 8: dig & "@c.us" else: jid
 
@@ -523,8 +507,8 @@ proc abrirDadosGrupoPendente(gid: string) =
   let velho = epochTime() - dadosGrupoPendente.desde > 15.0
   dadosGrupoPendente = (id: "", desde: 0.0)
   if velho: return
-  let i = chatIds.find(gid)
-  if i < 0 or i >= chatNomes.len: return
+  let i = chats.find(gid)
+  if i < 0: return
   abrirDadosGrupo(infoDaConversa(i), hwndListConv)
 
 aoGrupoCarregado = abrirDadosGrupoPendente
@@ -760,7 +744,7 @@ proc nomeDoCriador(id, pn: string): string {.nimcall.} =
       if n.len > 0: return n
   if pn.len > 0: "+" & pn.split('@')[0] else: ""
 
-proc participaDoGrupo(jid: string): bool {.nimcall.} = chatIds.find(jid) >= 0
+proc participaDoGrupo(jid: string): bool {.nimcall.} = chats.find(jid) >= 0
 
 proc devolverFoco(h: HWND) =
   if h != 0 and IsWindow(h) != 0: discard SetFocus(h)

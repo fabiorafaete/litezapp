@@ -302,7 +302,7 @@ proc iniciarServicos(aposAceite: bool) =
   let cacheLocal = listaChatsLocal()     # conversas salvas aparecem na hora, sem esperar o servidor
   if cacheLocal.len > 0:
     preencherChats(cacheLocal, true)
-    if chatIds.len > 0:
+    if chats.len > 0:
       offlineCache = true
       mostrarTela(tChat, focoInicialConversas())
   createThread(thrWpp, threadWpp)
@@ -478,7 +478,7 @@ proc handleCachedChats(s: string) =
   ## Saved chats, shown while the connection is not ready.
   if telaAtual in {tCarregando, tSync} and not aguardandoConversas:
     preencherChats(s, true)
-    if chatIds.len > 0:
+    if chats.len > 0:
       offlineCache = true
       mostrarTela(tChat, focoInicialConversas())
 
@@ -602,7 +602,7 @@ proc tratarEvento(k: int, s: string) =
   of EV_BANDEJA: updateTrayStatus(s)
   of EV_BOOT_FIM: finishInitialSync(s)
   of EV_NOVA: notifyNewMessage(s, janelaAtiva())
-  of EV_CODIGO_TRANCADAS: aoCodigoTrancadas(s)
+  of EV_CODIGO_TRANCADAS: setSecretCode(s)
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard
