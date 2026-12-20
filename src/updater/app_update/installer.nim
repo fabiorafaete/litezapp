@@ -49,7 +49,9 @@ proc installAndStart*(files: openArray[tuple[source, target: string]]): string =
   if process != 0:
     defer: discard CloseHandle(process)
     var both = [started, process]
-    if WaitForMultipleObjects(2, addr both[0], FALSE, START_TIMEOUT_MS) == WAIT_OBJECT_0: return ""
+    let answer = WaitForMultipleObjects(2, addr both[0], FALSE, START_TIMEOUT_MS)
+    if answer == WAIT_OBJECT_0: return ""
+    if answer == WAIT_TIMEOUT and not updatePending(folder): return ""   # it accepted the update at the last moment
     discard TerminateProcess(process, 1)
     discard WaitForSingleObject(process, 5_000)
   let restored = undoUpdate(folder)
