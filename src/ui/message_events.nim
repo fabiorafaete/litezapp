@@ -40,9 +40,7 @@ proc handleAudioReady*(s: string) =
       msgIdAguardandoDownload = ""
       var erro = ""
       if tocarArquivoLocal(caminho, msgId, erro):
-        notificarAudioReproduzido(msgId)
-        atualizarBotaoReproduzir()
-        agendarPrefetchProximoFila()
+        voiceStarted(msgId)
       else:
         pararReproducao()
         atualizarBotaoReproduzir()

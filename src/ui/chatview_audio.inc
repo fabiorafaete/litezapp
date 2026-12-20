@@ -9,6 +9,13 @@ proc msgEhMidiaMpv(m: MsgUi): bool =
 
 proc msgEhReproduzivel(m: MsgUi): bool = playsAsVoice(m, channel = chatAbertoId.endsWith("@newsletter"))
 
+proc announcePlayback*(paused: bool) =
+  ## Only the state. The message itself was already read when the person reached it.
+  falar(if paused: t("Pausado.", "Paused.", "Pausado.") else: t("Reproduzindo.", "Playing.", "Reproduciendo."))
+
+proc announceDownloadCancelled() =
+  falar(t("Download cancelado.", "Download cancelled.", "Descarga cancelada."))
+
 proc pararMidiaChat*() =
   ## Para a mensagem de áudio/vídeo, oculta o painel de vídeo e destrói a instância da libmpv.
   ## O vídeo de link (WebView2) para junto: quem chama daqui quer a conversa sem nenhuma mídia aberta.
@@ -85,6 +92,13 @@ proc notificarAudioReproduzido*(msgId: string) =
         enviarComando(CMD_MARCAR_REPRODUZIDO, chatAbertoId & SEP_CAMPO & msgId)
       return
 
+proc voiceStarted*(msgId: string) =
+  ## A voice message began to play. The next ones of the queue have their own sound and no speech.
+  if indiceFilaAtual <= 0: announcePlayback(paused = false)
+  notificarAudioReproduzido(msgId)
+  atualizarBotaoReproduzir()
+  agendarPrefetchProximoFila()
+
 var audioSelecaoPendente = ""   ## próximo áudio tocando sozinho: a seleção só vai até ele na próxima seta
 
 proc iniciarReproducaoPorId*(msgId: string, falarInicio: bool = true, moverSelecao: bool = true) =
@@ -104,9 +118,7 @@ proc iniciarReproducaoPorId*(msgId: string, falarInicio: bool = true, moverSelec
   if arqCache.len > 0:
     msgIdAguardandoDownload = ""
     if tocarArquivoLocal(arqCache, msgId, erro):
-      notificarAudioReproduzido(msgId)
-      atualizarBotaoReproduzir()
-      agendarPrefetchProximoFila()
+      voiceStarted(msgId)
     else:
       atualizarBotaoReproduzir()
       falar(t("Erro ao reproduzir: ", "Couldn't play: ", "Error al reproducir: ") & erro)
@@ -172,12 +184,14 @@ proc reproduzirMensagemSelecionada*() =
     if pausado: discard retomarReproducao()
     else: discard pausarReproducao()
     atualizarBotaoReproduzir()
+    announcePlayback(pausado)
     return
 
   if msgIdAguardandoDownload == m.id:
     msgIdAguardandoDownload = ""
     pararReproducao()
     atualizarBotaoReproduzir()
+    announceDownloadCancelled()
     return
 
   msgIdAguardandoDownload = ""

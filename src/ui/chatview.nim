@@ -169,6 +169,7 @@ var
 
 proc pararMidiaChat*()   # chatview_audio.inc: para a mensagem de áudio/vídeo e libera a libmpv
 proc atualizarLinhaMidia(msgId: string)   # chatview_midia.inc: refaz o rótulo do botão na linha
+proc announcePlayback*(paused: bool)       # chatview_audio.inc: "Playing." or "Paused."
 proc posicionarPainelVideo()              # chatview_midia.inc: painel de vídeo no canto da conversa
 # chatview_videoweb.inc: vídeo de link tocado na conversa (botão "Reproduzir vídeo" acima da mensagem)
 proc linhasDaMsg(m: MsgUi): seq[string]
@@ -177,6 +178,8 @@ proc carregarTitulosVideo(msgs: openArray[MsgUi])
 proc pedirTitulosQueFaltam()
 proc esquecerTitulosVideo()
 proc pararVideoDeLink()
+proc videosDaMsg(m: MsgUi): seq[InfoVideo]
+proc rotuloVideo(m: MsgUi, v: InfoVideo): string
 proc atualizarBotoesVideo(msgId = "", url = "")
 proc initCommonControls() {.stdcall, dynlib: "comctl32", importc: "InitCommonControls".}
 proc notifyWinEvent(event: DWORD, hwnd: HWND, idObject, idChild: int32)

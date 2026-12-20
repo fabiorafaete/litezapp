@@ -158,7 +158,11 @@ proc tratarComandoChat*(id, code: int): bool =
       let idx = SendMessageW(hwndListConv, LB_GETCURSEL, 0, 0).int
       if idx >= 0: falar(listaTexto(hwndListConv, idx))
     return true
+  if code == LBN_KILLFOCUS and id == ID_LIST_MSG:
+    releaseHeldRows()
+    return true
   if code == LBN_SELCHANGE and id == ID_LIST_MSG:
+    releaseHeldRows()
     atualizarBotaoReproduzir()
     if not leitorDeTelaAtivo():
       let idx = SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int

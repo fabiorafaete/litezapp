@@ -8,12 +8,7 @@ proc atualizarLinhaMidia(msgId: string) =
   for i in 0 ..< msgsAtuais.len:
     if msgsAtuais[i].id != msgId: continue
     let r = linhaDaMsg(i)
-    if r >= 0:
-      let novo = formatarLinhaCompleta(msgsAtuais[i])
-      if r < linhasTela.len:
-        if linhasTela[r] == novo: return
-        linhasTela[r] = novo
-      substituirLinha(r, novo)
+    if r >= 0: updateMediaRow(r, formatarLinhaCompleta(msgsAtuais[i]))
     return
 
 proc posicionarPainelVideo() =
@@ -57,16 +52,19 @@ proc iniciarMidiaDoArquivo(msgId, caminho: string) =
   discard ShowWindow(hwndPainelVideo, if video: SW_SHOW else: SW_HIDE)
   if cm == mcAudio: notificarAudioReproduzido(msgId)
   atualizarLinhaMidia(msgId)
+  announcePlayback(paused = false)
 
 proc reproduzirMidiaMsg(m: MsgUi) =
   ## Enter na mensagem de áudio/vídeo: Reproduzir -> Pausar -> Reproduzir (pausa sem recriar nada).
   if not msgEhMidiaMpv(m): return
   if midiaMsgId == m.id and midiaCarregada():
-    discard togglePause()
+    let paused = togglePause()
     atualizarLinhaMidia(m.id)
+    announcePlayback(paused)
     return
   if midiaAguardandoId == m.id:   # ainda baixando: Enter desiste
     pararMidiaChat()
+    announceDownloadCancelled()
     return
   pararMidiaChat()
   # Uma fonte de som por vez: a voz (e a fila de vozes) do miniaudio para.

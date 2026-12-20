@@ -25,6 +25,20 @@ proc listaSubstituir(lista: HWND, i: int, texto: string) =
   discard SendMessageW(lista, LB_INSERTSTRING, i.WPARAM, cast[LPARAM](w[0].addr))
   if lista == hwndListMsg and i >= 0 and i < linhasTela.len: linhasTela[i] = texto
 
+var heldRows: seq[string]   ## messages whose row has a newer text, waiting for the selection or the focus to leave it
+
+proc holdRow(r: int): bool =
+  ## Windows has no way to change the text of a list row: it is removed and inserted again. On the selected row the
+  ## screen reader takes it for a new item and reads the whole message. While the person is on the row of something
+  ## that plays or downloads, the row waits; what changed is spoken by announcePlayback().
+  if r < 0 or r >= linhaMsg.len or linhaMsg[r] >= msgsAtuais.len: return false
+  if GetFocus() != hwndListMsg or SendMessageW(hwndListMsg, LB_GETCURSEL, 0, 0).int != r: return false
+  let m = msgsAtuais[linhaMsg[r]]
+  if posicaoBotaoVideo(r) < 0 and not msgEhReproduzivel(m) and not msgEhMidiaMpv(m): return false
+  if m.id.len == 0: return false
+  if m.id notin heldRows: heldRows.add m.id
+  true
+
 proc indiceTodas(id: string): int =
   for i in 0 ..< todasMsgs.len:
     if todasMsgs[i].id == id: return i
@@ -67,7 +81,7 @@ proc reconstruirLista(inicio: int, selId: string, irParaFim: bool) =
       var r = 0
       for i in 0 ..< nAnt:
         for txt in linhas[i]:
-          if txt != linhasTela[r]: listaSubstituir(hwndListMsg, r, txt)
+          if txt != linhasTela[r] and not holdRow(r): listaSubstituir(hwndListMsg, r, txt)
           inc r
       for i in nAnt ..< msgsAtuais.len:
         for txt in linhas[i]:
@@ -244,6 +258,25 @@ proc substituirLinha(r: int, texto: string) =
     discard SendMessageW(hwndListMsg, LB_SETCURSEL, atual.WPARAM, 0)
   discard SendMessageW(hwndListMsg, WM_SETREDRAW, 1, 0)
   discard InvalidateRect(hwndListMsg, nil, TRUE)
+
+proc updateMediaRow(r: int, text: string) =
+  ## New text for a row that plays or downloads, without making the screen reader read the message again.
+  if r < linhasTela.len and linhasTela[r] == text: return
+  if not holdRow(r): substituirLinha(r, text)
+
+proc releaseHeldRows() =
+  ## The selection or the focus left: the rows that waited get their text.
+  if heldRows.len == 0: return
+  let ids = heldRows
+  heldRows.setLen(0)
+  for r in 0 ..< min(linhaMsg.len, linhasTela.len):
+    if linhaMsg[r] >= msgsAtuais.len: break
+    let m = msgsAtuais[linhaMsg[r]]
+    if m.id notin ids: continue
+    let k = posicaoBotaoVideo(r)
+    let videos = if k >= 0: videosDaMsg(m) else: @[]
+    if k < 0: updateMediaRow(r, formatarLinhaCompleta(m))
+    elif k < videos.len: updateMediaRow(r, rotuloVideo(m, videos[k]))
 
 proc pedirMaisAntigas(modo: int) =
   if chatAbertoId.len == 0: return

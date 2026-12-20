@@ -65,7 +65,7 @@ proc aoSaida*(payload: string) =
 proc atualizarRodapeProgresso(i: int) =
   ## Atualiza a linha da mensagem i (texto + estado, numa linha só) mantendo a seleção.
   let r = linhaDaMsg(i)
-  if r >= 0: substituirLinha(r, formatarLinhaCompleta(msgsAtuais[i]))
+  if r >= 0: updateMediaRow(r, formatarLinhaCompleta(msgsAtuais[i]))
 
 proc aoProgressoMidia*(payload: string) =
   ## EV_MIDIA_PROG: alvo, pct (-1 = terminou), texto pronto e (envio) o id real da mensagem.

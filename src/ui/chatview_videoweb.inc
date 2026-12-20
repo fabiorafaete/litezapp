@@ -11,6 +11,7 @@ var
   titulosLidos = initHashSet[string]()         ## endereços já procurados no banco
   videoWebMsgId = ""                           ## mensagem e endereço do vídeo aberto no player
   videoWebUrl = ""
+  webVideoSpoken = vwParado                    ## last state told to the person
 
 proc videosDaMsg(m: MsgUi): seq[InfoVideo] =
   ## Só análise local do texto, sem rede. Na ordem do texto, sem repetir o mesmo vídeo.
@@ -56,7 +57,7 @@ proc atualizarBotoesVideo(msgId = "", url = "") =
         let vs = videosDaMsg(m)
         if k < vs.len and (url.len == 0 or vs[k].urlPagina == url):
           let novo = rotuloVideo(m, vs[k])
-          if r < linhasTela.len and linhasTela[r] != novo: substituirLinha(r, novo)
+          updateMediaRow(r, novo)
     inc r
 
 proc carregarTitulosVideo(msgs: openArray[MsgUi]) =
@@ -95,22 +96,35 @@ proc aoTituloVideo*() =
   var r: TituloVideo
   while proximoTituloVideo(r): guardarTituloVideo(r.url, r.titulo)
 
+proc announceWebVideo() =
+  ## Once per change: the same state comes from the key and, next, from the page.
+  let state = estadoVideoWeb()
+  if state == webVideoSpoken: return
+  webVideoSpoken = state
+  case state
+  of vwCarregando: falar(t("Carregando.", "Loading.", "Cargando."))
+  of vwTocando: announcePlayback(paused = false)
+  of vwPausado: announcePlayback(paused = true)
+  else: discard
+
 proc pararVideoDeLink() =
   ## Fecha o player e devolve a memória. Chamado por pararMidiaChat: conversa fechada, outra mídia, saída.
   if videoWebUrl.len == 0: return
   let antes = videoWebMsgId
   videoWebMsgId = ""
   videoWebUrl = ""
+  webVideoSpoken = vwParado
   pararVideoWeb()
   discard ShowWindow(hwndPainelVideo, SW_HIDE)
   atualizarBotoesVideo(msgId = antes)
 
 proc reproduzirVideoDeLink(m: MsgUi, v: InfoVideo) =
-  ## Botão do vídeo: Reproduzir -> Pausar -> Reproduzir. Quem diz o estado é o rótulo: nada é falado à parte.
+  ## Botão do vídeo: Reproduzir -> Pausar -> Reproduzir. O estado é falado por announceWebVideo.
   if videoWebMsgId == m.id and videoWebUrl == v.urlPagina:
     if estadoVideoWeb() in {vwTocando, vwPausado}:
       alternarVideoWeb()
       atualizarBotoesVideo(msgId = m.id)
+      announceWebVideo()
     return                       # ainda carregando: um segundo Enter não desfaz o primeiro
   # Uma fonte de som por vez: o outro vídeo, a mensagem de áudio e a voz param antes.
   pararMidiaChat()
@@ -132,6 +146,7 @@ proc reproduzirVideoDeLink(m: MsgUi, v: InfoVideo) =
   videoWebMsgId = m.id
   videoWebUrl = v.urlPagina
   atualizarBotoesVideo(msgId = m.id)
+  announceWebVideo()
 
 proc acionarBotaoVideo(): bool =
   ## Enter, Espaço ou clique duplo na linha selecionada: true se ela era um botão de vídeo.
@@ -154,7 +169,9 @@ proc aoEventoVideoWeb*() =
     pararVideoDeLink()
     falar(t("Erro. Não foi possível reproduzir este vídeo.", "Error. Couldn't play this video.",
             "Error. No se pudo reproducir este video."))
-  of vwTocando, vwPausado: atualizarBotoesVideo(msgId = videoWebMsgId)
+  of vwTocando, vwPausado:
+    atualizarBotoesVideo(msgId = videoWebMsgId)
+    announceWebVideo()
   else: discard                  # carregando: o título novo entra junto com "Pausar"
 
 proc tratarTeclaVideoWeb(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
