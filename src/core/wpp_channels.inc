@@ -18,8 +18,12 @@ proc ultimaDoCanal(canal: string): tuple[tipo, texto, arquivo: string] =
 proc enviarCanais(e: var Estado, buscarPrevias = false) =
   ## Manda a lista na hora, com as prévias guardadas. Com buscarPrevias (abrir a guia, F5), busca as que
   ## faltam ou estão velhas, uma por canal, e manda a lista de novo; depois de seguir ou silenciar, não busca.
-  let r = neonizeCanaisSeguidos()
+  var r = neonizeCanaisSeguidos()
   if r.erro.len > 0: escreverLog("CANAIS listar: " & r.erro)
+  let received = r.canais.len
+  for i in countdown(r.canais.high, 0):
+    if r.canais[i].removido: r.canais.delete(i)
+  if r.canais.len < received: escreverLog("CHANNELS: " & $(received - r.canais.len) & " deleted by the owner, left out of the list")
   proc montar(e: Estado): string =
     var regs: seq[string]
     for c in r.canais:
@@ -27,7 +31,7 @@ proc enviarCanais(e: var Estado, buscarPrevias = false) =
       let u = e.previasCanais.getOrDefault(c.id, ("", "", ""))
       regs.add [c.id, limpar(c.nome), limpar(c.descricao), $c.seguidores, (if c.verificado: "1" else: "0"),
                 (if c.silenciado: "1" else: "0"), $c.papel, limpar(c.convite),
-                limpar(u.tipo), limpar(u.texto), limpar(u.arquivo)].join($SEP_CAMPO)
+                limpar(u.tipo), limpar(u.texto), limpar(u.arquivo), (if c.suspenso: "1" else: "0")].join($SEP_CAMPO)
     limpar(r.erro) & SEP_GRUPO & regs.join($SEP_REG)
   enviarEvento(EV_CANAIS, montar(e))
   if not buscarPrevias or r.erro.len > 0: return
@@ -47,7 +51,10 @@ proc cmdListarCanais(e: var Estado) =
 
 proc cmdCanalAtualizacoes(e: var Estado, payload: string) =
   let canal = payload.strip()
-  if canal.len == 0 or e.modo != mConectado: return
+  if canal.len == 0: return
+  if e.modo != mConectado:
+    enviarEvento(EV_CANAL_ATUALIZACOES, canal & SEP_GRUPO & t("Sem conexão com o WhatsApp.", "No connection to WhatsApp.", "Sin conexión con WhatsApp.") & SEP_GRUPO)
+    return
   let r = neonizeAtualizacoesDoCanal(canal, ATUALIZACOES_POR_VEZ)
   if r.erro.len > 0: escreverLog("CANAL atualizações (" & canal & "): " & r.erro)
   var regs: seq[string]
@@ -58,7 +65,8 @@ proc cmdCanalAtualizacoes(e: var Estado, payload: string) =
     let tipo = if it.temMsg: it.msg.kind else: ""
     let texto = if it.temMsg: primeiroNaoVazio(it.msg.text, it.msg.caption) else: ""
     let arquivo = if it.temMsg: it.msg.filename else: ""
-    regs.add [$it.serverId, limpar(tipo), limpar(texto), limpar(arquivo), $it.visualizacoes, reacoes.join(",")].join($SEP_CAMPO)
+    regs.add [$it.serverId, limpar(tipo), limparTextoLongo(texto), limpar(arquivo), $it.visualizacoes, reacoes.join(","),
+             (if it.time > 0: horaLocalCurta(it.time) else: "")].join($SEP_CAMPO)
   enviarEvento(EV_CANAL_ATUALIZACOES, canal & SEP_GRUPO & limpar(r.erro) & SEP_GRUPO & regs.join($SEP_REG))
 
 proc codigoDoLinkDoCanal(s: string): string =
@@ -72,7 +80,7 @@ proc codigoDoLinkDoCanal(s: string): string =
 
 proc cmdCanalAcao(e: var Estado, payload: string) =
   let f = campos(payload, 4)
-  if f.len < 2 or f[0].len == 0 or e.modo != mConectado: return
+  if f.len < 2 or f[0].len == 0 or offlineAgora(e): return
   let canal = f[0]
   let acao = f[1]
   var erro = ""
@@ -94,7 +102,7 @@ proc cmdCanalAcao(e: var Estado, payload: string) =
   if erro.len == 0 and acao != "reagir": enviarCanais(e)
 
 proc cmdSeguirCanalLink(e: var Estado, payload: string) =
-  if e.modo != mConectado: return
+  if offlineAgora(e): return
   let codigo = codigoDoLinkDoCanal(payload)
   if codigo.len == 0:
     enviarEvento(EV_CANAL_ACAO, "" & SEP_CAMPO & "link" & SEP_CAMPO & "0" & SEP_CAMPO & t("link vazio", "empty link", "enlace vacío"))

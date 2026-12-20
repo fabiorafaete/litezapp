@@ -14,11 +14,13 @@ type
     id*, nome*, descricao*, convite*: string
     seguidores*: int64
     verificado*, silenciado*: bool
+    suspended*: bool                 ## WhatsApp blocked it: it opens, but there are no posts
     papel*: int                      ## 3 admin, 4 dono
     ultTipo*, ultTexto*, ultArquivo*: string   ## a atualização mais recente (prévia da lista)
   ChannelPostUi* = object
     serverId*: int64
     tipo*, texto*, arquivo*: string
+    time*: string            ## as a message shows it ("" = not informed)
     visualizacoes*: int64
     reacoes*: seq[tuple[emoji: string, quantos: int64]]
 
@@ -66,6 +68,7 @@ proc channelRowText(c: ChannelUi): string =
   result = c.nome
   if c.verificado: result &= t(", verificado", ", verified", ", verificado")
   if c.seguidores > 0: result &= ", " & followersText(c.seguidores)   # 0: the server did not send the count
+  if c.suspended: result &= t(", suspenso pelo WhatsApp", ", suspended by WhatsApp", ", suspendido por WhatsApp")
   if c.silenciado: result &= t(", silenciado", ", muted", ", silenciado")
   if c.papel == 4: result &= t(", você é o dono", ", you are the owner", ", eres el dueño")
   elif c.papel == 3: result &= t(", você é admin", ", you are an admin", ", eres admin")
@@ -119,6 +122,16 @@ proc renderChannels*() =
   if GetFocus() == hwndChatList:
     notifyWinEvent(EVENT_OBJECT_NAMECHANGE, hwndChatList, OBJID_CLIENT, int32(pos + 1))
 
+proc postsErrorText*(error: string): string =
+  ## Why the posts of a channel did not come, in plain words. The text of the server goes only to the log.
+  if "404" in error or "item-not-found" in error:
+    t("Este canal não existe mais ou não está disponível.", "This channel no longer exists or is not available.",
+      "Este canal ya no existe o no está disponible.")
+  else:
+    t("Não foi possível carregar as postagens. Verifique a conexão e tente de novo.",
+      "Could not load the posts. Check the connection and try again.",
+      "No se pudieron cargar las publicaciones. Revisa la conexión e inténtalo de nuevo.")
+
 proc requestChannels*(forcar = false) =
   ## Primeira vez que a guia abre (ou F5): pede a lista ao servidor.
   if loadingChannels and not forcar: return
@@ -137,12 +150,12 @@ proc onChannels*(payload: string) =
   if p.len > 1 and p[1].len > 0:
     for reg in p[1].split(SEP_REG):
       let f = reg.split(SEP_CAMPO)
-      if f.len < 11 or f[0].len == 0: continue
+      if f.len < 12 or f[0].len == 0: continue
       channelList.add ChannelUi(id: f[0], nome: (if f[1].len > 0: f[1] else: t("Canal sem nome", "Unnamed channel", "Canal sin nombre")),
                               descricao: f[2], seguidores: (try: parseBiggestInt(f[3]) except ValueError: 0'i64),
                               verificado: f[4] == "1", silenciado: f[5] == "1",
                               papel: (try: parseInt(f[6]) except ValueError: 0), convite: f[7],
-                              ultTipo: f[8], ultTexto: f[9], ultArquivo: f[10])
+                              ultTipo: f[8], ultTexto: f[9], ultArquivo: f[10], suspended: f[11] == "1")
   channelList.sort(proc (a, b: ChannelUi): int = cmp(normalizarBusca(a.nome), normalizarBusca(b.nome)))
   inc channelsVersion
   if channelsTabActive():

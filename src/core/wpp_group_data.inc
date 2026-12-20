@@ -1,12 +1,6 @@
 # Group data and participants.
 # Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
 
-proc limparTextoLongo(s: string): string =
-  ## Como limpar(), mas mantém as quebras de linha (descrição do grupo).
-  result = s.replace("\r\n", "\n")
-  for c in [SEP_REG, SEP_CAMPO, SEP_GRUPO, '\r']:
-    result = result.replace(c, ' ')
-
 proc metaDoGrupo(e: var Estado, groupId: string): string =
   ## 4ª parte do EV_PARTICIPANTES_GRUPO: conhecido(1/0), descrição, id da descrição, só admins editam (1/0),
   ## só admins enviam (1/0), temporárias (segundos), descrição conhecida (1/0). Sem o grupo no cache: "0".

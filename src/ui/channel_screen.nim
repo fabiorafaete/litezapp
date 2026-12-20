@@ -70,7 +70,7 @@ proc openChannelScreen*(ix: int) =
         serverIds.add a.serverId
     if linhas.len == 0:
       linhas.add (if not channelPostsVersion.hasKey(canal): t("Carregando as atualizações...", "Loading the updates...", "Cargando las actualizaciones...")
-                  elif channelPostsError.getOrDefault(canal).len > 0: t("Não foi possível carregar as atualizações.", "Could not load the updates.", "No se pudieron cargar las actualizaciones.")
+                  elif channelPostsError.getOrDefault(canal).len > 0: postsErrorText(channelPostsError[canal])
                   else: t("Nenhuma atualização.", "No updates.", "Ninguna actualización."))
     @[SecaoLista(nome: t("Informações", "Information", "Información"), informacoes: infos),
       SecaoLista(nome: t("Atualizações", "Updates", "Actualizaciones"), textos: linhas),

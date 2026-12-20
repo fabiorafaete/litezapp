@@ -28,7 +28,7 @@ proc channelPayload(canal: string): string =
     var reac: seq[string]
     let meu = minhaReacaoCanal.getOrDefault(canal & "/" & $a.serverId, "")
     for r in a.reacoes: reac.add r.emoji & ":" & $r.quantos & ":" & (if r.emoji == meu: "1" else: "0")
-    let f = @[$a.serverId, "0", cleanChannelField(nome), cleanChannelField(texto), "", "0", "", "", "",
+    let f = @[$a.serverId, "0", cleanChannelField(nome), cleanChannelField(texto), a.time, "0", "", "", "",
               "", "", "", "", "", "", "", reac.join("|")]
     regs.add f.join($SEP_CAMPO)
   canal & $SEP_GRUPO & regs.join($SEP_REG)
@@ -39,8 +39,7 @@ proc showOpenChannelPosts() =
   if not canal.endsWith("@newsletter"): return
   let erro = channelPostsError.getOrDefault(canal, "")
   if channelPostList.getOrDefault(canal, @[]).len == 0:
-    showListNotice(if erro.len > 0: t("Não foi possível carregar as postagens. ", "Could not load the posts. ",
-                                  "No se pudieron cargar las publicaciones. ") & erro
+    showListNotice(if erro.len > 0: postsErrorText(erro)
                else: t("Nenhuma postagem neste canal.", "No posts in this channel.", "Ninguna publicación en este canal."))
     return
   fillMessages(channelPayload(canal))
@@ -63,6 +62,7 @@ proc onChannelPosts*(payload: string) =
         for par in f[5].split(','):
           let k = par.rfind(':')
           if k > 0: a.reacoes.add (emoji: par[0 ..< k], quantos: (try: parseBiggestInt(par[k + 1 .. ^1]) except ValueError: 0'i64))
+      if f.len >= 7: a.time = f[6]
       itens.add a
   itens.sort(proc (a, b: ChannelPostUi): int = cmp(b.serverId, a.serverId))
   channelPostList[p[0]] = itens

@@ -13,6 +13,12 @@ proc primeiroNaoVazio(xs: varargs[string]): string =
   for x in xs:
     if x.strip().len > 0: return x.strip()
 
+proc limparTextoLongo(s: string): string =
+  ## Como limpar(), mas mantém as quebras de linha (descrição do grupo, texto da mensagem).
+  result = s.replace("\r\n", "\n")
+  for c in [SEP_REG, SEP_CAMPO, SEP_GRUPO, '\r']:
+    result = result.replace(c, ' ')
+
 proc limpar(s: string): string =
   result = s
   for c in [SEP_REG, SEP_CAMPO, SEP_GRUPO, '\r', '\n']:

@@ -36,6 +36,14 @@ suite "canais neonize":
     check c.papel == 3
     check not c.suspenso
 
+  test "a deleted channel is not the same as a suspended one":
+    proc withState(state: uint64): PbCanal =
+      decodificarCanaisRet(campoTexto(1, campoTexto(2, campoNum(1, state)))).canais[0]
+    check withState(0).removido and not withState(0).suspenso
+    check not withState(1).removido and not withState(1).suspenso
+    check withState(2).suspenso and withState(3).suspenso
+    check not withState(2).removido and not withState(3).removido
+
   test "erro da lista":
     check decodificarCanaisRet(campoTexto(2, "not logged in")).erro == "not logged in"
 
