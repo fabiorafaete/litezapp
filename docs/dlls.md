@@ -7,8 +7,9 @@ python tools/get_dlls.py            download what is missing or outdated
 python tools/get_dlls.py --check    only tell what is missing or outdated
 ```
 
-Close LiteZapp first: Windows doesn't replace a DLL in use. While this repository is private, the files of its own
-release need the [GitHub CLI](https://cli.github.com), signed in.
+Close LiteZapp first: Windows doesn't replace a DLL in use.
+
+Never delete the `bin-dlls` release: SQLCipher and OpenSSL are only there, and the build of every version downloads them.
 
 | DLL | Where it comes from |
 |---|---|

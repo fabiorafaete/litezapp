@@ -14,11 +14,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "LiteZapp"
       VALUE "FileDescription", "LiteZapp"
-      VALUE "FileVersion", "1.0.0-alpha.1"
+      VALUE "FileVersion", "1.0.0"
       VALUE "InternalName", "LiteZapp"
       VALUE "OriginalFilename", "LiteZapp.exe"
       VALUE "ProductName", "LiteZapp"
-      VALUE "ProductVersion", "1.0.0-alpha.1"
+      VALUE "ProductVersion", "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

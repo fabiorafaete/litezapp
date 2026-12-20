@@ -66,7 +66,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           options=(--draft --notes-file dist/release-notes.md --title "LiteZapp ${GITHUB_REF_NAME#v}")
-          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
+          # The page of the repository shows the newest final version, and never the release of the DLLs.
+          latest=(--latest)
+          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease); latest=() ;; esac
           gh release create "$GITHUB_REF_NAME" "${options[@]}"
           gh release upload "$GITHUB_REF_NAME" dist/*
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          gh release edit "$GITHUB_REF_NAME" --draft=false "${latest[@]}"
