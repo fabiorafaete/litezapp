@@ -6,8 +6,8 @@ import accessibility, winutil, qr_view, wppapi, web_video, main_menu, background
   transcription_model, transcription, app_updater, theme, app_log, i18n, media_player, video_title_fetcher,
   chat_opening, chat_tabs, chat_window_creation, chat_windows, chatview, link_video_player, media_playback,
   voice_transcripts
-import app_events, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
-  window_closing, window_focus, window_return
+import account_menu, accounts, app_events, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
+  sync_progress, window_closing, window_focus, window_return
 
 proc announceTranscriptionModel(ready: bool) =
   if ready:
@@ -76,10 +76,17 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
       handleTrayClick(hwnd, lParam)
       return 0
     of WM_ABRIR_INSTANCIA:
+      accountsChanged()                    # it may come from an account that was just removed
       restoreFromTray()                    # o usuário abriu o programa de novo: mostra a cópia que já roda
       return 0
     of WM_COPYDATA:
       return receiveLink(hwnd, lParam)
+    of WM_CLOSE_ACCOUNT:
+      return handleCloseRequest(hwnd, wParam)
+    of 0x0117:   # WM_INITMENUPOPUP
+      if isAccountsMenu(cast[HMENU](wParam)):
+        fillAccountsMenu()
+      return 0
     of WM_ABRIR_LINK:
       openPendingLink()
       return 0
@@ -180,16 +187,18 @@ proc createMainControls(hInst: HINSTANCE) =
   discard SendMessageW(hwndProgress, 0x0406, 0, 100)             # PBM_SETRANGE32 0..100
 
 proc createMainWindow*() =
+  showAccountInTitle = proc () {.nimcall.} = refreshUnreadCount()
   let hInst = GetModuleHandle(nil)
+  let className = newWideCString(windowClass())
   var wc = WNDCLASSW(
     lpfnWndProc: WindowProc,
     hInstance: hInst,
-    lpszClassName: "ZapAcessivelClass",
+    lpszClassName: cast[LPCWSTR](className[0].addr),
     hCursor: LoadCursor(0, IDC_ARROW),
     hbrBackground: cast[HBRUSH](COLOR_WINDOW + 1)
   )
   discard RegisterClassW(wc.addr)
-  hwndMain = CreateWindowExW(0, "ZapAcessivelClass", "LiteZapp",
+  hwndMain = CreateWindowExW(0, cast[LPCWSTR](className[0].addr), programTitle(),
     WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 680, 0, 0, hInst, nil)
   theme.aplicarFundoJanela(hwndMain)
   createMainControls(hInst)

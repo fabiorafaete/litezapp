@@ -119,10 +119,26 @@ proc formatarReacoesMsg*(s: string): string =
     else: partes.add r.emoji
   partes.join(", ")
 
-proc dirDados*(): string =
-  ## %LOCALAPPDATA%\liteZapp (pasta recomendada para os dados, banco e sessão do usuário).
+const ACCOUNTS_FOLDER* = "accounts"
+
+var accountNumber* = 1   ## WhatsApp account of this copy of the program; set once, before anything is read. See accounts.nim
+
+proc dataRoot*(): string =
+  ## %LOCALAPPDATA%\liteZapp: the first account, and the folder with the others.
   let base = getEnv("LOCALAPPDATA")
-  result = if base.len > 0: base / "liteZapp" else: getAppDir() / "dados"
+  if base.len > 0: base / "liteZapp" else: getAppDir() / "dados"
+
+proc accountFolder*(number: int): string =
+  if number <= 1: dataRoot() else: dataRoot() / ACCOUNTS_FOLDER / $number
+
+proc statusTempFolder*(): string =
+  ## Each account cleans the status files it does not know, so the folder is not shared.
+  result = getTempDir() / "LiteZapp" / "Status"
+  if accountNumber > 1: result.add $accountNumber
+
+proc dirDados*(): string =
+  ## Pasta dos dados da conta aberta: banco, sessão, mídias e configurações.
+  result = accountFolder(accountNumber)
   if not dirExists(result):
     try: createDir(result)
     except CatchableError: discard

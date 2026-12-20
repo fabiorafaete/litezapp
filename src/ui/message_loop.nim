@@ -2,7 +2,7 @@
 
 import winim/lean
 import winutil, wppapi, shortcuts, settings, app_log, status_window, chat_keyboard, chat_list_open
-import login_screen, main_screens, main_window_state, notice_screen, window_focus
+import account_menu, login_screen, main_screens, main_window_state, notice_screen, window_focus
 from call_screen_window import ehJanelaDaChamada, traduzirTeclaChamada
 from status_controls import statusJanelaAberta
 
@@ -17,6 +17,9 @@ proc handleGlobalShortcut(msg: MSG): bool =
     let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
     if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
       settings.abrirConfiguracoes(hwndMain, hFontUI)
+      return true
+    if ctrlOn and shiftOn and not altOn and msg.wParam.int in ord('1') .. ord('9'):
+      openAccount(msg.wParam.int - ord('0'))
       return true
     if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and currentScreen == tChat:
       openNewChat()

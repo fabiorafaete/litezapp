@@ -1,7 +1,7 @@
 ## One Status as the player shows it: its kinds, its label and what the screen reader says about it.
 
 import std/[os, strutils]
-import i18n
+import app_data, i18n
 
 type
   ItemPlayerStatus* = object
@@ -22,7 +22,7 @@ type
   CallbackFimMidia* = proc ()
 
 proc pastaCacheStatus*(): string =
-  getTempDir() / "LiteZapp" / "Status"
+  statusTempFolder()
 
 proc ehStatusDeAudioTipo*(tipo: string): bool =
   tipo.toLowerAscii() in ["ptt", "audio"]

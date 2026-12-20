@@ -131,10 +131,17 @@ proc forgetAccount(e: var Estado) =
   e.histReconexoes = 0
   enviarEvento(EV_MEUS_IDS, "")
 
+proc signedOutOnlyHere*(): string =
+  ## Without a connection, WhatsApp does not know that this device left.
+  t("Sessão encerrada neste computador, mas o WhatsApp não foi avisado. No celular, abra Dispositivos conectados e remova o LiteZapp.",
+    "Logged out on this computer, but WhatsApp was not told. On the phone, open Linked devices and remove LiteZapp.",
+    "Sesión cerrada en este equipo, pero no se avisó a WhatsApp. En el teléfono, abre Dispositivos vinculados y quita LiteZapp.")
+
 proc cmdSair(e: var Estado) =
   finalizarChamadaForcada(e, t("A ligação foi encerrada porque a sessão foi desconectada.", "The call ended because the session was disconnected.", "La llamada finalizó porque la sesión se desconectó."))
   forgetAccount(e)
-  discard neonizeLogout()
+  let problem = neonizeLogout()
+  if problem.len > 0: escreverLog("LOGOUT: " & problem)
   neonizeParar()
   e.neonizeOnline = false
   clearPaired()
@@ -145,7 +152,7 @@ proc cmdSair(e: var Estado) =
   try: limparTudoLocal()
   except Exception: discard
   resetarSyncStatus()
-  enviarEvento(EV_DESCONECTADO, t("Sessão encerrada com sucesso.", "Logged out successfully.", "Sesión cerrada correctamente."))
+  enviarEvento(EV_DESCONECTADO, if problem.len > 0: signedOutOnlyHere() else: t("Sessão encerrada com sucesso.", "Logged out successfully.", "Sesión cerrada correctamente."))
 
 proc threadWpp*() {.thread.} =
   marcarWppIniciado()

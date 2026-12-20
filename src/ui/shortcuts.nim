@@ -11,6 +11,7 @@ Ctrl+, — Abre as configurações do aplicativo.
 Atalho para mostrar a janela — definido em Configurações, aba Geral. Com o LiteZapp na bandeja, essa combinação traz a janela principal.
 Ctrl+N — Inicia uma nova conversa.
 Alt — Abre a barra de menus (Menu, Configurações e Ajuda).
+Ctrl+Shift+1 a Ctrl+Shift+9 — Vai para outra conta do WhatsApp, pelo número que aparece ao lado dela em Contas, dentro de Menu. Ali você também adiciona, dá nome e remove contas; todas recebem mensagens ao mesmo tempo.
 F5 — Atualiza as conversas (na tela de conversas).
 Esc — Volta para a lista de conversas ou cancela a ação atual.
 
@@ -125,6 +126,7 @@ Ctrl+, — Opens the app settings.
 Shortcut to show the window — set in Settings, General tab. While LiteZapp is in the tray, that combination brings the main window forward.
 Ctrl+N — Starts a new chat.
 Alt — Opens the menu bar (Menu, Settings, and Help).
+Ctrl+Shift+1 to Ctrl+Shift+9 — Goes to another WhatsApp account, by the number shown beside it in Accounts, inside Menu. There you also add, name and remove accounts; all of them receive messages at the same time.
 F5 — Refreshes chats (on the chat screen).
 Esc — Goes back to the chat list or cancels the current action.
 
@@ -239,6 +241,7 @@ Ctrl+, — Abre los ajustes de la app.
 Atajo para mostrar la ventana — se define en Ajustes, pestaña General. Con LiteZapp en la bandeja, esa combinación trae la ventana principal.
 Ctrl+N — Empieza un chat nuevo.
 Alt — Abre la barra de menús (Menú, Ajustes y Ayuda).
+Ctrl+Shift+1 a Ctrl+Shift+9 — Va a otra cuenta de WhatsApp, por el número que aparece junto a ella en Cuentas, dentro de Menú. Allí también agregas, nombras y quitas cuentas; todas reciben mensajes al mismo tiempo.
 F5 — Actualiza los chats (en la pantalla de chats).
 Esc — Vuelve a la lista de chats o cancela la acción actual.
 

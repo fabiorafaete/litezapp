@@ -5,7 +5,7 @@ import accessibility, winutil, wppapi, chat_menu_actions, background, sounds, gr
   status_actions, status_sync, locked_chats, channel_posts, channels_tab, chat_access, chat_header,
   chat_list_view, chat_reset, join_requests, chat_search, chat_tabs, group_creation, media_playback, message_actions,
   message_history, outgoing_messages, pinned_messages, voice_transcripts, whatsapp_links_screen
-import connection_events, login_screen, main_window_state, sync_progress, window_return
+import account_menu, accounts, connection_events, login_screen, main_window_state, sync_progress, window_return
 from create_call_link import aoLinkChamada
 from whatsapp_link_dialog import aoLinkWhatsApp
 
@@ -13,7 +13,8 @@ proc handleEvent*(k: int, s: string) =
   case k
   of EV_STATUS:
     setWinText(hwndLblStatus, s)
-    falar(s)
+    if severalAccounts and escondido: falar(noticePrefix() & s, false)   # says which one, without cutting the others
+    else: falar(s)
   of EV_STATUS_LISTA:
     mostrarListaStatus(hwndMain, s)
   of EV_STATUS_AO_VIVO:
@@ -41,6 +42,7 @@ proc handleEvent*(k: int, s: string) =
   of EV_CONECTADO: handleConnected(s)
   of EV_DESCONECTADO:
     clearChatState()
+    if finishRemoval(s): return
     backToLogin(s)
     if escondido: restoreFromTray()        # sessão perdida em segundo plano: traz a janela para entrar de novo
   of EV_CHATS: handleChats(s)

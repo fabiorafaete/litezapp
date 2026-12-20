@@ -1,10 +1,10 @@
 ## Barra de menus nativa (tecla Alt) da janela principal do LiteZapp:
-##   &Menu:           Nova conversa (Ctrl+N), Desconectar deste dispositivo, Fechar (Alt+F4)
+##   &Menu:           Nova conversa (Ctrl+N), Contas (account_menu.nim), Desconectar deste dispositivo, Fechar (Alt+F4)
 ##   &Configurações:  Configurações do aplicativo (Ctrl+,)
 ##   A&juda:          Atalhos (F1), Verificar atualizações
 import winim/lean
 import winutil
-import chat_commands, chat_list_open, settings, shortcuts
+import account_menu, chat_commands, chat_list_open, settings, shortcuts
 import app_updater
 import i18n
 
@@ -15,6 +15,7 @@ const
   ID_MENU_CONFIGURACOES*          = 9004
   ID_MENU_NOVA_CONVERSA*          = 9006
   ID_MENU_ATALHOS*                = 9007
+  ACCOUNTS_POSITION               = 1      ## inside Menu: on the bar, no letter is free in the chat screen
 
 var
   fecharPausando* = false     ## true quando o fechamento veio do item Fechar: derruba o servidor
@@ -35,6 +36,9 @@ proc aplicarTextosMenu() =
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_NOVA_CONVERSA), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), w1[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_DESCONECTAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), w2[0].addr)
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_FECHAR), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_FECHAR), w3[0].addr)
+  let accountsMenu = GetSubMenu(hSubMenu, ACCOUNTS_POSITION)
+  var w5 = textoMenu(accountsMenuTitle())
+  discard ModifyMenuW(hSubMenu, ACCOUNTS_POSITION, MF_BYPOSITION or MF_POPUP or MF_STRING, cast[UINT_PTR](accountsMenu), w5[0].addr)
   var w4 = textoMenu(t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
   discard ModifyMenuW(hSubConfig, UINT(ID_MENU_CONFIGURACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), w4[0].addr)
   var w6 = textoMenu(t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
@@ -56,6 +60,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
 
   hSubMenu = CreatePopupMenu()
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), t("&Nova conversa\tCtrl+N", "&New chat\tCtrl+N", "&Nueva conversación\tCtrl+N"))
+  discard AppendMenuW(hSubMenu, MF_POPUP, cast[UINT_PTR](createAccountsMenu()), accountsMenuTitle())
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), t("&Desconectar deste dispositivo", "&Disconnect this device", "&Desconectar este dispositivo"))
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), t("&Fechar\tAlt+F4", "&Close\tAlt+F4", "&Cerrar\tAlt+F4"))
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), t("&Menu", "&Menu", "&Menú"))
@@ -84,6 +89,7 @@ proc habilitarDesconectar*(sim: bool) =
 proc tratarComandoMenu*(hwnd: HWND, id: int, hFont: HFONT = 0): bool =
   ## true se o comando era do menu (e já foi tratado).
   let fonte = if hFont != 0: hFont else: hFonteMenu
+  if handleAccountCommand(hwnd, id): return true
   if id == ID_MENU_NOVA_CONVERSA:
     openNewChat()
     return true

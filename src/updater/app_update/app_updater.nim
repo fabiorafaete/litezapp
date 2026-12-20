@@ -17,6 +17,8 @@ type
   PerguntarAoUsuario* = proc(hwndOwner: HWND, atual, nova, notas: string): RespostaUsuario
 
 var
+  beforeInstall*: proc (): string {.nimcall, gcsafe.} = nil    ## closes what else uses the files. "" = go on; otherwise why not
+  afterFailedInstall*: proc () {.nimcall, gcsafe.} = nil       ## nothing was installed: opens again what was closed
   atualizacaoEmAndamentoFlag: Atomic[bool]
   cancelamentoPedidoFlag: Atomic[bool]
   pedidoFechamentoFlag: Atomic[bool]   ## true: instalou com sucesso, main.nim deve fechar esta instância
@@ -102,6 +104,14 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
     return
   of ruAtualizarAgora: discard
 
+  if not startUpdating():
+    update_progress.enviarProgresso(t("Outra conta do LiteZapp já está atualizando o programa.",
+      "Another LiteZapp account is already updating the program.",
+      "Otra cuenta de LiteZapp ya está actualizando el programa."), true)
+    return
+  var installed = false
+  defer:
+    if not installed: stopUpdating()     # installed: kept until this copy closes
   cancelamentoPedidoFlag.store(false)   # an Esc from before the question does not count
   let update = downloadUpdate(release, appFolder(), appName(), reportDownload, addr cancelamentoPedidoFlag)
   if not update.ok:
@@ -112,11 +122,14 @@ proc checkAndInstall(manual: bool, channel: ReleaseChannel) =
   update_progress.enviarProgresso(t("Instalando. O LiteZapp vai fechar e abrir de novo.",
     "Installing. LiteZapp will close and open again.",
     "Instalando. LiteZapp se cerrará y se abrirá de nuevo."), true)
-  let problem = installAndStart(update.files)
+  var problem = if beforeInstall != nil: beforeInstall() else: ""
+  if problem.len == 0: problem = installAndStart(update.files)
   if problem.len > 0:
+    if afterFailedInstall != nil: afterFailedInstall()
     update_progress.enviarProgresso(problem, true)
     return
   # The new version is open and waits for this one to close.
+  installed = true
   pedidoFechamentoFlag.store(true)
   update_progress.wakeWindow()
 

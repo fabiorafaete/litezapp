@@ -263,7 +263,7 @@ proc imagemClipboardParaTemp*(): string =
     Data1: 0x557CF406'i32, Data2: 0x1A04'u16, Data3: 0x11D3'u16,
     Data4: [0x9A'u8, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E]
   )
-  let dest = getTempDir() / "lz_clipboard_status.png"
+  let dest = getTempDir() / ("lz_clipboard_status_" & $GetCurrentProcessId() & ".png")
   try:
     if fileExists(dest): removeFile(dest)
   except CatchableError: discard

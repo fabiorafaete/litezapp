@@ -21,7 +21,7 @@ proc apagarMidiasStatusEmDisco*(ids: seq[string], pastaCacheExtra = "") =
       vistas.incl norm
       if dirExists(p): pastas.add p
   addPasta(pastaCacheExtra)
-  addPasta(getTempDir() / "LiteZapp" / "Status")
+  addPasta(statusTempFolder())
   addPasta(dirDados() / "cache")
   let localApp = getEnv("LOCALAPPDATA")
   if localApp.len > 0: addPasta(localApp / "cache")
@@ -89,7 +89,7 @@ proc limparStatusExpiradosSql(agora: int64) =
   if expIds.len > 0:
     apagarMidiasStatusEmDisco(expIds)
 
-  let pastaStatusTmp = getTempDir() / "LiteZapp" / "Status"
+  let pastaStatusTmp = statusTempFolder()
   if dirExists(pastaStatusTmp):
     var ativosPref = initHashSet[string]()
     let stAtivos = preparar("SELECT status_id FROM status_meta")

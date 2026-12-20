@@ -1,12 +1,12 @@
 ## Closing: to the tray or for good, and what is stopped.
 
 import winim/lean
-import accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
+import account_menu, accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
   transcription_model, app_updater, config, i18n, voice_playback
 import main_window_state, message_typing, saved_drafts, voice_transcripts, window_return
 from pc_sound import pararSomPc
 
-var closingForUpdate = false   ## the person already agreed to update: no second question
+var closingForUpdate = false   ## updating, or closed by another account: the person already agreed, no second question
 
 proc handleUpdateProgress*(hwnd: HWND) =
   var texto = ""
@@ -30,6 +30,7 @@ proc handleTrayClick*(hwnd: HWND, lParam: LPARAM) =
   of abNenhuma: discard
 
 proc handleDestroy*(hwnd: HWND) =
+  if closingAll: closeOtherAccounts()
   discard KillTimer(hwndMain, TIMER_AUDIO_ID)
   discard KillTimer(hwndMain, TIMER_DEVICES_ID)
   discard KillTimer(hwndMain, TIMER_TRANSCRIPTION_IDLE_ID)
@@ -42,6 +43,14 @@ proc handleDestroy*(hwnd: HWND) =
   encerrarMotorAudio()
   enviarComando(CMD_ENCERRAR, "1")   # WM_DESTROY so ocorre no fechamento real (Alt+F4 so oculta): sempre derruba o servidor
   PostQuitMessage(0)
+
+proc handleCloseRequest*(hwnd: HWND, step: WPARAM): LRESULT =
+  ## WM_CLOSE_ACCOUNT.
+  result = answerCloseRequest(step)
+  if step == CLOSE_ASK: return
+  fecharPausando = true
+  if step == CLOSE_NOW: closingForUpdate = true
+  discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 proc mayClose*(hwnd: HWND): bool =
   ## False when the window went to the tray or the user decided to stay.
@@ -58,6 +67,7 @@ proc mayClose*(hwnd: HWND): bool =
           "¿Seguro que quieres salir de LiteZapp?"),
         t("Sair do LiteZapp", "Leave LiteZapp", "Salir de LiteZapp"),
         MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
+      closingAll = false
       fecharPausando = false   # desistiu: o próximo Alt+F4/X volta a só minimizar para a bandeja
       return false
   true

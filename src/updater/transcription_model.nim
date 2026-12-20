@@ -83,7 +83,7 @@ proc pastaGravavel(dir: string): bool =
     false
 
 proc pastaModelosTranscricao*(): string {.gcsafe.} =
-  ## Diretório `services/models` ao lado do executável, com fallback para `dirDados()/models` se somente leitura.
+  ## Diretório `services/models` ao lado do executável, com fallback para `dataRoot()/models` se somente leitura.
   acquire(lockEstadoModelo)
   try:
     if pastaPersonalizadaBuf.tam > 0:
@@ -98,7 +98,7 @@ proc pastaModelosTranscricao*(): string {.gcsafe.} =
   if pastaServicosOk.load == 0:
     pastaServicosOk.store(if pastaGravavel(padrao): 1 else: 2)
   if pastaServicosOk.load == 2:
-    return dirDados() / "models"
+    return dataRoot() / "models"
   if not modelosMigrados.exchange(true):
     let antiga = parentDir(appDir) / "services" / "models"
     for m in MODELOS_TRANSCRICAO:
@@ -358,6 +358,14 @@ proc baixarArquivoUnico(url, tempArq: string, timeoutMs: int): string =
     if cancelarDownloadModelo.load: "Download do modelo de transcrição cancelado."   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
     else: "Falha ao baixar modelo de transcrição: " & e.msg   # i18n-ok: erro só vai para o log (main.nim compara "cancelado")
 
+proc lockDownload(file: string): HANDLE =
+  ## The accounts share the models. The second one waits and finds the file ready. 0 = canceled while waiting.
+  result = CreateMutexW(nil, FALSE, newWideCString(r"Local\LiteZapp.Model." & file))
+  while result != 0 and WaitForSingleObject(result, 500) == WAIT_TIMEOUT.DWORD:
+    if cancelarDownloadModelo.load:
+      discard CloseHandle(result)
+      return 0
+
 proc baixarModeloSincrono*(indice: int, pasta = "",
                            timeoutMs = TIMEOUT_HTTP_MODELO_MS, urlAlternativa = ""): ResultadoDownloadModelo =
   ## Baixa o modelo para `.part` em streaming no disco e só move para `.bin` após validar.
@@ -374,6 +382,12 @@ proc baixarModeloSincrono*(indice: int, pasta = "",
     escreverLog("TRANSCRIÇÃO: " & msg)
     return ResultadoDownloadModelo(ok: false, erro: msg)
 
+  let turn = lockDownload(espec.arquivo)
+  if turn == 0:
+    return ResultadoDownloadModelo(ok: false, erro: "Download do modelo de transcrição cancelado.")   # i18n-ok: only logged
+  defer:
+    discard ReleaseMutex(turn)
+    discard CloseHandle(turn)
   let destino = caminhoModelo(indice, dirModelos)
   if arquivoModeloValido(destino, tamanhoMinBytes):
     return ResultadoDownloadModelo(ok: true, caminho: destino, erro: "")

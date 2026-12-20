@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/os
-import winutil, wppapi, app_updater, update_dialog, config, i18n, chat_list_state, chat_list_view
-import main_screens, main_window_state, notice_screen, sync_progress
+import app_data, winutil, wppapi, app_updater, update_dialog, config, i18n, chat_list_state, chat_list_view
+import account_menu, main_screens, main_window_state, notice_screen, sync_progress
 
 proc startServices*(aposAceite: bool) =
   if servicesStarted: return
@@ -29,7 +29,9 @@ proc startServices*(aposAceite: bool) =
   createThread(whatsAppThread, threadWpp)
   enviarComando(CMD_INICIAR)
   app_updater.definirPerguntaUsuario(update_dialog.perguntarAtualizacaoDialogo)
-  if config.verificarAtualizacoesAuto():
+  app_updater.beforeInstall = closeForUpdate
+  app_updater.afterFailedInstall = reopenAfterUpdate
+  if config.verificarAtualizacoesAuto() and accountNumber == 1:   # one question is enough for all the accounts
     app_updater.verificarAtualizacoes(hwndMain, false)
 
 proc showFirstScreen*() =

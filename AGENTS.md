@@ -49,6 +49,7 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - Inside an old file you are only patching, call the existing Portuguese names as they are.
 - Never rename persisted or external names: database tables and columns, keys and file names in the user's data folder, window class names, DLL exports and WhatsApp protocol fields. It breaks existing installations.
 - If a file or a key in the user's data folder must change its name, `core/saved_names.nim` is the only place for it: it converts what an older version saved. Add the old name there, with a test.
+- Each WhatsApp account is another copy of the program with its own data folder (`core/accounts.nim`). Read the folder with `dirDados()`, and never share a file, mutex or window class between accounts.
 
 ## 5. One responsibility per module
 

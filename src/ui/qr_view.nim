@@ -42,7 +42,7 @@ proc encerrarGdiplus*() =
 proc definirQrPng*(png: string): bool =
   ## Recebe os bytes de um PNG e passa a exibi-lo. Devolve false se não conseguir decodificar.
   if not gdipOk or png.len == 0: return false
-  let arq = getTempDir() / "zapacessivel_qr.png"
+  let arq = getTempDir() / ("zapacessivel_qr_" & $GetCurrentProcessId() & ".png")
   try: writeFile(arq, png)
   except CatchableError: return false
   var wp = utf8ToWchar(arq)

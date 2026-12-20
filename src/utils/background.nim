@@ -3,16 +3,22 @@
 ## Não depende do wppapi: a main.nim liga os dois. Só a thread da interface usa este módulo.
 import winim/lean
 import std/strutils
-import app_log, i18n
+import app_data, app_log, i18n
 from winutil import darTeclasMenu
 
 const
   WM_BANDEJA*         = WM_APP + 100   ## o ícone da bandeja manda esta mensagem para a janela principal
   WM_ABRIR_INSTANCIA* = WM_APP + 101   ## outra cópia do programa pede para esta reaparecer
   WM_ABRIR_LINK*      = WM_APP + 110   ## abrir o link do WhatsApp guardado (linha de comando ou outra cópia)
+  WM_CLOSE_ACCOUNT*   = WM_APP + 112   ## another copy of the program asks this one to close; wParam is one of CLOSE_*
+  CLOSE_ASK*          = WPARAM(0)      ## only whether it can: answers CLOSE_ACCEPTED or CLOSE_IN_CALL
+  CLOSE_NOW*          = WPARAM(1)
+  CLOSE_ALL*          = WPARAM(2)      ## from its own menu, with the question of always
+  CLOSE_ACCEPTED*     = LRESULT(1)
+  CLOSE_IN_CALL*      = LRESULT(2)
   COPIA_LINK*         = 0x4C5A4C4B     ## WM_COPYDATA.dwData: o texto é um link do WhatsApp (UTF-8)
 
-  CLASSE_JANELA = "ZapAcessivelClass"  ## a mesma registrada na main.nim
+  CLASSE_JANELA = "ZapAcessivelClass"  ## the first account; the others have their number after it
   NOME_MUTEX    = "Local\\LiteZapp.InstanciaUnica"
   ID_BANDEJA    = 1
   ID_MENU_ABRIR = 1
@@ -247,6 +253,22 @@ proc mostrarJanela*(hwnd: HWND) =
 
 # ---- Instância única ----------------------------------------------------------------------------
 
+proc windowClass*(number = accountNumber): string =
+  ## Each account has its own, so that one copy of the program finds the window of another.
+  if number <= 1: CLASSE_JANELA else: CLASSE_JANELA & "." & $number
+
+proc accountWindow*(number: int): HWND =
+  ## Main window of an open account, also when it is in the tray. 0 = not open.
+  let name = newWideCString(windowClass(number))
+  FindWindowW(cast[LPCWSTR](name[0].addr), nil)
+
+proc showAccountWindow*(number: int): bool =
+  ## False = that account is not open.
+  let window = accountWindow(number)
+  if window == 0: return false
+  discard AllowSetForegroundWindow(ASFW_ANY)
+  PostMessageW(window, WM_ABRIR_INSTANCIA, 0, 0) != 0
+
 type EstadoEstrangulamento = object
   versao, mascara, estado: uint32
 
@@ -274,21 +296,25 @@ proc entregarLinkAOutraCopia(h: HWND, link: string): bool =
   discard AllowSetForegroundWindow(ASFW_ANY)   # deixa a outra cópia vir para a frente
   SendMessageTimeoutW(h, WM_COPYDATA, 0, cast[LPARAM](addr cds), SMTO_ABORTIFHUNG, 3000, addr res) != 0 and res == 1
 
-proc instanciaUnica*(link = ""): bool =
+proc instanciaUnica*(link = "", quiet = false): bool =
   ## Chamar no começo do programa. false = já existe outra cópia rodando (talvez escondida na bandeja):
   ## ela foi chamada para reaparecer e esta deve encerrar.
   ## `link`: link do WhatsApp recebido na linha de comando (protocolo "whatsapp:"); vai para a cópia que já roda.
-  mutexInstancia = CreateMutexW(nil, FALSE, NOME_MUTEX)
+  ## `quiet`: this copy was opened in the background, so the other one does not come to the front.
+  let mutexName = newWideCString(if accountNumber <= 1: NOME_MUTEX else: NOME_MUTEX & "." & $accountNumber)
+  mutexInstancia = CreateMutexW(nil, TRUE, cast[LPCWSTR](mutexName[0].addr))
   if mutexInstancia == 0: return true                        # sem mutex não dá para saber: segue
   if GetLastError() != ERROR_ALREADY_EXISTS: return true
-  let h = FindWindowW(CLASSE_JANELA, nil)
-  if h != 0:
-    if link.len == 0 or not entregarLinkAOutraCopia(h, link):
-      discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
-    return false
-  # Existe a outra cópia mas sem janela: espera ela terminar; se não terminar, segue como antes.
-  discard WaitForSingleObject(mutexInstancia, 10_000)
-  true
+  # Without a window, the other copy is still opening or closing. Two of them must never use the same session.
+  for attempt in 1 .. 60:
+    let h = accountWindow(accountNumber)
+    if h != 0:
+      if quiet: return false
+      if link.len == 0 or not entregarLinkAOutraCopia(h, link):
+        discard PostMessageW(h, WM_ABRIR_INSTANCIA, 0, 0)
+      return false
+    if WaitForSingleObject(mutexInstancia, 500) in [WAIT_OBJECT_0.DWORD, WAIT_ABANDONED.DWORD]: return true
+  false
 
 # ---- Avisos de mensagem -------------------------------------------------------------------------
 

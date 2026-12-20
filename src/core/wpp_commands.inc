@@ -29,6 +29,12 @@ proc marcarWppEncerrado() =
   try: wppEncerrado = true
   finally: release(lockFilas)
 
+proc whatsAppThreadEnded*(): bool =
+  ## The database did not open, for example: no command is answered any more.
+  acquire(lockFilas)
+  try: result = wppEncerrado
+  finally: release(lockFilas)
+
 proc aguardarEncerramentoWpp*(segundos: float) =
   let limite = epochTime() + segundos
   while epochTime() < limite:

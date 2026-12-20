@@ -19,7 +19,27 @@ proc appFolder*(): string = getAppDir()
 proc appName*(): string = extractFilename(getAppFilename())   ## someone may have renamed it
 proc eventName(pid: int): string = "LiteZappUpdateOk-" & $pid
 
-proc startApp(program, arguments: string): HANDLE =
+const UPDATING_MUTEX = r"Local\LiteZapp.Updating"
+var updating: HANDLE = 0
+
+proc startUpdating*(): bool =
+  ## False = another account is already updating the program. It lasts until stopUpdating or the end of this copy.
+  if updating != 0: return true
+  let h = CreateMutexW(nil, FALSE, UPDATING_MUTEX)
+  if h == 0: return true
+  if GetLastError() == ERROR_ALREADY_EXISTS:
+    discard CloseHandle(h)
+    return false
+  updating = h
+  true
+
+proc stopUpdating*() =
+  if updating != 0: discard CloseHandle(updating)
+  updating = 0
+
+proc getProgramPath*(): string = getAppFilename()
+
+proc startApp*(program, arguments: string): HANDLE =
   ## Process handle, 0 = it did not start.
   var si = STARTUPINFOW(cb: sizeof(STARTUPINFOW).DWORD)
   var pi: PROCESS_INFORMATION
@@ -75,6 +95,8 @@ proc finishUpdate*(oldPid: int) =
 proc recoverInterruptedUpdate*(): bool =
   ## At every start, as the only open copy. True = an update stopped in the middle, everything is as before and the
   ## earlier version was started: this process must end.
+  if not startUpdating(): return false     # another account is downloading or installing: those files are in use
+  defer: stopUpdating()
   let folder = appFolder()
   let program = getAppFilename()
   if updatePending(folder):

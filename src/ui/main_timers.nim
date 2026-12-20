@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import accessibility, winutil, audio, transcription, i18n, status_player, status_reply, chat_search,
+import accessibility, background, winutil, audio, transcription, i18n, status_player, status_reply, chat_search,
   voice_playback
 import main_window_state, notice_screen
 
@@ -25,7 +25,7 @@ proc handleTimer*(wParam: WPARAM) =
       falar(t("Termo de aceite. ", "Acceptance notice. ", "Término de aceptación. ") & NOTICE_TEXT.replace("\r\n", " "))
   elif wParam == TIMER_NOTICE_ID:
     discard KillTimer(hwndMain, TIMER_NOTICE_ID)
-    if currentScreen == tCarregando and not awaitingChats:
+    if currentScreen == tCarregando and not awaitingChats and not escondido:
       falar(t("Aguarde.", "Please wait.", "Espera."), false)
   elif wParam == TIMER_DEVICES_ID:
     verificarDispositivosDesconectados()

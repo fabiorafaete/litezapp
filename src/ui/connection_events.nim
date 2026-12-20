@@ -1,7 +1,7 @@
 ## Events of the connection and of the chat list.
 
 import winim/lean
-import accessibility, winutil, qr_view, background, i18n, status_player, status_sync,
+import accessibility, accounts, winutil, qr_view, background, i18n, status_player, status_sync,
   chat_list_state, chat_list_view, chat_reset, community_groups_list
 import incoming_links, login_screen, main_screens, main_window_state, sync_progress, voice_transcripts, window_return
 
@@ -42,7 +42,7 @@ proc handleConnected*(s: string) =
     setWinText(hwndLblStatus, t("Aguarde...", "Please wait...", "Espera..."))
     showScreen(tCarregando, hwndLblStatus, if s == "1": t("Conectado.", "Connected.", "Conectado.") else: "")
     applyWindowStage(ejSync)
-  elif s == "1":
+  elif s == "1" and not (severalAccounts and escondido):   # several in the tray would say it one after the other
     falar(t("Conectado.", "Connected.", "Conectado."), false)   # lista salva já aberta
   if s == "1":
     retomarStatusSeAguardandoConexao()

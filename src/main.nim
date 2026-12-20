@@ -2,22 +2,27 @@
 
 import dll_folder  # first: registers bin/ for the DLLs that depend on others
 import winim/lean
-import app_data, saved_names
+from std/os import commandLineParams
+import accounts, app_data, saved_names
 import accessibility, app_updater, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
-import incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
+import account_menu, incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
 
 proc main() =
   garantirPastaDlls()
   try:
+    let account = accountFromArguments(commandLineParams())
+    accountNumber = account.number
     if not finishUpdateIfStartedByIt(): ExitProcess(1)
     pendingLink = commandLineLink()
-    if not instanciaUnica(link = pendingLink): ExitProcess(0)
-    if recoverInterruptedUpdate(): ExitProcess(0)
-    registerWhatsAppLinks()
+    if not instanciaUnica(link = pendingLink, quiet = account.background): ExitProcess(0)
+    if accountNumber == 1:             # the others are opened by an account that already did this
+      if recoverInterruptedUpdate(): ExitProcess(0)
+      registerWhatsAppLinks()
     if not renameSavedFiles(dirDados()): escreverLog("DATA: some saved file kept its old name")
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()
     carregarConfig()
+    refreshAccounts()
     warnAboutRolledBackUpdate()
     iniciarGdiplus()
     hFontUI = CreateFontW(-20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -35,8 +40,12 @@ proc main() =
     prepareTranscriptionModel(hwndMain)
 
     definirJanela(hwndMain)
-    discard ShowWindow(hwndMain, SW_SHOW)
+    if account.background and ocultarJanela(hwndMain):
+      loadingSoundPlayed = true        # opened together with another account, which already plays them
+      chatsSoundPlayed = true
+    else: discard ShowWindow(hwndMain, SW_SHOW)
     showFirstScreen()
+    openOtherAccounts()
 
     instalarBloqueioSetasListas()   # listas: só cima e baixo
     runMessageLoop()

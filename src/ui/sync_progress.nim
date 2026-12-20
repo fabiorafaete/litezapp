@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/strutils
-import accessibility, winutil, wppapi, background, sounds, config, progress_rules, i18n
+import accessibility, accounts, winutil, wppapi, background, sounds, config, progress_rules, i18n
 import chat_list, chat_list_state, main_screens, main_window_state, unread_row
 from std/times import epochTime
 
@@ -13,26 +13,28 @@ proc unreadNow(): int = unreadTotal(chats, int64(epochTime()))
 proc refreshWindowTitle() =
   ## What Alt+Tab and the screen reader say: only the number of unread messages goes with the name.
   let unread = unreadNow()
-  let title = case windowStage
-    of ejSync: t("LiteZapp, Sincronizando conversas", "LiteZapp, Syncing chats", "LiteZapp, Sincronizando chats")
-    of ejMidias: t("LiteZapp, baixando mídias", "LiteZapp, downloading media", "LiteZapp, descargando archivos")
-    of ejNormal: (if unread > 0: "LiteZapp, " & $unread else: "LiteZapp")
+  let title = programTitle() & (case windowStage
+    of ejSync: t(", Sincronizando conversas", ", Syncing chats", ", Sincronizando chats")
+    of ejMidias: t(", baixando mídias", ", downloading media", ", descargando archivos")
+    of ejNormal: (if unread > 0: ", " & $unread else: ""))
   if getWinText(hwndMain) != title: setWinText(hwndMain, title)
 
 proc refreshTrayText() =
   let unread = unreadNow()
-  definirDicaBandeja(case trayState
-    of "2": t("LiteZapp, conectado", "LiteZapp, connected", "LiteZapp, conectado") &
+  definirDicaBandeja(programTitle() & (case trayState
+    of "2": t(", conectado", ", connected", ", conectado") &
             (if unread > 0: ", " & unreadText(unread) else: "")
-    of "1": t("LiteZapp, sincronizando as conversas", "LiteZapp, syncing chats", "LiteZapp, sincronizando los chats")
-    else: "LiteZapp")
+    of "1": t(", sincronizando as conversas", ", syncing chats", ", sincronizando los chats")
+    else: ""))
 
 proc refreshUnreadCount*() =
   ## The chat list changed: the tray icon and the window title follow it.
   refreshWindowTitle()
   refreshTrayText()
 
-aoMudarIdioma(refreshUnreadCount)
+aoMudarIdioma(proc () {.nimcall.} =
+  refreshAccounts()        # "Account 2" is said in the new language
+  refreshUnreadCount())
 
 proc stopWindowStage*() =
   ## A conexão caiu ou a sessão acabou no meio da sincronização ou das mídias: o título volta ao normal,
