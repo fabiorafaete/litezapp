@@ -3,7 +3,7 @@
 ## procs exportadas daqui (definirSom, definirAtivo, definirVolume, listarArquivosSons...).
 ##
 ## Os arquivos de som ficam na pasta "sounds", ao lado do programa. A escolha de cada som fica em
-## sounds/sons.cfg (criado com os padrões se não existir). Sons marcados como não trocáveis na tabela
+## sons.cfg, na pasta de dados do usuário (criado com os padrões se não existir). Sons marcados como não trocáveis na tabela
 ## `regras` são nativos do aplicativo: o sons.cfg não consegue mudá-los.
 ## Sons NATIVOS (k70, k69, k67, new-message-1, ringback_tone, k4q) vão embutidos no executável (staticRead) e são
 ## gravados numa pasta interna de sistema na primeira vez que tocam; o usuário não os vê nem os apaga. Cada um tem
@@ -16,12 +16,13 @@
 ## Só a thread da interface usa este módulo.
 import winim/lean
 import std/[os, strutils, times]
-import app_log
+import app_data, app_log
 
 type
   Som* = enum
     sMensagem   ## mensagem de conversa individual
     sGrupo      ## mensagem de grupo
+    sAway       ## message_background (sounds/): any message that arrives while the window is not in use
     sLigacao    ## k5b (sounds/, trocável): toque da ligação recebida, em loop (somChamadaIniciar)
     sEnviada         ## nativo k70: mensagem enviada com sucesso (pendente por falta de internet não toca)
     sGravacaoInicio  ## nativo k69: começou a gravar mensagem de voz
@@ -59,6 +60,7 @@ const
   regras: array[Som, RegraSom] = [
     sMensagem: RegraSom(chave: "mensagem", padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
     sGrupo:    RegraSom(chave: "grupo",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
+    sAway:     RegraSom(chave: "fora_da_janela", padrao: "message_background.ogg", trocavel: true, cooldown: 0.8),
     sLigacao:  RegraSom(chave: "ligacao",  padrao: "k5b.ogg",       trocavel: true, cooldown: 0.0),
     sEnviada:        RegraSom(chave: "enviada",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
     sGravacaoInicio: RegraSom(chave: "gravacao_inicio", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
@@ -103,6 +105,9 @@ const
   BYTES_LIG_GRUPO = staticRead(DIR_SONS_SISTEMA / "incoming_group_call_ringtone.ogg")
   BYTES_CANCELAR_GRAV = staticRead(DIR_SONS_SISTEMA / "wa_ptt_quick_cancel.m4a")
   BYTES_PARAR_GRAV = staticRead(DIR_SONS_SISTEMA / "wa_ptt_stop_record.ogg")
+  # Also in sounds/, where the person can see and replace it. This copy is for whoever updated: an update only brings
+  # the program and the DLLs.
+  BYTES_AWAY = staticRead(currentSourcePath().parentDir().parentDir().parentDir() / "sounds" / "message_background.ogg")
   EXTENSOES = [".wav", ".mp3", ".wma", ".m4a", ".ogg"]   ## ordem de procura quando o nome vem sem extensão
   ALIAS_MCI = "lzsom"
   ALIAS_MCI_PREVIA = "lzprevia"   ## separado: a prévia das Configurações não corta um aviso de verdade
@@ -136,7 +141,11 @@ proc pastaSons*(): string =
   if extractFilename(appDir).toLowerAscii() == "bin":
     return parentDir(appDir) / "sounds"
   appDir / "sounds"
-proc arquivoConfig(): string = pastaSons() / "sons.cfg"
+proc arquivoConfig(): string = dirDados() / "sons.cfg"
+
+proc bringOldChoices*(old, current: string) =
+  ## The choices used to live beside the program, in sounds/sons.cfg. The first time, they come to the user's folder.
+  if not fileExists(current) and fileExists(old): copyFile(old, current)
 
 proc nomeSeguro(nome: string): string =
   ## Só o nome do arquivo, nunca um caminho: o sons.cfg não pode apontar para fora da pasta sounds.
@@ -161,6 +170,7 @@ proc pastaSistemaSons(): string = getTempDir() / "LiteZapp_sons_sistema"
 proc bytesEmbutidos(nome: string): string =
   case nome
   of "k70.ogg": BYTES_K70
+  of "message_background.ogg": BYTES_AWAY
   of "k69.m4a": BYTES_K69
   of "k67.m4a": BYTES_K67
   of "new-message-1.wav": BYTES_NEW1
@@ -219,7 +229,6 @@ proc escolhasPadrao() =
 proc salvarConfigSons*() =
   ## Grava o sons.cfg. Nunca levanta erro: falha só vai para o log.
   try:
-    createDir(pastaSons())
     var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"   # i18n-ok: cabeçalho do arquivo sons.cfg
     t.add "volume=" & $volumeGeral & "\n"
     t.add "volume_ligacao=" & $volLigacao & "\n"
@@ -239,6 +248,7 @@ proc carregarConfigSons*() =
   escolhasPadrao()
   try:
     createDir(pastaSons())
+    bringOldChoices(pastaSons() / "sons.cfg", arquivoConfig())
     if not fileExists(arquivoConfig()):
       salvarConfigSons()
       return
@@ -368,6 +378,8 @@ proc caminhoDoSom(s: Som): string =
     result = acharArquivo(escolhas[s].arquivo)
   if result.len == 0:
     result = acharArquivo(regras[s].padrao)
+  if result.len == 0 and s == sAway:
+    result = caminhoNativo(regras[s].padrao)
 
 proc pedeMotorProprio(s: Som, caminho: string): bool =
   ## m4a/ogg não tocam pelo MCI: vão para o motor do audio.nim (que também toca os nativos).

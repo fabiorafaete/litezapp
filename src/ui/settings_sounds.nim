@@ -34,6 +34,7 @@ type SoundsSnapshot* = object
 proc nomesSons(): array[Som, string] =
   [t("Mensagem", "Message", "Mensaje"),
    t("Grupo", "Group", "Grupo"),
+   t("Mensagem com o LiteZapp fora da tela", "Message while LiteZapp is in the background", "Mensaje con LiteZapp en segundo plano"),
    t("Ligação recebida", "Incoming call", "Llamada entrante"),
    t("Mensagem enviada", "Message sent", "Mensaje enviado"),
    t("Início da gravação", "Recording started", "Inicio de la grabación"),

@@ -81,7 +81,7 @@ def pack(out: pathlib.Path) -> list[str]:
             archive.write(ROOT / source, f"LiteZapp/{target}")
         for path in get_dlls.license_files():
             archive.write(get_dlls.BIN / path, f"LiteZapp/{path}")
-        # From the commit, not from the folder: sounds/sons.cfg changes when the app runs.
+        # From the commit, not from the folder: it may have sounds that the person added.
         sounds = subprocess.run(["git", "ls-files", "sounds"], cwd=ROOT, capture_output=True, text=True, check=True)
         for path in sounds.stdout.split("\n"):
             if path:

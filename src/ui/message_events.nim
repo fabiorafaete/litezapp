@@ -8,7 +8,7 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
   let f = s.split(SEP_CAMPO, 3)
   if f.len == 4:
     if not isChatArchived(f[0]) and deveNotificar(f[0], openChatId, windowInUse):
-      tocarSom(if f[1] == "1": sGrupo else: sMensagem)
+      tocarSom(if not windowInUse: sAway elif f[1] == "1": sGrupo else: sMensagem)
       if isChatLocked(f[0]):   # neither who nor what, as in WhatsApp
         let notice = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
                        "Nuevo mensaje en un chat bloqueado.")

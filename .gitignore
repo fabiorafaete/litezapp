@@ -5,6 +5,7 @@ nimcache/
 src/utils/app_manifest.res
 
 # Gerados ao rodar o app
+/sounds/sons.cfg
 /log/
 log_run.txt
 aceite.ok
