@@ -1,4 +1,4 @@
-## What a call is: its state, the events the window receives, time limits and shortcuts.
+## What a call is: its state, the events the window receives, and time limits.
 
 import i18n
 
@@ -15,39 +15,6 @@ const
                                      ## de quem liga, para o fim normal (vindo da rede) chegar antes
   TOLERANCIA_RECONEXAO_SEG* = 20.0   ## mídia UDP também em reconexão sem conexão com o WhatsApp: encerra após isto
   TOLERANCIA_SINALIZACAO_COM_MIDIA_SEG* = 120.0 ## sinalização caiu, mas a mídia UDP segue viva: tolera até 120 s
-  # ---- Atalhos ---------------------------------------------------------------------------------
-  # Modificadores (valores do RegisterHotKey). Os atalhos globais só existem enquanto há ligação.
-  MOD_ALT_CH*     = 0x0001
-  MOD_CTRL_CH*    = 0x0002
-  MOD_SHIFT_CH*   = 0x0004
-  MOD_SEMREPETIR* = 0x4000
-
-type
-  AcaoAtalho* = enum
-    atAtender       ## atender a ligação que está tocando
-    atRecusar       ## recusar (tocando) ou encerrar (em ligação / chamando)
-    atMicrofone     ## ativar/desativar o microfone em ligação
-
-  Atalho* = object
-    mods*: int
-    tecla*: int       ## código de tecla virtual (letras: código ASCII maiúsculo)
-    rotulo*: string   ## como falar
-
-const
-  # Principal e uma alternativa: se o principal já pertence a outro programa, a alternativa é usada.
-  ATALHOS_GLOBAIS*: array[AcaoAtalho, array[2, Atalho]] = [
-    atAtender: [Atalho(mods: MOD_ALT_CH, tecla: ord('A'), rotulo: "Alt A"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('A'), rotulo: "Control Shift A")],
-    atRecusar: [Atalho(mods: MOD_ALT_CH, tecla: ord('R'), rotulo: "Alt R"),
-                Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('R'), rotulo: "Control Shift R")],
-    atMicrofone: [Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: ord('D'), rotulo: "Control Shift D"),
-                  Atalho(mods: MOD_CTRL_CH or MOD_SHIFT_CH, tecla: 0x7A, rotulo: "Control Shift F11")]]
-  QUANTIDADE_ATALHOS_GLOBAIS*: array[AcaoAtalho, int] = [
-    atAtender: 2,
-    atRecusar: 2,
-    atMicrofone: 2]
-  ROTULO_ATALHO_MICROFONE_JANELA* = "Control D"   ## dentro da janela da ligação (tratado em call_screen_window.nim)
-  ROTULO_ATALHO_CAMERA_JANELA* = "Control E"      ## idem, liga/desliga a câmera (e na conversa, em ligação)
 
 type
   Direcao* = enum dirEntrada, dirSaida

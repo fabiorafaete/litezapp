@@ -3,7 +3,7 @@
 
 import std/[strutils, times]
 import winim/lean
-import accessibility, chat_list, i18n, call_screen_window, whatsapp_link_dialog, mentions, message_popup, call_log, call_details,
+import accessibility, chat_list, i18n, shortcut_names, shortcut_rules, call_screen_window, whatsapp_link_dialog, mentions, message_popup, call_log, call_details,
   phone_numbers, wppapi
 from database import lerPerfisLigacao
 from calls import ChamadaAtiva, ParticipanteChamada, TEXTO_LIGACAO_TERMINOU, carregarPerfis, listarNomes,
@@ -148,7 +148,7 @@ proc showLinkMenu*(parent: HWND, rowId: string): bool =
   let menu = CreatePopupMenu()
   if menu == 0: return
   discard AppendMenuW(menu, MF_STRING, 1, t("Entrar na chamada", "Join call", "Entrar en la llamada"))
-  discard AppendMenuW(menu, MF_STRING, 2, t("Copiar link\tCtrl+C", "Copy link\tCtrl+C", "Copiar enlace\tCtrl+C"))
+  discard AppendMenuW(menu, MF_STRING, 2, t("Copiar link", "Copy link", "Copiar enlace") & menuKeys(saCopyMessage))
   discard AppendMenuW(menu, MF_STRING, 3, t("Remover do registro", "Remove from history", "Quitar del registro"))
   let choice = mostrarPopup(parent, menu)
   case choice

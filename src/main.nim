@@ -5,7 +5,7 @@ import winim/lean
 from std/os import commandLineParams
 import accounts, app_data, saved_names
 import accessibility, app_updater, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
-import account_menu, incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
+import account_menu, global_shortcuts, incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
 import crash_report
 
 proc main() =
@@ -31,9 +31,7 @@ proc main() =
       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH or FF_SWISS, "Segoe UI")
     createMainWindow()
     definirJanelaProgresso(hwndMain)
-    let atalhoMostrar = config.atalhoMostrar()
-    if not aplicarAtalhoMostrar(atalhoMostrar.mods, atalhoMostrar.tecla):
-      escreverLog("ATALHO: a combinação para mostrar a janela já está em uso por outro programa")
+    startGlobalShortcuts()
     carregarConfigSons()
     definirIdiomaEmojis(codigoIdioma())
     preaquecerMotorAudio()   # abre o dispositivo de áudio já na inicialização

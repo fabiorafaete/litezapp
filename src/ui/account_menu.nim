@@ -1,7 +1,7 @@
 ## Accounts menu: goes to another account, adds, names and removes. Each account is another copy of the program.
 
 import winim/lean
-import accessibility, accounts, app_data, app_log, app_updater, background, i18n, question_dialog, winutil, wppapi
+import accessibility, accounts, app_data, app_log, app_updater, background, i18n, shortcut_names, shortcut_rules, question_dialog, winutil, wppapi
 from std/strutils import replace
 from call_state import chamadaAtiva
 from group_details import pedirTextoCurto
@@ -40,7 +40,7 @@ proc fillAccountsMenu*() =
   for n in accounts():
     var label = "&" & $n & " " & accountName(n).replace("&", "&&")
     if not isPaired(n): label.add t(" (não conectada)", " (not connected)", " (sin conectar)")
-    add(ID_MENU_ACCOUNT + n, label & "\tCtrl+Shift+" & $n, checked = n == accountNumber)
+    add(ID_MENU_ACCOUNT + n, label & menuKeys(ShortcutAction(saAccount1.ord + n - 1)), checked = n == accountNumber)
   discard AppendMenuW(accountsMenu, MF_SEPARATOR, 0, nil)
   add(ID_MENU_ADD_ACCOUNT, t("&Adicionar conta...", "&Add account...", "&Agregar cuenta..."))
   add(ID_MENU_NAME_ACCOUNT, t("&Nome desta conta...", "&Name of this account...", "&Nombre de esta cuenta..."))

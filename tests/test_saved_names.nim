@@ -1,6 +1,6 @@
 ## What an older version saved with names in Portuguese goes on being the person's: session, choices and sounds.
 import std/[os, strutils, times, unittest]
-import app_data, config, config_rules, media_storage, saved_names, session_files, sounds
+import app_data, config, shortcut_rules, config_rules, media_storage, saved_names, session_files, sounds
 
 suite "names saved by an older version":
   let root = getTempDir() / "litezapp_test_saved_names"
@@ -74,7 +74,7 @@ suite "names saved by an older version":
       check idioma() == idEs and tema() == temEscuro and dispositivoSaidaId() == "OUT=1" and dispositivoEntradaId() == "IN"
       check not minimizarBandejaAoFechar() and confirmarAntesSair() and not verificarAtualizacoesAuto()
       check not mostrarNotificacaoMensagem() and baixarMidiasAuto() and videoNaConversa()
-      check velocidadeAudio() == 1.5 and velocidadeMidia() == 2.0 and atalhoMostrar() == (3, 76)
+      check velocidadeAudio() == 1.5 and velocidadeMidia() == 2.0 and shortcutsOf(saShowWindow) == @[combo(3, 76)]
       check autoDownloadSkip() == {cmVideo}
     same()
     salvarConfig()

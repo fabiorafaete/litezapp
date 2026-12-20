@@ -1,6 +1,6 @@
 ## Status window: creation, window messages and keyboard.
 import winim/lean
-import accessibility, audio, i18n, message_popup, status_playback, web_video, winutil, wppapi
+import accessibility, audio, i18n, key_press, message_popup, shortcut_rules, status_playback, web_video, winutil, wppapi
 import status_actions, status_controls, status_data, status_host, status_player, status_reply, status_video,
   status_webvideo
 from app_log import registrarExcecao
@@ -144,6 +144,14 @@ type
     ctrl, shift, alt: bool
     repeated: bool          ## automatic repetition (key held down)
 
+proc asks(key: StatusKey, a: ShortcutAction): bool = asks(a, key.wParam, key.ctrl, key.alt, key.shift)
+
+proc plain(key: StatusKey): bool = not key.ctrl and not key.alt
+
+proc isStatusCommand(key: StatusKey): bool =
+  for a in ShortcutAction:
+    if plStatus in placesOf(a) and key.asks(a): return true
+
 proc swallowStatusChar(msg: ptr MSG, key: StatusKey): bool =
   ## Characters of keys that the handlers below already take.
   if key.alt and (key.wParam == ord('r').WPARAM or key.wParam == ord('R').WPARAM or
@@ -204,9 +212,9 @@ proc handleButtonAndDeleteKeys(key: StatusKey): bool =
     return true
   false
 
-proc handleAltKeys(key: StatusKey): bool =
-  ## Alt+R reacts; Alt+V shows who viewed my Status.
-  if key.wParam == ord('R').WPARAM and not key.repeated and not meuStatusAtivo():
+proc handleReactAndViewersKeys(key: StatusKey): bool =
+  ## Chooses a reaction; shows who viewed my Status.
+  if key.asks(saStatusReact) and not key.repeated and not meuStatusAtivo():
     if statusGrupoAtual < 0:
       falar(t("Reproduza o status de um contato para reagir.", "Play someone's status to react.", "Reproduce el estado de un contacto para reaccionar."))
     else:
@@ -218,7 +226,7 @@ proc handleAltKeys(key: StatusKey): bool =
       if escolheu:
         reagirStatusAtualCom(emojiEsc)
     return true
-  if key.wParam == ord('V').WPARAM and not key.repeated and meuStatusAtivo():
+  if key.asks(saStatusViewers) and not key.repeated and meuStatusAtivo():
     consultarQuemViuStatusAtual()
     return true
   false
@@ -274,12 +282,9 @@ proc moveStatusFocus(foco: HWND, shiftOn: bool) =
     discard SetFocus(visiveis[prox])
 
 proc handleCtrlKeys(key: StatusKey): bool =
-  ## Ctrl+A, Ctrl+R (voice reply) and Ctrl+arrows (previous and next Status).
+  ## Ctrl+A and Ctrl+arrows (previous and next Status).
   if key.wParam == ord('A').WPARAM and not key.shift and key.inText:
     discard SendMessageW(hwndEditTextoStatus, EM_SETSEL, 0, -1)
-    return true
-  if key.wParam == ord('R').WPARAM and not key.shift and not key.repeated and not meuStatusAtivo() and statusGrupoAtual >= 0:
-    atalhoGravacaoStatus()
     return true
   if key.wParam == VK_RIGHT.WPARAM and not key.inText:
     avancarStatus()
@@ -290,32 +295,47 @@ proc handleCtrlKeys(key: StatusKey): bool =
   false
 
 proc handleLikeAndReactionKeys(key: StatusKey): bool =
-  ## L likes; 1 to 8 send the quick reactions.
-  let k = key.wParam.int
-  if k == ord('L') and not key.inText:
+  ## Likes, or sends one of the quick reactions.
+  if key.asks(saStatusLike):
     if not key.repeated: alternarCurtirStatusAtual()
     return true
-  let dig =
-    if k >= ord('1') and k <= ord('8'): k - ord('1')
-    elif k >= VK_NUMPAD1 and k <= VK_NUMPAD8: k - VK_NUMPAD1
-    else: -1
-  if dig >= 0 and dig < REACOES_STATUS.len:
-    if not key.repeated: reagirStatusAtualCom(REACOES_STATUS[dig])
+  for i in 0 .. min(REACOES_STATUS.high, REACTIONS.high):
+    if key.asks(REACTIONS[i]):
+      if not key.repeated: reagirStatusAtualCom(REACOES_STATUS[i])
+      return true
+  false
+
+proc handleViewerCommands(key: StatusKey): bool =
+  ## Reply, reading, time of the video, next and previous Status.
+  if key.asks(saSayPosition) and not statusRespAberta and videoWebNoStatus() and
+     (key.focus == hwndCanvasStatus or key.focus == hwndListaStatus):
+    if not key.repeated: falarTempoVideoWebStatus()
+    return true
+  if key.asks(saStatusReply) and not key.repeated:
+    if statusGrupoAtual >= 0 and not meuStatusAtivo() and not statusRespAberta:
+      abrirBarraRespostaStatus()
+    else:
+      repetirLeituraStatus()
+    return true
+  if key.asks(saStatusLike):
+    repetirLeituraStatus()
+    return true
+  if key.asks(saStatusPrevious):
+    voltarStatus()
+    return true
+  if key.asks(saStatusNext):
+    avancarStatus()
     return true
   false
 
 proc handlePlaybackKeys(key: StatusKey): bool =
-  ## Arrows, Enter, Space and the reading and navigation letters.
+  ## Arrows, Enter, Space, Page Up and Page Down.
   if key.wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM] and
      (key.focus == hwndCanvasStatus or ((playerTemMidiaTemporal() or videoWebNoStatus()) and key.focus == hwndListaStatus)):
     if videoWebNoStatus():
       saltarVideoWebStatus(if key.wParam == VK_RIGHT.WPARAM: 5 else: -5)
     elif playerTemMidiaTemporal():
       discard buscarPlayerStatus(if key.wParam == VK_RIGHT.WPARAM: 5.0 else: -5.0)
-    return true
-  if key.wParam == ord('T').WPARAM and not key.shift and not key.ctrl and not key.inText and not statusRespAberta and
-     videoWebNoStatus() and (key.focus == hwndCanvasStatus or key.focus == hwndListaStatus):
-    if not key.repeated: falarTempoVideoWebStatus()
     return true
   if not key.shift and key.wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM] and key.focus == hwndCanvasStatus:
     if playerTemMidiaTemporal() or videoWebNoStatus():
@@ -331,20 +351,11 @@ proc handlePlaybackKeys(key: StatusKey): bool =
                        hwndBtnStatusVistos, hwndBtnStatusExcluir, hwndBtnStatusResponder, hwndFecharStatus]:
     if not key.repeated: alternarPausaStatus()
     return true
-  if key.wParam == ord('R').WPARAM and not key.shift and not key.repeated:
-    if statusGrupoAtual >= 0 and not meuStatusAtivo() and not statusRespAberta:
-      abrirBarraRespostaStatus()
-    else:
-      repetirLeituraStatus()
-    return true
-  if not key.inText and key.wParam == ord('L').WPARAM:
-    repetirLeituraStatus()
-    return true
   if not key.inText:
-    if key.wParam in [VK_PRIOR.WPARAM, ord('P').WPARAM]:
+    if key.wParam == VK_PRIOR.WPARAM:
       voltarStatus()
       return true
-    if key.wParam in [VK_NEXT.WPARAM, ord('N').WPARAM]:
+    if key.wParam == VK_NEXT.WPARAM:
       avancarStatus()
       return true
   false
@@ -367,23 +378,27 @@ proc processarMensagemStatus*(msg: ptr MSG): bool =
     return IsDialogMessage(hwndJanelaStatus, msg) != 0
 
   if msg.message in [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]:
+    let typing = key.inText or key.inReply
     if handleCancelAndPauseKeys(key): return true
     if key.inReply:
       if handleReplyFieldKey(key): return true
-      # Typing: the field gets everything else, except Ctrl+R and Tab.
-      if not (key.wParam == ord('R').WPARAM and key.ctrl and not key.alt and not key.shift) and
-         key.wParam != VK_TAB:
+      # Typing: the field gets everything else, except the voice reply and Tab.
+      if not key.asks(saRecordVoice) and key.wParam != VK_TAB:
         return false
     if handleButtonAndDeleteKeys(key): return true
-    if key.alt and not key.ctrl and not key.shift and handleAltKeys(key): return true
+    if not (typing and key.plain) and handleReactAndViewersKeys(key): return true
+    if key.asks(saRecordVoice) and not key.repeated and not meuStatusAtivo() and statusGrupoAtual >= 0:
+      atalhoGravacaoStatus()
+      return true
     if key.wParam == VK_TAB.WPARAM and not key.ctrl and not key.alt:
       moveStatusFocus(foco, key.shift)
       return true
-    if key.ctrl and not key.alt:
-      if handleCtrlKeys(key): return true
-    elif not key.alt and not key.shift and not statusRespAberta and statusGrupoAtual >= 0 and not meuStatusAtivo():
+    if key.ctrl and not key.alt and handleCtrlKeys(key): return true
+    if not typing and not statusRespAberta and statusGrupoAtual >= 0 and not meuStatusAtivo():
       if handleLikeAndReactionKeys(key): return true
+    if not typing and handleViewerCommands(key): return true
     if not key.alt and handlePlaybackKeys(key): return true
+    if key.repeated and not typing and key.isStatusCommand: return true     # held down: no character to beep
   IsDialogMessage(hwndJanelaStatus, msg) != 0
 
 proc createViewerControls(inst: HINSTANCE) =

@@ -4,7 +4,7 @@
 import winim/lean
 import std/[atomics, strutils, times]
 import accessibility, call_actions, call_camera, call_participants, call_records, call_screen, call_session,
-  call_shortcuts, call_state, call_waiting_room, calls, i18n, app_log, pc_sound, sounds, call_video, wppapi
+  call_shortcuts, hotkeys, shortcut_rules, call_state, call_waiting_room, calls, i18n, app_log, pc_sound, sounds, call_video, wppapi
 from mentions import pareceTelefone
 
 const
@@ -45,8 +45,8 @@ proc onNewCall(ev: EventoChamada) =
   showCallWindow(comFoco)
   if ev.direcao == dirEntrada:
     startRinging()
-    let rotA = shortcutLabel(atAtender)
-    let rotR = shortcutLabel(atRecusar)
+    let rotA = hotkeySpeech(saAnswerCall)
+    let rotR = hotkeySpeech(saEndCall)
     let dicaA = if rotA.len > 0: rotA else: t("use o botão Atender", "use the Answer button", "usa el botón Contestar")
     let dicaR = if rotR.len > 0: rotR else: t("use o botão Recusar", "use the Decline button", "usa el botón Rechazar")
     # Com foco, o leitor de tela lê a janela primeiro; o aviso (com os atalhos) vem depois, sem cortá-la.

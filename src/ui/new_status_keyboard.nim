@@ -3,7 +3,8 @@
 import winim/lean
 import std/strutils
 import accessibility, i18n, new_status_media, new_status_posting, new_status_privacy, new_status_state,
-  new_status_text, new_status_voice, new_status_controls, winutil
+  new_status_text, new_status_voice, new_status_controls, shortcut_rules, winutil
+from key_press import asks
 
 type
   KeyPress = object
@@ -32,17 +33,18 @@ proc handleExitKey(d: NewStatusDialog, msg: MSG, k: KeyPress): bool =
 
 proc handleShortcut(d: NewStatusDialog, msg: MSG, k: KeyPress): bool =
   ## Shortcuts with Ctrl, and Shift+Insert.
-  if k.ctrlOn and k.shiftOn and not k.altOn and msg.wParam == ord('R').WPARAM:
+  template asks(a: ShortcutAction): bool = asks(a, msg.wParam, k.ctrlOn, k.altOn, k.shiftOn)
+  if asks(saComputerAudio):
     if not k.rep and k.foco == d.ui.btnVozAudioPc and d.telaAtual == stVoz and d.vozEstado == evsOcioso:
       d.openAudioMenu()
     return true
 
-  if k.ctrlOn and not k.altOn and not k.shiftOn and msg.wParam == ord('R').WPARAM:
+  if asks(saRecordVoice):
     if not k.rep and d.telaAtual != stPrivacidade:
       d.recordingShortcut()
     return true
 
-  if k.ctrlOn and k.shiftOn and not k.altOn and msg.wParam == ord('E').WPARAM and not k.rep:
+  if asks(saEmojis) and not k.rep:
     if d.telaAtual == stTexto:
       d.openEmojisFor(d.ui.edTexto)
       return true

@@ -1,7 +1,7 @@
 ## Texts spoken and shown during a call, including camera and microphone.
 
 import std/strutils
-import i18n, call_model
+import i18n, call_model, shortcut_names, shortcut_rules
 
 # Textos
 proc duracaoPorExtenso*(s: int): string =
@@ -133,7 +133,7 @@ proc rotuloCamera*(ligada: bool): string =
 
 proc textoCameraOutro*(nome: string, ligada, pedido: bool): string =
   if not ligada: nome & t(" desligou a câmera.", " turned the camera off.", " desactivó la cámara.")
-  elif pedido: nome & t(" ligou a câmera. Para ligar a sua, ", " turned the camera on. To turn yours on, ", " activó la cámara. Para activar la tuya, ") & ROTULO_ATALHO_CAMERA_JANELA & "."
+  elif pedido and spokenKeys(saCamera).len > 0: nome & t(" ligou a câmera. Para ligar a sua, ", " turned the camera on. To turn yours on, ", " activó la cámara. Para activar la tuya, ") & spokenKeys(saCamera) & "."
   else: nome & t(" ligou a câmera.", " turned the camera on.", " activó la cámara.")
 
 proc rotuloBotaoA*(f: Fase, mudo: bool): string =

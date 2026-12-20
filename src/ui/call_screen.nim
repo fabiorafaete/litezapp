@@ -3,31 +3,39 @@
 
 import winim/lean
 import std/[strutils, times]
-import accessibility, call_layout, call_shortcuts, call_state, calls, i18n, pc_sound, call_video
+import accessibility, call_layout, call_state, calls, config, hotkeys, i18n, pc_sound, call_video,
+  shortcut_names, shortcut_rules
 from winutil import listaAdicionar, listaTexto, listaSubstituir, darTeclas, escaparTecla
 
 const
   TIMER_MS = 250
-  RESERVED_LETTERS = {'H', 'A', 'R'}   ## Alt+H levanta a mão; Alt+A e Alt+R atendem e recusam
 
 var
   warnedNoMpv = false
 
+proc reservedLetters(): set[char] =
+  ## Alt+letter of a shortcut of the call: no button of the window may have the same letter.
+  for a in [saAnswerCall, saEndCall, saAnywhereMicrophone, saAnywhereCamera, saMicrophone, saCamera, saRaiseHand,
+            saApprove, saDeclineWaiting, saApproveAll]:
+    for c in config.shortcutsOf(a):
+      if c.mods == MOD_KEY_ALT and c.key in ord('0') .. ord('Z'): result.incl chr(c.key)
+
 proc hintText(): string =
   var p: seq[string]
+  proc add(label, keys: string) =
+    if keys.len > 0: p.add label & keys
   if podeAtender(call):
-    if shortcutLabel(atAtender).len > 0: p.add t("Atender: ", "Answer: ", "Contestar: ") & shortcutLabel(atAtender)
-    if shortcutLabel(atRecusar).len > 0: p.add t("Recusar: ", "Decline: ", "Rechazar: ") & shortcutLabel(atRecusar)
+    add(t("Atender: ", "Answer: ", "Contestar: "), hotkeySpeech(saAnswerCall))
+    add(t("Recusar: ", "Decline: ", "Rechazar: "), hotkeySpeech(saEndCall))
   elif call.ativa:
     if hasWaiting():
-      p.add t("Aprovar: ", "Approve: ", "Aprobar: ") & ROTULO_ATALHO_APROVAR
-      p.add t("Recusar: ", "Decline: ", "Rechazar: ") & ROTULO_ATALHO_RECUSAR_ENTRADA
+      add(t("Aprovar: ", "Approve: ", "Aprobar: "), spokenKeys(saApprove))
+      add(t("Recusar: ", "Decline: ", "Rechazar: "), spokenKeys(saDeclineWaiting))
     if hasParticipants() and hasVideo() and selecionarVideoParticipanteDisponivel(): p.add t("Lista (Enter): Ver vídeo", "List (Enter): View video", "Lista (Enter): Ver video")
-    if canRaiseHand(): p.add t("Mão: ", "Hand: ", "Mano: ") & ROTULO_ATALHO_MAO
-    if podeMudo(call): p.add t("Microfone: ", "Microphone: ", "Micrófono: ") & ROTULO_ATALHO_MICROFONE_JANELA
-    if isShown(cameraButton): p.add t("Câmera: ", "Camera: ", "Cámara: ") & ROTULO_ATALHO_CAMERA_JANELA
-    if shortcutLabel(atRecusar).len > 0:
-      p.add t("Encerrar: ", "End: ", "Colgar: ") & shortcutLabel(atRecusar)
+    if canRaiseHand(): add(t("Mão: ", "Hand: ", "Mano: "), spokenKeys(saRaiseHand))
+    if podeMudo(call): add(t("Microfone: ", "Microphone: ", "Micrófono: "), spokenKeys(saMicrophone))
+    if isShown(cameraButton): add(t("Câmera: ", "Camera: ", "Cámara: "), spokenKeys(saCamera))
+    add(t("Encerrar: ", "End: ", "Colgar: "), hotkeySpeech(saEndCall))
   p.join(". ")
 
 proc statusText*(): string =
@@ -174,7 +182,7 @@ proc updateScreen*() =
   setText(statusLabel, statusText())
   updateStage()
   updateControls()
-  darTeclas(callWindow, RESERVED_LETTERS)
+  darTeclas(callWindow, reservedLetters())
   setText(hintLabel, hintText())
   shownSecond = -1
   if GetActiveWindow() == callWindow:

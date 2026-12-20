@@ -16,9 +16,8 @@ proc restoreFromTray*() =
   elif currentScreen in {tCarregando, tSync} and bootLastPercent > 0 and bootLastPercent < 100:
     falar(t("Sincronizando conversas ", "Syncing chats ", "Sincronizando chats ") & $bootLastPercent & "%", false)
 
-proc handleShowShortcut*(wParam: WPARAM) =
-  if atalhoMostrarDisparado(wParam.int):
-    let emSync = currentScreen in {tCarregando, tSync} and bootLastPercent > 0 and bootLastPercent < 100
-    restoreFromTray()
-    if not emSync and not configJanelaAberta() and currentScreen == tChat:
-      prepareUnreadReading()
+proc returnByShortcut*() =
+  let emSync = currentScreen in {tCarregando, tSync} and bootLastPercent > 0 and bootLastPercent < 100
+  restoreFromTray()
+  if not emSync and not configJanelaAberta() and currentScreen == tChat:
+    prepareUnreadReading()

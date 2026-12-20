@@ -4,12 +4,6 @@ import std/[strutils, unicode]
 import i18n, contact_display, call_group_rules
 
 # Mão levantada (Alt+H) e chamada por link: sala de espera ("Aguardando aprovação")
-const
-  ROTULO_ATALHO_MAO* = "Alt H"                 ## na janela da ligação: levantar / abaixar a mão
-  ROTULO_ATALHO_APROVAR* = "Control A"         ## na lista "Aguardando aprovação": aprova quem está selecionado
-  ROTULO_ATALHO_APROVAR_TODOS* = "Control Shift A"
-  ROTULO_ATALHO_RECUSAR_ENTRADA* = "Control R"   ## na lista "Aguardando aprovação": recusa quem está selecionado (ou Delete)
-
 template ROTULO_AGUARDANDO*: string =
   t("Aguardando aprovação", "Waiting for approval", "Esperando aprobación")
 

@@ -2,6 +2,7 @@
 ## of them stay connected and one never touches the data of another. The first account uses the main folder, as before.
 import std/[os, strutils]
 import app_data, saved_names, i18n
+from shortcut_rules import LASTING_PREFIX
 
 const
   MAX_ACCOUNTS* = 9                 ## Ctrl+Shift+1 to Ctrl+Shift+9
@@ -66,14 +67,19 @@ proc noticePrefix*(): string =
   if severalAccounts: ownName & ": " else: ""
 
 proc withoutKeys(text: string, keys: openArray[string]): string =
+  ## A key that ends with a dot stands for every key that starts with it.
   for line in text.splitLines():
-    if line.len > 0 and line.split('=')[0].strip() notin keys: result.add line & "\n"
+    let key = line.split('=')[0].strip()
+    var leaves = line.len == 0
+    for k in keys:
+      if key == k or (k.endsWith(".") and key.startsWith(k)): leaves = true
+    if not leaves: result.add line & "\n"
 
 proc copySettings(source, target: string) =
   ## The new account starts with the language, theme, sounds and transcripts of the one it was added from. What cannot
-  ## serve two accounts stays behind: the shortcut of the whole computer, and the choices by chat.
+  ## serve two accounts stays behind: the shortcuts of the whole computer, and the choices by chat.
   const
-    ONLY_ONE = ["show_shortcut", "atalho_mostrar"]
+    ONLY_ONE = ["show_shortcut", "atalho_mostrar", LASTING_PREFIX]
     BY_CHAT = ["transcription.auto.chats", "transcricao.auto.conversas"]   # i18n-ok: old key
   for file in ["config.cfg", CHAT_SETTINGS_FILE, SOUNDS_FILE, TRANSCRIPTION_KEYS_FILE]:
     try:

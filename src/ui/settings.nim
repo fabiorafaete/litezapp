@@ -8,7 +8,9 @@ import winim/lean
 import accessibility, i18n, settings_controls, theme, winutil
 from transcription_choices import iniciarTranscricao
 from sounds import pararPrevia
-import settings_about, settings_devices, settings_general, settings_media, settings_sounds, settings_transcription
+import settings_about, settings_devices, settings_general, settings_media, settings_shortcuts, settings_sounds,
+  settings_transcription
+from shortcut_rules import Shortcuts
 
 const
   CLASSE = "LitZapConfiguracoesClass"
@@ -18,13 +20,14 @@ const
   ID_TAB = 1
   ID_BTN_OK = 700
   ID_BTN_CANCELAR = 701
-  N_ABAS = 6
+  N_ABAS = 7
   ABA_GERAL = 0
   ABA_SONS = 1
   ABA_DISPOSITIVOS = 2
   ABA_MIDIA = 3
-  ABA_TRANSCRICAO = 4
-  ABA_SOBRE = 5
+  ABA_ATALHOS = 4
+  ABA_TRANSCRICAO = 5
+  ABA_SOBRE = 6
   # Tab control (SysTabControl32): winim/lean has no commctrl.nim.
   TABM_INSERIR = 0x133E   # TCM_INSERTITEMW
   TABM_TEXTO   = 0x133F   # TCM_SETITEMW
@@ -48,13 +51,15 @@ var
   classeRegistrada = false
   hwndTabs, hwndBtnOk, hwndBtnCancelar: HWND
   paginas: array[N_ABAS, seq[HWND]]
-  snapshot: tuple[general: GeneralSnapshot, sounds: SoundsSnapshot, devices: DevicesSnapshot, media: MediaSnapshot]
+  snapshot: tuple[general: GeneralSnapshot, sounds: SoundsSnapshot, devices: DevicesSnapshot, media: MediaSnapshot,
+                  shortcuts: Shortcuts]
 
 proc nomesAbas(): array[N_ABAS, string] =
   [t("Geral", "General", "General"),
    t("Sons do programa", "Program sounds", "Sonidos del programa"),
    t("Dispositivos de som", "Sound devices", "Dispositivos de sonido"),
    t("Mídia", "Media", "Multimedia"),
+   t("Atalhos", "Shortcuts", "Atajos"),
    t("Transcrições", "Transcripts", "Transcripciones"),
    t("Sobre", "About", "Acerca de")]
 
@@ -73,6 +78,7 @@ proc aplicarTextosConfiguracoes() =
   settings_sounds.applyTexts()
   settings_devices.applyTexts()
   settings_media.applyTexts()
+  settings_shortcuts.applyTexts()
   settings_transcription.applyTexts()
   settings_about.applyTexts()
   setWinText(hwndBtnCancelar, t("Cancelar", "Cancel", "Cancelar"))
@@ -95,6 +101,7 @@ proc mostrarAba(indice: int) =
       discard ShowWindow(h, if visivel: SW_SHOW else: SW_HIDE)
   showChoices(indice == ABA_TRANSCRICAO)
   if indice == ABA_DISPOSITIVOS: settings_devices.listOnce()
+  if indice != ABA_ATALHOS: settings_shortcuts.stopCapture()
   if indice != ABA_SONS:
     pararPrevia()
     hideFilePicker()
@@ -133,6 +140,7 @@ proc cancelChanges() =
   settings_sounds.restore(snapshot.sounds)
   settings_devices.restore(snapshot.devices)
   settings_media.restore(snapshot.media)
+  settings_shortcuts.restore(snapshot.shortcuts)
   settings_transcription.undo()
 
 proc tratarComandoRodape(id, code: int) =
@@ -163,6 +171,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     settings_sounds.handleCommand(id, code)
     settings_devices.handleCommand(id, code)
     settings_media.handleCommand(id, code)
+    settings_shortcuts.handleCommand(id, code)
     settings_transcription.handleCommand(id, code)
     settings_about.handleCommand(id, code)
     tratarComandoRodape(id, code)
@@ -188,12 +197,14 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     layout(hwnd)
     return 0
   of WM_KEYDOWN:
-    if capturingShortcut(): return 0
     if wParam == VK_ESCAPE:
       # Esc equivale a Cancelar (convenção padrão de diálogo): desfaz o que foi mudado nesta sessão.
       cancelChanges()
       discard PostMessageW(hwnd, WM_CLOSE, 0, 0)
       return 0
+    return DefWindowProc(hwnd, msg, wParam, lParam)
+  of WM_ACTIVATE:
+    if (wParam and 0xFFFF) == WA_INACTIVE: settings_shortcuts.stopCapture()
     return DefWindowProc(hwnd, msg, wParam, lParam)
   of WM_CLOSE:
     # The owner first: with it still disabled, Windows gives the focus to another program and LiteZapp goes behind it.
@@ -202,7 +213,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     discard DestroyWindow(hwnd)
     return 0
   of WM_DESTROY:
-    stopCapture()
+    settings_shortcuts.stopCapture()
     pararPrevia()      # fechar a janela cala o som que estava sendo ouvido
     stopMicTest()   # não deixa o microfone aberto nem o timer rodando além da janela
     theme.removerJanela(hwnd)
@@ -241,6 +252,7 @@ proc criarControles(hwnd: HWND, hInst: HINSTANCE, hFont: HFONT) =
   paginas[ABA_SONS] = settings_sounds.createPage(hInst, hwnd)
   paginas[ABA_DISPOSITIVOS] = settings_devices.createPage(hInst, hwnd)
   paginas[ABA_MIDIA] = createMediaPage(hInst, hwnd)
+  paginas[ABA_ATALHOS] = settings_shortcuts.createPage(hInst, hwnd)
   paginas[ABA_TRANSCRICAO] = settings_transcription.createPage(hInst, hwnd)
   paginas[ABA_SOBRE] = settings_about.createPage(hInst, hwnd)
 
@@ -285,14 +297,14 @@ proc abrirConfiguracoes*(hwndOwner: HWND, hFont: HFONT) =
   centralizar(settingsWindow, hwndOwner, WINDOW_WIDTH, WINDOW_HEIGHT)
   # Taken after criarControles loaded everything from the disk.
   snapshot = (settings_general.takeSnapshot(), settings_sounds.takeSnapshot(), settings_devices.takeSnapshot(),
-              settings_media.takeSnapshot())
+              settings_media.takeSnapshot(), settings_shortcuts.takeSnapshot())
   if hwndOwner != 0: discard EnableWindow(hwndOwner, FALSE)
   discard ShowWindow(settingsWindow, SW_SHOW)
   discard SetFocus(hwndTabs)
 
   var msg: MSG
   while nextModalMessage(msg):
-    if captureShortcutKey(msg): continue
+    if settings_shortcuts.handleKey(msg): continue
     if msg.message == WM_KEYDOWN and msg.wParam == VK_TAB and
        (GetKeyState(VK_CONTROL) and 0x8000) != 0 and (GetKeyState(VK_MENU) and 0x8000) == 0 and
        (msg.lParam and (1 shl 30)) == 0:

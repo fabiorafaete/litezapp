@@ -39,13 +39,13 @@ suite "accounts":
     check accountName(2).endsWith(" 2")
 
   test "a new one copies the choices, but not what serves only one":
-    writeFile(dirDados() / "config.cfg", "theme=dark\nshow_shortcut=3,76\n")
+    writeFile(dirDados() / "config.cfg", "theme=dark\nshow_shortcut=3,76\nglobal_shortcut.search=3,80\nshortcut.reply=2,75\n")
     writeFile(dirDados() / CHAT_SETTINGS_FILE, "transcription.mode=manual\ntranscription.auto.chats=1@c.us\n")
     writeFile(dirDados() / SOUNDS_FILE, "volume=40\n")
     writeFile(dirDados() / "litezapp.db", "chats")
     check addAccount() == 2
     let folder = accountFolder(2)
-    check readFile(folder / "config.cfg") == "theme=dark\n"
+    check readFile(folder / "config.cfg") == "theme=dark\nshortcut.reply=2,75\n"
     check readFile(folder / CHAT_SETTINGS_FILE) == "transcription.mode=manual\n"
     check readFile(folder / SOUNDS_FILE) == "volume=40\n"
     check not fileExists(folder / "litezapp.db") and not isPaired(2)

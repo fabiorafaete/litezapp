@@ -3,7 +3,8 @@
 
 import winim/lean
 import std/times
-import accessibility, call_screen, call_session, call_state, calls, i18n, pc_sound, sounds, call_video, wppapi
+import accessibility, call_screen, call_session, call_state, calls, i18n, pc_sound, shortcut_names,
+  shortcut_rules, sounds, call_video, wppapi
 from message_popup import mostrarPopup
 
 proc focusAfterWaiting() =
@@ -62,10 +63,10 @@ proc showWaitingMenu*(hwnd: HWND) =
   if i < 0 or i >= waiting.len: return
   let menu = CreatePopupMenu()
   if menu == 0: return
-  discard AppendMenuW(menu, MF_STRING, 1, t("Aprovar", "Approve", "Aprobar") & "\t" & ROTULO_ATALHO_APROVAR)
-  discard AppendMenuW(menu, MF_STRING, 2, t("Recusar", "Decline", "Rechazar") & "\t" & ROTULO_ATALHO_RECUSAR_ENTRADA)
+  discard AppendMenuW(menu, MF_STRING, 1, t("Aprovar", "Approve", "Aprobar") & menuKeys(saApprove))
+  discard AppendMenuW(menu, MF_STRING, 2, t("Recusar", "Decline", "Rechazar") & menuKeys(saDeclineWaiting))
   if waiting.len > 1:
-    discard AppendMenuW(menu, MF_STRING, 3, t("Aprovar todos", "Approve all", "Aprobar a todos") & "\t" & ROTULO_ATALHO_APROVAR_TODOS)
+    discard AppendMenuW(menu, MF_STRING, 3, t("Aprovar todos", "Approve all", "Aprobar a todos") & menuKeys(saApproveAll))
   case mostrarPopup(callWindow, menu)
   of 1: approveSelected(true)
   of 2: approveSelected(false)

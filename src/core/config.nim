@@ -5,7 +5,7 @@
 import std/[os, strutils]
 import app_data
 import app_log
-import app_version, media_queue, media_storage, saved_names, semver
+import app_version, media_queue, media_storage, saved_names, semver, shortcut_rules
 
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
@@ -67,14 +67,14 @@ type
     dispositivoEntradaId: string
     velocidadeAudio: float       ## mensagens de voz
     velocidadeMidia: float       ## arquivos de áudio e vídeos da conversa
-    atalhoMostrarMods: int       ## RegisterHotKey: 1 Alt, 2 Ctrl, 4 Shift, 8 Win. 0 = nenhum.
-    atalhoMostrarTecla: int      ## código virtual. 0 = atalho para mostrar a janela desligado.
+    shortcuts: Shortcuts
 
 var
   cfg: Config
   carregada = false
   currentPolicy: DownloadPolicy    ## cópia sem memória do GC: a thread do WhatsApp só lê esta
   ouvinteVideo: proc () {.closure.}  ## a conversa aberta: mostra ou tira os botões de vídeo na hora
+  shortcutListeners: seq[proc () {.nimcall.}]   ## global hotkeys and menus
   idiomaUi* = 0                    ## 0 pt, 1 en, 2 es. Inteiro, para a tradução ser lida fora da thread da interface.
 
 proc arquivoConfig(): string = dirDados() / "config.cfg"
@@ -94,7 +94,8 @@ proc padroes(): Config =
     dispositivoSaidaId: "",
     dispositivoEntradaId: "",
     velocidadeAudio: 1.0,
-    velocidadeMidia: 1.0)
+    velocidadeMidia: 1.0,
+    shortcuts: firstShortcuts())
 
 proc updatePolicy() =
   currentPolicy = DownloadPolicy(everything: cfg.baixarMidiasAuto, skip: cfg.autoDownloadSkip)
@@ -130,8 +131,9 @@ proc salvarConfig*() =
     t.add "input_device_id=" & cfg.dispositivoEntradaId & "\n"
     t.add "voice_speed=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
     t.add "media_speed=" & formatFloat(cfg.velocidadeMidia, ffDecimal, 2) & "\n"
-    if cfg.atalhoMostrarTecla > 0:
-      t.add "show_shortcut=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
+    for a in ShortcutAction:       # only what the person changed: a new default reaches everyone else
+      if cfg.shortcuts[a] != firstCombos(a):
+        t.add settingKey(a) & "=" & combosToText(cfg.shortcuts[a]) & "\n"
     writeFile(arquivoConfig(), t)
     updatePolicy()
     idiomaUi = cfg.idioma.ord
@@ -177,17 +179,7 @@ proc carregarConfig*() =
           if chave == "voice_speed": cfg.velocidadeAudio = v
           else: cfg.velocidadeMidia = v
         except ValueError: discard
-      of "show_shortcut":
-        let partes = valor.split(',')
-        if partes.len == 2:
-          try:
-            let mods = parseInt(partes[0].strip()) and 0x0F
-            let tecla = parseInt(partes[1].strip())
-            if tecla in 1..254:
-              cfg.atalhoMostrarMods = mods
-              cfg.atalhoMostrarTecla = tecla
-          except ValueError: discard
-      else: discard
+      else: readShortcut(cfg.shortcuts, chave, valor)
     cfg.autoDownloadSkip = withAudioSplit(cfg.autoDownloadSkip, audioSplit)
     if not jaEscolheu:
       cfg.idioma = idiomaDoSistema()
@@ -208,8 +200,12 @@ proc avisarVideoNaConversa(antes: bool) =
   if cfg.videoNaConversa != antes and not ouvinteVideo.isNil: ouvinteVideo()
 
 proc restaurarPadroes*() =
+  ## Not the shortcuts: their page has its own button for that.
+  garantirConfig()
   let videoAntes = cfg.videoNaConversa
+  let shortcuts = cfg.shortcuts
   cfg = padroes()
+  cfg.shortcuts = shortcuts
   updatePolicy()
   idiomaUi = cfg.idioma.ord
   salvarConfig()
@@ -373,14 +369,21 @@ proc definirVelocidadeMidia*(v: float) =
   cfg.velocidadeMidia = v
   salvarConfig()
 
-proc atalhoMostrar*(): tuple[mods, tecla: int] =
-  ## Combinação global que traz a janela principal. tecla 0 = nenhuma.
-  garantirConfig()
-  (cfg.atalhoMostrarMods, cfg.atalhoMostrarTecla)
+# ---- Shortcuts -------------------------------------------------------------------------------------
 
-proc definirAtalhoMostrar*(mods, tecla: int) =
+proc shortcutsOf*(a: ShortcutAction): seq[KeyCombo] =
   garantirConfig()
-  cfg.atalhoMostrarMods = mods and 0x0F
-  cfg.atalhoMostrarTecla = if tecla in 1..254: tecla else: 0
-  if cfg.atalhoMostrarTecla == 0: cfg.atalhoMostrarMods = 0
+  cfg.shortcuts[a]
+
+proc allShortcuts*(): Shortcuts =
+  garantirConfig()
+  cfg.shortcuts
+
+proc onShortcutsChanged*(listener: proc () {.nimcall.}) = shortcutListeners.add listener
+
+proc setShortcuts*(shortcuts: Shortcuts) =
+  garantirConfig()
+  if cfg.shortcuts == shortcuts: return
+  cfg.shortcuts = shortcuts
   salvarConfig()
+  for listener in shortcutListeners: listener()

@@ -24,7 +24,7 @@ proc nomeGrupo(g: GrupoCfg): string =
   of gcAparencia: t("Idioma e aparência", "Language and appearance", "Idioma y apariencia")
   of gcInicio: t("Abrir e fechar o programa", "Opening and closing the program", "Abrir y cerrar el programa")
   of gcAvisos: t("Avisos e atualizações", "Notices and updates", "Avisos y actualizaciones")
-  of gcAtalho: t("Atalho para mostrar a janela", "Shortcut to show the window", "Atajo para mostrar la ventana")
+  of gcAtalho: t("Atalhos de teclado", "Keyboard shortcuts", "Atajos de teclado")
   of gcVolumes: t("Volumes", "Volumes", "Volúmenes")
   of gcSons: t("Sons do programa", "Program sounds", "Sonidos del programa")
   of gcDispositivos: t("Dispositivos", "Devices", "Dispositivos")

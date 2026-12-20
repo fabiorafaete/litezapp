@@ -2,8 +2,8 @@
 
 import winim/lean
 import std/json
-import accessibility, wppapi, audio, message_tools, media_player, media_rules, i18n
-import chat_layout, chat_windows, media_state, message_rows, open_chat_state, voice_playback
+import accessibility, wppapi, audio, message_tools, media_player, media_rules, i18n, shortcut_rules
+import chat_layout, chat_windows, key_press, media_state, message_rows, open_chat_state, voice_playback
 from link_rules import abrirArquivoMidia
 
 proc startMediaFromFile(msgId, caminho: string) =
@@ -83,25 +83,25 @@ proc onChatMediaEvent*() =
     stopChatMedia()
     falar(t("Erro ao reproduzir a mídia.", "Couldn't play the media.", "Error al reproducir el archivo."))
 
-proc handleMediaKey*(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
-  ## Atalhos só enquanto há mensagem de áudio/vídeo carregada; fora disso as setas seguem como sempre.
+proc handleMediaKey*(key: KeyPress): bool =
+  ## Atalhos só enquanto há mensagem de áudio/vídeo carregada; fora disso as teclas seguem como sempre.
   ## Nos campos de texto, Shift/Ctrl+setas continuam selecionando e movendo o cursor.
-  if not midiaCarregada() or altOn or foco == hwndEditMessage or foco == hwndEditSearch: return false
-  if shiftOn and wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM]:
-    let passo = if ctrlOn: 30.0 else: 5.0
-    seekRelative(if wParam == VK_RIGHT: passo else: -passo)
+  if not midiaCarregada() or key.focus == hwndEditMessage or key.focus == hwndEditSearch: return false
+  let seconds = secondsAsked(key)
+  if seconds != 0:
+    seekRelative(seconds)
     return true
-  if ctrlOn and not shiftOn and wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM]:
-    falar(t("Volume ", "Volume ", "Volumen ") & $adjustVolume(if wParam == VK_UP: 5 else: -5) & "%")
+  if key.asks(saVolumeUp) or key.asks(saVolumeDown):
+    falar(t("Volume ", "Volume ", "Volumen ") & $adjustVolume(if key.asks(saVolumeUp): 5 else: -5) & "%")
     return true
-  if foco == hwndMessageList and not ctrlOn and wParam == ord('V').WPARAM:
-    falar(mudarVelocidadeMidia(if shiftOn: -1 else: 1))
+  if key.focus != hwndMessageList: return false
+  if key.asks(saFaster) or key.asks(saSlower):
+    falar(mudarVelocidadeMidia(if key.asks(saSlower): -1 else: 1))
     return true
-  if foco == hwndMessageList and not ctrlOn and not shiftOn:
-    if wParam == ord('T').WPARAM:
-      let t = textoPosicaoMidia()
-      if t.len > 0: falar(t)
-      return true
+  if key.asks(saSayPosition):
+    let position = textoPosicaoMidia()
+    if position.len > 0: falar(position)
+    return true
   false
 
 proc onMediaReady*(payload: string) =

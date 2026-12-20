@@ -6,7 +6,7 @@ import winim/lean
 import winutil
 import account_menu, chat_commands, chat_list_open, settings, shortcuts
 import app_updater
-import i18n
+import config, i18n, shortcut_names, shortcut_rules
 
 const
   ID_MENU_DESCONECTAR*            = 9001
@@ -30,7 +30,7 @@ proc aplicarTextosMenu() =
   if hSubMenu == 0 or hwndDonoMenu == 0: return
   let barra = GetMenu(hwndDonoMenu)
   if barra == 0: return
-  var w1 = textoMenu(t("&Nova conversa\tCtrl+N", "&New chat\tCtrl+N", "&Nueva conversación\tCtrl+N"))
+  var w1 = textoMenu(t("&Nova conversa", "&New chat", "&Nueva conversación") & menuKeys(saNewChat))
   var w2 = textoMenu(t("&Desconectar deste dispositivo", "&Disconnect this device", "&Desconectar este dispositivo"))
   var w3 = textoMenu(t("&Fechar\tAlt+F4", "&Close\tAlt+F4", "&Cerrar\tAlt+F4"))
   discard ModifyMenuW(hSubMenu, UINT(ID_MENU_NOVA_CONVERSA), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), w1[0].addr)
@@ -39,9 +39,9 @@ proc aplicarTextosMenu() =
   let accountsMenu = GetSubMenu(hSubMenu, ACCOUNTS_POSITION)
   var w5 = textoMenu(accountsMenuTitle())
   discard ModifyMenuW(hSubMenu, ACCOUNTS_POSITION, MF_BYPOSITION or MF_POPUP or MF_STRING, cast[UINT_PTR](accountsMenu), w5[0].addr)
-  var w4 = textoMenu(t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
+  var w4 = textoMenu(t("Configurações do &aplicativo", "App &settings", "Ajustes de la &aplicación") & menuKeys(saSettings))
   discard ModifyMenuW(hSubConfig, UINT(ID_MENU_CONFIGURACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), w4[0].addr)
-  var w6 = textoMenu(t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
+  var w6 = textoMenu(t("&Atalhos", "&Shortcuts", "&Atajos") & menuKeys(saHelp))
   var w7 = textoMenu(t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_ATALHOS), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_ATALHOS), w6[0].addr)
   discard ModifyMenuW(hSubAjuda, UINT(ID_MENU_VERIFICAR_ATUALIZACOES), MF_BYCOMMAND or MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), w7[0].addr)
@@ -59,18 +59,18 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   let barra = CreateMenu()
 
   hSubMenu = CreatePopupMenu()
-  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), t("&Nova conversa\tCtrl+N", "&New chat\tCtrl+N", "&Nueva conversación\tCtrl+N"))
+  discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_NOVA_CONVERSA), t("&Nova conversa", "&New chat", "&Nueva conversación") & menuKeys(saNewChat))
   discard AppendMenuW(hSubMenu, MF_POPUP, cast[UINT_PTR](createAccountsMenu()), accountsMenuTitle())
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_DESCONECTAR), t("&Desconectar deste dispositivo", "&Disconnect this device", "&Desconectar este dispositivo"))
   discard AppendMenuW(hSubMenu, MF_STRING, UINT_PTR(ID_MENU_FECHAR), t("&Fechar\tAlt+F4", "&Close\tAlt+F4", "&Cerrar\tAlt+F4"))
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubMenu), t("&Menu", "&Menu", "&Menú"))
 
   hSubConfig = CreatePopupMenu()
-  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), t("Configurações do &aplicativo\tCtrl+,", "App &settings\tCtrl+,", "Ajustes de la &aplicación\tCtrl+,"))
+  discard AppendMenuW(hSubConfig, MF_STRING, UINT_PTR(ID_MENU_CONFIGURACOES), t("Configurações do &aplicativo", "App &settings", "Ajustes de la &aplicación") & menuKeys(saSettings))
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubConfig), t("&Configurações", "&Settings", "&Ajustes"))
 
   hSubAjuda = CreatePopupMenu()
-  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), t("&Atalhos\tF1", "&Shortcuts\tF1", "&Atajos\tF1"))
+  discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_ATALHOS), t("&Atalhos", "&Shortcuts", "&Atajos") & menuKeys(saHelp))
   discard AppendMenuW(hSubAjuda, MF_STRING, UINT_PTR(ID_MENU_VERIFICAR_ATUALIZACOES), t("&Verificar atualizações", "&Check for updates", "&Buscar actualizaciones"))
   discard AppendMenuW(barra, MF_POPUP, cast[UINT_PTR](hSubAjuda), t("A&juda", "&Help", "A&yuda"))
 
@@ -78,6 +78,7 @@ proc criarMenuPrincipal*(hwnd: HWND, hFont: HFONT = 0) =
   aplicarTextosMenu()
 
 aoMudarIdioma(aplicarTextosMenu)
+onShortcutsChanged(aplicarTextosMenu)
 
 proc habilitarDesconectar*(sim: bool) =
   ## Só faz sentido com a lista de conversas aberta; nas outras telas os itens de sessão ficam indisponíveis.

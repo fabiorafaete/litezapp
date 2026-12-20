@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, attachments, status_data, status_sync, chat_list, calls_tab,
-  call_log, whatsapp_link_dialog, i18n
+  call_log, whatsapp_link_dialog, i18n, shortcut_rules
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_menu, chat_list_state, chat_list_view,
   chat_search, chat_tab_info, chat_tabs, chat_windows, community_groups_list, group_state, key_press, message_history, message_rows,
   open_chat_state, pinned_messages, voice_playback
@@ -90,8 +90,8 @@ proc handleChatList*(key: KeyPress): KeyOutcome =
   if key.focus == hwndChatList and key.wParam == VK_APPS and not key.ctrl and not key.alt:
     if not key.repeated: openChatMenu()
     return keyHandled
-  # Ctrl+C on a call link in the Calls tab: copy the link (same as "Copy link" in the menu).
-  if key.focus == hwndChatList and key.wParam == ord('C') and key.ctrl and not key.alt and not key.shift and callsTabActive():
+  # Copying on a call link in the Calls tab: copy the link (same as "Copy link" in the menu).
+  if key.focus == hwndChatList and key.asks(saCopyMessage) and callsTabActive():
     let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
     var r: RegistroLigacao
     if linha >= 0 and linha < chatRowIds.len and findCall(chatRowIds[linha], r) and ehLink(r):
@@ -111,21 +111,15 @@ proc handleChatList*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc handleSearchAndTabNumbers*(key: KeyPress): KeyOutcome =
-  ## Ctrl+F goes to the search field; Ctrl+number (also on the numeric keypad) chooses the tab.
-  if key.ctrl and not key.alt and key.wParam == ord('F').WPARAM and key.focus != hwndEditMessage:
+  ## Goes to the search field, or to the list of a tab.
+  if key.asks(saSearch) and key.focus != hwndEditMessage:
     discard SetFocus(hwndEditSearch)
     falar(currentSearchLabel() & ".")
     return keyHandled
 
-  if key.ctrl and not key.alt and not key.shift:
-    let k = key.wParam.int
-    let abaIdx =
-      if k >= ord('1') and k <= ord('9'): k - ord('1')
-      elif k >= VK_NUMPAD1 and k <= VK_NUMPAD9: k - VK_NUMPAD1
-      else: -1
-    if abaIdx >= 0 and abaIdx < TAB_TOTAL:
-      if not key.repeated:
-        selectTabByIndex(abaIdx, key.focus, irParaLista = true)
+  for i, tab in TABS:
+    if i < TAB_TOTAL and key.asks(tab):
+      if not key.repeated: selectTabByIndex(i, key.focus, irParaLista = true)
       return keyHandled
   keyNotMine
 
@@ -153,13 +147,11 @@ proc goToNewestMessage(focus: HWND) =
   goToList(hwndMessageList, focus, t("Nenhuma mensagem.", "No messages.", "Ningún mensaje."))
 
 proc handleListShortcuts*(key: KeyPress): KeyOutcome =
-  ## Alt+1 goes to the list of the current tab; Alt+2, to the newest message of the open chat. Not on the numeric keypad:
-  ## there, Alt+number types a character.
-  if not key.alt or key.ctrl or key.shift: return keyNotMine
-  if key.wParam == ord('1').WPARAM:
+  ## Goes to the list of the current tab, or to the newest message of the open chat.
+  if key.asks(saGoToList):
     if not key.repeated: goToList(hwndChatList, key.focus, chatCountText())
     return keyHandled
-  if key.wParam == ord('2').WPARAM:
+  if key.asks(saGoToMessages):
     if key.repeated: return keyHandled
     if openChatId.len == 0 or not messagePanelOpen:
       falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
@@ -201,8 +193,8 @@ proc handleTabOrder*(key: KeyPress): KeyOutcome =
   keyHandled
 
 proc handleRefresh*(key: KeyPress): KeyOutcome =
-  ## F5: refreshes the list of the current tab.
-  if key.wParam == VK_F5:
+  ## Refreshes the list of the current tab.
+  if key.asks(saRefresh):
     if hwndTabs != 0 and SendMessageW(hwndTabs, TABM_GET_SEL, 0, 0).int == TAB_STATUS:
       requestStatusList()
       falar(t("Atualizando status.", "Updating status.", "Actualizando estados."))

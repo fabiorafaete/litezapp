@@ -3,7 +3,7 @@
 import winim/lean
 import std/[strutils, tables]
 import accessibility, winutil, wppapi, message_popup, call_screen_window, mentions, group_rules, meta_ai_rules,
-  community_rules, saved_contacts, i18n
+  community_rules, saved_contacts, i18n, shortcut_names, shortcut_rules
 import chat_access, chat_layout, chat_windows, group_state, mention_picker, mention_state, message_rows,
   open_chat_state, message_typing
 from calls import TEXTO_PROPRIO_NUMERO
@@ -33,8 +33,8 @@ proc openCallMenu*() =
   ## Botão "Ligar" do cabeçalho: menu com chamada de voz e de vídeo (os atalhos Ctrl+L e Ctrl+Shift+L continuam).
   if openChatId.len == 0 or openChatId.endsWith("@newsletter"): return
   let hMenu = CreatePopupMenu()
-  discard AppendMenuW(hMenu, MF_STRING, 1, t("Chamada de voz", "Voice call", "Llamada de voz") & "\tCtrl+L")
-  discard AppendMenuW(hMenu, MF_STRING, 2, t("Chamada de vídeo", "Video call", "Videollamada") & "\tCtrl+Shift+L")
+  discard AppendMenuW(hMenu, MF_STRING, 1, t("Chamada de voz", "Voice call", "Llamada de voz") & menuKeys(saVoiceCall))
+  discard AppendMenuW(hMenu, MF_STRING, 2, t("Chamada de vídeo", "Video call", "Videollamada") & menuKeys(saVideoCall))
   falar(t("Ligar.", "Call.", "Llamar."))
   let cmd = mostrarPopup(hwndChatParent, hMenu, hwndBtnCall, semVolta = true)
   discard DestroyMenu(hMenu)

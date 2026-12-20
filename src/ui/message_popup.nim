@@ -3,7 +3,7 @@
 ## que mostra e devolve a escolha. Quem executa a ação é o chatview/message_tools.
 import winim/lean
 import std/[strutils, tables, sets]
-import accessibility, winutil, message_tools, link_rules, transcription, i18n, message_kinds, message_status, contact_details
+import accessibility, winutil, message_tools, link_rules, transcription, i18n, shortcut_names, shortcut_rules, message_kinds, message_status, contact_details
 
 type
   AcaoMsg* = enum
@@ -108,8 +108,8 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amConversarContato: t("Conversar", "Message", "Enviar mensaje")
   of amAdicionarContato: t("Adicionar", "Add", "Añadir")
   of amDados: t("Dados da mensagem", "Message info", "Datos del mensaje")
-  of amResponder: t("Responder\tAlt+R", "Reply\tAlt+R", "Responder\tAlt+R")
-  of amIrRespondida: t("Ir para a mensagem respondida\tAlt+Shift+Q", "Go to the replied message\tAlt+Shift+Q", "Ir al mensaje respondido\tAlt+Shift+Q")
+  of amResponder: t("Responder", "Reply", "Responder") & menuKeys(saReply)
+  of amIrRespondida: t("Ir para a mensagem respondida", "Go to the replied message", "Ir al mensaje respondido") & menuKeys(saGoToReplied)
   of amResponderPrivado: t("Responder em particular", "Reply privately", "Responder en privado")
   of amAbrirConversa:
     let n = alvos[0].remetente
@@ -119,17 +119,17 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
     if n > 1: t("Abrir link (", "Open link (", "Abrir enlace (") & $n & t(" links)", " links)", " enlaces)")
     else: t("Abrir link", "Open link", "Abrir enlace")
   of amConfirmarLinks: t("Voltar a perguntar antes de abrir links", "Ask again before opening links", "Volver a preguntar antes de abrir enlaces")
-  of amCopiar: t("Copiar", "Copy", "Copiar")
+  of amCopiar: t("Copiar", "Copy", "Copiar") & menuKeys(saCopyMessage)
   of amLerTexto: t("Ler texto completo", "Read full text", "Leer texto completo")
   of amReagir: t("Reagir", "React", "Reaccionar")
-  of amEncaminhar: t("Encaminhar\tCtrl+E", "Forward\tCtrl+E", "Reenviar\tCtrl+E")
+  of amEncaminhar: t("Encaminhar", "Forward", "Reenviar") & menuKeys(saForward)
   of amFixar: (if fixada: t("Desafixar", "Unpin", "Dejar de fijar") else: t("Fixar", "Pin", "Fijar"))
   of amFavoritar: (if favorita: t("Desfavoritar", "Unfavorite", "Quitar de favoritos") else: t("Favoritar", "Favorite", "Marcar como favorito"))
-  of amEditar: t("Editar\tAlt+E", "Edit\tAlt+E", "Editar\tAlt+E")
+  of amEditar: t("Editar", "Edit", "Editar") & menuKeys(saEditMessage)
   of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
-  of amTranscrever: t("Transcrever mídia\tCtrl+T", "Transcribe media\tCtrl+T", "Transcribir archivo\tCtrl+T")
+  of amTranscrever: t("Transcrever mídia", "Transcribe media", "Transcribir archivo") & menuKeys(saTranscribe)
   of amSalvar: t("Salvar", "Save", "Guardar")
-  of amApagar: t("Apagar\tDelete", "Delete\tDelete", "Eliminar\tSupr")
+  of amApagar: t("Apagar", "Delete", "Eliminar") & menuKeys(saDeleteMessage)
   of amTentarNovamente: t("Tentar novamente", "Retry", "Reintentar")
   of amNenhuma: ""
 

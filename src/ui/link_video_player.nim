@@ -3,8 +3,8 @@
 import winim/lean
 import std/[strutils, tables]
 import accessibility, wppapi, audio, message_tools, message_popup, status_webvideo, status_reply, media_player, player_rules,
-  web_video, video_title_fetcher, i18n
-import chat_layout, chat_windows, link_video_rows, media_state, message_history, message_rows, open_chat_state,
+  web_video, video_title_fetcher, i18n, shortcut_rules
+import chat_layout, chat_windows, key_press, link_video_rows, media_state, message_history, message_rows, open_chat_state,
   voice_playback
 from config import nil
 
@@ -98,18 +98,18 @@ proc onWebVideoEvent*() =
     announceWebVideo()
   else: discard                  # carregando: o título novo entra junto com "Pausar"
 
-proc handleWebVideoKey*(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool): bool =
+proc handleWebVideoKey*(key: KeyPress): bool =
   ## Mesmos atalhos da mensagem de áudio/vídeo, só enquanto há vídeo de link aberto.
   ## Nos campos de texto, Shift/Ctrl+setas continuam selecionando e movendo o cursor.
-  if not videoWebAtivo() or webVideoUrl.len == 0 or altOn or foco == hwndEditMessage or foco == hwndEditSearch: return false
-  if shiftOn and wParam in [VK_RIGHT.WPARAM, VK_LEFT.WPARAM]:
-    let passo = if ctrlOn: 30 else: 5
-    saltarVideoWeb(if wParam == VK_RIGHT: passo else: -passo)
+  if not videoWebAtivo() or webVideoUrl.len == 0 or key.focus == hwndEditMessage or key.focus == hwndEditSearch: return false
+  let seconds = secondsAsked(key)
+  if seconds != 0:
+    saltarVideoWeb(seconds.int)
     return true
-  if ctrlOn and not shiftOn and wParam in [VK_UP.WPARAM, VK_DOWN.WPARAM]:
-    falar(t("Volume ", "Volume ", "Volumen ") & $ajustarVolumeVideoWeb(if wParam == VK_UP: 5 else: -5) & "%")
+  if key.asks(saVolumeUp) or key.asks(saVolumeDown):
+    falar(t("Volume ", "Volume ", "Volumen ") & $ajustarVolumeVideoWeb(if key.asks(saVolumeUp): 5 else: -5) & "%")
     return true
-  if foco == hwndMessageList and not ctrlOn and not shiftOn and wParam == ord('T').WPARAM:
+  if key.focus == hwndMessageList and key.asks(saSayPosition):
     let p = posicaoVideoWeb()
     if p.tempo >= 0:
       falar(tempoTexto(p.tempo) & (if p.duracao > 0: t(" de ", " of ", " de ") & tempoTexto(p.duracao) else: ""))

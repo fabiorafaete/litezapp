@@ -1,21 +1,20 @@
 ## Keys of the open chat, outside the message list.
 
 import winim/lean
-import accessibility, wppapi, audio, message_tools, attachments, call_screen_window, i18n
+import accessibility, wppapi, audio, message_tools, attachments, call_screen_window, i18n, shortcut_rules
 import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
   chat_options, chat_tab_info, chat_windows, contact_info, key_press, media_state, mention_picker,
   mention_state, message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording,
   message_typing, voice_playback, voice_recording
 
 proc handleHeaderShortcuts*(key: KeyPress): KeyOutcome =
-  ## Shortcuts of the open conversation header: Ctrl+I opens the contact or group details and, with the focus in the
-  ## conversation panel, Alt+M opens "More options". Outside the panel (chat list, search), Alt+M still opens the
-  ## "Menu" of the menu bar.
-  if openChatId.len > 0 and messagePanelOpen and not key.shift:
-    if key.alt and not key.ctrl and key.wParam == ord('M').WPARAM and key.focus in messagePanelControls():
+  ## Shortcuts of the open conversation header: contact or group details and, with the focus in the conversation panel,
+  ## "More options". Outside the panel (chat list, search), Alt+M still opens the "Menu" of the menu bar.
+  if openChatId.len > 0 and messagePanelOpen:
+    if key.asks(saMoreOptions) and key.focus in messagePanelControls():
       if not key.repeated: openChatMoreOptions(key.focus)
       return keyHandled
-    if key.ctrl and not key.alt and key.wParam == ord('I').WPARAM:
+    if key.asks(saChatDetails):
       if not key.repeated: openContactDetails(key.focus)
       return keyHandled
   keyNotMine
@@ -55,11 +54,11 @@ proc handleMentionSelector*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc handleVoiceRecording*(key: KeyPress): KeyOutcome =
-  ## Voice message: Ctrl+R starts / finishes and sends, Space pauses and resumes (Esc is in handleEscape).
-  if key.focus == hwndBtnPcAudio and key.ctrl and key.shift and not key.alt and key.wParam == ord('R').WPARAM:
+  ## Voice message: one command starts / finishes and sends, Space pauses and resumes (Esc is in handleEscape).
+  if key.focus == hwndBtnPcAudio and key.asks(saComputerAudio):
     if not key.repeated: openPcAudioMenu()
     return keyHandled
-  if key.ctrl and not key.alt and not key.shift and key.wParam == ord('R').WPARAM:
+  if key.asks(saRecordVoice):
     if mentionPickerOpen: closeMentionPicker(false)
     if openChatId.len == 0:
       if not key.repeated: falar(t("Abra uma conversa primeiro.", "Open a chat first.", "Abre un chat primero."))
@@ -72,15 +71,14 @@ proc handleVoiceRecording*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc handleCallShortcuts*(key: KeyPress): KeyOutcome =
-  ## Calls: Ctrl+L = voice, Ctrl+Shift+L = video; during a call Ctrl+D = microphone and Ctrl+E = camera (it comes
-  ## before the Ctrl+E that forwards).
-  if key.ctrl and not key.alt and key.wParam == ord('L').WPARAM:
-    if not key.repeated: callFromChat(key.shift)
+  ## Calls: voice and video; during a call, microphone and camera, which come before the shortcuts of the messages.
+  if key.asks(saVoiceCall) or key.asks(saVideoCall):
+    if not key.repeated: callFromChat(key.asks(saVideoCall))
     return keyHandled
-  if key.ctrl and not key.alt and not key.shift and key.wParam == ord('D').WPARAM and chamadaAtiva():
+  if key.asks(saMicrophone) and chamadaAtiva():
     if not key.repeated: alternarMicrofoneLigacao()
     return keyHandled
-  if key.ctrl and not key.alt and not key.shift and key.wParam == ord('E').WPARAM and chamadaAtiva():
+  if key.asks(saCamera) and chamadaAtiva():
     if not key.repeated: alternarCameraLigacao()
     return keyHandled
   keyNotMine
@@ -186,20 +184,18 @@ proc handleEscape*(key: KeyPress): KeyOutcome =
   keyNotMine
 
 proc handleEmojiPickerShortcut*(key: KeyPress): KeyOutcome =
-  ## Ctrl+Shift+E: emojis (does not conflict with the Ctrl+E that forwards).
-  if key.ctrl and key.shift and not key.alt and key.wParam == ord('E').WPARAM:
+  if key.asks(saEmojis):
     if not key.repeated: openChatEmojiPicker()
     return keyHandled
   keyNotMine
 
 proc handleFocusComposer*(key: KeyPress): KeyOutcome =
-  ## E, outside the text fields: goes to the message field.
-  if openChatId.len > 0 and key.wParam == ord('E').WPARAM and
+  ## Outside the text fields: goes to the message field.
+  if openChatId.len > 0 and key.asks(saFocusField) and
      (key.focus == hwndMessageList or key.focus == hwndBtnInfo or key.focus == hwndBtnMoreOptions or key.focus == hwndBtnCall or key.focus == hwndBtnPlay or
       key.focus == hwndBtnEmojis or key.focus == hwndBtnAttach or key.focus == hwndBtnSend or key.focus == hwndBtnRecord):
-    if not key.ctrl and not key.alt:
-      focusComposer()
-      return keyHandled
+    focusComposer()
+    return keyHandled
   keyNotMine
 
 proc handleAttachmentDelete*(key: KeyPress): KeyOutcome =

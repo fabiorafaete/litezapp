@@ -11,8 +11,8 @@
 
 import winim/lean
 import accessibility, call_actions, call_camera, call_events, call_layout, call_participants, call_records,
-  call_screen, call_session, call_shortcuts, call_start, call_state, call_waiting_room, calls, i18n, pc_sound,
-  call_video, wppapi
+  call_screen, call_session, call_shortcuts, call_start, call_state, call_waiting_room, calls, hotkeys, i18n,
+  key_press, pc_sound, shortcut_rules, call_video, wppapi
 from winutil import leitorDeTelaAtivo, traduzirTeclaAcesso
 
 export nomeParticipante, souEu, chamadaAtiva, alternarMicrofoneLigacao, alternarCameraLigacao, solicitarLigacao,
@@ -44,61 +44,60 @@ proc focusNext(atual: HWND, voltar: bool) =
   let n = if i < 0: 0 elif voltar: (i + b.len - 1) mod b.len else: (i + 1) mod b.len
   discard SetFocus(b[n])
 
-proc handleAltKey(msg: UINT, wp: WPARAM, repetida: bool): bool =
-  ## Alt H (levantar / abaixar a mão), de qualquer controle da janela. WM_SYSCHAR do H é engolido: sem menu,
-  ## o Windows apitaria.
-  if msg == WM_SYSCHAR: return wp in [WPARAM(ord('h')), WPARAM(ord('H'))]
-  if msg == WM_SYSKEYDOWN and wp == ord('H').WPARAM and not keyDown(VK_CONTROL) and not keyDown(VK_SHIFT):
-    if not repetida: toggleHand()
-    return true
+var keyTaken = false      ## the last key was a shortcut: its character is not for the window
 
-proc handleCommonKey(wp: WPARAM, repetida: bool): bool =
-  ## Iguais com o foco nos botões, nas listas ou na janela: Control D (microfone), Control E (câmera), Esc e, com
-  ## alguém em "Aguardando aprovação", Control A (aprova), Control R (recusa) e Control Shift A (aprova todos).
-  ## Control A e R agem sobre quem está selecionado na lista (sem seleção, a primeira pessoa).
-  if keyDown(VK_CONTROL) and keyDown(VK_SHIFT) and not keyDown(VK_MENU) and wp == ord('A').WPARAM and hasWaiting():
+proc handleShortcut(wp: WPARAM, repetida: bool): bool =
+  ## The commands of the call, with the focus on any control of the window. Approving and declining act on whoever is
+  ## selected in "Waiting for approval" (with no selection, the first person).
+  template asks(a: ShortcutAction): bool = asks(a, wp, keyDown(VK_CONTROL), keyDown(VK_MENU), keyDown(VK_SHIFT))
+  result = true
+  if asks(saApproveAll) and hasWaiting():
     if not repetida: approveAll()
-    return true
-  let soCtrl = keyDown(VK_CONTROL) and not keyDown(VK_SHIFT) and not keyDown(VK_MENU)
-  if soCtrl and wp in [ord('A').WPARAM, ord('R').WPARAM] and hasWaiting():
+  elif (asks(saApprove) or asks(saDeclineWaiting)) and hasWaiting():
     if not repetida:
       if SendMessageW(waitingList, LB_GETCURSEL, 0, 0) < 0: discard SendMessageW(waitingList, LB_SETCURSEL, 0, 0)
-      approveSelected(wp == ord('A').WPARAM)
-    return true
-  if soCtrl and wp == ord('D').WPARAM:
+      approveSelected(asks(saApprove))
+  elif asks(saMicrophone):
     if not repetida: toggleMicrophone()
-    return true
-  if soCtrl and wp == ord('E').WPARAM:
+  elif asks(saCamera):
     if not repetida: toggleCamera()
-    return true
-  if wp == VK_ESCAPE.WPARAM:
-    if not repetida and call.ativa and call.fase in {faseRecebendo, faseChamando, faseTocando}: endCall()
-    return true
+  elif asks(saRaiseHand):
+    if not repetida: toggleHand()
+  else: result = false
+
+proc handleCallKey(msg: UINT, wp: WPARAM, lp: LPARAM): bool =
+  ## What every control of the window has in common: the shortcuts, Esc, and the characters that would only beep.
+  case msg
+  of WM_KEYDOWN, WM_SYSKEYDOWN:
+    let repetida = (lp and (1 shl 30)) != 0
+    keyTaken = handleShortcut(wp, repetida)
+    if not keyTaken and msg == WM_KEYDOWN and wp == VK_ESCAPE.WPARAM:
+      if not repetida and call.ativa and call.fase in {faseRecebendo, faseChamando, faseTocando}: endCall()
+      keyTaken = true
+    keyTaken
+  of WM_CHAR: keyTaken or wp in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM, VK_TAB.WPARAM]
+  of WM_SYSCHAR: keyTaken
+  else: false
 
 proc buttonProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Teclado dos botões: Control D, Control E, Alt H, Enter, Esc e Tab (a janela não tem gerenciador de diálogo).
-  if msg in [WM_SYSKEYDOWN, WM_SYSCHAR] and handleAltKey(msg, wp, (lp and (1 shl 30)) != 0): return 0
+  if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
-    if handleCommonKey(wp, repetida): return 0
     if wp == VK_RETURN.WPARAM:
       if not repetida: discard SendMessageW(hwnd, BM_CLICK, 0, 0)
       return 0
     if wp == VK_TAB.WPARAM:
       focusNext(hwnd, keyDown(VK_SHIFT))
       return 0
-  elif msg == WM_CHAR:
-    if wp in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM, VK_TAB.WPARAM, 1, 4, 5, 18]:   # Control A/D/E/R: sem beep do Windows
-      return 0
   CallWindowProcW(originalButtonProc, hwnd, msg, wp, lp)
 
 proc waitingProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Lista "Aguardando aprovação": Delete recusa a pessoa selecionada; Aplicações (ou Shift F10) abre Aprovar /
   ## Recusar. Control A/R/Shift A, Control D/E, Alt H, Tab e Esc vêm do tratamento comum da janela.
-  if msg in [WM_SYSKEYDOWN, WM_SYSCHAR] and handleAltKey(msg, wp, (lp and (1 shl 30)) != 0): return 0
+  if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
-    if handleCommonKey(wp, repetida): return 0
     if wp == VK_DELETE.WPARAM and not keyDown(VK_CONTROL) and not keyDown(VK_SHIFT) and not keyDown(VK_MENU):
       if not repetida: approveSelected(false)   # Delete só aqui, na lista (Control A/R valem na janela toda)
       return 0
@@ -111,8 +110,6 @@ proc waitingProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdca
   elif msg == WM_CONTEXTMENU:
     showWaitingMenu(hwnd)
     return 0
-  elif msg == WM_CHAR:
-    if wp in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM, VK_TAB.WPARAM, 1, 4, 5, 18]: return 0   # 1/18 = Control A/R
   elif msg == WM_GETDLGCODE:
     return DLGC_WANTARROWS or DLGC_WANTCHARS
   elif msg == WM_SETFOCUS:
@@ -126,10 +123,9 @@ proc waitingProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdca
 proc participantsProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Lista de participantes: setas percorrem (padrão da lista); Enter aciona "Ver vídeo de <nome>"; o menu de
   ## contexto tem também Abrir conversa e Bloquear. Tab/Shift+Tab, Control D/E, Alt H e Esc como nos botões.
-  if msg in [WM_SYSKEYDOWN, WM_SYSCHAR] and handleAltKey(msg, wp, (lp and (1 shl 30)) != 0): return 0
+  if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
-    if handleCommonKey(wp, repetida): return 0
     if wp == VK_RETURN.WPARAM:
       if not repetida: activateParticipant()
       return 0
@@ -142,8 +138,6 @@ proc participantsProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.
   elif msg == WM_CONTEXTMENU:
     showParticipantMenu()
     return 0
-  elif msg == WM_CHAR:
-    if wp in [VK_RETURN.WPARAM, VK_ESCAPE.WPARAM, VK_TAB.WPARAM, 1, 4, 5, 18]: return 0
   elif msg == WM_GETDLGCODE:
     return DLGC_WANTARROWS or DLGC_WANTCHARS
   elif msg == WM_SETFOCUS:
@@ -168,10 +162,12 @@ proc callWindowProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.st
     elif wp == ID_TIMER_ANNOUNCEMENTS.WPARAM: speakAnnouncements()
     return 0
   of WM_HOTKEY:
-    let a = int(wp) - ID_SHORTCUT_BASE
-    if a == ord(atAtender): answerCall()
-    elif a == ord(atRecusar): endCall()
-    elif a == ord(atMicrofone): toggleMicrophone()
+    case hotkeyAction(wp)
+    of saAnswerCall: answerCall()
+    of saEndCall: endCall()
+    of saAnywhereMicrophone: toggleMicrophone()
+    of saAnywhereCamera: toggleCamera()
+    else: discard
     return 0
   of WM_COMMAND:
     let id = int(wp and 0xFFFF)
@@ -209,13 +205,12 @@ proc callWindowProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.st
     else: discard ShowWindow(hwnd, SW_HIDE)
     return 0
   of WM_SYSKEYDOWN, WM_SYSCHAR:
-    if handleAltKey(msg, wp, (lp and (1 shl 30)) != 0): return 0
+    if handleCallKey(msg, wp, lp): return 0
   of WM_KEYDOWN:
-    let repetida = (lp and (1 shl 30)) != 0
     if wp == VK_TAB.WPARAM and call.ativa:
       discard SetFocus(if isShown(mainButton): mainButton else: endButton)
       return 0
-    if handleCommonKey(wp, repetida): return 0
+    if handleCallKey(msg, wp, lp): return 0
   of WM_SETFOCUS:
     if call.ativa:
       discard SetFocus(if isShown(mainButton): mainButton else: endButton)
@@ -233,7 +228,7 @@ proc callWindowProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.st
         discard SetFocus(if isShown(mainButton): mainButton else: endButton)
     return 0
   of WM_DESTROY:
-    for a in AcaoAtalho: releaseShortcut(a)
+    dropCallShortcuts()
     return 0
   else: discard
   DefWindowProcW(hwnd, msg, wp, lp)

@@ -2,7 +2,9 @@
 
 import winim/lean
 import chat_windows, key_press, keys_common, keys_conversation, keys_messages, keys_navigation,
-  link_video_player, media_playback, open_chat_state
+  link_video_player, media_playback, open_chat_state, shortcut_rules
+
+const MAIN_WINDOW_COMMANDS = {saHelp .. saCamera}
 
 template tryKey(handler: KeyOutcome) =
   ## Runs one handler and leaves handleChatKey unless the key is not for it.
@@ -39,12 +41,13 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleHeaderShortcuts(key)
   tryKey handleMessageShortcuts(key)
   tryKey handleCallMenuAltDown(key)
-  if msg.message == WM_SYSKEYDOWN: return false
+  # Alt+letter of the buttons and menus goes on to Windows, unless the person made it a shortcut.
+  if msg.message == WM_SYSKEYDOWN and not key.asksAny(MAIN_WINDOW_COMMANDS): return false
 
   # 3. Message list keys that come before everything else.
   tryKey handleArrowToPlayingAudio(key)
   tryKey handleReadOnlyChannelKeys(key)
-  tryKey handleDigitReactions(key)
+  tryKey handleQuickReactions(key)
 
   # 4. Mentions, recording, calls and conversation header.
   tryKey handleMentionSelector(key)
@@ -73,8 +76,8 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleMessageMenuAndDelete(key)
 
   # 7. Media and audio playback, then Enter and Space.
-  if handleMediaKey(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
-  if handleWebVideoKey(key.wParam, key.focus, key.ctrl, key.shift, key.alt): return true
+  if handleMediaKey(key): return true
+  if handleWebVideoKey(key): return true
   tryKey handleAudioPlaybackKeys(key)
   tryKey activateMessage(key)
   tryKey handleActivate(key)

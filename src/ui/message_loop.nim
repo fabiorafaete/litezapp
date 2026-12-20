@@ -2,28 +2,33 @@
 
 import winim/lean
 import winutil, wppapi, shortcuts, settings, app_log, status_window, chat_keyboard, chat_list_open
-import account_menu, login_screen, main_screens, main_window_state, notice_screen, window_focus
+import account_menu, key_press, login_screen, main_screens, main_window_state, notice_screen, shortcut_rules, window_focus
 from call_screen_window import ehJanelaDaChamada, traduzirTeclaChamada
 from status_controls import statusJanelaAberta
 
-proc handleGlobalShortcut(msg: MSG): bool =
-  if msg.message == WM_KEYDOWN and msg.wParam == VK_F1:
-    mostrarAjudaAtalhos(hwndMain)
+proc handleProgramShortcut(msg: MSG): bool =
+  ## Commands that work on every screen of the main window.
+  if msg.message notin [WM_KEYDOWN.UINT, WM_SYSKEYDOWN.UINT]: return false
+  let key = KeyPress(
+    wParam: msg.wParam,
+    ctrl: (GetKeyState(VK_CONTROL) and 0x8000) != 0,
+    alt: (GetKeyState(VK_MENU) and 0x8000) != 0,
+    shift: (GetKeyState(VK_SHIFT) and 0x8000) != 0,
+    repeated: (msg.lParam and (1 shl 30)) != 0)
+  if key.asks(saHelp):
+    if not key.repeated: mostrarAjudaAtalhos(hwndMain)
     return true
-
-  if msg.message == WM_KEYDOWN and (msg.lParam and (1 shl 30)) == 0 and GetActiveWindow() == hwndMain:
-    let ctrlOn = (GetKeyState(VK_CONTROL) and 0x8000) != 0
-    let altOn = (GetKeyState(VK_MENU) and 0x8000) != 0
-    let shiftOn = (GetKeyState(VK_SHIFT) and 0x8000) != 0
-    if msg.wParam == 0xBC.WPARAM and ctrlOn and not altOn and not shiftOn:   # Ctrl+, (vírgula)
-      settings.abrirConfiguracoes(hwndMain, hFontUI)
+  if key.repeated or GetActiveWindow() != hwndMain: return false
+  if key.asks(saSettings):
+    settings.abrirConfiguracoes(hwndMain, hFontUI)
+    return true
+  for a in saAccount1 .. saAccount9:
+    if key.asks(a):
+      openAccount(a.ord - saAccount1.ord + 1)
       return true
-    if ctrlOn and shiftOn and not altOn and msg.wParam.int in ord('1') .. ord('9'):
-      openAccount(msg.wParam.int - ord('0'))
-      return true
-    if msg.wParam == ord('N').WPARAM and ctrlOn and not altOn and not shiftOn and currentScreen == tChat:
-      openNewChat()
-      return true
+  if key.asks(saNewChat) and currentScreen == tChat:
+    openNewChat()
+    return true
 
 proc routeToOtherWindow(msg: var MSG): bool =
   ## Windows that run on this same thread and treat their own keys.
@@ -51,7 +56,7 @@ proc processMessage(msg: var MSG) =
   traduzirShiftF10(msg)          # Shift+F10 = tecla Aplicação em todo o programa
   let foco = GetFocus()
   trackFocus(foco)
-  if handleGlobalShortcut(msg) or routeToOtherWindow(msg): return
+  if handleProgramShortcut(msg) or routeToOtherWindow(msg): return
   if currentScreen == tChat and handleChatKey(msg, foco): return
   if handleNoticeKey(msg, foco) or handleLoginKey(msg, foco) or readPairingCodeKey(msg, foco): return
   if IsDialogMessage(hwndMain, msg.addr) == 0:

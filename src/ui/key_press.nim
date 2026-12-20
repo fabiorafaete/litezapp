@@ -1,6 +1,7 @@
 ## One key press, as the handlers of the chat screen receive it.
 
 import winim/lean
+import config, shortcut_rules
 
 type
   KeyOutcome* = enum
@@ -16,6 +17,24 @@ type
     repeated*: bool   ## automatic repetition (key held down)
 
 var pressedOn: HWND   ## control where Enter or Space went down (0 = in a menu)
+
+proc asks*(a: ShortcutAction, wParam: WPARAM, ctrl, alt, shift: bool): bool =
+  ## Whether the key pressed is a shortcut of the command, with the choices of Settings.
+  pressedCombo(wParam.int, ctrl, alt, shift) in config.shortcutsOf(a)
+
+proc asks*(key: KeyPress, a: ShortcutAction): bool = asks(a, key.wParam, key.ctrl, key.alt, key.shift)
+
+proc asksAny*(key: KeyPress, actions: set[ShortcutAction]): bool =
+  for a in actions:
+    if key.asks(a): return true
+
+proc secondsAsked*(key: KeyPress): float =
+  ## How far to move in what is playing; 0 = the key is not one of those.
+  if key.asks(saBack5): -5.0
+  elif key.asks(saForward5): 5.0
+  elif key.asks(saBack30): -30.0
+  elif key.asks(saForward30): 30.0
+  else: 0.0
 
 proc activates*(key: KeyPress): bool =
   ## Enter or Space on an item of a list. Space counts only by itself: with Ctrl it marks messages.

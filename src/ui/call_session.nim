@@ -73,7 +73,7 @@ proc finishCall*(texto: string, motivo = "") =
   # Ligação feita que ninguém atendeu: som de "não atendeu" do WhatsApp no lugar do de fim.
   somChamadaFim(semResposta = call.direcao == dirSaida and call.conectouEm <= 0 and motivo in ["missed", "unavailable"])
   liberarChamada()
-  for a in AcaoAtalho: releaseShortcut(a)
+  dropCallShortcuts()
   pararVideo()
   call = Chamada()
   videoParticipantId = ""
