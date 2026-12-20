@@ -8,6 +8,7 @@ import accessibility, winutil, qr_view, wppapi, web_video, main_menu, background
   voice_transcripts
 import account_menu, accounts, app_events, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
   sync_progress, window_closing, window_focus, window_return
+import crash_report
 
 proc announceTranscriptionModel(ready: bool) =
   if ready:
@@ -67,7 +68,12 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_WPP_EVENTO:
       var k = 0
       var s = ""
-      while proximoEvento(k, s): handleEvent(k, s)
+      while proximoEvento(k, s):
+        # One event that fails goes to the log and is skipped: it does not close the program or stop the next ones.
+        marcarTarefa("evento " & nomeEvento(k) & " (" & $s.len & " bytes)")
+        try: handleEvent(k, s)
+        except Exception: registrarExcecao("TELA: erro ao tratar " & nomeEvento(k) & " (" & $s.len & " bytes)")
+        marcarTarefa("")
       return 0
     of WM_LZ_ATUALIZACAO:
       handleUpdateProgress(hwnd)

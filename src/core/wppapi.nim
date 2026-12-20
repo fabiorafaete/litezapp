@@ -15,6 +15,7 @@ import whatsapp_links, invites
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
 import connection_rules                     # why WhatsApp closed the connection
+from crash_report import marcarTarefa
 from pb_wire import campoBytes, readNumber
 export app_log, separators
 
@@ -174,11 +175,13 @@ proc threadWpp*() {.thread.} =
                  primeiraLista: true, confirmacaoLeitura: true)
   while true:
     try:
+      marcarTarefa("eventos do WhatsApp")
       processarEventosNeonize(e)
       finishTransfers(e)
       var k = 0
       var s = ""
       if proximoComando(k, s):
+        marcarTarefa("comando " & nomeComando(k) & " (" & $s.len & " bytes)")
         case k
         of CMD_ENCERRAR:
           forgetTransfers()

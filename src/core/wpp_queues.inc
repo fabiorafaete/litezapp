@@ -462,24 +462,74 @@ proc proximoEvento*(kind: var int, s: var string): bool =
 
 var leituraLocalBloqueada = false
 
+# Names that the WhatsApp thread passes to the window thread. They are kept as bytes in a block of their own
+# (allocShared), copied in and out under the lock: no Nim table or string is shared by the two threads. A shared
+# Table was found broken when a large group was reopened (SIGSEGV, 20/12/2026).
 var
   sharedNamesLock: Lock
-  sharedNamesChat: string                    ## chat of the names below
-  sharedNames: Table[string, string]         ## jid -> name to show, for the older pages that the window reads by itself
+  sharedNamesBuf: ptr UncheckedArray[char]   ## chatId, then jid and name pairs (see packNames); nil = none
+  sharedNamesLen: int
 initLock(sharedNamesLock)
 
-proc shareNames(chatId: string, names: sink Table[string, string]) =
+proc packNames(chatId: string, names: Table[string, string]): string =
+  ## Each text as its length (4 bytes) then its bytes: no separator to escape.
+  template put(x: string) =
+    let n = x.len
+    for i in 0 .. 3: result.add char((n shr (8 * i)) and 0xFF)
+    result.add x
+  put chatId
+  for k, v in names.pairs:
+    put k
+    put v
+
+proc takeName(data: string, pos: var int, ok: var bool): string =
+  ## One text of packNames at `pos`; ok = false when the data ends before it.
+  if pos + 4 > data.len:
+    ok = false
+    return
+  var n = 0
+  for i in 0 .. 3: n = n or (ord(data[pos + i]) shl (8 * i))
+  pos += 4
+  if n < 0 or pos + n > data.len:
+    ok = false
+    return
+  result = data[pos ..< pos + n]
+  pos += n
+
+proc unpackNames(data, chatId: string): Table[string, string] =
+  ## The names when `data` is of `chatId`; an empty table otherwise or when the data is not whole.
+  var pos = 0
+  var ok = true
+  if takeName(data, pos, ok) != chatId or not ok: return
+  while ok and pos < data.len:
+    let k = takeName(data, pos, ok)
+    let v = takeName(data, pos, ok)
+    if ok: result[k] = v
+
+proc shareNames(chatId: string, names: Table[string, string]) =
   ## The contacts are only in memory in the WhatsApp thread: without this, an older page would show the phone number
   ## in place of the saved name.
+  let data = if chatId.len > 0: packNames(chatId, names) else: ""
+  var novo: ptr UncheckedArray[char] = nil
+  if data.len > 0:
+    novo = cast[ptr UncheckedArray[char]](allocShared(data.len))
+    copyMem(novo, unsafeAddr data[0], data.len)
+  var velho: ptr UncheckedArray[char]
   {.cast(gcsafe).}:
     withLock sharedNamesLock:
-      sharedNamesChat = chatId
-      sharedNames = names
+      velho = sharedNamesBuf
+      sharedNamesBuf = novo
+      sharedNamesLen = data.len
+  if velho != nil: deallocShared(velho)
 
 proc namesShared(chatId: string): Table[string, string] =
+  var data = ""
   {.cast(gcsafe).}:
     withLock sharedNamesLock:
-      if sharedNamesChat == chatId: result = sharedNames
+      if sharedNamesBuf != nil and sharedNamesLen > 0:
+        data = newString(sharedNamesLen)
+        copyMem(addr data[0], sharedNamesBuf, sharedNamesLen)
+  if data.len > 0: result = unpackNames(data, chatId)
 
 proc bloquearLeituraLocal*() =
   leituraLocalBloqueada = true

@@ -6,8 +6,10 @@ from std/os import commandLineParams
 import accounts, app_data, saved_names
 import accessibility, app_updater, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
 import account_menu, incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
+import crash_report
 
 proc main() =
+  instalarRegistroDeFalhas()   # first: a fatal error goes to the log, never to a message box
   garantirPastaDlls()
   try:
     let account = accountFromArguments(commandLineParams())
