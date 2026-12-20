@@ -954,7 +954,8 @@ proc showFirstScreen(d: NewStatusDialog, pai: HWND) =
   discard EnableWindow(pai, FALSE)
   discard SetForegroundWindow(d.dlg)
   discard SetFocus(d.ui.btnMenuTexto)
-  falar(t("Novo status, diálogo.", "New status, dialog.", "Nuevo estado, diálogo."), not leitorDeTelaAtivo())
+  if not leitorDeTelaAtivo():   # a screen reader already says the title and "dialog"
+    falar(t("Novo status, diálogo.", "New status, dialog.", "Nuevo estado, diálogo."))
 
 proc abrirNovoStatusDialogo*(pai: HWND, hFont: HFONT,
                              contatosSalvos: seq[ItemContatoUi],

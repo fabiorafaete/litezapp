@@ -390,9 +390,10 @@ proc avancarAba(passo: int) =
   let jaNaFaixa = GetFocus() == hwndTabs
   discard SendMessageW(hwndTabs, TABM_DEF_SEL, prox.WPARAM, 0)
   mostrarAba(prox)
-  # Com leitor, o foco na faixa faz o NVDA ou o JAWS dizerem o nome. A voz do app só entra se o foco já estava lá.
+  # Com leitor, o foco na faixa faz o NVDA ou o JAWS dizerem o nome. A voz do app só entra se o foco já estava lá,
+  # e não com o NVDA, que diz a guia também nesse caso.
   if not jaNaFaixa: discard SetFocus(hwndTabs)
-  if not leitorDeTelaAtivo() or jaNaFaixa: falar(nomesAbas()[prox] & ".")
+  if not leitorDeTelaAtivo() or (jaNaFaixa and not nvdaAtivo()): falar(nomesAbas()[prox] & ".")
 
 const
   ALTURA_FAIXA_ABAS = 28   ## a faixa de abas é só uma tira fina no topo (mesma ideia de ui/chatview.nim);
