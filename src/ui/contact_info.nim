@@ -4,12 +4,14 @@ import winim/lean
 import std/[strutils, tables, sequtils]
 import accessibility, wppapi, message_tools, message_popup, call_screen_window, chat_menus, chat_menu_actions, mentions, contact_rules,
   contact_details, group_details, group_rules, group_actions, meta_ai_rules, chat_list, saved_contacts, i18n
-import channel_screen, channels_tab, chat_access, chat_contact, chat_header, chat_list_state, chat_opening,
+import channel_screen, channels_tab, chat_access, chat_contact, chat_header, chat_list_state, chat_opening, message_lists,
   chat_windows, group_state, open_chat_state
 from std/times import epochTime
 from phone_numbers import formatarFoneLimpo
 
 var pendingGroupDetails: tuple[id: string, desde: float]   ## grupo pedido pela lista, esperando os membros
+
+var openCommunityInfo*: proc (idx: int, returnTo: HWND) {.nimcall.} = nil   ## filled by group_creation, which is above
 
 proc isChatHeader*(h: HWND): bool = h != 0 and (h == hwndBtnInfo or h == hwndBtnMoreOptions or h == hwndBtnCall)
 
@@ -17,10 +19,12 @@ proc focusToReturnTo*(foco, padrao: HWND): HWND =
   ## Para onde o foco volta ao fechar uma janela/menu do cabeçalho: de onde o atalho foi usado, ou `padrao`.
   if foco != 0 and IsWindowVisible(foco) != 0 and IsWindowEnabled(foco) != 0: foco else: padrao
 
-proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool) =
+proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool): proc () =
   ## "Dados do contato" de qualquer contato (o da conversa aberta ou um membro de grupo). Tudo vem da
   ## memória/cache local: abre na hora. O recado e os grupos em comum, se ainda não vieram, são pedidos agora
   ## e a tela mostra "carregando" até a resposta chegar. Quem chama devolve o foco.
+  ## Returns what to do after closing (open a common group, go to a media message), nil = nothing. The caller runs it
+  ## once its own screen is closed too: the chat cannot change under a window that is still open.
   let numFmt = formatarFoneLimpo(chatDigits(info.id, info.nome, idx))
   let nome = if propria: nomeDaConversa(info)
              else: nomeParaMostrar(identidade(findName(savedNames, info.id), chatProfileName(info),
@@ -39,7 +43,7 @@ proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool) 
       elif propria or robo: t("Não disponível", "Not available", "No disponible")
       elif not extra.recadoCarregado: t("Carregando...", "Loading...", "Cargando...")
       else: t("Não disponível ou oculto pela privacidade", "Not available or hidden by privacy", "No disponible u oculto por la privacidad")
-    of idcMidia: t("Mídia, links e docs", "Media, links and docs", "Multimedia, enlaces y docs")
+    of idcMidia: t("Mídia, links e documentos", "Media, links and documents", "Multimedia, enlaces y documentos")
     of idcTemporarias:
       t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") & (if extra.temporaria != dtNenhuma: ": " & textoTemporaria(extra.temporaria) else: "")
     of idcTrancar: (if info.trancada: t("Destrancar conversa", "Unlock chat", "Desbloquear chat")
@@ -49,7 +53,6 @@ proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool) 
       elif extra.grupos.len == 0: t("Nenhum grupo em comum", "No groups in common", "Ningún grupo en común")
       else: $extra.grupos.len & (if extra.grupos.len == 1: t(" grupo em comum", " group in common", " grupo en común") else: t(" grupos em comum", " groups in common", " grupos en común"))
     of idcFavoritos: (if contatoFavorito(info.id): t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos") else: t("Adicionar aos Favoritos", "Add to Favorites", "Añadir a Favoritos"))
-    of idcDenunciar: t("Denunciar ", "Report ", "Denunciar ") & nome
   var linhas: seq[LinhaDadosContato]
   for it in itensNaTelaDadosContato(info, propria):
     linhas.add LinhaDadosContato(item: it, texto: textoDe(it))
@@ -80,9 +83,13 @@ proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool) 
           depois = proc () = openChat(g.id, g.nome)
           return (true, "")
         return (false, t)
-      else: executarDadosContatoPendente(it, info)
+      of idcMidia:
+        depois = pickChatFile(dlg, info.id, nome)
+        return (depois != nil, "")
+      of idcTrancar: discard executarAcaoConversa(dlg, acTrancar, info, dsNenhuma, false)
+      of idcFavoritos: discard       # not on the screen
       (false, ""))
-  if depois != nil: depois()
+  depois
 
 proc profileGroupOf*(info: ConversaInfo): GrupoPerfilUI =
   ## ViewModel do grupo, só com o que a tela já tem em memória (participantes, admin e o que o servidor
@@ -189,8 +196,8 @@ proc memberAction*(dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): tuple[c
     let c = memberChat(p)
     (true, proc () = solicitarLigacao(c.id, c.nome, acao == ambVideo))
   of ambDados:
-    showContactDetails(dlg, memberInfoOf(p), -1, false)
-    (false, nil)
+    let later = showContactDetails(dlg, memberInfoOf(p), -1, false)
+    (later != nil, later)
   of ambAdicionarContato: (true, proc () = openAddContact(memberInfoOf(p), -1))
   else: (false, nil)
 
@@ -226,17 +233,21 @@ proc openGroupDetails(info: ConversaInfo, foco: HWND) =
       (true, profileGroupOf(info)))
   if depois != nil: depois()
   # Volta para onde estava (cabeçalho ou lista), a não ser que "Conversar" tenha aberto outra conversa.
-  if returnFocus and openChatId == abertaAntes: discard SetFocus(focusToReturnTo(foco, hwndBtnInfo))
+  if returnFocus and openChatId == abertaAntes and GetFocus() != hwndMessageList: discard SetFocus(focusToReturnTo(foco, hwndBtnInfo))
 
 proc openDetails(info: ConversaInfo, idx: int, propria: bool, foco: HWND) =
   ## "Dados do contato" ou "Dados do grupo", com as regras de cada um, venha do cabeçalho ou da lista. Ao
   ## fechar, o foco volta a `foco` (ou ao nome no cabeçalho), a não ser que a tela tenha aberto outra conversa.
+  if info.comunidade and idx >= 0:
+    openCommunityInfo(idx, foco)
+    return
   if info.grupo:
     openGroupDetails(info, foco)
     return
   let abertaAntes = openChatId
-  showContactDetails(hwndChatParent, info, idx, propria)
-  if openChatId == abertaAntes: discard SetFocus(focusToReturnTo(foco, hwndBtnInfo))
+  let later = showContactDetails(hwndChatParent, info, idx, propria)
+  if later != nil: later()
+  if openChatId == abertaAntes and GetFocus() != hwndMessageList: discard SetFocus(focusToReturnTo(foco, hwndBtnInfo))
 
 proc openContactDetails*(foco: HWND = 0) =
   ## Enter ou clique no nome do contato/grupo, ou Ctrl+I de qualquer ponto da conversa: "Dados do contato" ou
@@ -252,7 +263,7 @@ proc openContactDetails*(foco: HWND = 0) =
 proc openDetailsFromList*(info: ConversaInfo, idx: int) =
   ## "Dados do contato" / "Dados do grupo" pela tecla Aplicação na lista, com as mesmas regras do cabeçalho.
   ## Grupo cujos membros ainda não vieram: pede ao servidor e abre quando chegarem (onGroupMembers).
-  if info.grupo and groupMembersCache.getOrDefault(info.id, @[]).len == 0 and info.id != openChatId:
+  if info.grupo and not info.comunidade and groupMembersCache.getOrDefault(info.id, @[]).len == 0 and info.id != openChatId:
     pendingGroupDetails = (id: info.id, desde: epochTime())
     falar(t("Carregando os dados do grupo.", "Loading group info.", "Cargando los datos del grupo."))
     enviarComando(CMD_PARTICIPANTES_GRUPO, info.id)

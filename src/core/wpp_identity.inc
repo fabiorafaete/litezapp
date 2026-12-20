@@ -13,6 +13,19 @@ proc knownChatId(e: Estado, jid: string): string =
   result = normalizarJid(jid)
   if result.endsWith("@lid") and e.lidFone.hasKey(result): result = normalizarJid(e.lidFone[result])
 
+proc wireJid(jid: string): string =
+  ## The DLL wants @s.whatsapp.net instead of @c.us. Groups and @lid go as they are.
+  result = normalizarJid(jid)
+  if result.endsWith("@c.us"): result = result[0 ..< result.len - 5] & "@s.whatsapp.net"
+
+proc senderOf(e: Estado, msgId: string): string =
+  ## Who sent a group message. Memory only knows the ones of this session: the others come from the database.
+  result = e.msgRemetentes.getOrDefault(msgId)
+  if result.len > 0 or msgId.len == 0: return
+  try:
+    for found in messagesWhere("id = ?", msgId, 1): result = found.msg.remJid
+  except Exception: registrarExcecao("Could not read who sent a message")
+
 # Nome verificado de contas comerciais (ex.: "Amazon Brasil"), como o WhatsApp oficial mostra
 # quando o número não está salvo. Vem nas mensagens (VerifiedName) e no histórico (verifiedBizName).
 var

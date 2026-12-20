@@ -1,10 +1,5 @@
-# Report, view, save and forward.
+# View, save and forward.
 # Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
-
-proc cmdDenunciar(e: var Estado, payload: string) =
-  let f = campos(payload, 2)
-  if f.len < 2: return
-  acaoIndisponivel(t("Denunciar mensagem", "Report message", "Denunciar mensaje"))   # Neonize: não exportado (NEONIZE_API_MAP seção 7)
 
 proc pastaDownloads(): string = getHomeDir() / "Downloads"
 
@@ -184,10 +179,9 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
   for d in f[2].split(','):
     if d.len == 0: continue
     let destNorm = normalizarJid(d)
-    let destino = resolverDestinoEnvio(e, destNorm)
     var deuErro = false
     for pacote in pacotes:
-      let ret = neonizeSendRawMessage(destino, pacote)
+      let ret = sendToChat(e, destNorm, pacote)
       if ret.erro.len > 0 or ret.id.len == 0:
         escreverLog("ENCAMINHAR (" & d & "): " & ret.erro)
         deuErro = true

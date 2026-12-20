@@ -9,20 +9,18 @@ type
     fsNenhuma, fsFatal
 
   ResEnvio = enum
-    reEnviada, reOffline, reSemResposta, reFalhou, reUploading, reUnsent, reGiveUp
+    reEnviada, reOffline, reFalhou, reUploading, reUnsent, reGiveUp
     ## reOffline: sem resposta e sem internet/servidor (pode ter saído: vira "incerta" e é conferida antes de reenviar).
-    ## reSemResposta: estourou o tempo com internet e servidor no ar (confere uma vez; não reenvia).
     ## reUploading: the file is being uploaded by another thread, which continues the sending.
     ## reUnsent: no connection, and it is certain that nothing was sent.
     ## reGiveUp: canceled, or a file that can never be sent: trying again makes no sense.
 
   Saida = object
     chave, chat, rotulo, payload: string
+    msgId: string                    ## the same in every try: the other side shows the message once
     cmd: int
-    tentativaT: int64                ## unix da última tentativa (janela da conferência)
-    incerta: bool                    ## a tentativa pode ter saído: conferir no servidor antes de reenviar
     uploading: bool
-    tentativas: int                  ## quantas vezes já tentou depois de uma falha dura (reFalhou/reSemResposta)
+    tentativas: int                  ## quantas vezes já tentou depois de uma falha dura (reFalhou)
 
   VotoEsperando = object       ## voto que chegou antes da enquete estar guardada
     alvo, payload, chat, sender: string
@@ -77,7 +75,8 @@ type
     srvFixadas: HashSet[string]        ## fixadas segundo o servidor
     tempCarregado: bool
     trancCarregado: bool
-    trancRecarregada: bool             ## nesta sessão já buscou travas e código secreto do zero (regular_low)
+    collectionsReloaded: HashSet[string]   ## app state collections already fetched again in this run
+    starredChanged: bool               ## the window does not have the current list of starred messages yet
     trancadas: HashSet[string]         ## conversas trancadas (vindas do celular na sincronização ou trancadas aqui)
     convTemp: Table[string, tuple[seg, ts: int64]] ## conversa individual -> mensagens temporárias (segundos; 0 = desativadas) e quando mudou
     srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" admin (pode adicionar membros), "2" membro comum
@@ -114,7 +113,7 @@ type
     saidas: seq[Saida]               ## envios na ordem; o primeiro só sai quando há conexão
     saidaSeq: int
     saidaProx: float
-    okRecentes: seq[(string, int64)]  ## (chat + conteúdo, unix) dos envios confirmados: não contam como "o da tentativa incerta"
+    sendError: string                ## why the last try failed, spoken only when there is no other try
     emitirMsgsPendente: bool         ## a conversa aberta ainda não recebeu a lista completa do thread
     grupoParticipantes: Table[string, seq[ParticipanteGrupo]] ## cache em memória de participantes por grupo
     grupoSouAdmin: Table[string, bool]                         ## cache se usuário é admin no grupo

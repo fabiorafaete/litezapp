@@ -29,18 +29,20 @@ const MIDIA_ESPERA_FALHA = 600.0   ## falha temporária: o segundo plano espera 
 
 var midiaFalhaLogada {.threadvar.}: HashSet[string]
 
+proc midiaSumiuDoServidor*(erro: string): bool =
+  ## HTTP 403/404/410: a mídia expirou ou foi removida no servidor do WhatsApp. Só volta se o celular a reenviar.
+  let l = erro.toLowerAscii()
+  for k in ["status code 403", "status code 404", "status code 410", "403 forbidden", "404 not found", "410 gone"]:
+    if k in l: return true
+
 proc falhaMidiaDefinitiva(erro: string): bool =
   ## Erros que não mudam tentando de novo: expirada no servidor, sem URL na mensagem (nunca subiu ou veio
   ## do histórico sem caminho), chave inválida. Nesses casos o segundo plano desiste da mídia.
   let l = erro.toLowerAscii()
-  for k in ["404", "410", "expired", "decrypt", "no url present", "media key", "invalid media"]:
+  if midiaSumiuDoServidor(erro): return true
+  for k in ["expired", "decrypt", "no url present", "media key", "invalid media"]:
     if k in l: return true
   false
-
-proc midiaSumiuDoServidor*(erro: string): bool =
-  ## HTTP 404/410: a mídia expirou ou foi removida no servidor do WhatsApp; nunca volta.
-  let l = erro.toLowerAscii()
-  "status code 404" in l or "status code 410" in l or "404 not found" in l or "410 gone" in l
 
 const PREFIXO_MIDIA_INDISPONIVEL = "midia_indisponivel:"  ## meta do banco: mídia 404/410, não tentar no automático
 
@@ -72,7 +74,7 @@ type DownloadDone = proc (e: var Estado, ok: bool, chat, mime, fileName, error: 
 
 proc canDownload(e: var Estado, msgId: string, pedidoUsuario: bool, mp: var MediaSource, erroOut: var string): bool =
   ## What is known without asking the server: media that expired, that failed a moment ago or without an address.
-  if midiaExpirada(e, msgId):
+  if not pedidoUsuario and midiaExpirada(e, msgId):
     erroOut = t("Esta mídia não está mais disponível para download no WhatsApp.",
                 "This media is no longer available to download from WhatsApp.",
                 "Este archivo ya no está disponible para descargar en WhatsApp.")
@@ -144,6 +146,17 @@ proc downloadFailed(e: var Estado, msgId, tmp, error: string): string =
           "Couldn't download this media right now. Check your connection and try again.",
           "No se pudo descargar este archivo ahora. Comprueba tu conexión e inténtalo de nuevo.")
 
+proc placeOfMessage(e: Estado, chat, msgId: string): MessagePlace =
+  ## What the phone needs to find the media and send it again.
+  try:
+    for found in messagesWhere("id = ?", msgId, 1):
+      let m = found.msg
+      let sender = if m.euMesmo: "" elif ehGrupo(chat): m.remJid else: chat
+      if not m.euMesmo and sender.len == 0: return
+      return MessagePlace(chat: wireJid(chat), sender: (if sender.len > 0: wireJid(sender) else: ""), msgId: msgId,
+                          fromMe: m.euMesmo)
+  except Exception: registrarExcecao("Could not find the message of a media")
+
 proc downloadMedia(e: var Estado, msgId, tmp: string, lane: TransferLane, userRequest: bool, done: DownloadDone) =
   ## Downloads and decrypts straight into `tmp`, outside this thread. userRequest: the person opened, saved or played
   ## it, so it tries again even after a recent failure and shows the progress on the message.
@@ -158,7 +171,8 @@ proc downloadMedia(e: var Estado, msgId, tmp: string, lane: TransferLane, userRe
   let kind = media.kind
   let fileName = media.filename.strip()
   let job = TransferJob(lane: lane, path: tmp, proto: mp.proto, total: int64(media.fileLength),
-                        target: (if userRequest: msgId else: ""))
+                        target: (if userRequest: msgId else: ""),
+                        place: (if userRequest: placeOfMessage(e, chat, msgId) else: MessagePlace()))
   startTransfer(job, proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
     var failure = downloadFailed(e, msgId, tmp, r.error)
     var realMime = mime

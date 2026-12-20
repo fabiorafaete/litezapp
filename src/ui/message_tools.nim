@@ -1,5 +1,5 @@
 ## Regras das ações sobre mensagens: seleção múltipla, apagar, encaminhar, responder, reagir,
-## editar, fixar, favoritar, copiar, salvar mídia e denunciar.
+## editar, fixar, favoritar, copiar e salvar mídia.
 ## Sem controles de tela: recebe janela, conversa e mensagens por parâmetro e só dispara
 ## comandos ao thread do Neonize (a escolha do menu fica em message_popup.nim).
 import winim/lean
@@ -26,7 +26,7 @@ var
   selIds*: seq[string]      ## ids marcados
   modoEnvio* = meNormal
   alvoEnvioId* = ""         ## mensagem que está sendo respondida/editada
-  favoritas*: seq[string]   ## ids favoritados nesta sessão (para alternar o rótulo)
+  favoritas*: HashSet[string]   ## every starred message (EV_FAVORITAS); changed at once when the person stars one
   fixadasChat*: seq[MsgFixada]   ## fixadas da conversa aberta, da mais recente para a mais antiga
 
 proc ehGrupo(id: string): bool = id.endsWith("@g.us")
@@ -275,7 +275,7 @@ proc copiarMsgs*(pai: HWND, ms: seq[MsgUi]): bool =
   false
 
 # ---------------------------------------------------------------------------------------------
-# Responder, editar, reagir, fixar, favoritar, salvar, denunciar
+# Responder, editar, reagir, fixar, favoritar, salvar
 # ---------------------------------------------------------------------------------------------
 
 proc cancelarModoEnvio*() =
@@ -555,32 +555,24 @@ proc fixarMsg*(pai: HWND, chatId: string, m: MsgUi) =
   falar(t("Fixando.", "Pinning.", "Fijando."))
 
 proc favoritarMsgs*(chatId: string, ms: seq[MsgUi]) =
-  ## Favoritar/Desfavoritar (POST star-message). O estado local muda na hora; se o servidor falhar,
-  ## EV_FAVORITAS traz os ids que falharam e aplicarResultadoFavoritar desfaz.
+  ## The window changes at once; EV_FAVORITAS brings the real list right after, also when it fails.
   if chatId.len == 0: return
   let favoritar = not todasFavoritadas(ms)
   var ids: seq[string]
   for m in ms:
     if m.id.len == 0 or ehApagada(m): continue
     ids.add m.id
-    let i = favoritas.find(m.id)
-    if favoritar and i < 0: favoritas.add m.id
-    elif not favoritar and i >= 0: favoritas.delete(i)
+    if favoritar: favoritas.incl m.id else: favoritas.excl m.id
   if ids.len == 0: return
   enviarComando(CMD_FAVORITAR, chatId & SEP_CAMPO & (if favoritar: "1" else: "0") & SEP_CAMPO & ids.join(","))
-  falar(if favoritar: t("Favoritando.", "Adding to favorites.", "Añadiendo a favoritos.")
-        else: t("Removendo dos favoritos.", "Removing from favorites.", "Quitando de favoritos."))
 
-proc aplicarResultadoFavoritar*(payload: string) =
-  ## EV_FAVORITAS: "marcar(1/0)" SEP_CAMPO "ids que falharam": devolve o estado anterior.
-  let f = payload.split(SEP_CAMPO, 1)
-  if f.len < 2: return
-  let marcou = f[0] == "1"
-  for id in f[1].split(','):
-    if id.len == 0: continue
-    let i = favoritas.find(id)
-    if marcou and i >= 0: favoritas.delete(i)
-    elif not marcou and i < 0: favoritas.add id
+proc setStarred*(payload: string): seq[string] =
+  ## EV_FAVORITAS: the ids of every starred message. Returns the ones that changed.
+  var now: HashSet[string]
+  for id in payload.split(','):
+    if id.len > 0: now.incl id
+  for id in symmetricDifference(now, favoritas): result.add id
+  favoritas = now
 
 # ---------------------------------------------------------------------------------------------
 # Salvar mídia: janela "Salvar como" do Windows, já com o nome original do arquivo (ou um nome como
@@ -665,18 +657,6 @@ proc salvarMidia*(m: MsgUi, pai: HWND = 0) =
     return
   enviarComando(CMD_SALVAR_MIDIA, m.id & SEP_CAMPO & caminho)
   falar(t("Salvando ", "Saving ", "Guardando ") & extractFilename(caminho) & ".")
-
-proc denunciarMsg*(pai: HWND, chatId: string, m: MsgUi): bool =
-  let quem = if m.remetente.len > 0: m.remetente else: t("este contato", "this contact", "este contacto")
-  let pergunta = t("Denunciar esta mensagem de ", "Report this message from ", "¿Denunciar este mensaje de ") &
-                 quem & t(" ao WhatsApp?", " to WhatsApp?", " a WhatsApp?")
-  falar(pergunta)
-  if MessageBoxW(pai, pergunta, t("Denunciar", "Report", "Denunciar"), MB_YESNO or MB_ICONQUESTION) != IDYES:
-    falar(t("Cancelado.", "Cancelled.", "Cancelado."))
-    return false
-  enviarComando(CMD_DENUNCIAR, chatId & SEP_CAMPO & m.id)
-  falar(t("Denunciando.", "Reporting.", "Denunciando."))
-  true
 
 proc msgEhEnquete*(m: MsgUi): bool =
   ## Mensagem de enquete: o núcleo grava "Enquete" ou "Enquete: pergunta. Opções: ...".

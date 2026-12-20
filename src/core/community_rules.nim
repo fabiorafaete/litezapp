@@ -1,4 +1,4 @@
-## LiteZapp — regras da tela "Comunidade" (guia Comunidades): o que ela mostra e para quem.
+## LiteZapp — regras da tela "Comunidade" (Dados da comunidade): o que ela mostra e para quem.
 ##
 ## Módulo SEM interface: lê a resposta do CMD_COMUNIDADE e diz as linhas de cada parte da tela, como no
 ## WhatsApp: a comunidade (nome, descrição, avisos), os grupos de que você participa, os grupos para

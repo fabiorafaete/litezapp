@@ -8,8 +8,10 @@ type
 proc codificarPatchInfoN(patchType: int32, mutacoes: openArray[MutacaoApp], tsMs: int64): string =
   ## Neonize PatchInfo: 1 timestamp, 2 tipo (1 CRITICAL_BLOCK, 2 CRITICAL_UNBLOCK_LOW, 3 REGULAR_LOW,
   ## 4 REGULAR_HIGH, 5 REGULAR), 3 MutationInfo repetido {1 índice, 2 versão, 3 SyncActionValue}.
+  ## The DLL reads the time in nanoseconds and writes it over the one inside each value: in milliseconds, every change
+  ## left dated 1970 and lost to any older one.
   result = ""
-  addI64(result, 1, tsMs)
+  addI64(result, 1, tsMs * 1_000_000)
   addI32(result, 2, patchType)
   for m in mutacoes:
     var mut = ""
@@ -65,19 +67,19 @@ proc codificarPatchArquivar*(chatJid: string, arquivar: bool, lastMsgId: string,
 
 type
   ConversaParaLimpar* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string,
-                                    lastMsgTsSec: int64, apagar: bool]
+                                    lastMsgTsSec: int64, apagar: bool, wireJid: string]
     ## A conversa, a última mensagem dela (o WhatsApp pede) e o que fazer: apagar = sai da lista (deleteChat);
-    ## senão só as mensagens saem (clearChat).
+    ## senão só as mensagens saem (clearChat). `wireJid`: the @lid the phone keeps the chat under.
 
 proc mutacaoConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
   ## appstate.BuildDeleteChat / BuildClearChat (whatsmeow), versão 6: deleteChatAction (22) ou
   ## clearChatAction (21), as duas com {1 messageRange}.
   var act = ""
-  addMsgField(act, 1, codificarIntervaloMsgs(c.chatJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid,
+  addMsgField(act, 1, codificarIntervaloMsgs(c.wireJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid,
                                              c.lastMsgTsSec))
   var val = ""
   addI64(val, 1, agoraMs)
-  let chatWa = jidParaWhatsAppString(c.chatJid)
+  let chatWa = jidParaWhatsAppString(c.wireJid)
   let delStr = if deleteMedia: "1" else: "0"
   if c.apagar:
     addMsgField(val, 22, act)
@@ -250,6 +252,64 @@ proc codificarPatchFixarConversa*(chatJid: string, fixar: bool, agoraMs: int64):
   codificarPatchInfo(3'i32, @["pin_v1", jidParaWhatsAppString(chatJid)], 5'i32,
                      valorPinConversa(fixar, agoraMs), agoraMs)
 
+type
+  StarTarget* = tuple[msgId: string, fromMe: bool, participant: string]
+    ## `participant`: who sent it, only in groups and only when it is not mine.
+  ReadTarget* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string, lastMsgTsSec: int64]
+    ## The chat and its last message, which WhatsApp asks for.
+
+proc encodeStarPatch*(chatJid: string, messages: openArray[StarTarget], starred: bool, nowMs: int64): string =
+  ## appstate.BuildStar (whatsmeow): REGULAR_HIGH (4), ["star", chat, id, fromMe, sender or "0"], version 2,
+  ## SyncActionValue.starAction (2) {1 starred}. All the messages go in the same patch.
+  var act = ""
+  addBool(act, 1, starred)
+  var val = ""
+  addI64(val, 1, nowMs)
+  addMsgField(val, 2, act)
+  var muts: seq[MutacaoApp]
+  for m in messages:
+    muts.add((@["star", jidParaWhatsAppString(chatJid), m.msgId, (if m.fromMe: "1" else: "0"),
+                (if m.participant.len > 0: jidParaWhatsAppString(m.participant) else: "0")], 2'i32, val))
+  codificarPatchInfoN(4'i32, muts, nowMs)
+
+proc encodeReadPatch*(chats: openArray[ReadTarget], read: bool, nowMs: int64): string =
+  ## appstate.BuildMarkChatAsRead (whatsmeow): REGULAR_LOW (3), ["markChatAsRead", chat], version 3,
+  ## SyncActionValue.markChatAsReadAction (20) {1 read, 2 messageRange}.
+  var muts: seq[MutacaoApp]
+  for c in chats:
+    var act = ""
+    addBool(act, 1, read)
+    addMsgField(act, 2, codificarIntervaloMsgs(c.chatJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid, c.lastMsgTsSec))
+    var val = ""
+    addI64(val, 1, nowMs)
+    addMsgField(val, 20, act)
+    muts.add((@["markChatAsRead", jidParaWhatsAppString(c.chatJid)], 3'i32, val))
+  codificarPatchInfoN(3'i32, muts, nowMs)
+
+proc decodeStarEvent*(buf: string): tuple[chatJid: PbJid, msgId: string, starred: bool] =
+  ## MessageStar (event 53): 1 ChatJID, 4 MessageID, 6 Action {1 starred}.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.chatJid = decodificarJid(lerSlice(buf, pos))
+    elif campo == 4 and wt == 2: result.msgId = lerSlice(buf, pos)
+    elif campo == 6 and wt == 2:
+      let act = lerSlice(buf, pos)
+      var p = 0
+      while lerTag(act, p, campo, wt):
+        if campo == 1 and wt == 0: result.starred = lerVarint(act, p) != 0
+        else: pularCampo(act, p, wt)
+    else: pularCampo(buf, pos, wt)
+
+proc isFromFullSync*(buf: string, field: int): bool =
+  ## FromFullSync of an event: ChatDelete (51) and ChatClear (54) keep it in field 4; MessageDeleteForMe (52), in 7.
+  ## Those events are history being read again. Obeying them would delete messages that came later.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == field and wt == 0: return lerVarint(buf, pos) != 0
+    pularCampo(buf, pos, wt)
+
 proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
                                        participantJid: string, msgTsSec: int64,
                                        deleteMedia: bool = true,
@@ -268,6 +328,7 @@ proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
                      3'i32, val, agoraMs)
 
 
-proc syncedCollection*(event: string): string =
-  ## AppStateSyncComplete (event 56): name of the collection that was read whole, such as "regular_low".
-  decodificarStrCampo1(event)
+proc syncedCollection*(event: string): tuple[name: string, fromPhone: bool] =
+  ## AppStateSyncComplete (event 56): name of the collection that was read whole, such as "regular_low", and if it is
+  ## the copy that was asked to the phone (Recovery 3). The others bring no events on the first fetch.
+  (decodificarStrCampo1(event), readNumber(event, 3) != 0)

@@ -68,6 +68,7 @@ proc leaveSendMode*(avisar: bool = true) =
 proc saveDraft*() =
   ## Text and mentions not sent yet stay for the next time this chat opens. Channels have no message field.
   if openChatId.len == 0 or openChatId.endsWith("@newsletter"): return
-  drafts[openChatId] = getWinText(hwndEditMessage)
-  if activeMentions.len > 0: draftMentions[openChatId] = activeMentions
+  drafts[openChatId] = if modoEnvio == meEditar: draftBeforeEdit else: getWinText(hwndEditMessage)
+  let mentioned = if modoEnvio == meEditar: draftMentionsBeforeEdit else: activeMentions
+  if mentioned.len > 0: draftMentions[openChatId] = mentioned
   else: draftMentions.del(openChatId)

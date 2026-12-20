@@ -9,21 +9,29 @@ const
     2'u8,   # PairStatusEv
     3'u8,   # ConnectedEv
     6'u8,   # LoggedOutEv
+    7'u8,   # StreamReplacedEv
+    8'u8,   # TemporaryBanEv
+    9'u8,   # ConnectFailureEv
+    10'u8,  # ClientOutdatedEv
     12'u8,  # DisconnectedEv
     13'u8,  # HistorySyncEv
     17'u8,  # MessageEv
     18'u8,  # ReceiptEv
     19'u8,  # ChatPresenceEv (digitando / gravando áudio)
     20'u8,  # PresenceEv (online / visto por último de quem foi assinado)
+    21'u8,  # JoinedGroupEv
+    22'u8,  # GroupInfoEv
     25'u8,  # PrivacySettingsEv
     27'u8,  # OfflineSyncCompletedEv
     30'u8,  # BlocklistEv (bloqueio feito no celular)
+    44'u8,  # UndecryptableMessageEv
     46'u8,  # ChatArchiveEv
     47'u8,  # ChatPinEv
     48'u8,  # ChatMuteEv
     49'u8,  # ChatMarkAsReadEv
     51'u8,  # ChatDeleteEv
     52'u8,  # MessageDeleteForMeEv
+    53'u8,  # MessageStarEv
     54'u8,  # ChatClearEv
     55'u8,  # AppStateEv (trancar/destrancar conversa no celular: índice "lock")
     56'u8,  # AppStateSyncCompleteEv

@@ -83,6 +83,8 @@ type
     msgs: seq[MsgInfo]
     pairs: seq[tuple[m: MsgInfo, remJid: string]]
     protos: seq[RegMidiaProto]
+    reactions: seq[tuple[msgId: string, all: seq[Reaction]]]
+    starred: seq[string]
     newProfiles: bool      ## brought profile names that were not known
 
 proc readSyncedMessages(e: var Estado, c: PbConversation, idCanon: string): SyncedMessages =
@@ -108,8 +110,17 @@ proc readSyncedMessages(e: var Estado, c: PbConversation, idCanon: string): Sync
       registrarPinRecebido(idCanon, wm.msg.targetId, wm.msg.pinTipo == 1, quando, wm.msg.pinSegundos)
       continue
     let ack = if wm.fromMe: mapearStatusWebMsg(wm.status, wm.hasStatus) else: -1
-    let mi = pbMsgParaMsgInfo(e, idCanon, mid, remJid, wm.fromMe, wm.timestamp, ack, wm.pushname, wm.msg)
+    var mi = pbMsgParaMsgInfo(e, idCanon, mid, remJid, wm.fromMe, wm.timestamp, ack, wm.pushname, wm.msg)
     if mi.texto.len > 0:
+      if wm.reactions.len > 0:
+        var all: seq[Reaction]
+        for r in wm.reactions:
+          let author = if r.fromMe: "" elif r.author.len > 0: knownChatId(e, r.author) else: idCanon
+          all = withReaction(all, Reaction(author: author, emoji: r.emoji,
+                                           name: (if r.fromMe: "" else: resolverNomeContatoMsg(e, author, ""))))
+        mi.reacoes = reactionSummary(all)
+        result.reactions.add (mid, all)
+      if wm.starred: result.starred.add mid
       result.msgs.add mi
       result.pairs.add (mi, (if wm.fromMe: "" else: remJid))
       if not wm.fromMe and remJid.len > 0:
@@ -162,6 +173,8 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
     histPushEm = epochTime()   # o celular ainda está mandando histórico: pedidos por conversa esperam
   var lotesBatch: seq[LoteChat]
   var protosBatch: seq[RegMidiaProto]
+  var reactionsBatch: seq[tuple[msgId: string, all: seq[Reaction]]]
+  var starredBatch: seq[tuple[msgId, chatId: string]]
   var perfisNovos = false   ## mensagens deste lote trouxeram nome de perfil que o app não conhecia
   var chatAbertaMudou = false
   for wm in hs.statusMsgs:
@@ -198,6 +211,8 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
     var synced = readSyncedMessages(e, c, idCanon)
     if synced.newProfiles: perfisNovos = true
     protosBatch.add synced.protos
+    reactionsBatch.add synced.reactions
+    for id in synced.starred: starredBatch.add (id, idCanon)
     if synced.msgs.len > 0:
       synced.msgs.sort(proc (a, b: MsgInfo): int = cmp(a.t, b.t))
       synced.pairs.sort(proc (a, b: tuple[m: MsgInfo, remJid: string]): int = cmp(a.m.t, b.m.t))
@@ -213,6 +228,12 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
   if protosBatch.len > 0:
     try: registrarMidiaProtos(protosBatch)
     except Exception: registrarExcecao("HistorySync: falha ao gravar protos de mídia")
+  if reactionsBatch.len > 0 or starredBatch.len > 0:
+    try:
+      saveReactions(reactionsBatch)
+      for (msgId, chatId) in starredBatch: saveStarred(msgId, chatId, true)
+      if starredBatch.len > 0: e.starredChanged = true
+    except Exception: registrarExcecao("HistorySync: could not save reactions and stars")
   if perfisNovos: agendarPerfisNaTela(e)
 
   if chatAbertaMudou and e.chatId.len > 0: showSyncedOpenChat(e)

@@ -9,7 +9,7 @@ type
   AcaoMsg* = enum
     amNenhuma
     amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar, amLerTexto,
-    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amApagar, amTentarNovamente
+    amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amTranscrever, amSalvar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
     rlCancelar, rlAbrir, rlAbrirSempre   ## aviso de abertura: cancelar / abrir / abrir e não perguntar mais
@@ -77,7 +77,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
   if unica and msgEhContato(m):                                                            # só contato
     result.add amConversarContato
     if not contatoSalvo: result.add amAdicionarContato
-  if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0): result.add amDados # 1
+  if unica and not ehApagada(m) and (m.euMesmo or m.mencionados.len > 0 or m.reacoes.len > 0): result.add amDados # 1
   if unica and not ehApagada(m): result.add amResponder                                    # 2
   if unica and not ehApagada(m) and m.citTipo.len > 0 and not m.citTipo.startsWith("status"):
     result.add amIrRespondida                                                              # 2b (só em respostas)
@@ -100,7 +100,6 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
      not m.transcrevendo and not transcricaoEmAndamento(m.id) and transcricaoDisponivel():
     result.add amTranscrever
   if unica and ehMidia(m) and not ehApagada(m): result.add amSalvar                        # 14
-  if deTerceiro and not ehApagada(m): result.add amDenunciar                               # 15
   result.add amApagar                                                                      # 16
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
@@ -130,7 +129,6 @@ proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   of amVisualizar: t("Visualizar mídia", "View media", "Ver archivo")
   of amTranscrever: t("Transcrever mídia\tCtrl+T", "Transcribe media\tCtrl+T", "Transcribir archivo\tCtrl+T")
   of amSalvar: t("Salvar", "Save", "Guardar")
-  of amDenunciar: t("Denunciar", "Report", "Denunciar")
   of amApagar: t("Apagar\tDelete", "Delete\tDelete", "Eliminar\tSupr")
   of amTentarNovamente: t("Tentar novamente", "Retry", "Reintentar")
   of amNenhuma: ""
@@ -336,11 +334,11 @@ proc perguntarApagar*(pai: HWND, paraTodos: bool): OpcaoApagar =
 
 proc mostrarDadosMsg*(pai: HWND, m: MsgUi, grupo: bool,
                       meusIds: HashSet[string] = initHashSet[string](),
-                      mapaExtra: Table[string, string] = initTable[string, string]()) =
+                      mapaExtra: Table[string, string] = initTable[string, string](), reactions: seq[string] = @[]) =
   ## "Dados da mensagem": uma linha por etapa e lista completa de mencionados, num campo só de leitura. Esc ou
   ## Enter fecham.
   mostrarTextoMensagem(pai, t("Dados da mensagem", "Message info", "Datos del mensaje"),
-                       linhasDados(m, grupo, meusIds, mapaExtra).join("\n"), enterFecha = true)
+                       (linhasDados(m, grupo, meusIds, mapaExtra) & reactions).join("\n"), enterFecha = true)
 
 # ---------------------------------------------------------------------------------------------
 # Links: aviso antes de abrir (botões) e escolha quando a mensagem tem mais de um

@@ -22,14 +22,13 @@ proc cmdComunidade(e: var Estado, payload: string) =
   ## idAvisos, idComunidade. Grupo comum (só para saber se sou admin): sem grupos.
   let f = campos(payload, 2)
   if f.len < 2 or f[0].len == 0 or f[1].len == 0: return
-  if e.modo != mConectado: return
   let avisos = normalizarJid(f[0])
   let com = normalizarJid(f[1])
   let admin = souAdminDaComunidade(e, avisos, com)
   e.comAdmin[f[0]] = admin
   var regs: seq[string]
   if com != avisos:
-    let r = neonizeGruposDaComunidade(com)
+    let r = if e.modo == mConectado: neonizeGruposDaComunidade(com) else: default(typeof(neonizeGruposDaComunidade(com)))
     var vistos: HashSet[string]
     if r.erro.len > 0: escreverLog("COMUNIDADE grupos (" & com & "): " & r.erro)
     for g in r.grupos:

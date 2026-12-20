@@ -18,12 +18,13 @@ proc rotuloLista(a: AcaoLista): string =
   of alNovaComunidade: t("Nova comunidade", "New community", "Nueva comunidad")
   of alAbrirLinkWhatsApp: t("Abrir link do WhatsApp", "Open WhatsApp link", "Abrir enlace de WhatsApp")
   of alMarcarTodasLidas: t("Marcar todas como lidas", "Mark all as read", "Marcar todas como leídas")
-  of alFavoritas: t("Favoritas", "Favorites", "Favoritas")
+  of alFavoritas: t("Mensagens favoritas", "Starred messages", "Mensajes destacados")
   of alNenhuma: ""
 
 proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
   case a
-  of acDados: (if info.grupo: t("Dados do grupo", "Group info", "Datos del grupo")
+  of acDados: (if info.comunidade: t("Dados da comunidade", "Community info", "Datos de la comunidad")
+               elif info.grupo: t("Dados do grupo", "Group info", "Datos del grupo")
                else: t("Dados do contato", "Contact info", "Datos del contacto"))
   of acBloquear: (if estaBloqueado(info): t("Desbloquear", "Unblock", "Desbloquear")
                   else: t("Bloquear", "Block", "Bloquear"))
@@ -36,6 +37,8 @@ proc rotuloConversa(a: AcaoConversa, info: ConversaInfo): string =
                else: t("Fixar conversa", "Pin chat", "Fijar chat"))
   of acSilenciar: (if estaSilenciada(info): t("Ativar notificações", "Turn on notifications", "Activar notificaciones")
                    else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
+  of acMarkRead: (if info.unread: t("Marcar como lida", "Mark as read", "Marcar como leído")
+                  else: t("Marcar como não lida", "Mark as unread", "Marcar como no leído"))
   of acAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of acSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
   of acTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
@@ -49,11 +52,10 @@ proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
   of amoAdicionarMembros: t("Adicionar membros", "Add members", "Añadir miembros")
   of amoEditarNome: t("Editar nome", "Edit name", "Editar nombre")
   of amoEditarDescricao: t("Editar descrição", "Edit description", "Editar descripción")
-  of amoMidia: t("Mídia do grupo", "Group media", "Multimedia del grupo")
+  of amoMidia: t("Mídia, links e documentos", "Media, links and documents", "Multimedia, enlaces y documentos")
   of amoTemporarias: t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales")
   of amoPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
   of amoAdicionarComunidade: t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad")
-  of amoDenunciar: t("Denunciar", "Report", "Denunciar")
   of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
   of amoTranscreverSozinha: t("Transcrever áudios automaticamente", "Transcribe voice messages automatically", "Transcribir audios automáticamente")
   of amoAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
@@ -102,6 +104,7 @@ proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   result.add acArquivar
   if not info.arquivada: result.add acFixar
   result.add acSilenciar
+  result.add acMarkRead
   if mostraTranscreverSozinha(info): result.add acTranscreverSozinha
   result.add acTrancar
   if podeAdicionarMembros(info): result.add acAdicionarMembros
@@ -160,7 +163,7 @@ type EscolhaLimparTodas* = object
   apagarMidias*: bool      ## apaga as mídias baixadas neste computador
 
 proc perguntarLimparTodas*(pai: HWND, tamanhoMidias: string, escolha: var EscolhaLimparTodas): bool =
-  ## Diálogo "Limpar todas as conversas" (Configurações, aba Armazenamento). Dois quadros de caixas de seleção,
+  ## Diálogo "Limpar todas as conversas" (Configurações, aba Mídia). Dois quadros de caixas de seleção,
   ## cada um com uma parada de Tab e as setas dentro dele; o Espaço marca. "Onde limpar": uma das duas, como em
   ## "Fixar mensagem" (marcar uma desmarca a outra; "Só neste computador" vem marcada). "Apagar também": as
   ## conversas da lista e as mídias, com o espaço que ocupam. Depois, Limpar/Cancelar. Esc cancela.

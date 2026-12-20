@@ -29,7 +29,6 @@ const
   CMD_EDITAR*         = 24
   CMD_FIXAR*          = 25
   CMD_FAVORITAR*      = 26
-  CMD_DENUNCIAR*      = 27
   CMD_SALVAR_MIDIA*   = 28
   CMD_LISTAR_FIXADAS* = 29   ## chatId, grupo(1/0): relê as mensagens fixadas da conversa
   CMD_LIGAR*          = 30   ## chatId SEP_CAMPO video(1/0): inicia ligação de voz/vídeo
@@ -102,6 +101,10 @@ const
   CMD_CHAMADA_MODERAR* = 97     ## id da ligação SEP_CAMPO jid SEP_CAMPO "mute" ou "remove" (administrador da chamada)
   CMD_TRANCAR_CONVERSA* = 98    ## id da conversa SEP_CAMPO 1 (trancar) / 0 (destrancar): aqui e no WhatsApp (patch "lock")
   CMD_FORWARD_TO_STATUS* = 100  ## chat id SEP_CAMPO ids of the messages (SEP_REG): posts them to my status
+  CMD_MARK_READ*      = 101     ## read (1/0) SEP_CAMPO chat ids separated by commas ("" = every unread chat)
+  CMD_JOIN_REQUESTS*  = 102     ## group: who asked to join it (answers with EV_JOIN_REQUESTS)
+  CMD_ANSWER_JOIN_REQUESTS* = 103  ## group SEP_CAMPO approve/reject SEP_CAMPO jids separated by commas
+  CMD_SAVE_DRAFTS*    = 104     ## JSON of saved_drafts.nim
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -127,7 +130,7 @@ const
   EV_ACAO_OK*       = 24   ## resultado de ação sobre mensagem (texto para falar)
   EV_FIXADAS*       = 25   ## chatId SEP_GRUPO regs; reg = id, remetente, prévia, fixadoEm, expiraEm
   EV_SAIDA*         = 27   ## chave SEP_CAMPO chatId SEP_CAMPO estado(p pendente, e enviando, x enviada, f falhou) SEP_CAMPO texto
-  EV_FAVORITAS*     = 26   ## marcar(1/0) SEP_CAMPO ids que FALHARAM (a tela desfaz o estado otimista)
+  EV_FAVORITAS*     = 26   ## ids of every starred message, separated by commas
   EV_MIDIA_PROG*    = 28   ## alvo SEP_CAMPO pct (-1 = terminou) SEP_CAMPO texto SEP_CAMPO id real da mensagem (envio)
   EV_MEUS_IDS*      = 29   ## ids/números do próprio contato (separados por SEP_CAMPO)
   EV_PARTICIPANTES_GRUPO* = 32 ## groupId SEP_GRUPO souAdmin(1/0) SEP_GRUPO regs (jid, numero, nome, push, exib, admin)
@@ -163,6 +166,7 @@ const
   EV_LINK_WHATSAPP*    = 63 ## link SEP_GRUPO erro SEP_GRUPO campos da prévia (SEP_CAMPO; ver cmdLinkWhatsApp)
   EV_VOZ_RECEBIDA*     = 65 ## msgId SEP_CAMPO chatId SEP_CAMPO grupo(1/0): mensagem de voz de outra pessoa, chegou agora
   EV_DOWNLOAD_STAGE*   = 67 ## ord(DownloadStage) SEP_CAMPO percent: the screen decides the title and what to say
+  EV_JOIN_REQUESTS*    = 68 ## group SEP_GRUPO error SEP_GRUPO people (SEP_REG): jid, name, unix time (SEP_CAMPO)
   EV_CODIGO_TRANCADAS* = 66 ## UserPassword do código secreto das trancadas, em hexadecimal (vazio = sem código)
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
 
@@ -259,6 +263,7 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 15: "EV_FIM_HISTORICO"
   of 16: "EV_PROGRESSO"
   of 67: "EV_DOWNLOAD_STAGE"
+  of 68: "EV_JOIN_REQUESTS"
   of 17: "EV_CHATS_CACHE"
   of 18: "EV_BUSCA"
   of 21: "EV_BOOT_PROGRESSO"
@@ -332,7 +337,6 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 24: "CMD_EDITAR"
   of 25: "CMD_FIXAR"
   of 26: "CMD_FAVORITAR"
-  of 27: "CMD_DENUNCIAR"
   of 28: "CMD_SALVAR_MIDIA"
   of 29: "CMD_LISTAR_FIXADAS"
   of 30: "CMD_LIGAR"
@@ -405,18 +409,32 @@ proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista ac
   of 97: "CMD_CHAMADA_MODERAR"
   of 98: "CMD_TRANCAR_CONVERSA"
   of 99: "CMD_ENCERRAR"
+  of 101: "CMD_MARK_READ"
+  of 102: "CMD_JOIN_REQUESTS"
+  of 103: "CMD_ANSWER_JOIN_REQUESTS"
+  of 104: "CMD_SAVE_DRAFTS"
   else: "#" & $k
 
 proc definirJanela*(h: HWND) =
   hwndDestino = cast[int](h)
 
-proc gravarLoteAberto() =
+proc enviarEvento*(kind: int, s: string = "") {.gcsafe.}
+
+var saveFailureTold {.threadvar.}: bool
+
+proc gravarLoteAberto() {.gcsafe.} =
   ## Mensagens acumuladas são gravadas em lotes (processarEventosNeonize): o lote vai para o banco antes de
   ## avisar a tela, que lê por outra conexão, e antes de usar a rede.
   try: fecharLoteBanco()
-  except Exception: registrarExcecao("Lote de mensagens: falha ao gravar")
+  except Exception:
+    registrarExcecao("Lote de mensagens: falha ao gravar")
+    if saveFailureTold: return
+    saveFailureTold = true      # the lot is already closed: this does not come back here
+    enviarEvento(EV_ERRO, t("Não foi possível guardar mensagens recebidas. Confira se há espaço livre no disco.",
+                            "Couldn't save received messages. Check that the disk has free space.",
+                            "No se pudieron guardar los mensajes recibidos. Comprueba que haya espacio libre en el disco."))
 
-proc enviarEvento*(kind: int, s: string = "") =
+proc enviarEvento*(kind: int, s: string = "") {.gcsafe.} =
   gravarLoteAberto()
   registrarEvento("evento " & nomeEvento(kind) & " (" & $s.len & " bytes)")
   acquire(lockFilas)

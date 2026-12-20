@@ -4,6 +4,22 @@
 proc tratarAgendadaPublicada(e: var Estado, payload: string) {.gcsafe.}
 proc tratarAgendadaRevelada(e: var Estado, payload: string) {.gcsafe.}
 
+proc readElsewhere(e: var Estado, chatCanon: string, ids: seq[string]) =
+  ## Read on the phone or on another device: here it stops being unread too.
+  var left = -1
+  try: left = unreadAfter(chatCanon, ids)
+  except Exception: registrarExcecao("Could not count what is left to read")
+  if left < 0: return
+  var changed = false
+  for rawId, c in e.chatsHist.mpairs:
+    if normalizarJid(rawId) != chatCanon and idNaLista(e, rawId, c.pnJid) != chatCanon: continue
+    if int(c.unreadCount) <= left and not c.markedAsUnread: continue
+    c.unreadCount = min(c.unreadCount, uint32(left))
+    c.markedAsUnread = false
+    e.naoLidas[chatCanon] = int(c.unreadCount)
+    changed = true
+  if changed and e.modo == mConectado: marcarChatsDirty(e)
+
 proc tratarReciboNeonize(e: var Estado, payload: string) =
   let rc = decodificarReceipt(payload)
   if rc.messageIds.len == 0: return
@@ -31,6 +47,9 @@ proc tratarReciboNeonize(e: var Estado, payload: string) =
       if not meu: tratarVistoMeuStatus(e, rc)   # alguém viu um Status meu
       return
   if chatCanon.len == 0: return
+  if rc.receiptType in [4'i32, 5'i32] and (rc.source.isFromMe or ehMeuContato(e, jidParaString(rc.source.sender))):
+    readElsewhere(e, chatCanon, rc.messageIds)
+    return
   let tAck = normalizarTempoSeg(if rc.timestamp > 0: rc.timestamp else: getTime().toUnix())
   try: anotarAckAgendada(rc.messageIds, ackNovo)   # agendada ainda fora da conversa: o recibo espera por ela
   except CatchableError: discard

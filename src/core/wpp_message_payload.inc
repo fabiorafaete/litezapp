@@ -78,7 +78,7 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[str
       (if m.euMesmo: "1" else: "0") & SEP_CAMPO &
       limpar(if m.euMesmo: m.remetente
              else: nomeParaMostrar(nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
-      limpar(m.texto) & SEP_CAMPO &
+      limparTextoLongo(m.texto) & SEP_CAMPO &
       m.hora & SEP_CAMPO &
       (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
       $m.ack & SEP_CAMPO &
@@ -137,6 +137,32 @@ proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string
     (if m.citEu: m.citAutor else: nomeParaMostrar(m.citAutor)), m.citTexto, m.citTipo, m.citEu, false, "",
     mapa, meusIds
   )
+
+type LocalMessage* = tuple[chatId: string, time: int64, payload: string]   ## `payload` is for parseMessages
+
+proc localMessages(read: proc (): seq[StoredMessage] {.gcsafe.}): seq[LocalMessage] =
+  ## Messages of any chat, read by the window itself.
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try:
+    for found in read():
+      result.add (found.chatId, found.msg.t, montarPayloadMsgs(found.chatId, @[found.msg]).split(SEP_GRUPO, 1)[^1])
+  except Exception:
+    registrarExcecao("Local list of messages")
+    fecharBanco()
+
+proc reactionsLocal*(msgId: string): seq[Reaction] =
+  ## Who reacted to a message, read by the window itself.
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try: result = reactionsOf(msgId)
+  except Exception:
+    registrarExcecao("Local list of reactions")
+    fecharBanco()
+
+proc starredLocal*(): seq[LocalMessage] =
+  localMessages(proc (): seq[StoredMessage] = starredMessages())
+
+proc chatFilesLocal*(chatId: string, kind: ChatFileKind): seq[LocalMessage] =
+  localMessages(proc (): seq[StoredMessage] = chatFiles(chatId, kind))
 
 proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): string =
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""

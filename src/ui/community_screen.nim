@@ -1,4 +1,4 @@
-## LiteZapp — tela "Comunidade" (Enter numa comunidade da guia Comunidades), como no WhatsApp.
+## LiteZapp — tela "Comunidade" (Dados da comunidade, no menu dela ou no nome em cima das mensagens), como no WhatsApp.
 ##
 ## Com Tab: nome e descrição num campo só de leitura, Grupos de que você participa, Grupos para participar e os
 ## membros e os botões de Opções (avisos, sair e, para admin, editar, convidar e adicionar grupos). Enter num grupo de que participa abre a conversa; num grupo

@@ -32,7 +32,8 @@ proc textoDeE2E(em: PbE2EMessage, ehAudio: var bool, duracao: var int): string =
     if em.fileLength > 0'u64: s.add " (" & formatFileSize(int64(em.fileLength)) & ")"
     s & leg
   of "sticker": "Figurinha"   # i18n-ok: stored label
-  of "location": "Localização"   # i18n-ok: stored label
+  of "location", "live_location", "event", "invite", "product", "order", "album", "unavailable", "view_once", "unsupported":
+    storedText(k, em.text)
   of "contact": textoContatos(em)
   of "poll":
     if em.text.strip().len == 0: "Enquete"   # i18n-ok: stored label

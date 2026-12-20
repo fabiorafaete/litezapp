@@ -38,8 +38,7 @@ proc alvoParaDll(alvo: string): string =
     var todos: seq[string]
     for a in alvo.split(','): todos.add alvoParaDll(a)
     return todos.join(",")
-  let n = normalizarJid(alvo)
-  if n.endsWith("@c.us"): n[0 ..< n.len - 5] & "@s.whatsapp.net" else: n
+  wireJid(alvo)
 
 proc cmdLigar(e: var Estado, payload: string) =
   ## payload = chatId SEP_CAMPO video(1/0) SEP_CAMPO geração. A janela já está aberta ("Chamando...", tom de

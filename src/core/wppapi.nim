@@ -14,6 +14,8 @@ from link_rules import extrairLinks
 import whatsapp_links, invites
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
+import connection_rules                     # why WhatsApp closed the connection
+from pb_wire import campoBytes, readNumber
 export app_log, separators
 
 
@@ -68,8 +70,8 @@ include "wpp_invites.inc"
 include "wpp_status_receive.inc"
 include "wpp_status.inc"
 
-proc cmdSair(e: var Estado) =
-  finalizarChamadaForcada(e, t("A ligação foi encerrada porque a sessão foi desconectada.", "The call ended because the session was disconnected.", "La llamada finalizó porque la sesión se desconectó."))
+proc forgetAccount(e: var Estado) =
+  ## Everything in memory that belongs to the account that was connected.
   esquecerMemoriaChat()
   e.saidas.setLen(0)
   forgetTransfers()
@@ -81,6 +83,7 @@ proc cmdSair(e: var Estado) =
   histUltimaAncora.clear()
   histSemCrescer.clear()
   histAutoPedido.clear()
+  e.collectionsReloaded.clear()
   e.convCarregado = false
   e.convArq.clear()
   e.convSil.clear()
@@ -103,12 +106,15 @@ proc cmdSair(e: var Estado) =
   e.lidFone.clear()
   e.contatosAgenda.clear()
   e.chatsHist.clear()
+  e.chatsSync.setLen(0)
+  e.listaSalva = ""
   e.histPushnames.clear()
   e.histContatos.clear()
   e.ultimasHist.clear()
   e.gruposMeta.clear()
   myMembership.clear()
   groupsToReload.setLen(0)
+  changedGroups.setLen(0)
   e.gruposAtualizadosEm = 0
   e.chatsDirty = false
   try: metaGravar("chats_tempos", "")
@@ -124,6 +130,10 @@ proc cmdSair(e: var Estado) =
   e.histEsperaDesde = 0.0
   e.histReconexoes = 0
   enviarEvento(EV_MEUS_IDS, "")
+
+proc cmdSair(e: var Estado) =
+  finalizarChamadaForcada(e, t("A ligação foi encerrada porque a sessão foi desconectada.", "The call ended because the session was disconnected.", "La llamada finalizó porque la sesión se desconectó."))
+  forgetAccount(e)
   discard neonizeLogout()
   neonizeParar()
   e.neonizeOnline = false
@@ -148,6 +158,10 @@ proc threadWpp*() {.thread.} =
     escreverLog("BANCO: " & erroBanco)
     enviarEvento(EV_ERRO, erroBanco)
     return
+  if databaseSetAside:
+    enviarEvento(EV_ERRO, t("As conversas guardadas neste computador não puderam ser abertas. Elas foram separadas e o LiteZapp começou de novo. O que está no celular não mudou.",
+                            "The chats saved on this computer could not be opened. They were set aside and LiteZapp started over. What is on the phone did not change.",
+                            "No se pudieron abrir los chats guardados en este equipo. Se apartaron y LiteZapp empezó de nuevo. Lo que hay en el teléfono no cambió."))
   removePartialFiles()
   var e = Estado(cfg: carregarConfig(), modo: mOciosa, naoLidas: initTable[string, int](),
                  primeiraLista: true, confirmacaoLeitura: true)
@@ -204,7 +218,7 @@ proc threadWpp*() {.thread.} =
         of CMD_FIXAR: cmdFixar(e, s)
         of CMD_FAVORITAR: cmdFavoritar(e, s)
         of CMD_LISTAR_FIXADAS: cmdListarFixadas(e, s)
-        of CMD_DENUNCIAR: cmdDenunciar(e, s)
+        of CMD_MARK_READ: cmdMarkRead(e, s)
         of CMD_SALVAR_MIDIA: cmdSalvarMidia(e, s)
         of CMD_ARQUIVAR: cmdArquivar(e, s)
         of CMD_SILENCIAR: cmdSilenciar(e, s)
@@ -248,6 +262,9 @@ proc threadWpp*() {.thread.} =
         of CMD_GRUPO_CONFIG: cmdGrupoConfig(e, s)
         of CMD_TEMPORARIAS: cmdTemporarias(e, s)
         of CMD_GRUPO_LINK: cmdGrupoLink(e, s)
+        of CMD_JOIN_REQUESTS: cmdJoinRequests(e, s)
+        of CMD_ANSWER_JOIN_REQUESTS: cmdAnswerJoinRequests(e, s)
+        of CMD_SAVE_DRAFTS: metaGravar("drafts", s)
         of CMD_INFO_CONTATO: cmdInfoContato(e, s)
         of CMD_FOTO_PERFIL: cmdFotoPerfil(e, s)
         of CMD_BUSCAR_NA_CONVERSA: cmdBuscarNaConversa(e, s)

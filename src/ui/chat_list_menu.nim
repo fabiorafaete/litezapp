@@ -3,7 +3,7 @@
 import winim/lean
 import chat_menus, chat_menu_actions, chat_list, calls_tab, call_log
 import channel_screen, chat_contact, chat_list_state, chat_list_view, chat_tab_info, chat_windows,
-  contact_info, group_creation, whatsapp_links_screen
+  contact_info, group_creation, message_lists, open_chat_state, whatsapp_links_screen
 
 proc openListMenu*() =
   ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
@@ -13,6 +13,10 @@ proc openListMenu*() =
   of alNovoGrupo: startNewGroup()
   of alNovaComunidade: startNewCommunity()
   of alAbrirLinkWhatsApp: openTypedWhatsAppLink()
+  of alFavoritas:
+    let openBefore = openChatId
+    openStarredMessages()
+    if GetFocus() == hwndMessageList or openChatId != openBefore: return   # went to a message
   of alNenhuma: discard
   else: executarAcaoLista(hwndChatParent, acao)
   discard SetFocus(hwndBtnListOptions)

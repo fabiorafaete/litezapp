@@ -10,7 +10,7 @@
 ## O que vai ao servidor (nome, descrição, permissões, temporárias, link) sai por group_actions.nim.
 import winim/lean
 import std/strutils
-import accessibility, winutil, message_popup, group_rules, contact_details, group_actions, chat_menus, i18n
+import accessibility, winutil, message_popup, group_rules, contact_details, group_actions, chat_menus, join_requests, i18n
 
 type
   AcoesDadosGrupo* = object
@@ -203,11 +203,11 @@ proc textoTopo(ui: GrupoPerfilUI, it: ItemTopoGrupo): string =
     t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales") &
       (if ui.temporaria != dtNenhuma: ": " & textoTemporaria(ui.temporaria) else: "")
   of itgPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
+  of itgJoinRequests: t("Pedidos para entrar", "Join requests", "Solicitudes de ingreso")
 
 proc textoRodape(it: ItemRodapeGrupo): string =
   case it
   of irgSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
-  of irgDenunciarGrupo: t("Denunciar grupo", "Report group", "Denunciar grupo")
 
 proc textoLinhaMembro(ui: GrupoPerfilUI, l: LinhaMembro): string =
   case l.tipo
@@ -291,6 +291,7 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
       var perm = ui.permissoes
       let antes = perm
       if editarPermissoesGrupo(dlg, perm): salvarPermissoesGrupo(ui.id, antes, perm)
+    of itgJoinRequests: askJoinRequests(dlg, ui.id)
     of itgStatus: executarTopoGrupoPendente(it)
 
   proc acionarMembro(dlg: HWND, l: LinhaMembro): bool =
@@ -323,6 +324,5 @@ proc mostrarDadosGrupo*(pai: HWND, uiInicial: GrupoPerfilUI, acoes: AcoesDadosGr
       of ldgMembro: result.fechar = acionarMembro(dlg, l.membro)
       of ldgRodape:
         case l.rodape
-        of irgSairGrupo: result.fechar = acoes.sairDoGrupo(dlg)
-        of irgDenunciarGrupo: denunciarGrupo(ui.id),
+        of irgSairGrupo: result.fechar = acoes.sairDoGrupo(dlg),
     recarregar)

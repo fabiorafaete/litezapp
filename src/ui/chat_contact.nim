@@ -22,7 +22,9 @@ proc chatInfoOf*(idx: int): ConversaInfo =
   let c = chats[idx]
   ConversaInfo(id: c.id, nome: c.name, grupo: c.isGroup, arquivada: c.archived, silenciadaAte: c.mutedUntil,
                fixada: c.pinned, totalFixadas: totalFix, grupoFlags: c.groupFlags,
-               salvoAgenda: isInAddressBook(c.id), trancada: c.locked)
+               salvoAgenda: isInAddressBook(c.id), trancada: c.locked, unread: c.unread > 0,
+               inCommunity: c.communityKind.len > 0,
+               comunidade: c.communityKind == COMMUNITY_ANNOUNCEMENTS)
 
 proc openChatSnapshot*(): OpenChat =
   ## Estado da conversa aberta para o cabeçalho. `idx` = posição em chats, ou -1 (contato sem conversa na

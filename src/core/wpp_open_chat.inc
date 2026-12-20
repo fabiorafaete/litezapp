@@ -106,7 +106,7 @@ proc cmdAbrir(e: var Estado, payload: string) =
     var i = emCache.high
     let limite = max(0, emCache.len - 25)
     while i >= limite and idsLidos.len < 10:
-      if not emCache[i].euMesmo and emCache[i].id.len > 0:
+      if not emCache[i].euMesmo and emCache[i].id.len > 0 and not isPlaceholder(emCache[i].tipo):
         idsLidos.add emCache[i].id
       dec i
     if idsLidos.len > 0:

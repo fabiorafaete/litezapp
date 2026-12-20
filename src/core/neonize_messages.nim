@@ -1,26 +1,29 @@
 ## Messages: send, edit, delete, react, mark as read and ask for old history.
 
-import std/[strutils, json]
+import std/[strutils, json, sysrand]
 import protobuf_mini, i18n, neonize_dll
 
-proc neonizeSendRawMessage*(destinoJid, msgBytes: string): PbSendMessageRet =
+proc newMessageId*(): string =
+  ## The same form as the ids of WhatsApp Web. Made here, so every try to send a message uses the same one and the
+  ## other side never gets it twice.
+  result = "3EB0"
+  for b in urandom(9): result.add toHex(b)
+
+proc neonizeSendRawMessage*(destinoJid, msgBytes: string, messageId = "", expiration = 0'i64): PbSendMessageRet =
+  ## messageId: "" = a new one. expiration: seconds of the disappearing messages of the chat (0 = off).
   if dllHandle == nil or fnSendMessage == nil:
     return PbSendMessageRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let jidObj = parsearJidString(destinoJid)
   let jidBytes = codificarJid(jidObj)
   let pJid = if jidBytes.len > 0: unsafeAddr jidBytes[0] else: nil
   let pMsg = if msgBytes.len > 0: unsafeAddr msgBytes[0] else: nil
-  let raw = lerBytesRet(fnSendMessage(cstring(GO_UUID), pJid, cint(jidBytes.len), pMsg, cint(msgBytes.len)))
+  let raw = lerBytesRet(
+    if fnSendWithId != nil: fnSendWithId(cstring(GO_UUID), pJid, cint(jidBytes.len), pMsg, cint(msgBytes.len),
+                                         cstring(messageId), cuint(max(0'i64, expiration)))
+    else: fnSendMessage(cstring(GO_UUID), pJid, cint(jidBytes.len), pMsg, cint(msgBytes.len)))
   if raw.len == 0:
     return PbSendMessageRet(erro: t("Resposta vazia ao enviar mensagem.", "Empty response when sending the message.", "Respuesta vacía al enviar el mensaje."))
   decodificarSendMessageRet(raw)
-
-proc neonizeSendMessage*(destinoJid, texto: string, quotedId: string = "",
-                         quotedTexto: string = "", quotedParticipant: string = "",
-                         mentionedJids: seq[string] = @[], quotedMsgRaw: string = "",
-                         quotedRemoteJid: string = ""): PbSendMessageRet =
-  let msgBytes = codificarMensagemTexto(texto, quotedId, quotedTexto, quotedParticipant, quotedRemoteJid, mentionedJids, quotedMsgRaw)
-  neonizeSendRawMessage(destinoJid, msgBytes)
 
 proc neonizeMontarRevoke*(chatJid, senderJid, msgId: string): tuple[msgBytes, erro: string] =
   ## Só monta a mensagem de "apagar para todos" (BuildRevoke); quem chama decide para onde enviar.

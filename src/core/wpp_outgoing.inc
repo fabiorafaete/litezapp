@@ -6,6 +6,36 @@ proc avisarSaida(s: Saida, estado: string) =
   enviarEvento(EV_SAIDA, s.chave & SEP_CAMPO & s.chat & SEP_CAMPO & estado & SEP_CAMPO &
                $s.cmd & SEP_CAMPO & s.rotulo & SEP_CAMPO & s.payload)
 
+const META_OUTGOING = "outgoing_queue"
+
+proc saveOutgoing(e: Estado) =
+  ## What still has to leave is kept in the database, so closing the program does not lose it.
+  var items = newJArray()
+  for s in e.saidas:
+    items.add %*{"key": s.chave, "chat": s.chat, "label": s.rotulo, "payload": s.payload, "cmd": s.cmd, "id": s.msgId}
+  try: metaGravar(META_OUTGOING, if items.len > 0: $items else: "")
+  except Exception: registrarExcecao("Could not save the messages waiting to be sent")
+
+proc restoreOutgoing(e: var Estado) =
+  ## The messages that did not leave before the program closed, or before the connection was given up.
+  if e.saidas.len > 0: return
+  try:
+    let saved = metaLer(META_OUTGOING)
+    if saved.len == 0: return
+    for item in parseJson(saved):
+      let s = Saida(chave: item["key"].getStr, chat: item["chat"].getStr, rotulo: item["label"].getStr,
+                    payload: item["payload"].getStr, cmd: item["cmd"].getInt, msgId: item["id"].getStr)
+      if s.msgId.len == 0: continue
+      let f = s.payload.split(SEP_CAMPO)
+      if s.cmd notin [CMD_ENVIAR, CMD_RESPONDER] and (f.len < 3 or not fileExists(f[2])):
+        avisarSaida(s, "f")   # its file is gone
+        continue
+      e.saidas.add s
+      e.saidaSeq = max(e.saidaSeq, (try: parseInt(s.chave.split(':')[^1]) except ValueError: 0))
+      avisarSaida(s, "p")
+  except Exception: registrarExcecao("Could not read the messages waiting to be sent")
+  saveOutgoing(e)
+
 proc tamanhoDoArquivo(caminho: string): string =
   ## " (2,4 MB)" para o rótulo do envio; vazio se não deu para ler o tamanho.
   try:
@@ -22,9 +52,12 @@ proc enfileirarSaida(e: var Estado, cmd: int, payload: string) =
     of CMD_ANEXO: (if f.len > 2: t("Arquivo ", "File ", "Archivo ") & extractFilename(f[2]) & tamanhoDoArquivo(f[2]) else: "")
     else: (if f.len > 2: "Mensagem de voz" else: "")   # i18n-ok: marker shown and parsed as a voice message
   if rotulo.len == 0: return
+  restoreOutgoing(e)          # saving only this one would erase the ones that were left for the next connection
   inc e.saidaSeq
-  let s = Saida(chave: "local:" & $e.saidaSeq, chat: f[0], rotulo: limpar(rotulo), payload: payload, cmd: cmd)
+  let s = Saida(chave: "local:" & $e.saidaSeq, chat: f[0], rotulo: limpar(rotulo), payload: payload, cmd: cmd,
+                msgId: newMessageId())
   e.saidas.add s
+  saveOutgoing(e)
   avisarSaida(s, if e.modo == mConectado and temInternet(): "e" else: "p")
 
 proc outgoingIndex(e: Estado, key: string): int =
@@ -38,80 +71,40 @@ proc executarSaida(e: var Estado, s: Saida): ResEnvio =
   let key = s.chave
   let payload = s.payload
   let wanted = proc (e: var Estado): bool {.closure, gcsafe.} =
-    let i = outgoingIndex(e, key)
-    if i >= 0: e.saidas[i].tentativaT = getTime().toUnix()   # it only leaves now: the upload may have taken minutes
-    i >= 0
+    outgoingIndex(e, key) >= 0
   case s.cmd
-  of CMD_ENVIAR: result = cmdEnviar(e, payload)
-  of CMD_RESPONDER: result = cmdResponder(e, payload)
+  of CMD_ENVIAR: result = cmdEnviar(e, payload, s.msgId)
+  of CMD_RESPONDER: result = cmdResponder(e, payload, s.msgId)
   of CMD_ANEXO:
-    result = sendFile(e, payload, key, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+    result = sendFile(e, payload, key, s.msgId, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
       finishOutgoing(e, key, r))
   else:
     let f = campos(payload, 3)
     if f.len < 3: return reGiveUp
     let file = f[2]
-    result = sendVoice(e, f[0], file, key, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
+    result = sendVoice(e, f[0], file, key, s.msgId, wanted, proc (e: var Estado, r: ResEnvio) {.closure, gcsafe.} =
       # offline ou falha dura: o arquivo fica para a nova tentativa da fila (automática ou reenvio manual).
       if r == reEnviada:
         try: removeFile(file)
         except Exception: discard
       finishOutgoing(e, key, r))
 
-proc chaveSaida(s: Saida): string =
-  ## Conteúdo que identifica o envio (a mesma coisa que o servidor devolve em texto da mensagem).
-  let f = s.payload.split(SEP_CAMPO)
-  case s.cmd
-  of CMD_ENVIAR: s.chat & "|T|" & limpar(if f.len > 2: f[2] else: "").strip()
-  of CMD_RESPONDER: s.chat & "|T|" & limpar(if f.len > 3: f[3] else: "").strip()
-  of CMD_ANEXO: s.chat & "|A|" & limpar(if f.len > 4: f[4] else: "").strip()
-  else: s.chat & "|V|"
-
-proc casaComSaida(s: Saida, m: MsgInfo): bool =
-  let t = limpar(m.texto).strip()
-  case s.cmd
-  of CMD_ENVIAR, CMD_RESPONDER: s.chat & "|T|" & t == chaveSaida(s)
-  of CMD_ANEXO:
-    let leg = chaveSaida(s).split("|A|", 1)[1]
-    (t.startsWith(CATEGORY_IMAGE) or t.startsWith(CATEGORY_VIDEO) or t.startsWith(CATEGORY_DOCUMENT) or
-     t.startsWith(CATEGORY_AUDIO)) and
-      (leg.len == 0 or t.endsWith(": " & leg))
-  else: t.startsWith("Mensagem de voz") or t.startsWith(CATEGORY_AUDIO)   # i18n-ok: stored voice message marker
-
-proc jaFoiEnviada(e: var Estado, s: Saida): int =
-  ## Conferência local depois de uma queda durante o envio.
-  let msgs = carregarCacheChat(s.chat)
-  if msgs.len == 0: return 0
-  let chave = chaveSaida(s)
-  var casam = 0
-  for m in msgs:
-    var t = m.t
-    if t > 9999999999'i64: t = t div 1000
-    if m.euMesmo and t >= s.tentativaT - 30 and casaComSaida(s, m): inc casam
-  var jaContados = 0
-  for (k, q) in e.okRecentes:
-    if k == chave and q >= s.tentativaT - 30 and q <= s.tentativaT: inc jaContados
-  if casam > jaContados: 1 else: 0
-
 proc saidaConcluida(e: var Estado, s: Saida, enviada: bool) =
   let i = outgoingIndex(e, s.chave)
   if i >= 0: e.saidas.delete(i)
-  if enviada:
-    e.okRecentes.add((chaveSaida(s), getTime().toUnix()))
-    if e.okRecentes.len > 20: e.okRecentes.delete(0)
-    e.ultimoMsgs = 0
+  saveOutgoing(e)
+  if enviada: e.ultimoMsgs = 0
   avisarSaida(s, if enviada: "x" else: "f")
 
 const MAX_TENTATIVAS_SAIDA = 2   ## tentativas extras depois de uma falha dura, antes de desistir de vez
 
-proc tentarDeNovoOuDesistir(e: var Estado, s: Saida, msgErroSeDesistir: string): bool =
+proc tentarDeNovoOuDesistir(e: var Estado, s: Saida): bool =
   ## true: ainda vai tentar de novo (fica na fila). false: desistiu (chamador deve concluir como falha).
   let i = outgoingIndex(e, s.chave)
   if i < 0 or e.saidas[i].tentativas >= MAX_TENTATIVAS_SAIDA:
-    if msgErroSeDesistir.len > 0: enviarEvento(EV_ERRO, msgErroSeDesistir)
+    if e.sendError.len > 0: enviarEvento(EV_ERRO, e.sendError)
     return false
   inc e.saidas[i].tentativas
-  e.saidas[i].incerta = false
   avisarSaida(s, "p")
   e.saidaProx = epochTime() + (if e.saidas[i].tentativas == 1: 3.0 else: 8.0)
   return true
@@ -135,17 +128,10 @@ proc finishOutgoing(e: var Estado, key: string, r: ResEnvio) {.gcsafe.} =
   case r
   of reUploading: discard
   of reOffline, reUnsent:
-    e.saidas[i].incerta = r == reOffline
     avisarSaida(s, "p")
     e.saidaProx = epochTime() + 3.0
-  of reSemResposta:
-    if jaFoiEnviada(e, s) == 1: saidaConcluida(e, s, true)
-    elif not tentarDeNovoOuDesistir(e, s, t("Falha ao enviar mensagem. O servidor demorou demais para responder.",
-                                              "Failed to send message. The server took too long to respond.",
-                                              "Error al enviar el mensaje. El servidor tardó demasiado en responder.")):
-      saidaConcluida(e, s, false)
   of reFalhou:
-    if not tentarDeNovoOuDesistir(e, s, ""):
+    if not tentarDeNovoOuDesistir(e, s):
       saidaConcluida(e, s, false)
   of reEnviada, reGiveUp:
     saidaConcluida(e, s, r == reEnviada)
@@ -158,18 +144,7 @@ proc tickSaidas(e: var Estado) {.gcsafe.} =
   if not temInternet():
     e.saidaProx = epochTime() + 3.0
     return
-  if s.incerta:
-    # A tentativa anterior ficou sem resposta (queda): se a mensagem já saiu, só atualiza o estado.
-    case jaFoiEnviada(e, s)
-    of 1:
-      enviarEvento(EV_ENVIADO, t("Mensagem enviada.", "Message sent.", "Mensaje enviado."))
-      saidaConcluida(e, s, true)
-      return
-    of -1:
-      e.saidaProx = epochTime() + 3.0
-      return
-    else: discard
-  e.saidas[i].tentativaT = getTime().toUnix()
+  e.sendError = ""
   avisarSaida(s, "e")
   finishOutgoing(e, s.chave, executarSaida(e, e.saidas[i]))
 

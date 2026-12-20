@@ -15,7 +15,7 @@ suite "visibilidade por permissão":
     let g = grupo(false, false)
     check itensTopoGrupo(g) == @[itgNome, itgSubtitulo, itgStatus, itgTemporarias]
     check linhasMembros(g).len == 0
-    check itensRodapeGrupo(g) == @[irgSairGrupo, irgDenunciarGrupo]
+    check itensRodapeGrupo(g) == @[irgSairGrupo]
 
   test "membro comum vê a descrição, mas não o botão de editar":
     check itensTopoGrupo(grupo(false, false, "Regras do grupo")) == @[itgNome, itgSubtitulo, itgDescricao, itgStatus, itgTemporarias]
@@ -23,7 +23,7 @@ suite "visibilidade por permissão":
   test "admin: editar nome e descrição, compartilhar, adicionar membros":
     let g = grupo(true, true)
     check itensTopoGrupo(g) == @[itgNome, itgEditarNome, itgSubtitulo, itgEditarDescricao, itgStatus, itgCompartilhar,
-                                 itgTemporarias, itgPermissoes]
+                                 itgTemporarias, itgPermissoes, itgJoinRequests]
     check linhasMembros(g)[0].tipo == tlmAdicionarMembros
 
   test "flags mudam -> atualizarVisibilidadePorPermissao recalcula":
@@ -96,11 +96,11 @@ suite "lista e partes da tela":
     let g = grupo(true, true, ps = @[membro(voce = true, admin = true, num = "1"), membro("Ana", num = "2")])
     var tipos: seq[TipoLinhaDadosGrupo]
     for l in linhasDadosGrupo(g): tipos.add l.tipo
-    check tipos == @[ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTituloMembros,
-                     ldgMembro, ldgMembro, ldgMembro, ldgMembro, ldgRodape, ldgRodape]
+    check tipos == @[ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTopo, ldgTituloMembros,
+                     ldgMembro, ldgMembro, ldgMembro, ldgMembro, ldgRodape]
     let l = linhasDadosGrupo(g)
-    check l[^1].rodape == irgDenunciarGrupo
-    check l[9].membro.tipo == tlmAdicionarMembros
+    check l[^1].rodape == irgSairGrupo
+    check l[10].membro.tipo == tlmAdicionarMembros
 
   test "na tela: o que se lê nas listas, o que se faz nos botões, sem as opções que ainda não funcionam":
     let g = grupo(true, true, ps = @[membro(voce = true, admin = true, num = "1"), membro("Ana", num = "2")])
@@ -113,7 +113,7 @@ suite "lista e partes da tela":
     var topo: seq[ItemTopoGrupo]
     for l in porParte[sdgOpcoes]:
       if l.tipo == ldgTopo: topo.add l.topo
-    check topo == @[itgEditarNome, itgEditarDescricao, itgCompartilhar, itgTemporarias, itgPermissoes]
+    check topo == @[itgEditarNome, itgEditarDescricao, itgCompartilhar, itgTemporarias, itgPermissoes, itgJoinRequests]
     check porParte[sdgOpcoes][^2].membro.tipo == tlmAdicionarMembros
     check porParte[sdgOpcoes][^1].rodape == irgSairGrupo
 
@@ -144,6 +144,12 @@ suite "integração com o servidor (metadados do grupo)":
     check m.descricaoId == "T1"
     check m.soAdminsEditam and not m.soAdminsEnviam
     check duracaoDeSegundos(m.temporariaSeg) == dt7Dias
+    let old = permissoesDaMeta(parsearMetaGrupo(metaTexto(true, false)))
+    check not old.extrasConhecidas
+    let extras = permissoesDaMeta(parsearMetaGrupo(metaTexto(true, false) & SEP & "1" & SEP & "1" & SEP & "1"))
+    check extras.extrasConhecidas
+    check not extras.membrosAdicionam
+    check extras.aprovarNovos
     check not parsearMetaGrupo("0").conhecida
     check not parsearMetaGrupo("").conhecida
 

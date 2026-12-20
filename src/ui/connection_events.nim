@@ -57,7 +57,12 @@ proc handleChats*(s: string) =
     showScreen(tChat, initialChatsFocus())
 
 proc handleCachedChats*(s: string) =
-  ## Saved chats, shown while the connection is not ready.
+  ## Saved chats, shown while the connection is not ready. Empty: they belonged to another account.
+  if s.len == 0 and currentScreen == tChat and offlineCache:
+    clearChatState()
+    offlineCache = false
+    showScreen(tCarregando, hwndLblStatus, "")
+    return
   if currentScreen in {tCarregando, tSync} and not awaitingChats:
     fillChats(s, true)
     refreshUnreadCount()

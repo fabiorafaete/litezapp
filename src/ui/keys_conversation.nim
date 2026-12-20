@@ -153,7 +153,7 @@ proc closeOpenChat() =
   refreshPinnedUi()
   if returnFromNewChat(fechada): return   # opened with Ctrl+N: go back to where it was
   discard SetFocus(hwndChatList)
-  falar(if statusTabActive(): t("Status.", "Status.", "Estados.") else: t("Conversas.", "Chats.", "Chats."))
+  falar(currentTabName() & ".")
 
 proc handleEscape*(key: KeyPress): KeyOutcome =
   ## Esc undoes one thing at a time: recording, message selection, locked chats, transfer, reply or edit, open conversation.

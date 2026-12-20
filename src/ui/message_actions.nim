@@ -48,10 +48,9 @@ proc onPinned*(payload: string) =
           else: $novas.len & t(" mensagens fixadas.", " pinned messages.", " mensajes fijados."))
 
 proc onStarred*(payload: string) =
-  ## EV_FAVORITAS: ids que falharam; desfaz o estado otimista e atualiza as linhas.
-  aplicarResultadoFavoritar(payload)
-  let f = payload.split(SEP_CAMPO, 1)
-  if f.len == 2: redrawMessagesById(f[1].split(','))
+  ## EV_FAVORITAS: only the rows that changed are written again.
+  let changed = setStarred(payload)
+  if changed.len > 0: redrawMessagesById(changed)
 
 proc targetMessages*(): seq[MsgUi] =
   if selIds.len > 0:

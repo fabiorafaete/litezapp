@@ -22,7 +22,8 @@ proc applyChatTexts*() =
   # de menus (M, C, J; em inglês M, S, H; em espanhol M, A, Y). Uma letra por controle em cada idioma.
   for (h, letras) in [
       (hwndBtnListOptions, t("O", "O", "O")), (hwndLblSearch, t("P", "C", "B")),
-      (hwndRadAll, t("T", "A", "T")), (hwndRadUnread, t("N", "U", "N")), (hwndRadGroups, t("U", "G", "G")),
+      (hwndRadAll, t("T", "A", "T")), (hwndRadUnread, t("N", "U", "N")), (hwndRadGroups, t("R", "G", "G")),
+      (hwndRadCommunities, t("U", "E", "C")),
       (hwndBtnNewStatus, t("N", "W", "N")), (hwndBtnCreateLink, t("K", "K", "C")),
       (hwndChatHeader, t("S", "TA", "S")), (hwndBtnMoreOptions, t("A", "P", "P")), (hwndBtnCall, t("L", "L", "L")),
       (hwndLblPinned, t("F", "D", "F")), (hwndLblHistory, t("H", "Y", "H")), (hwndLblMessage, t("D", "I", "I")),
@@ -34,6 +35,7 @@ proc applyChatTexts*() =
   if hwndRadAll != 0: setWinText(hwndRadAll, filtros[0])
   if hwndRadUnread != 0: setWinText(hwndRadUnread, filtros[1])
   if hwndRadGroups != 0: setWinText(hwndRadGroups, filtros[2])
+  if hwndRadCommunities != 0: setWinText(hwndRadCommunities, filtros[3])
   if hwndBtnNewStatus != 0: setWinText(hwndBtnNewStatus, t("Novo status", "New status", "Nuevo estado"))
   if hwndBtnCreateLink != 0: setWinText(hwndBtnCreateLink, ROTULO_CRIAR_LINK)
   if hwndChatHeader != 0: setWinText(hwndChatHeader, currentTabName())

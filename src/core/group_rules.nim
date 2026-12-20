@@ -41,7 +41,7 @@ type
     membrosAdicionam*: bool      ## Membros podem: adicionar outros membros
     aprovarNovos*: bool          ## Admins: aprovar novos membros
     conhecidas*: bool            ## false = o servidor ainda não informou: a tela avisa que é só o padrão
-    extrasConhecidas*: bool      ## "adicionar membros" e "aprovar novos" vieram do servidor (a DLL ainda não informa)
+    extrasConhecidas*: bool      ## "adicionar membros" e "aprovar novos" vieram do servidor (uma DLL antiga não informa)
 
   AjustePermissao* = enum        ## mesma ordem de neonize_ffi.ConfigGrupo (conferida em group_actions.nim)
     apSoAdminsEnviam, apSoAdminsEditam, apAprovarNovos, apSoAdminsAdicionam
@@ -53,6 +53,8 @@ type
     soAdminsEditam*: bool        ## "isLocked": só admins editam nome, descrição, foto e temporárias
     soAdminsEnviam*: bool        ## "isAnnounce"
     temporariaSeg*: int64        ## 0 = desativadas
+    memberRulesKnown*: bool      ## the two below came from the server
+    onlyAdminsAdd*, joinNeedsApproval*: bool
 
   GrupoPerfilUI* = object
     id*, nome*, descricao*: string
@@ -73,7 +75,7 @@ type
 
   ItemTopoGrupo* = enum          ## topo da tela "Dados do grupo", na ordem da tela
     itgNome, itgEditarNome, itgSubtitulo, itgDescricao, itgEditarDescricao, itgStatus, itgCompartilhar,
-    itgTemporarias, itgPermissoes
+    itgTemporarias, itgPermissoes, itgJoinRequests
 
   TipoLinhaMembro* = enum        ## lista "X membros"
     tlmAdicionarMembros, tlmMembro, tlmEtiquetaVoce
@@ -83,7 +85,7 @@ type
     indice*: int                 ## posição em participantes (tlmMembro / tlmEtiquetaVoce); -1 nos demais
 
   ItemRodapeGrupo* = enum
-    irgSairGrupo, irgDenunciarGrupo
+    irgSairGrupo
 
   TipoLinhaDadosGrupo* = enum    ## partes da lista única de "Dados do grupo"
     ldgTopo, ldgTituloMembros, ldgMembro, ldgRodape
@@ -169,12 +171,17 @@ proc parsearMetaGrupo*(s: string): MetaGrupoUI =
   try: result.temporariaSeg = parseBiggestInt(f[5])
   except ValueError: discard
   result.descricaoConhecida = f[6] == "1"
+  if f.len >= 10 and f[7] == "1":
+    result.memberRulesKnown = true
+    result.onlyAdminsAdd = f[8] == "1"
+    result.joinNeedsApproval = f[9] == "1"
 
 proc permissoesDaMeta*(m: MetaGrupoUI): PermissoesGrupoUI =
-  ## O que o servidor informa; "adicionar membros" e "aprovar novos" ficam no padrão do WhatsApp (todos
-  ## adicionam, sem aprovação), marcados como não conhecidos.
+  ## O que o servidor informa. Sem "adicionar membros" e "aprovar novos", vale o padrão do WhatsApp (todos
+  ## adicionam, sem aprovação), marcado como não conhecido.
   PermissoesGrupoUI(membrosEditamConfig: not m.soAdminsEditam, membrosEnviamMensagens: not m.soAdminsEnviam,
-                    membrosAdicionam: true, aprovarNovos: false, conhecidas: m.conhecida)
+                    membrosAdicionam: not m.onlyAdminsAdd, aprovarNovos: m.joinNeedsApproval,
+                    conhecidas: m.conhecida, extrasConhecidas: m.memberRulesKnown)
 
 proc mudancasPermissoes*(antes, depois: PermissoesGrupoUI): seq[tuple[ajuste: AjustePermissao, ligar: bool]] =
   ## Só o que o usuário mudou na janela (nada é reenviado por cima do que não se conhece).
@@ -230,7 +237,7 @@ proc itensTopoGrupo*(ui: GrupoPerfilUI): seq[ItemTopoGrupo] =
   result.add itgStatus
   if ui.mostrarCompartilhar: result.add itgCompartilhar
   if ui.participa: result.add itgTemporarias
-  if ui.mostrarPermissoes: result.add itgPermissoes
+  if ui.mostrarPermissoes: result.add [itgPermissoes, itgJoinRequests]
 
 proc linhasMembros*(ui: GrupoPerfilUI): seq[LinhaMembro] =
   ## "Adicionar membros" (se pode), depois "Você" e a linha da etiqueta logo abaixo, depois os demais.
@@ -241,7 +248,6 @@ proc linhasMembros*(ui: GrupoPerfilUI): seq[LinhaMembro] =
 
 proc itensRodapeGrupo*(ui: GrupoPerfilUI): seq[ItemRodapeGrupo] =
   if ui.mostrarSairGrupo: result.add irgSairGrupo
-  result.add irgDenunciarGrupo
 
 proc linhasDadosGrupo*(ui: GrupoPerfilUI): seq[LinhaDadosGrupo] =
   ## A tela inteira numa lista só, percorrida com as setas: topo, título "X membros", membros e rodapé.
@@ -262,13 +268,13 @@ proc secaoDaLinha*(l: LinhaDadosGrupo): SecaoDadosGrupo =
   of ldgRodape: sdgOpcoes
 
 proc linhaNaTela*(l: LinhaDadosGrupo): bool =
-  ## Falso para o que repete o título da lista de membros ("23 membros") e para o que ainda não faz nada: Status,
-  ## etiqueta de membro e Denunciar. Ao implementar um deles, tirar daqui.
+  ## Falso para o que repete o título da lista de membros ("23 membros") e para o que ainda não faz nada: Status
+  ## e etiqueta de membro. Ao implementar um deles, tirar daqui.
   case l.tipo
   of ldgTopo: l.topo notin {itgSubtitulo, itgStatus}
   of ldgTituloMembros: false
   of ldgMembro: l.membro.tipo != tlmEtiquetaVoce
-  of ldgRodape: l.rodape != irgDenunciarGrupo
+  of ldgRodape: true
 
 proc acoesMembro*(ui: GrupoPerfilUI, p: ParticipanteGrupoUI): seq[AcaoMembro] =
   ## Menu do membro (nunca para "Você"). Ações de admin só para quem é admin.

@@ -174,7 +174,7 @@ proc tickAgendadas(e: var Estado) {.gcsafe.} =
     except CatchableError: continue
     enfileirarSaida(e, CMD_ENVIAR, a.chatId & SEP_CAMPO & (if a.grupo: "1" else: "0") & SEP_CAMPO & a.texto)
     let atraso = getTime().toUnix() - a.quando
-    var aviso = i18n.t("Mensagem agendada enviada para ", "Scheduled message sent to ", "Mensaje programado enviado a ") &
+    var aviso = i18n.t("Enviando a mensagem agendada para ", "Sending the scheduled message to ", "Enviando el mensaje programado a ") &
                 (if a.nome.len > 0: a.nome else: a.chatId)
     if atraso > 120:
       aviso.add i18n.t(", com atraso: era para ", ", late: it was due ", ", con retraso: era para ") & horaAgendadaTexto(a.quando)

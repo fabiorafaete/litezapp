@@ -39,7 +39,6 @@ proc layoutChatScreen*(w, h: int) =
   mover(hwndTabs, 0, altBusca, lw, altGuia)
   let naGuiaConv = onChatsTab()
   let naAbaStatus = statusTabActive()
-  let largFiltro = max(lw div 3, 1)
   if hwndFilterGroup != 0:
     discard ShowWindow(hwndFilterGroup, if naGuiaConv: SW_SHOW else: SW_HIDE)
     if naGuiaConv: mover(hwndFilterGroup, 0, altBusca + altGuia, lw, altFiltro)
@@ -205,9 +204,9 @@ proc pinnedDescription*(): string =
 
 proc goToLastMessage*() =
   ## Foco na última mensagem da conversa (onde se lê quando não dá para escrever).
-  discard SetFocus(hwndMessageList)
   let total = SendMessageW(hwndMessageList, LB_GETCOUNT, 0, 0).int
-  if total > 0: discard SendMessageW(hwndMessageList, LB_SETCURSEL, (total - 1).WPARAM, 0)
+  if total > 0: discard SendMessageW(hwndMessageList, LB_SETCURSEL, (total - 1).WPARAM, 0)   # before the focus: one row is read
+  discard SetFocus(hwndMessageList)
 
 proc closeMentionPicker*(anunciar: bool = false) =
   let estavaAberto = mentionPickerOpen

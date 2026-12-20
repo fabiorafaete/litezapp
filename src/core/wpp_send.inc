@@ -17,15 +17,20 @@ proc resolverDestinoEnvio(e: var Estado, chatId: string): string =
     if res.len > 0: return normalizarJid(res)
   norm
 
+proc sendToChat(e: var Estado, chatNorm, msgBytes: string, messageId = ""): PbSendMessageRet =
+  ## Sends to a chat, with its disappearing time.
+  let expiration = if ehGrupo(chatNorm): (if e.gruposMeta.hasKey(chatNorm): int64(e.gruposMeta[chatNorm].ephemeralTimer) else: 0)
+                   else: temporariasDaConversa(e, chatNorm)
+  neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes, messageId, expiration)
+
 proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: string): ResEnvio {.gcsafe.}
 
 proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: string,
                            quotedId: string, mencoes: seq[string],
-                           msgFalha, msgOk: string, origemChat: string = ""): ResEnvio =
+                           msgFalha, msgOk: string, origemChat: string = "", messageId = ""): ResEnvio =
   if not goRodando or not neonizeConectado():
     return reOffline
   let chatNorm = normalizarJid(chatId)
-  let destJid = resolverDestinoEnvio(e, chatNorm)
   # Citada: uma leitura só da conversa (antes eram duas). Autor = eu, quem enviou no grupo ou o contato.
   var quotedTexto, quotedParticipant, quotedRaw, citAutor, citTipo = ""
   var citEu = false
@@ -60,16 +65,14 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     except CatchableError: discard
 
   let sendStart = epochTime()
-  let ret = neonizeSendMessage(destJid, msg, quotedId, quotedTexto, quotedParticipant, mencoes, quotedRaw,
-                               (if origemChat.len > 0: normalizarJid(origemChat) else: ""))
+  let ret = sendToChat(e, chatNorm, codificarMensagemTexto(msg, quotedId, quotedTexto, quotedParticipant,
+    (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quotedRaw), messageId)
   registrarEvento("envio: o WhatsApp respondeu em " & $int((epochTime() - sendStart) * 1000) & " ms")
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado():
       return reOffline
-    let detalhe = if ret.erro.len > 0: msgFalha & " " & ret.erro else: msgFalha
-    try: escreverLog("Envio para " & destJid & " falhou: " & ret.erro)   # sem o texto da mensagem
-    except Exception: discard
-    enviarEvento(EV_ERRO, detalhe)
+    escreverLog("Envio para " & chatNorm & " falhou: " & ret.erro)   # sem o texto da mensagem
+    e.sendError = msgFalha
     return reFalhou
 
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
@@ -124,7 +127,7 @@ proc registrarEnviada(e: var Estado, chatNorm: string, novaMsg: MsgInfo, msgOk: 
   except Exception: registrarExcecao("Sent message: failure to save it on this computer")
   reEnviada
 
-proc cmdEnviar(e: var Estado, payload: string): ResEnvio =
+proc cmdEnviar(e: var Estado, payload: string, messageId = ""): ResEnvio =
   let f = payload.split(SEP_CAMPO)
   if f.len < 3: return reFalhou
   let chatId = f[0]
@@ -133,7 +136,7 @@ proc cmdEnviar(e: var Estado, payload: string): ResEnvio =
   let mencoes = if f.len >= 4: parsearJidsCsv(f[3]) else: @[]
   enviarMensagemNeonize(e, chatId, grupo, msg, "", mencoes,
                           t("Falha ao enviar mensagem.", "Failed to send message.", "Error al enviar el mensaje."),
-                          t("Mensagem enviada.", "Message sent.", "Mensaje enviado."))
+                          t("Mensagem enviada.", "Message sent.", "Mensaje enviado."), messageId = messageId)
 
 proc guardarCopiaEnviada(chatId, msgId, arq, cat: string) =
   ## Mídia que EU enviei: o servidor costuma não conseguir baixá-la de volta ("Salvar mídia" falhava).
@@ -162,7 +165,7 @@ type
   StillWanted = proc (e: var Estado): bool {.closure, gcsafe.}
     ## Called when the upload ends, before sending. false: the account was disconnected meanwhile
 
-proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, cat, mime, legenda: string,
+proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, cat, mime, legenda: string,
                       tipo: int, tam: int64): ResEnvio =
   ## The file is in the server: sends the message that points to it.
   let nome = extractFilename(arq)
@@ -172,15 +175,15 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq
       return reGiveUp
     if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
     escreverLog("ANEXO: upload falhou (" & nome & "): " & uploadError)
-    enviarEvento(EV_ERRO, t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & ".")
+    e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
 
   let msgBytes = codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix())
-  let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
+  let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
     escreverLog("ANEXO: envio falhou (" & nome & "): " & ret.erro)
-    enviarEvento(EV_ERRO, t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & ".")
+    e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
   if tam <= LIMITE_COPIA_LOCAL:
     guardarCopiaEnviada(chatNorm, ret.id, arq, (if tipo == 3: CATEGORY_DOCUMENT else: cat))
@@ -191,7 +194,7 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, nome & t(" enviado.", " sent.", " enviado."))
 
-proc sendFile(e: var Estado, payload, target: string, wanted: StillWanted, done: SendDone): ResEnvio =
+proc sendFile(e: var Estado, payload, target, messageId: string, wanted: StillWanted, done: SendDone): ResEnvio =
   ## Envio pela DLL: o arquivo é cifrado e enviado aos pedaços a partir do disco (até 2 GB), com progresso
   ## na linha da mensagem. Foto acima de 16 MB e vídeo/áudio acima de 100 MB vão como documento.
   ## reUploading: the upload started, and done is called after the message is sent or fails.
@@ -204,7 +207,7 @@ proc sendFile(e: var Estado, payload, target: string, wanted: StillWanted, done:
   var tam = 0'i64
   try: tam = getFileSize(arq)
   except Exception:
-    enviarEvento(EV_ERRO, t("Erro ao ler o arquivo ", "Error reading the file ", "Error al leer el archivo ") & nome & ".")
+    e.sendError = t("Erro ao ler o arquivo ", "Error reading the file ", "Error al leer el archivo ") & nome & "."
     return reFalhou
   if tam <= 0 or tam > MAX_DOCUMENT_BYTES:
     enviarEvento(EV_ERRO, nome & (if tam <= 0: t(" está vazio.", " is empty.", " está vacío.")
@@ -227,7 +230,7 @@ proc sendFile(e: var Estado, payload, target: string, wanted: StillWanted, done:
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedFile(e, r.upload, r.error, chatNorm, arq, cat, mime, legenda, tipo, tam)
+      try: sent = sendUploadedFile(e, r.upload, r.error, messageId, chatNorm, arq, cat, mime, legenda, tipo, tam)
       except Exception: registrarExcecao("File: failure to send after the upload")
       done(e, sent))     # always: without it the next files would wait forever
   reUploading
@@ -261,21 +264,21 @@ proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   finally:
     liberarPcmOpus(pcm.dados)
 
-proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, chatNorm, arq, onda: string, segundos: int): ResEnvio =
+proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, onda: string, segundos: int): ResEnvio =
   if uploadError.len > 0:
     if erroCancelado(uploadError):
       enviarEvento(EV_ACAO_OK, t("Envio da mensagem de voz cancelado.", "Sending the voice message was canceled.", "Envío del mensaje de voz cancelado."))
       return reGiveUp
     if not goRodando or not neonizeConectado() or not temInternet(): return reUnsent
     escreverLog("VOZ: upload falhou: " & uploadError)
-    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & uploadError)
+    e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
   let msgBytes = codificarMensagemVoz(up, segundos, onda, getTime().toUnix())
-  let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
+  let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
     escreverLog("VOZ: envio falhou: " & ret.erro)
-    enviarEvento(EV_ERRO, t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ") & ret.erro)
+    e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
   # Cópia local (tocar sem baixar) e a mensagem com as chaves (baixar de novo se a cópia sumir).
   guardarCopiaEnviada(chatNorm, ret.id, arq, CATEGORY_AUDIO)
@@ -287,16 +290,16 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, chatNorm, ar
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
   registrarEnviada(e, chatNorm, mi, t("Mensagem de voz enviada.", "Voice message sent.", "Mensaje de voz enviado."))
 
-proc sendVoice(e: var Estado, chatId, arq, target: string, wanted: StillWanted, done: SendDone): ResEnvio =
+proc sendVoice(e: var Estado, chatId, arq, target, messageId: string, wanted: StillWanted, done: SendDone): ResEnvio =
   ## Like sendFile, for a recorded voice message.
   if not goRodando or not neonizeConectado(): return reUnsent
   var dados: string
   try: dados = readFile(arq)
   except Exception:
-    enviarEvento(EV_ERRO, t("Erro ao ler o áudio gravado.", "Error reading the recorded audio.", "Error al leer el audio grabado."))
+    e.sendError = t("Erro ao ler o áudio gravado.", "Error reading the recorded audio.", "Error al leer el audio grabado.")
     return reFalhou
   if not ehOggOpus(dados):
-    enviarEvento(EV_ERRO, t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus."))
+    e.sendError = t("O áudio gravado não está no formato ogg Opus.", "The recorded audio isn't in ogg Opus format.", "El audio grabado no está en formato ogg Opus.")
     return reFalhou
   var segundos = 0
   var onda = ""
@@ -308,7 +311,7 @@ proc sendVoice(e: var Estado, chatId, arq, target: string, wanted: StillWanted, 
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedVoice(e, r.upload, r.error, chatNorm, arq, wave, seconds)
+      try: sent = sendUploadedVoice(e, r.upload, r.error, messageId, chatNorm, arq, wave, seconds)
       except Exception: registrarExcecao("Voice message: failure to send after the upload")
       done(e, sent))
   reUploading
@@ -328,10 +331,10 @@ proc cmdContatosEnviar(e: var Estado, payload: string) =
     enviarEvento(EV_ERRO, t("Sem conexão. O contato não foi enviado.", "No connection. The contact wasn't sent.", "Sin conexión. El contacto no se envió."))
     return
   let msgBytes = codificarMensagemContatos(lista, $lista.len & t(" contatos", " contacts", " contactos"))
-  let ret = neonizeSendRawMessage(resolverDestinoEnvio(e, chatNorm), msgBytes)
+  let ret = sendToChat(e, chatNorm, msgBytes)
   if ret.erro.len > 0 or ret.id.len == 0:
     escreverLog("CONTATO: envio falhou: " & ret.erro)
-    enviarEvento(EV_ERRO, t("Não foi possível enviar o contato. ", "Couldn't send the contact. ", "No se pudo enviar el contacto. ") & ret.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível enviar o contato. ", "Couldn't send the contact. ", "No se pudo enviar el contacto. "))
     return
   try: registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, proto: msgBytes)])
   except Exception: discard

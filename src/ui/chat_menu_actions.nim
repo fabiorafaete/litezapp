@@ -4,9 +4,6 @@
 ## tudo o que é "saber o estado" e "fazer" fica aqui:
 ##   1) os predicados `estaXxx` / `contatoSalvo` decidem o texto de cada item (Fixar x Desafixar etc.);
 ##   2) `executarAcaoLista` e `executarAcaoConversa` executam a escolha.
-## Já funcionam: arquivar, fixar, silenciar, limpar conversa, bloquear, adicionar aos contatos (na UI, pelo
-## diálogo de new_chat.nim), sair do grupo e adicionar membros. Ainda são esqueleto (só avisam por voz):
-## as opções da lista (novo grupo, nova comunidade, marcar todas como lidas, favoritas).
 ## As ações de grupo e de dados do contato que vão ao servidor ficam em group_actions.nim.
 import winim/lean
 import std/[strutils, times, sets]
@@ -22,7 +19,10 @@ type
     totalFixadas*: int        ## quantas conversas estão fixadas agora (o limite é 3, como no WhatsApp)
     grupoFlags*: string       ## só em grupo: "0" não participa, "1" pode adicionar membros, "2" participa sem poder
     salvoAgenda*: int8 = -1   ## -1 = usar heurística de nome, 0 = não salvo na agenda, 1 = salvo
+    comunidade*: bool         ## the announcements of a community: its info is the Community screen
     trancada*: bool           ## fica só em "Conversas trancadas"
+    unread*: bool
+    inCommunity*: bool        ## a group that already belongs to a community
 
   EfeitoConv* = object        ## o que mudou, para a tela atualizar na hora (o WPP confirma logo depois)
     mudouArq*: bool
@@ -39,7 +39,7 @@ type
   AcaoConversa* = enum        ## tecla Aplicação sobre uma conversa da lista
     acNenhuma
     acDados                              ## "Dados do contato" / "Dados do grupo"
-    acBloquear, acAdicionarContato, acLimparConversa, acApagarConversa, acArquivar, acFixar, acSilenciar
+    acBloquear, acAdicionarContato, acLimparConversa, acApagarConversa, acArquivar, acFixar, acSilenciar, acMarkRead
     acAdicionarMembros, acSairGrupo      ## só em grupo
     acTranscreverSozinha                 ## marca a conversa: mensagem de voz transcrita sem pedir (aba Transcrições)
     acTrancar                            ## tranca/destranca neste computador (vai para "Conversas trancadas")
@@ -53,12 +53,12 @@ type
     amoAdicionarContato, amoPesquisar, amoSilenciar
     amoTemporarias, amoPermissoes, amoAdicionarComunidade                          ## só grupo
     amoLimparConversa, amoExportar, amoBloquear
-    amoDenunciar, amoSairGrupo                                                    ## só grupo
+    amoSairGrupo                                                                  ## só grupo
     amoTranscreverSozinha    ## mesma marcação de acTranscreverSozinha
 
   ItemDadosContato* = enum    ## linhas de "Dados do contato" (nome/número no cabeçalho), na ordem da tela
     idcFoto, idcNome, idcNumero, idcRecado
-    idcMidia, idcTemporarias, idcTrancar, idcGruposComum, idcFavoritos, idcDenunciar
+    idcMidia, idcTemporarias, idcTrancar, idcGruposComum, idcFavoritos
 
   RecadoContato* = object     ## recado ("sobre") do perfil; vazio = nada guardado ainda
     texto*, data*: string
@@ -155,15 +155,12 @@ proc dadosComando(info: ConversaInfo, valor: string): string =
 
 proc executarAcaoLista*(pai: HWND, acao: AcaoLista) =
   case acao
-  of alNovoGrupo, alNovaComunidade, alAbrirLinkWhatsApp: discard   # telas próprias, abertas pela UI
-  of alMarcarTodasLidas: falar(t("Marcar todas como lidas: ainda não disponível.",
-    "Mark all as read: not available yet.", "Marcar todas como leídas: aún no disponible."))
-  of alFavoritas: falar(t("Favoritas: ainda não disponível.", "Favorites: not available yet.",
-    "Favoritas: aún no disponible."))
+  of alNovoGrupo, alNovaComunidade, alAbrirLinkWhatsApp, alFavoritas: discard   # telas próprias, abertas pela UI
+  of alMarcarTodasLidas: enviarComando(CMD_MARK_READ, "1" & SEP_CAMPO)     # spoken when it is done
   of alNenhuma: discard
 
 proc limparTodasConversas*(noWhatsapp, apagarConversas, apagarMidias: bool) =
-  ## Quem chama já perguntou (Configurações, aba Armazenamento). Roda no thread do WPP; o resultado é falado de lá.
+  ## Quem chama já perguntou (Configurações, aba Mídia). Roda no thread do WPP; o resultado é falado de lá.
   falar(t("Aguarde, limpando todas as conversas em segundo plano.",
     "Please wait, clearing all chats in the background.",
     "Espera, vaciando todos los chats en segundo plano."))
@@ -206,6 +203,9 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
     let ate = silencioAte(duracao)       # dsNenhuma (conversa já silenciada) = 0 = ativar as notificações
     enviarComando(CMD_SILENCIAR, dadosComando(info, $ate))
     result = EfeitoConv(mudouSil: true, silAte: ate)
+  of acMarkRead:
+    enviarComando(CMD_MARK_READ, (if info.unread: "1" else: "0") & SEP_CAMPO & info.id)
+    # No effect here: the core answers with the new list, or says that there is no connection.
   of acAdicionarMembros: discard        # quem chama escolhe os contatos e usa adicionarMembros
   of acDados: discard                   # a tela (Dados do contato / do grupo) é aberta pela UI
   of acSairGrupo:
@@ -253,7 +253,7 @@ proc acoesMaisOpcoesGrupo(g: GrupoPerfilUI): seq[AcaoMaisOpcoes] =
   # Temporárias: quem pode editar os dados do grupo (admin, ou todos se o grupo não for restrito).
   if g.podeEditarDadosGrupo: result.add amoTemporarias
   if g.mostrarPermissoes: result.add [amoPermissoes, amoAdicionarComunidade]
-  result.add [amoLimparConversa, amoExportar, amoDenunciar]
+  result.add [amoLimparConversa, amoExportar]
   if g.mostrarSairGrupo: result.add amoSairGrupo
 
 proc acoesMaisOpcoes*(info: ConversaInfo, propria: bool, grupo = GrupoPerfilUI()): seq[AcaoMaisOpcoes] =
@@ -262,12 +262,13 @@ proc acoesMaisOpcoes*(info: ConversaInfo, propria: bool, grupo = GrupoPerfilUI()
   ## Robô (Meta IA) não é contato da agenda: sem "Adicionar aos contatos".
   if info.grupo:
     result = acoesMaisOpcoesGrupo(grupo)
+    let toCommunity = result.find(amoAdicionarComunidade)
+    if info.inCommunity and toCommunity >= 0: result.delete(toCommunity)
     if mostraTranscreverSozinha(info): result.insert(amoTranscreverSozinha, result.find(amoSilenciar) + 1)
     return
   let contato = not propria
   if contato and not contatoSalvo(info) and not ehRoboWhatsApp(info.id): result.add amoAdicionarContato
-  result.add amoPesquisar
-  result.add amoSilenciar
+  result.add [amoMidia, amoPesquisar, amoSilenciar]
   if mostraTranscreverSozinha(info): result.add amoTranscreverSozinha
   if contato and not ehRoboWhatsApp(info.id): result.add amoTemporarias
   result.add amoLimparConversa
@@ -275,18 +276,17 @@ proc acoesMaisOpcoes*(info: ConversaInfo, propria: bool, grupo = GrupoPerfilUI()
   if contato: result.add amoBloquear
 
 proc itensDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato] =
-  ## Contato: todas as linhas. Conversa consigo mesmo: sem grupos em comum e sem denunciar.
+  ## Contato: todas as linhas. Conversa consigo mesmo: sem grupos em comum.
   ## Robô (Meta IA): sem grupos em comum (não participa de grupos).
   ## (Grupo tem tela própria: group_rules.nim / group_details.nim.)
   result = @[idcFoto, idcNome, idcNumero, idcRecado, idcMidia, idcTemporarias, idcTrancar]
   if not propria and not ehRoboWhatsApp(info.id): result.add idcGruposComum
   result.add idcFavoritos
-  if not propria: result.add idcDenunciar
 
 const
   DADOS_INFORMACAO* = {idcNome, idcNumero, idcRecado}   ## só para ler; o resto são ações (botões)
-  DADOS_SEM_IMPLEMENTACAO* = {idcMidia, idcFavoritos, idcDenunciar}
-    ## Ficam fora da tela até existirem de verdade. Ao implementar, tirar daqui e de executarDadosContatoPendente.
+  DADOS_SEM_IMPLEMENTACAO* = {idcFavoritos}
+    ## Ficam fora da tela até existirem de verdade.
 
 proc itensNaTelaDadosContato*(info: ConversaInfo, propria: bool): seq[ItemDadosContato] =
   ## O que a janela mostra: os itens do contato, menos os que ainda não fazem nada.
@@ -302,30 +302,6 @@ proc contatoFavorito*(jid: string): bool =
   ## Favoritos (lista de contatos favoritos do WhatsApp) ainda não existe no projeto: sempre "não".
   discard jid
   false
-
-proc avisarIndisponivel*(nome: string) =
-  ## Placeholder único para as opções que só existem na tela por enquanto.
-  falar(nome & t(": ainda não disponível.", ": not available yet.", ": aún no disponible."))
-
-proc executarMaisOpcoesPendente*(acao: AcaoMaisOpcoes) =
-  ## Itens do "Mais opções" sem implementação ainda (a DLL não exporta). Ao implementar, trocar o aviso.
-  case acao
-  of amoMidia: avisarIndisponivel(t("Mídia do grupo", "Group media", "Medios del grupo"))
-  of amoAdicionarComunidade: avisarIndisponivel(t("Adicionar grupo a uma comunidade",
-    "Add group to a community", "Añadir grupo a una comunidad"))
-  else: discard
-
-proc executarDadosContatoPendente*(item: ItemDadosContato, info: ConversaInfo) =
-  ## Itens de "Dados do contato" sem implementação ainda. Ao implementar, trocar o aviso pela rotina real.
-  case item
-  of idcMidia: avisarIndisponivel(t("Mídia, links e docs", "Media, links and docs", "Medios, enlaces y docs"))
-  of idcTrancar: discard executarAcaoConversa(0.HWND, acTrancar, info, dsNenhuma, false)
-  of idcFavoritos:
-    avisarIndisponivel(if contatoFavorito(info.id):
-      t("Remover dos Favoritos", "Remove from Favorites", "Quitar de Favoritos")
-    else: t("Adicionar aos Favoritos", "Add to Favorites", "Añadir a Favoritos"))
-  of idcDenunciar: avisarIndisponivel(t("Denunciar ", "Report ", "Denunciar ") & nomeDaConversa(info))
-  of idcFoto, idcTemporarias, idcGruposComum, idcNome, idcNumero, idcRecado: discard
 
 proc adicionarMembros*(info: ConversaInfo, numeros: seq[string]) =
   ## Contatos já escolhidos pelo usuário (números sem @c.us). O servidor confere a permissão no grupo.

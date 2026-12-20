@@ -5,7 +5,7 @@ import std/[tables, sets]
 import winutil, wppapi, audio, message_tools, attachments, group_rules, status_data, status_player, chat_list, calls_tab,
   locked_chats, saved_contacts, i18n
 import chat_controls, chat_layout, chat_list_state, chat_tab_info, chat_tabs, chat_windows, group_state,
-  link_video_rows, media_state, mention_state, message_rows, open_chat_state, message_typing, voice_playback,
+  link_video_rows, media_state, mention_state, message_rows, open_chat_state, message_typing, saved_drafts, voice_playback,
   voice_recording
 
 proc clearChatState*() =
@@ -28,7 +28,7 @@ proc clearChatState*() =
   groupMetaCache.clear()
   activeMentions.setLen(0)
   draftMentionsBeforeEdit.setLen(0)
-  draftMentions.clear()
+  forgetDrafts()
   knownNames.clear()
   savedNames.clear()
   lidPhones.clear()
@@ -72,4 +72,5 @@ proc clearChatState*() =
   listaAdicionar(hwndChatList, t("Carregando...", "Loading...", "Cargando..."))
   showListNotice(t("Carregando...", "Loading...", "Cargando..."))
   fixadasChat.setLen(0)
+  favoritas.clear()
   refreshPinnedUi()

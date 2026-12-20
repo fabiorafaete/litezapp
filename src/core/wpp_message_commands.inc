@@ -24,7 +24,7 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
     let m = porId.getOrDefault(id, MsgInfo())
     if it[0] == '1':
       let sender = if m.id.len == 0 or m.euMesmo: ""
-                   else: e.msgRemetentes.getOrDefault(id, "")
+                   else: senderOf(e, id)
       let req = neonizeRevokeMessage(chatNorm, sender, id)
       if req.erro.len > 0:
         inc falhas
@@ -34,8 +34,8 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
         paraTodos.add id
     else:
       let ts = if m.t > 0: m.t else: getTime().toUnix()
-      let part = if ehGrupo(chatNorm) and not m.euMesmo: e.msgRemetentes.getOrDefault(id, "") else: ""
-      let patch = codificarPatchDeleteMessageForMe(chatNorm, id, m.euMesmo, part, ts, true, agoraMs)
+      let part = if ehGrupo(chatNorm) and not m.euMesmo: senderOf(e, id) else: ""
+      let patch = codificarPatchDeleteMessageForMe(jidsAppStateConversa(e, chatNorm).patch, id, m.euMesmo, part, ts, true, agoraMs)
       let err = neonizeSendAppState(patch)
       if err.len > 0:
         inc falhas
@@ -48,6 +48,7 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
     apagadasParaMim.add id
     try: apagarMensagemPorId(chatNorm, id)
     except Exception: discard
+    e.starredChanged = true
   var novo: seq[MsgInfo]
   for m in emCache:
     if m.id in soMim: continue
@@ -66,7 +67,7 @@ proc cmdApagarMensagem(e: var Estado, payload: string) =
       let ultAutor = if (not ult.euMesmo) and ehGrupo(chatNorm): ult.remetente else: ""
       e.ultimasHist[chatNorm] = (limpar(limparMencoesNoTexto(ult.texto, nomesJidsGlobal, e.meusIds)),
                                  ult.euMesmo, ult.ack, ult.t, ultAutor,
-                                 (if ult.euMesmo: "" else: e.msgRemetentes.getOrDefault(ult.id, "")), ult.duracao)
+                                 (if ult.euMesmo: "" else: senderOf(e, ult.id)), ult.duracao)
     else:
       e.ultimasHist.del(chatNorm)
     atualizarChats(e)
@@ -100,40 +101,25 @@ proc cmdReagir(e: var Estado, payload: string) =
       minhaAtual = minhaReacaoNaMsg(m.reacoes)
       break
   let sender = if euMesmo: ""
-               elif ehGrupo(chatNorm): e.msgRemetentes.getOrDefault(msgId, "")
+               elif ehGrupo(chatNorm): senderOf(e, msgId)
                else: chatNorm
   # Mesmo emoji de novo = tirar a reação (como na tela); o WhatsApp remove com reação vazia.
   let emojiEnvio = if emoji.len > 0 and emoji == minhaAtual: "" else: emoji
-  var reacaoAnterior = ""
-  if chatId == chatEmMemoria:
-    for m in msgsEmMemoria.mitems:
-      if m.id == msgId:
-        reacaoAnterior = m.reacoes
-        m.reacoes = alternarReacaoMsg(m.reacoes, emoji).nova
-        try: atualizarReacaoMsgBanco(chatId, msgId, m.reacoes)
-        except Exception: discard
-        if e.chatId == chatId:
-          enviarEvento(EV_REACAO_MSG, chatId & SEP_CAMPO & msgId & SEP_CAMPO & m.reacoes)
-        break
+  proc show(e: var Estado, mine: string) =
+    try: setReaction(e, chatId, msgId, Reaction(emoji: mine))
+    except Exception: registrarExcecao("Could not save my reaction")
+  show(e, emojiEnvio)
   let ret = if not euMesmo and sender.len == 0:
               PbSendMessageRet(erro: "autor da mensagem desconhecido")   # i18n-ok: internal error, only goes to the log
             else: neonizeReactMessage(chatNorm, sender, msgId, emojiEnvio)
   if ret.erro.len > 0:
     escreverLog("REAGIR (" & msgId & "): " & ret.erro)
-    if chatId == chatEmMemoria:
-      for m in msgsEmMemoria.mitems:
-        if m.id == msgId:
-          m.reacoes = reacaoAnterior
-          try: atualizarReacaoMsgBanco(chatId, msgId, reacaoAnterior)
-          except Exception: discard
-          if e.chatId == chatId:
-            enviarEvento(EV_REACAO_MSG, chatId & SEP_CAMPO & msgId & SEP_CAMPO & reacaoAnterior)
-          break
+    show(e, minhaAtual)
     enviarEvento(EV_ERRO, t("Falha ao reagir.", "Failed to react.", "Error al reaccionar."))
   else:
     e.ultimoMsgs = 0
 
-proc cmdResponder(e: var Estado, payload: string): ResEnvio =
+proc cmdResponder(e: var Estado, payload: string, messageId = ""): ResEnvio =
   let f = payload.split(SEP_CAMPO)
   if f.len < 4 or f[3].len == 0: return reFalhou
   let chatId = f[0]
@@ -144,4 +130,4 @@ proc cmdResponder(e: var Estado, payload: string): ResEnvio =
   let origem = if f.len >= 6: f[5] else: ""
   enviarMensagemNeonize(e, chatId, grupo, msg, quotedId, mencoes,
                           t("Falha ao responder.", "Failed to reply.", "Error al responder."),
-                          t("Resposta enviada.", "Reply sent.", "Respuesta enviada."), origem)
+                          t("Resposta enviada.", "Reply sent.", "Respuesta enviada."), origem, messageId)

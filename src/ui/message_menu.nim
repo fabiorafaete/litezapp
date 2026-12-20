@@ -6,7 +6,18 @@ import accessibility, message_tools, message_popup, poll_dialog, i18n
 import chat_layout, chat_list_open, chat_windows, contact_info, group_state, message_actions, message_rows,
   open_chat_state, pinned_messages, voice_transcripts
 from link_rules import definirConfirmarAbertura
-from app_data import minhaReacaoNaMsg
+from app_data import minhaReacaoNaMsg, formatarReacoesMsg
+from db_reactions import Reaction
+from wppapi import reactionsLocal
+
+proc reactionLines(m: MsgUi): seq[string] =
+  ## Who reacted: "👍 Ana". What was only counted, before the names were saved, has no name.
+  if m.reacoes.len == 0: return
+  result.add t("Reações:", "Reactions:", "Reacciones:")
+  for r in reactionsLocal(m.id):
+    result.add r.emoji & " " & (if r.author.len == 0: t("Você", "You", "Tú")
+                                elif r.name.len > 0: r.name else: t("sem nome guardado", "name not saved", "sin nombre guardado"))
+  if result.len == 1: result.add formatarReacoesMsg(m.reacoes)
 
 proc openMessageMenu*() =
   ## Tecla Aplicação: opções iguais ao WhatsApp (regras em message_popup.acoesDisponiveis).
@@ -18,7 +29,7 @@ proc openMessageMenu*() =
   let acao = escolherAcaoMsg(hwndChatParent, alvos, grupo, emoji,
                              contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]))
   case acao
-  of amDados: mostrarDadosMsg(hwndChatParent, alvos[0], grupo, myContacts, openChatNames)
+  of amDados: mostrarDadosMsg(hwndChatParent, alvos[0], grupo, myContacts, openChatNames, reactionLines(alvos[0]))
   of amResponder: startReply(alvos[0])
   of amResponderPrivado: replyPrivately(alvos[0])
   of amIrRespondida:
@@ -61,9 +72,8 @@ proc openMessageMenu*() =
   of amAbrirEnquete: abrirEnquete(alvos[0].id, openChatId)
   of amTranscrever: transcribeSelectedMessage()
   of amSalvar: salvarMidia(alvos[0])
-  of amDenunciar: discard denunciarMsg(hwndChatParent, openChatId, alvos[0])
   of amApagar: deleteTargets()
   of amTentarNovamente: retryFailedMessage(alvos[0])
   of amNenhuma: discard
-  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amDenunciar, amNenhuma}:
+  if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amLerTexto, amReagir, amFixar, amFavoritar, amVisualizar, amTranscrever, amSalvar, amNenhuma}:
     discard SetFocus(hwndMessageList)

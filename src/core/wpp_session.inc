@@ -3,8 +3,10 @@
 
 proc cmdIniciar(e: var Estado) =
   restaurarChatsSalvos(e)
+  sendStarred(e)
   if e.listaSalva.len > 0:
     enviarEvento(EV_CHATS_CACHE, e.listaSalva)
+  restoreOutgoing(e)
   if not temSessaoSalva(e.cfg):
     e.modo = mOciosa
     enviarEvento(EV_PRONTO)
@@ -131,7 +133,9 @@ proc cmdFone(e: var Estado, fone: string) =
         enviarEvento(EV_ERRO, t("Conexão interrompida antes do pareamento.", "The connection was interrupted before pairing.", "La conexión se interrumpió antes de la vinculación."))
         enviarEvento(EV_PRONTO)
         return
-      else: discard
+      of nekLogin:
+        handleLoginResult(e, ev.payload)
+        if e.modo == mOciosa: return
     if prontoParaPair: break
     sleep(80)
 

@@ -49,30 +49,14 @@ proc cmdSairGrupo(e: var Estado, payload: string) =
     escreverLog("SAIR_GRUPO (" & id & "): " & err)
     enviarEvento(EV_ERRO, t("Não foi possível sair do grupo.", "Couldn't leave the group.", "No se pudo salir del grupo."))
     return
-  e.srvGrupo[id] = "0"
-  e.grupoSouAdmin[id] = false
-  # A lista de conversas recalcula "participa" a partir dos participantes guardados (sem mim = "0"):
-  # tira o próprio usuário em vez de apagar o grupo, senão ele voltaria a aparecer como ativo.
-  if e.gruposMeta.hasKey(id):
-    var restantes: seq[PbGroupParticipant]
-    for p in e.gruposMeta[id].participants:
-      let meu = ehMeuContato(e, normalizarJid(jidParaString(p.jid))) or
-                ehMeuContato(e, normalizarJid(jidParaString(p.lid))) or
-                ehMeuContato(e, normalizarJid(jidParaString(p.phoneNumber)))
-      if not meu: restantes.add p
-    e.gruposMeta[id].participants = restantes
-    myMembership.del id
-  if e.grupoParticipantes.hasKey(id):
-    var restantes: seq[ParticipanteGrupo]
-    for p in e.grupoParticipantes[id]:
-      if not jidEhMeu(p.jid, e.meusIds): restantes.add p
-    e.grupoParticipantes[id] = restantes
+  markGroupLeft(e, id)
   reenviarListaChats(e)
   enviarEvento(EV_ACAO_OK, t("Você saiu do grupo.", "You left the group.", "Saliste del grupo."))
 
 proc aplicarMudancaMembros(e: var Estado, gid, acao: string, jids: seq[string], okTexto, verbo: string) =
   ## UpdateGroupParticipants e o resumo falado (quem não mudou e por quê). Depois relê o grupo.
-  let r = neonizeMembrosDoGrupo(gid, jids, acao)
+  let r = if acao in ["approve", "reject"]: neonizeAnswerJoinRequests(gid, jids, acao)
+          else: neonizeMembrosDoGrupo(gid, jids, acao)
   if r.erro.len > 0 and r.falhas.len == 0:
     escreverLog("GRUPO_MEMBROS " & acao & " (" & gid & "): " & r.erro)
     enviarEvento(EV_ERRO, t("Não foi possível ", "Couldn't ", "No se pudo ") & verbo &
@@ -87,6 +71,33 @@ proc aplicarMudancaMembros(e: var Estado, gid, acao: string, jids: seq[string], 
     partes.add (if quem.len > 0: quem else: t("Um contato", "A contact", "Un contacto")) & ": " & textoFalhaMembro(f.codigo) & "."
   enviarEvento(if ok > 0: EV_ACAO_OK else: EV_ERRO, partes.join(" "))
   recarregarGrupo(e, gid)
+
+proc cmdJoinRequests(e: var Estado, payload: string) =
+  let group = normalizarJid(payload)
+  let (people, error) = if e.modo == mConectado: neonizeJoinRequests(group)
+                        else: (newSeq[PbJoinRequest](), "offline")
+  var rows: seq[string]
+  for p in people:
+    let jid = jidParaString(p.jid)
+    var name = nomeParaMostrar(resolverNomeContatoMsg(e, jid, ""))
+    if name.len == 0: name = formatarFone(parteUsuario(jid))
+    rows.add [jid, limpar(name), $p.time].join($SEP_CAMPO)
+  if error.len > 0: escreverLog("JOIN REQUESTS (" & group & "): " & error)
+  let told = if error.len == 0: "" else: t("Não foi possível ver os pedidos para entrar.", "Couldn't get the join requests.",
+                                           "No se pudieron ver las solicitudes de ingreso.")
+  enviarEvento(EV_JOIN_REQUESTS, group & SEP_GRUPO & told & SEP_GRUPO & rows.join($SEP_REG))
+
+proc cmdAnswerJoinRequests(e: var Estado, payload: string) =
+  let f = campos(payload, 3)
+  if f.len < 3 or f[1] notin ["approve", "reject"]: return
+  let approve = f[1] == "approve"
+  let verb = if approve: t("aprovar o pedido", "approve the request", "aprobar la solicitud")
+             else: t("recusar o pedido", "reject the request", "rechazar la solicitud")
+  let group = normalizarJid(f[0])
+  if not grupoConectado(e, group, verb): return
+  aplicarMudancaMembros(e, group, f[1], f[2].split(','),
+                        (if approve: t("Entrada aprovada", "Join request approved", "Ingreso aprobado")
+                         else: t("Pedido recusado", "Join request rejected", "Solicitud rechazada")), verb)
 
 proc cmdAdicionarMembros(e: var Estado, payload: string) =
   ## chatId do grupo, números dos contatos separados por vírgula.
@@ -187,7 +198,8 @@ proc cmdGrupoConfig(e: var Estado, payload: string) =
       case cfg
       of cgSoAdminsEnviam: e.gruposMeta[gid].isAnnounce = ligar
       of cgSoAdminsEditam: e.gruposMeta[gid].isLocked = ligar
-      else: discard
+      of cgSoAdminsAdicionam: e.gruposMeta[gid].onlyAdminsAdd = ligar
+      of cgAprovarNovos: e.gruposMeta[gid].joinNeedsApproval = ligar
   if feitas == 0 and falhas == 0: return
   if falhas == 0: enviarEvento(EV_ACAO_OK, t("Permissões do grupo salvas.", "Group permissions saved.", "Permisos del grupo guardados."))
   elif feitas == 0:

@@ -81,11 +81,6 @@ proc aoLinkGrupo*(pai: HWND, payload: string) =
   else:
     falar(t("Link de convite: ", "Invite link: ", "Enlace de invitación: ") & f[1])
 
-proc denunciarGrupo*(grupoId: string) =
-  ## A DLL não exporta denúncia (NEONIZE_API_MAP, seção 7): avisa sem fingir sucesso.
-  discard grupoId
-  falar(t("Denunciar grupo: ainda não disponível.", "Report group: not available yet.", "Denunciar grupo: aún no disponible."))
-
 proc salvarEtiquetaMembro*(grupoId, etiqueta: string) =
   ## Etiqueta de membro: o whatsmeow ainda não tem a chamada.
   discard grupoId

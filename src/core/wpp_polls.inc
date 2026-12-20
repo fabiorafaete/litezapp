@@ -199,13 +199,13 @@ proc cmdEnqueteCriar(e: var Estado, payload: string) =
   let montada = neonizeMontarEnquete(pergunta, opcoes, f[2] != "1")
   if montada.erro.len > 0 or montada.msgBytes.len == 0:
     escreverLog("ENQUETE: não montou a enquete: " & montada.erro)
-    enviarEvento(EV_ERRO, t("Não foi possível criar a enquete. ", "Couldn't create the poll. ", "No se pudo crear la encuesta. ") & montada.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível criar a enquete. ", "Couldn't create the poll. ", "No se pudo crear la encuesta. "))
     return
   let destino = resolverDestinoEnvio(e, chatNorm)
-  let ret = neonizeSendRawMessage(destino, montada.msgBytes)
+  let ret = sendToChat(e, chatNorm, montada.msgBytes)
   if ret.erro.len > 0 or ret.id.len == 0:
     escreverLog("ENQUETE: enquete não enviada: " & ret.erro)
-    enviarEvento(EV_ERRO, t("Não foi possível enviar a enquete. ", "Couldn't send the poll. ", "No se pudo enviar la encuesta. ") & ret.erro)
+    enviarEvento(EV_ERRO, t("Não foi possível enviar a enquete. ", "Couldn't send the poll. ", "No se pudo enviar la encuesta. "))
     return
   let pm = decodificarE2EMessage(montada.msgBytes)
   registrarEnqueteRecebida(chatNorm, ret.id, pm,

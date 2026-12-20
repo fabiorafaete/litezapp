@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import accessibility, wppapi, group_rules, group_actions, new_group, community_rules, community_screen, question_dialog,
+import accessibility, wppapi, contact_details, group_rules, group_actions, new_group, community_rules, community_screen, question_dialog,
   chat_list, saved_contacts, i18n
 import chat_contact, chat_list_state, chat_list_view, chat_opening, chat_windows, contact_info, group_state, open_chat_state
 
@@ -28,15 +28,31 @@ proc startNewCommunity*() =
   let r = fluxoNovaComunidade(hwndChatParent, groupsForCommunity())
   if r.ok: criarComunidade(r.nome, r.descricao, r.grupos)
 
+proc addGroupToCommunity*(groupId: string) =
+  ## More options of a group: choose one of the communities where the person is an admin.
+  var found: seq[Chat]
+  var names: seq[string]
+  for c in chats:
+    if c.communityKind == COMMUNITY_ANNOUNCEMENTS and c.communityId.len > 0 and c.groupFlags == "1":
+      found.add c
+      names.add(if c.communityName.len > 0: c.communityName else: c.name)
+  if found.len == 0:
+    falar(t("Você não é admin de nenhuma comunidade.", "You are not an admin of any community.", "No eres admin de ninguna comunidad."))
+    return
+  mostrarListaAcionavel(hwndChatParent, t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad"), names,
+    proc (dlg: HWND, i: int): tuple[fechar: bool, novoTexto: string] =
+      falar(t("Adicionando o grupo.", "Adding the group.", "Añadiendo el grupo."))
+      enviarComando(CMD_VINCULAR_GRUPOS, found[i].communityId & SEP_CAMPO & found[i].id & SEP_CAMPO & groupId)
+      (true, ""))
+
 proc withLastMessages(c: ComunidadeUI): ComunidadeUI =
   ## The groups the person is in get the row of the chat list, with the last message.
   result = c
   for g in result.grupos.mitems:
     if g.estado == egcParticipa: g.linha = communityGroupRow(g.id, g.nome)
 
-proc openCommunityScreen*(idx: int) =
-  ## Enter numa comunidade da guia Comunidades: a tela com avisos, grupos (participo / para participar) e
-  ## opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
+proc openCommunityScreen(idx: int, returnTo: HWND) =
+  ## "Community info": a tela com avisos, grupos (participo / para participar), membros e opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
   if idx < 0 or idx >= chats.len or chats[idx].communityId.len == 0: return
   let avisos = chats[idx].id
   let com = chats[idx].communityId
@@ -108,11 +124,13 @@ proc openCommunityScreen*(idx: int) =
       c = novo
       (true, novo, members()))
   if later != nil: later()
-  elif abrir.id.len > 0:
+  elif abrir.id.len > 0 and abrir.id != openChatId:
     openChat(abrir.id, abrir.nome)
     falar(abrir.nome & ".")
-  else:
-    discard SetFocus(hwndChatList)
+  elif abrir.id.len > 0: discard SetFocus(hwndMessageList)   # its announcements, already open
+  else: discard SetFocus(focusToReturnTo(returnTo, hwndBtnInfo))
+
+openCommunityInfo = openCommunityScreen
 
 proc onGroupCreated*(payload: string) =
   ## EV_GRUPO_CRIADO: id SEP_CAMPO nome SEP_CAMPO comunidade(1/0). Grupo: abre a conversa nova (como no
@@ -137,8 +155,10 @@ proc openCommunityGroup*() =
   let i = m
   if i >= communityGroupIds.len: return
   if communityJoined[i]:
-    openChat(communityGroupIds[i], communityGroupNames[i])
-    falar(t("Grupo ", "Group ", "Grupo ") & communityGroupNames[i] & ".")
+    let id = communityGroupIds[i]         # copies: opening the chat empties these lists
+    let name = communityGroupNames[i]
+    openChat(id, name)
+    falar(t("Grupo ", "Group ", "Grupo ") & name & ".")
   elif i < communityRequested.len and communityRequested[i]:
     falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin apruebe."))
   else:

@@ -27,7 +27,7 @@ proc aplicarEdicaoLocal(e: var Estado, chatCanon, alvoId, texto: string) =
   for m in emCache:
     var mm = m
     if mm.id == alvoId:
-      mm.texto = texto
+      mm.texto = editedText(mm.tipo, mm.texto, texto)
       alterou = true
     novo.add mm
   if alterou:
@@ -89,38 +89,33 @@ proc applyDeletedForAll(e: var Estado, chatCanon, targetId: string) =
       noteLastMessage(e, chatCanon, novo[^1])
     if e.modo == mConectado: marcarChatsDirty(e)
 
-proc applyReaction(e: var Estado, chatCanon: string, nm: PbNeonizeMessage) =
-  let emCache = carregarCacheChat(chatCanon)
-  var novo: seq[MsgInfo]
-  var novaReac = ""
-  var alterou = false
-  for m in emCache:
-    var mm = m
-    if mm.id == nm.msg.targetId:
-      var lista = parsearReacoesMsg(mm.reacoes)
-      if nm.info.source.isFromMe:
-        novaReac = alternarReacaoMsg(mm.reacoes, nm.msg.text).nova
-      else:
-        let emj = nm.msg.text.strip()
-        if emj.len > 0:
-          var achou = false
-          for r in lista.mitems:
-            if r.emoji == emj:
-              inc r.count
-              achou = true
-              break
-          if not achou:
-            lista.add ReacaoMsg(emoji: emj, count: 1, porMim: false)
-        novaReac = serializarReacoesMsg(lista)
-      mm.reacoes = novaReac
-      alterou = true
-    novo.add mm
-  if alterou:
-    try: atualizarReacaoMsgBanco(chatCanon, nm.msg.targetId, novaReac)
-    except Exception: discard
-    if chatCanon == chatEmMemoria: msgsEmMemoria = novo
-    if chatCanon == e.chatId:
-      enviarEvento(EV_REACAO_MSG, chatCanon & SEP_CAMPO & nm.msg.targetId & SEP_CAMPO & novaReac)
+proc setReaction(e: var Estado, chatCanon, msgId: string, one: Reaction) =
+  ## Saves the reaction of one person (empty emoji = took it back) and shows it.
+  var before = ""
+  var found = false
+  if chatCanon == chatEmMemoria:
+    for m in msgsEmMemoria:
+      if m.id == msgId: (before, found) = (m.reacoes, true)
+  if not found:
+    for stored in messagesWhere("id = ?", msgId, 1): (before, found) = (stored.msg.reacoes, true)
+  if not found: return
+  let summary = react(msgId, before, one)
+  if summary == before: return
+  atualizarReacaoMsgBanco(chatCanon, msgId, summary)
+  if chatCanon == chatEmMemoria:
+    for m in msgsEmMemoria.mitems:
+      if m.id == msgId: m.reacoes = summary
+  if chatCanon == e.chatId:
+    enviarEvento(EV_REACAO_MSG, chatCanon & SEP_CAMPO & msgId & SEP_CAMPO & summary)
+
+proc applyReaction(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeMessage) =
+  let mine = nm.info.source.isFromMe
+  try:
+    setReaction(e, chatCanon, nm.msg.targetId, Reaction(
+      author: (if mine: "" else: senderCanon),
+      name: (if mine: "" else: resolverNomeContatoMsg(e, senderCanon, nm.info.pushname)),
+      emoji: nm.msg.text.strip()))
+  except Exception: registrarExcecao("Could not save a reaction")
 
 proc noteDisappearingTimer(e: var Estado, chatCanon: string, nm: PbNeonizeMessage) =
   let tsMsg = if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix()
@@ -161,7 +156,7 @@ proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeM
   if chatCanon == e.chatId:
     e.emitirMsgsPendente = false
     sendChangeToWindow(chatCanon, change, consolidadas)
-    if not mi.euMesmo and e.modo == mConectado:
+    if not mi.euMesmo and e.modo == mConectado and not isPlaceholder(mi.tipo):   # nobody read it yet
       enviarReciboLeituraChat(e, chatCanon, @[mi.id], played = false)
   if e.modo == mConectado and chatCanon notin histAutoPedido and
      (if rapido: contarMsgsChat(chatCanon) <= 5 else: emCache.len < 5) and
@@ -169,7 +164,7 @@ proc storeIncoming(e: var Estado, chatCanon, senderCanon: string, nm: PbNeonizeM
     histAutoPedido.incl chatCanon
     discard solicitarHistoricoChat(e, chatCanon, mi.id, mi.euMesmo, mi.t, 100)
 
-proc updateChatEntry(e: var Estado, chatCanon, senderCanon: string, mi: MsgInfo) =
+proc updateChatEntry(e: var Estado, chatCanon, senderCanon: string, mi: MsgInfo, countUnread = true) =
   var conv = if e.chatsHist.hasKey(chatCanon): e.chatsHist[chatCanon] else: PbConversation(id: chatCanon)
   if uint64(mi.t) >= conv.lastMsgTimestamp:
     conv.lastMsgTimestamp = uint64(mi.t)
@@ -177,7 +172,7 @@ proc updateChatEntry(e: var Estado, chatCanon, senderCanon: string, mi: MsgInfo)
   if mi.euMesmo:
     conv.unreadCount = 0'u32
     conv.markedAsUnread = false
-  elif chatCanon != e.chatId:
+  elif countUnread and chatCanon != e.chatId:
     inc conv.unreadCount
   e.chatsHist[chatCanon] = conv
   noteLastMessage(e, chatCanon, mi, (if mi.euMesmo: "" else: senderCanon))
@@ -205,6 +200,45 @@ proc notifyIncoming(e: var Estado, chatCanon, pushname: string, mi: MsgInfo, acu
   if chatCanon != e.chatId:
     e.chatsNotifSuprimidas[chatCanon] = int(conv.unreadCount)
 
+type Arrival = enum arNew, arReplacesPlaceholder, arRepeated
+
+proc arrivalOf(msgId: string): Arrival =
+  ## The sender and the phone may both send again a message that could not be opened: two copies with the same id.
+  try:
+    for stored in messagesWhere("id = ?", msgId, 1):
+      return if isPlaceholder(stored.msg.tipo): arReplacesPlaceholder else: arRepeated
+  except Exception: registrarExcecao("Could not look for a message")
+
+proc senderOfMessage(e: Estado, src: PbMessageSource): tuple[raw, canon: string] =
+  result.raw = normalizarJid(jidParaString(src.sender))
+  result.canon = knownChatId(e, result.raw)
+
+proc handleUndecryptable(e: var Estado, payload: string) =
+  ## A message that arrived and could not be opened. It keeps its place in the chat: the sender or the phone usually
+  ## sends it again, and the real one replaces this one, because the id is the same.
+  let (info, hidden, viewOnce) = decodeUndecryptable(payload)
+  let msgId = info.id.strip()
+  if hidden or msgId.len == 0: return
+  registrarAltJid(e, info.source.sender, info.source.senderAlt)
+  registrarAltJid(e, info.source.chat, info.source.recipientAlt)
+  let chatCanon = chatOfMessage(e, info.source)
+  if chatCanon.len == 0 or chatCanon.endsWith("@broadcast") or chatCanon.endsWith("@newsletter"): return
+  try:
+    if msgIdExiste(msgId): return
+  except Exception: return
+  let acumulada = anotarAcumulada(e, info.timestamp)
+  let sender = senderOfMessage(e, info.source).canon
+  let nm = PbNeonizeMessage(info: info, msg: PbE2EMessage(kind: (if viewOnce: "view_once" else: "unavailable")))
+  let mi = pbMsgParaMsgInfo(e, chatCanon, msgId, sender, info.source.isFromMe,
+                            (if info.timestamp > 0: info.timestamp else: getTime().toUnix()),
+                            (if info.source.isFromMe: ACK_ENVIADA else: -1), info.pushname, nm.msg)
+  storeIncoming(e, chatCanon, sender, nm, mi)
+  updateChatEntry(e, chatCanon, sender, mi)
+  if viewOnce: notifyIncoming(e, chatCanon, info.pushname, mi, acumulada)   # this one never arrives later
+  elif chatCanon != e.chatId:     # silent: the real one announces itself when it arrives
+    e.chatsNotifSuprimidas[chatCanon] = int(e.chatsHist[chatCanon].unreadCount)
+  if e.modo == mConectado: marcarChatsDirty(e)
+
 proc tratarMensagemNeonize(e: var Estado, payload: string) =
   let nm = decodificarNeonizeMessage(payload)
   let src = nm.info.source
@@ -227,10 +261,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
   if chatCanon.len == 0 or chatCanon.endsWith("@broadcast") or chatCanon.endsWith("@newsletter"):
     return
 
-  let rawSenderCanon = normalizarJid(jidParaString(src.sender))
-  let senderCanon = if rawSenderCanon.endsWith("@lid") and e.lidFone.hasKey(rawSenderCanon):
-                      normalizarJid(e.lidFone[rawSenderCanon])
-                    else: rawSenderCanon
+  let (rawSenderCanon, senderCanon) = senderOfMessage(e, src)
   learnSenderNames(e, nm, chatCanon, rawSenderCanon, senderCanon)
 
   if nm.msg.kind == "agendada":            # só aparece na hora marcada, quando a chave chega
@@ -259,7 +290,7 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
 
   # Reação recebida ao vivo
   if nm.msg.kind == "reaction" and nm.msg.targetId.len > 0:
-    applyReaction(e, chatCanon, nm)
+    applyReaction(e, chatCanon, senderCanon, nm)
     return
 
   if nm.msg.kind == "poll_vote":
@@ -285,12 +316,18 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
         aplicarEdicaoLocal(e, chatCanon, ult.id, mi.texto)
         return
 
+  let arrival = if src.isFromMe: arNew else: arrivalOf(msgId)
+  # The placeholder was already counted as unread, unless the chat was opened since then.
+  let countUnread = case arrival
+    of arNew: true
+    of arReplacesPlaceholder: not e.chatsHist.hasKey(chatCanon) or e.chatsHist[chatCanon].unreadCount == 0'u32
+    of arRepeated: false
   storeIncoming(e, chatCanon, senderCanon, nm, mi)
-  updateChatEntry(e, chatCanon, senderCanon, mi)
-  notifyIncoming(e, chatCanon, nm.info.pushname, mi, acumulada)
+  updateChatEntry(e, chatCanon, senderCanon, mi, countUnread)
+  if arrival != arRepeated: notifyIncoming(e, chatCanon, nm.info.pushname, mi, acumulada)
   # Transcrição automática (Configurações, aba Transcrições): a tela decide se transcreve. Só a que chegou agora;
   # as acumuladas enquanto o app estava fechado não, para não encher a fila de transcrição de uma vez.
-  if not mi.euMesmo and not acumulada and mi.tipo == "ptt" and mi.id.len > 0 and not mi.id.startsWith("sint:"):
+  if arrival != arRepeated and not mi.euMesmo and not acumulada and mi.tipo == "ptt" and mi.id.len > 0 and not mi.id.startsWith("sint:"):
     enviarEvento(EV_VOZ_RECEBIDA, mi.id & SEP_CAMPO & limpar(chatCanon) & SEP_CAMPO & (if ehGrupo(chatCanon): "1" else: "0"))
   if e.modo == mConectado and not e.syncPrimeira:
     marcarChatsDirty(e)

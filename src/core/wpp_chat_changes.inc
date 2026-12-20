@@ -21,6 +21,8 @@ var
   histRespostaEm {.threadvar.}: Table[string, float]  ## quando o celular respondeu (HistorySync ON_DEMAND) para a conversa
   histPushEm {.threadvar.}: float                     ## último bloco de histórico enviado pelo celular por conta própria
 
+proc reloadGroupLater(e: Estado, groupId: string) {.gcsafe.}   # em wpp_group_data.inc
+
 proc emRajadaOffline(e: Estado): bool {.gcsafe.}
 
 proc marcarChatsDirty(e: var Estado, imediato: bool = false) =
@@ -76,7 +78,7 @@ proc enviarReciboLeituraChat(e: var Estado, chatId: string, msgIds: seq[string],
     return
   var porRem = initTable[string, seq[string]]()
   for id in msgIds:
-    let rem = e.msgRemetentes.getOrDefault(id, "")
+    let rem = senderOf(e, id)
     if not porRem.hasKey(rem): porRem[rem] = @[]
     porRem[rem].add id
   for rem, idsRem in porRem:

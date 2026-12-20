@@ -13,6 +13,12 @@ proc contatosDaMensagem*(msgId: string): seq[ContatoVcard] =
   except Exception:
     fecharBanco()
 
+proc savedDraftsLocal*(): tuple[ok: bool, json: string] =
+  ## JSON written by CMD_SAVE_DRAFTS. Not `ok`: the database could not be read, which is not the same as no drafts.
+  if leituraLocalBloqueada or not abrirBancoLeitura(): return
+  try: result = (true, metaLer("drafts"))
+  except Exception: fecharBanco()
+
 proc nomeSugeridoMidia*(msgId: string): string =
   ## Nome para a janela Salvar como: o nome original do documento ou, sem ele, tipo + data e hora
   ## ("Imagem_2026-12-08_1530.jpg"). Sem caracteres que o Windows não aceita em nome de arquivo.

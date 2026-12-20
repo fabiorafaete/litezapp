@@ -10,7 +10,7 @@ proc ultimaChaveConversa(e: var Estado, id: string): tuple[msgId: string, euMesm
     result.msgId = ult.id
     result.euMesmo = ult.euMesmo
     if ehGrupo(id) and not ult.euMesmo:
-      result.participante = e.msgRemetentes.getOrDefault(ult.id, "")
+      result.participante = senderOf(e, ult.id)
     if ult.t > 0: result.ts = ult.t
 
 proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] =
@@ -38,7 +38,7 @@ proc cmdArquivar(e: var Estado, payload: string) =
     # Sincroniza com o celular e os outros aparelhos (app state "archive", como no WhatsApp).
     let id = normalizarJid(f[0])
     let u = ultimaChaveConversa(e, id)
-    let err = neonizeSendAppState(codificarPatchArquivar(id, arq, u.msgId, u.euMesmo, u.participante, u.ts,
+    let err = neonizeSendAppState(codificarPatchArquivar(jidsAppStateConversa(e, id).patch, arq, u.msgId, u.euMesmo, u.participante, u.ts,
                                                          int64(epochTime() * 1000.0)))
     noWhatsapp = err.len == 0
     if noWhatsapp:
@@ -84,7 +84,52 @@ proc cmdSilenciar(e: var Estado, payload: string) =
 proc paraLimpar(e: var Estado, id: string, apagar = false): ConversaParaLimpar =
   ## A conversa e a última mensagem dela, no formato que o clearChat (ou o deleteChat, com apagar) pede.
   let u = ultimaChaveConversa(e, id)
-  (id, u.msgId, u.euMesmo, u.participante, u.ts, apagar)
+  (id, u.msgId, u.euMesmo, u.participante, u.ts, apagar, jidsAppStateConversa(e, id).patch)
+
+proc setUnreadHere(e: var Estado, id: string, unread: bool) =
+  ## `unread`: marked on purpose, which counts as 1 in the list.
+  e.naoLidas[id] = unread.ord
+  for key, c in e.chatsHist.mpairs:
+    if key != id and idNaLista(e, key, c.pnJid) != id: continue
+    c.markedAsUnread = unread
+    if not unread: c.unreadCount = 0'u32
+
+proc cmdMarkRead(e: var Estado, payload: string) =
+  ## read (1/0), chats separated by commas (none = all the ones that have unread messages).
+  let f = campos(payload, 2)
+  if f.len < 2 or offlineAgora(e): return
+  let read = f[0] == "1"
+  var ids: seq[string]
+  for id in f[1].split(','):
+    if id.len > 0: ids.add normalizarJid(id)
+  if ids.len == 0:
+    for c in e.chatsSync:
+      if c.naoLidas > 0: ids.add c.id
+    if ids.len == 0:
+      enviarEvento(EV_ACAO_OK, t("Nenhuma conversa não lida.", "No unread chats.", "Ningún chat sin leer."))
+      return
+  var targets: seq[ReadTarget]
+  for id in ids:
+    if read:
+      let unread = e.naoLidas.getOrDefault(id, 0)
+      var seen: seq[string]
+      for m in carregarMsgsRecentes(id, clamp(unread, 1, 50)):
+        if not m.euMesmo and m.id.len > 0 and not isPlaceholder(m.tipo): seen.add m.id
+      enviarReciboLeituraChat(e, id, seen)
+    let last = ultimaChaveConversa(e, id)
+    targets.add (jidsAppStateConversa(e, id).patch, last.msgId, last.euMesmo, last.participante, last.ts)
+    setUnreadHere(e, id, not read)
+  atualizarChats(e)           # the list first: telling the server may take seconds
+  let nowMs = int64(epochTime() * 1000.0)
+  var err = ""
+  for start in countup(0, targets.high, 50):
+    let r = neonizeSendAppState(encodeReadPatch(targets[start ..< min(start + 50, targets.len)], read, nowMs))
+    if r.len > 0: err = r
+  if err.len > 0: escreverLog("MARK_READ (" & $targets.len & "): " & err)
+  let done = if not read: t("Conversa marcada como não lida", "Chat marked as unread", "Chat marcado como no leído")
+             elif f[1].len > 0: t("Conversa marcada como lida", "Chat marked as read", "Chat marcado como leído")
+             else: t("Todas as conversas marcadas como lidas", "All chats marked as read", "Todos los chats marcados como leídos")
+  enviarEvento(EV_ACAO_OK, done & (if err.len == 0: "." else: t(" neste computador.", " on this computer.", " en este equipo.")))
 
 proc esvaziarConversa(e: var Estado, id: string, delMidias: bool): bool =
   ## Limpa a conversa neste computador: mensagens, não lidas e, se pedido, as mídias (antes do banco, que é
@@ -96,6 +141,7 @@ proc esvaziarConversa(e: var Estado, id: string, delMidias: bool): bool =
     except Exception:
       registrarExcecao("Erro ao apagar as mídias da conversa")
   esvaziarConversaLocal(id)
+  e.starredChanged = true
   e.ultimasHist.del(id)
   e.naoLidas[id] = 0
   if e.chatsHist.hasKey(id):
@@ -242,6 +288,7 @@ proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false
     try: discard apagarMidiasDoChat(chatCanon)
     except CatchableError: discard
   apagarConversaLocal(chatCanon)
+  e.starredChanged = true
   if chatCanon == e.chatId:
     emitirListaMsgsParaGui(chatCanon, @[])
   if atualizarLista and e.modo == mConectado: marcarChatsDirty(e, imediato = true)
@@ -271,7 +318,7 @@ proc cmdApagarConversa(e: var Estado, payload: string) =
   enviarEvento(EV_ACAO_OK, t("Conversa apagada.", "Chat deleted.", "Chat eliminado."))
 
 # ---------------------------------------------------------------------------------------------
-# Limpar todas as conversas (Configurações, aba Armazenamento)
+# Limpar todas as conversas (Configurações, aba Mídia)
 # ---------------------------------------------------------------------------------------------
 const LOTE_LIMPAR_TODAS = 50   ## conversas por envio ao WhatsApp
 

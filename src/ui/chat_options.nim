@@ -3,7 +3,8 @@
 import winim/lean
 import std/strutils
 import accessibility, wppapi, chat_menus, chat_menu_actions, group_details, group_rules, group_actions, i18n
-import channel_screen, channels_tab, chat_contact, chat_list_menu, chat_windows, contact_info, open_chat_state
+import channel_screen, channels_tab, chat_contact, chat_list_menu, chat_windows, contact_info, group_creation,
+  message_lists, open_chat_state
 
 proc searchInChat() =
   ## "Pesquisar" do Mais opções: procura o texto nas mensagens guardadas desta conversa, da mais nova para a
@@ -62,11 +63,15 @@ proc openChatMoreOptions*(foco: HWND = 0) =
       discard executarAcaoConversa(hwndChatParent, acLimparConversa, info, dsNenhuma, apagarMidias)
   of amoBloquear: discard executarAcaoConversa(hwndChatParent, acBloquear, info, dsNenhuma, false)
   of amoTranscreverSozinha: discard executarAcaoConversa(hwndChatParent, acTranscreverSozinha, info, dsNenhuma, false)
-  of amoDenunciar: denunciarGrupo(info.id)
   of amoPesquisar: searchInChat()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem
   of amoExportar:
     falar(t("Exportando a conversa para a pasta Downloads.", "Exporting the chat to the Downloads folder.", "Exportando el chat a la carpeta Downloads."))
     enviarComando(CMD_EXPORTAR_CONVERSA, info.id & SEP_CAMPO & nomeDaConversa(info))
-  of amoMidia, amoAdicionarComunidade: executarMaisOpcoesPendente(acao)
+  of amoAdicionarComunidade: addGroupToCommunity(info.id)
+  of amoMidia:
+    let goThere = pickChatFile(hwndChatParent, info.id, nomeDaConversa(info))
+    if goThere != nil:
+      goThere()
+      return
   of amoNenhuma: discard
   discard SetFocus(volta)

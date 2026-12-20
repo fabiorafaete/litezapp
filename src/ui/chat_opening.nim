@@ -6,7 +6,9 @@ import wppapi, audio, message_tools, mentions, contact_rules, group_rules, group
   saved_contacts, i18n
 import chat_access, chat_header, chat_layout, chat_list_state, chat_windows, community_groups_list,
   group_state, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,
-  message_typing, voice_playback, voice_recording
+  message_typing, saved_drafts, voice_playback, voice_recording
+
+proc loadLocalHistory*()
 
 proc openChat*(id, nome: string) =
   ## Abre uma conversa (da lista ou a partir de uma mensagem de grupo). Conversa particular com quem não está
@@ -15,6 +17,8 @@ proc openChat*(id, nome: string) =
   leaveSendMode(false)
   closeMentionPicker(false)
   saveDraft()
+  loadDrafts()
+  storeDrafts()
   activeMentions.setLen(0)
   awaitingDownloadId = ""
   pararReproducao()
@@ -106,6 +110,7 @@ proc openChat*(id, nome: string) =
 
   # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na linha das não lidas.
   if isReadOnlyChat():
+    loadLocalHistory()    # before the focus: filled later, the screen reader read an old message before the newest one
     goToLastMessage()
     announceReadOnly()
   else:

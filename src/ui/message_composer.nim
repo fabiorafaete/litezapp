@@ -5,7 +5,7 @@ import std/[strutils, tables]
 import accessibility, winutil, wppapi, audio, message_tools, attachments, emoji_picker, mentions, contact_rules, new_group,
   poll_dialog, schedule_dialog, saved_contacts, i18n
 import chat_access, chat_layout, chat_windows, group_state, mention_picker, mention_state, open_chat_state,
-  message_typing, voice_recording
+  message_typing, saved_drafts, voice_recording
 
 proc sendText*() =
   if openChatId.len == 0: return
@@ -94,6 +94,7 @@ proc sendText*() =
   activeMentions.setLen(0)
   drafts.del(openChatId)
   draftMentions.del(openChatId)
+  storeDrafts()
   setEditTextSilently("")
   discard SetFocus(hwndEditMessage)
 

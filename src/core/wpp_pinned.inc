@@ -175,7 +175,7 @@ proc enviarPinNeonize(e: var Estado, chat, id: string, fixar: bool, dur: string)
   if not achou: return ERR_MSG_NOT_FOUND
   var participante = ""
   if ehGrupo(chatNorm) and not euMesmo:
-    participante = e.msgRemetentes.getOrDefault(idReal, "")
+    participante = senderOf(e, idReal)
     if participante.len == 0: return "autor da mensagem desconhecido"   # i18n-ok: internal error, only goes to the log
   let bytes = codificarPinMensagem(chatNorm, euMesmo, idReal, participante, fixar,
                                    segundosDaDuracao(dur), int64(epochTime() * 1000.0))
@@ -291,11 +291,34 @@ proc cmdFixar(e: var Estado, payload: string) =
     emitirFixadas(chat, true)   # sucesso ou falha: a tela sempre recebe o estado real
 
 proc cmdFavoritar(e: var Estado, payload: string) =
-  ## payload: chatId, marcar(1/0), ids separados por vírgula.
-  ## Neonize: SendAppState com patch Star (evento 53 já chega). Até lá, nada é enviado.
+  ## payload: chat, star (1/0), ids separated by commas. The window already shows the new state: `sendStarred`
+  ## confirms it, or undoes it when WhatsApp did not accept the change.
   let f = campos(payload, 3)
   if f.len < 3 or f[2].len == 0: return
-  enviarEvento(EV_FAVORITAS, f[1] & SEP_CAMPO & f[2])   # nada foi enviado: a tela desfaz o estado local
-  if not offlineAgora(e):
-    acaoIndisponivel(if f[1] == "1": t("Favoritar", "Favorite", "Marcar como favorito")
-                     else: t("Desfavoritar", "Unfavorite", "Quitar de favoritos"))
+  defer: sendStarred(e)
+  if offlineAgora(e): return
+  let chat = normalizarJid(f[0])
+  let star = f[1] == "1"
+  var targets: seq[StarTarget]
+  for id in f[2].split(','):
+    let found = messagesWhere("id = ?", id, 1)
+    if found.len == 0: continue
+    let sender = if found[0].msg.euMesmo or not ehGrupo(chat): "" else: senderOf(e, id)
+    if ehGrupo(chat) and not found[0].msg.euMesmo and sender.len == 0:
+      escreverLog("STAR (" & id & "): unknown sender")
+      continue
+    targets.add (id, found[0].msg.euMesmo, sender)
+  let err = if targets.len == 0: "no message found"
+            else: neonizeSendAppState(encodeStarPatch(jidsAppStateConversa(e, chat).patch, targets, star,
+                                                      int64(epochTime() * 1000.0)))
+  if err.len > 0:
+    escreverLog("STAR (" & chat & "): " & err)
+    enviarEvento(EV_ERRO, if star: t("Não foi possível favoritar.", "Couldn't star the message.", "No se pudo destacar el mensaje.")
+                          else: t("Não foi possível desfavoritar.", "Couldn't unstar the message.", "No se pudo quitar el destacado."))
+    return
+  for target in targets: saveStarred(target.msgId, chat, star)
+  enviarEvento(EV_ACAO_OK,
+    if star: (if targets.len == 1: t("Mensagem favoritada.", "Message starred.", "Mensaje destacado.")
+              else: $targets.len & t(" mensagens favoritadas.", " messages starred.", " mensajes destacados."))
+    elif targets.len == 1: t("Mensagem removida das favoritas.", "Message unstarred.", "Mensaje quitado de los destacados.")
+    else: $targets.len & t(" mensagens removidas das favoritas.", " messages unstarred.", " mensajes quitados de los destacados."))

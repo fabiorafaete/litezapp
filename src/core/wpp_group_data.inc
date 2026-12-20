@@ -8,7 +8,9 @@ proc metaDoGrupo(e: var Estado, groupId: string): string =
   let g = e.gruposMeta[groupId]
   "1" & SEP_CAMPO & limparTextoLongo(g.topic) & SEP_CAMPO & limpar(g.topicId) & SEP_CAMPO &
     (if g.isLocked: "1" else: "0") & SEP_CAMPO & (if g.isAnnounce: "1" else: "0") & SEP_CAMPO &
-    $g.ephemeralTimer & SEP_CAMPO & (if g.temTopico: "1" else: "0")
+    $g.ephemeralTimer & SEP_CAMPO & (if g.temTopico: "1" else: "0") & SEP_CAMPO &
+    (if g.hasMemberRules: "1" else: "0") & SEP_CAMPO & (if g.onlyAdminsAdd: "1" else: "0") & SEP_CAMPO &
+    (if g.joinNeedsApproval: "1" else: "0")
 
 proc renovarParticipante(e: var Estado, p: var ParticipanteGrupo): bool {.gcsafe.}
 
@@ -217,6 +219,26 @@ proc registrarGrupoNeonize(e: var Estado, fromServer: PbGroupInfo, agora: float)
       cur.parentGroupId = parentId
     e.chatsHist[gId] = cur
 
+proc markGroupLeft(e: var Estado, id: string) =
+  ## I am not in the group any more. The chat list works out who takes part from the saved members, so I leave that list
+  ## instead of the group being forgotten, which would show it as active again.
+  e.srvGrupo[id] = "0"
+  e.grupoSouAdmin[id] = false
+  if e.gruposMeta.hasKey(id):
+    var rest: seq[PbGroupParticipant]
+    for p in e.gruposMeta[id].participants:
+      let me = ehMeuContato(e, normalizarJid(jidParaString(p.jid))) or
+               ehMeuContato(e, normalizarJid(jidParaString(p.lid))) or
+               ehMeuContato(e, normalizarJid(jidParaString(p.phoneNumber)))
+      if not me: rest.add p
+    e.gruposMeta[id].participants = rest
+    myMembership.del id
+  if e.grupoParticipantes.hasKey(id):
+    var rest: seq[ParticipanteGrupo]
+    for p in e.grupoParticipantes[id]:
+      if not jidEhMeu(p.jid, e.meusIds): rest.add p
+    e.grupoParticipantes[id] = rest
+
 proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   ## Sincroniza grupos e comunidades via Neonize GetJoinedGroups() (nomes, participantes, admins e vínculos).
   if e.modo != mConectado: return
@@ -226,27 +248,49 @@ proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   e.gruposAtualizadosEm = agora
   let res = neonizeGetJoinedGroups()
   if res.erro.len > 0 or res.groups.len == 0: return
-  for g in res.groups: registrarGrupoNeonize(e, g, agora)
+  var joined: HashSet[string]
+  for g in res.groups:
+    registrarGrupoNeonize(e, g, agora)
+    joined.incl normalizarJid(jidParaString(g.jid))
+  var left: seq[string]
+  for id, g in e.gruposMeta:
+    if not g.isParent and id notin joined: left.add id   # left or removed, on the phone or by an admin
+  for id in left: markGroupLeft(e, id)
   reemitirChatComOculto(e)
   let gasto = epochTime() - agora
   if gasto >= 1.0:
     try: escreverLog("ABERTURA: " & $res.groups.len & " grupos lidos em " & formatFloat(gasto, ffDecimal, 1) & " s.")
     except Exception: discard
 
-proc recarregarGrupo(e: var Estado, groupId: string) {.gcsafe.} =
+proc recarregarGrupo(e: var Estado, groupId: string): bool {.gcsafe, discardable.} =
   ## Relê só este grupo (GetGroupInfo, leve) e manda à tela. Sem a função na DLL (ou com erro), relê todos.
+  ## false: it had to read all of them.
   if e.modo != mConectado: return
   let r = neonizeGetGroupInfo(groupId)
   if r.erro.len == 0 and r.info.jid.user.len > 0:
     readCommunityMembers(r.info)
     registrarGrupoNeonize(e, r.info, epochTime())
     reemitirChatComOculto(e)
+    result = true
   else:
     if r.erro.len > 0: escreverLog("GRUPO (" & groupId & "): GetGroupInfo: " & r.erro)
     atualizarGruposNeonize(e, forcar = true)
   if e.grupoParticipantes.hasKey(groupId): emitirParticipantesGrupo(e, groupId)
 
-var groupsToReload {.threadvar.}: seq[string]   ## opened groups whose data will be asked to the server
+const
+  CHANGED_GROUP_PAUSE = 3.0          ## seconds between two of them: after days away, dozens change at once
+  CHANGED_GROUP_FAILURE_PAUSE = 60.0
+
+var
+  groupsToReload {.threadvar.}: seq[string]   ## groups that the person opened: asked to the server right away
+  changedGroups {.threadvar.}: seq[string]    ## groups that changed by themselves: asked little by little
+  nextChangedGroup {.threadvar.}: float
+
+proc reloadGroupLater(e: Estado, groupId: string) =
+  ## Something changed in the group: name, members, permissions.
+  if not ehGrupo(groupId) or groupId in groupsToReload: return
+  if groupId == e.chatId: groupsToReload.add groupId
+  elif groupId notin changedGroups: changedGroups.add groupId
 
 proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   let groupId = payload.strip()
@@ -265,8 +309,17 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   if groupId notin groupsToReload: groupsToReload.add groupId
 
 proc tickGroupReload(e: var Estado) {.gcsafe.} =
-  ## Asks the server for the data of an opened group, when nothing that the person did is waiting.
-  if groupsToReload.len == 0 or haComandoPendente(): return
-  let groupId = groupsToReload[0]
-  groupsToReload.delete(0)
-  recarregarGrupo(e, groupId)
+  ## Asks the server for the data of a group, when nothing that the person did is waiting.
+  if haComandoPendente(): return
+  if groupsToReload.len > 0:
+    let groupId = groupsToReload[0]
+    groupsToReload.delete(0)
+    recarregarGrupo(e, groupId)
+    return
+  if changedGroups.len == 0 or epochTime() < nextChangedGroup or emRajadaOffline(e): return
+  let groupId = changedGroups[0]
+  changedGroups.delete(0)
+  if recarregarGrupo(e, groupId): nextChangedGroup = epochTime() + CHANGED_GROUP_PAUSE
+  else:
+    changedGroups.setLen(0)          # all the groups were read instead
+    nextChangedGroup = epochTime() + CHANGED_GROUP_FAILURE_PAUSE

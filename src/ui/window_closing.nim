@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
   transcription_model, transcription, app_updater, config, i18n, voice_playback
-import main_window_state, window_return
+import main_window_state, message_typing, saved_drafts, window_return
 from pc_sound import pararSomPc
 
 var closingForUpdate = false   ## the person already agreed to update: no second question
@@ -35,6 +35,8 @@ proc handleDestroy*(hwnd: HWND) =
   discard KillTimer(hwndMain, TIMER_TRANSCRIPTION_IDLE_ID)
   removerBandeja(hwnd)
   stopChatMedia()
+  saveDraft()
+  storeDrafts()
   pararSons()
   pararSomPc()                       # captura do som do PC (se houver ligação compartilhando) antes da DLL parar
   encerrarMotorAudio()

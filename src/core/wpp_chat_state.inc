@@ -161,6 +161,15 @@ proc montarPayloadChats(e: var Estado, chats: seq[ChatInfo]): string =
     if fx: fixas.add reg else: demais.add reg
   (fixas & demais).join($SEP_REG)
 
+proc sendStarred(e: var Estado) =
+  ## Every starred message, always the whole list: what the window showed before the answer is corrected by it.
+  e.starredChanged = false
+  var ids: seq[string]
+  try:
+    for id in starredIds(): ids.add id
+  except Exception: registrarExcecao("Could not read the starred messages")
+  enviarEvento(EV_FAVORITAS, ids.join(","))
+
 proc reenviarListaChats(e: var Estado) =
   ## Depois de arquivar/fixar/silenciar: manda a lista de novo na hora, sem esperar a próxima atualização.
   if e.chatsSync.len == 0: return

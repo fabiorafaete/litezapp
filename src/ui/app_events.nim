@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, winutil, wppapi, chat_menu_actions, background, sounds, group_actions, message_events,
   status_actions, status_sync, locked_chats, channel_posts, channels_tab, chat_access, chat_header,
-  chat_list_view, chat_reset, chat_search, chat_tabs, group_creation, media_playback, message_actions,
+  chat_list_view, chat_reset, join_requests, chat_search, chat_tabs, group_creation, media_playback, message_actions,
   message_history, outgoing_messages, pinned_messages, voice_transcripts, whatsapp_links_screen
 import connection_events, login_screen, main_window_state, sync_progress, window_return
 from create_call_link import aoLinkChamada
@@ -74,6 +74,7 @@ proc handleEvent*(k: int, s: string) =
   of EV_PARTICIPANTES_GRUPO: onGroupMembers(s)
   of EV_INFO_CONTATO: aoInfoContato(s)
   of EV_GRUPO_LINK: aoLinkGrupo(hwndMain, s)
+  of EV_JOIN_REQUESTS: onJoinRequests(s)
   of EV_FOTO_PERFIL: aoFotoPerfil(hwndMain, s)
   of EV_BUSCA_CONVERSA: onChatSearchResult(s)
   of EV_GRUPO_CRIADO: onGroupCreated(s)

@@ -56,7 +56,8 @@ proc memberForUi*(p: ParticipanteGrupo): ParticipanteGrupoUI =
 proc headerHint(): string =
   ## Dica do botão do nome: o que ele abre e, em grupo, os primeiros participantes (nome salvo ou número
   ## formatado; "Você" no fim).
-  result = if openChatId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
+  result = if communityNotices: t("Dados da comunidade", "Community info", "Datos de la comunidad")
+           elif openChatId.endsWith("@g.us"): t("Dados do grupo", "Group info", "Datos del grupo")
            elif openChatId.endsWith("@newsletter"): t("Dados do canal", "Channel info", "Datos del canal")
            else: t("Dados do contato", "Contact info", "Datos del contacto")
   if not isGroupId(openChatId) or openGroupMembers.len == 0: return

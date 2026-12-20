@@ -104,13 +104,13 @@ proc goToRepliedMessage*(m: MsgUi) =
             "There are other messages identical to this one. The replied one may be another.",
             "Hay otros mensajes iguales a este. El respondido puede ser otro."), false)
 
-proc goToPinnedMessage(id: string) =
-  ## Enter numa fixada: leva o foco para essa mensagem na lista de mensagens da conversa.
+proc goToMessage*(id: string) =
+  ## Focus on a message of the open chat, reading the older ones from the database when it is not loaded.
   if id.len == 0 or openChatId.len == 0: return
   var i = indexInLoaded(id)
   if i < 0 and loadUntilMessage(proc (m: MsgUi): bool = m.id == id): i = indexInLoaded(id)
   if i < 0:
-    falar(t("Esta mensagem fixada não está no histórico carregado. Role a conversa para cima para carregar mais mensagens.", "This pinned message is not in the loaded history. Scroll up in the chat to load more messages.", "Este mensaje fijado no está en el historial cargado. Desplázate hacia arriba en el chat para cargar más mensajes."))
+    falar(t("Esta mensagem não está no histórico carregado. Role a conversa para cima para carregar mais mensagens.", "This message is not in the loaded history. Scroll up in the chat to load more messages.", "Este mensaje no está en el historial cargado. Desplázate hacia arriba en el chat para cargar más mensajes."))
     return
   focusHistoryMessage(i)
 
@@ -119,7 +119,7 @@ proc goToSelectedPinned*() =
   if r < 0:
     falar(t("Nenhuma mensagem fixada selecionada.", "No pinned message selected.", "Ningún mensaje fijado seleccionado."))
     return
-  goToPinnedMessage(pinnedRowIds[r])
+  goToMessage(pinnedRowIds[r])
 
 proc unpinSelectedPinned*() =
   let r = selectedPinned()
@@ -139,4 +139,4 @@ proc onChatSearchResult*(payload: string) =
     chatSearchLastId = ""
     return
   chatSearchLastId = f[2]
-  goToPinnedMessage(f[2])              # mesma rotina das fixadas: carrega o trecho do banco e põe o foco nela
+  goToMessage(f[2])              # mesma rotina das fixadas: carrega o trecho do banco e põe o foco nela

@@ -51,7 +51,27 @@ proc concluirBootstrapNeonize(e: var Estado, completo: bool) {.gcsafe.} =
   if e.modo == mConectado: atualizarAgendaContatos(e, forcar = true)
   else: atualizarChats(e)
 
+proc forgetAccount(e: var Estado) {.gcsafe.}      # wppapi.nim
+proc restoreOutgoing(e: var Estado) {.gcsafe.}    # wpp_outgoing.inc
+
+proc checkAccount(e: var Estado) =
+  ## Disconnected from the phone and connected again with another number: the chats here are of the other account.
+  let (ok, device) = neonizeGetMe()
+  let user = device.jid.user
+  if not ok or user.len == 0: return
+  try:
+    let before = metaLer("account")
+    if before.len > 0 and before != user:
+      escreverLog("Another account: the chats of the previous one were cleared.")
+      forgetAccount(e)
+      clearLocalData()
+      sendStarred(e)
+      enviarEvento(EV_CHATS_CACHE, "")     # the window may be showing the saved list of the other account
+    if before != user: metaGravar("account", user)
+  except Exception: registrarExcecao("Could not check the account")
+
 proc entrarConectado(e: var Estado) =
+  checkAccount(e)
   e.esperaConnectedEv = true
   esquecerMemoriaChat()
   forgetLockedChats(e)
@@ -92,6 +112,7 @@ proc entrarConectado(e: var Estado) =
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
   if e.syncPrimeira:
     bootProgresso(e.bootPctAtual, 1, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
+  restoreOutgoing(e)
   garantirMeusIdsWpp(e)
   atualizarPrivacidadeLeitura(e, forcar = true)
   atualizarAgendaContatos(e, forcar = true)
