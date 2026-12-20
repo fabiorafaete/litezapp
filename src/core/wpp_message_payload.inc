@@ -60,9 +60,18 @@ proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, stri
   for p in pares: partes.add p[0] & "=" & nomeParaMostrar(p[1]).multiReplace(("\x1c", " "), ("=", " "))
   partes.join("\x1c")
 
-proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo]): string =
+proc namesOfChat(msgs: seq[MsgInfo]): Table[string, string] =
+  ## Name to show now of everyone who wrote, was answered or was mentioned in these messages.
+  for m in msgs:
+    for jid in [m.remJid, m.citJid]:
+      if jid.len > 0 and not result.hasKey(jid): result[jid] = nomeAtualDoJid(jid)
+    for jid in m.mencionados:
+      if not result.hasKey(jid): result[jid] = nomeAtualDoJid(jid)
+
+proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[string, string]()): string =
+  ## `names`: the ones already known (see shareNames).
   var regs: seq[string]
-  var memo = initTable[string, string]()
+  var memo = names
   for m in msgs:
     regs.add(
       m.id & SEP_CAMPO &
@@ -110,6 +119,7 @@ const NEWEST_FOR_WINDOW = 1000
 proc sendNewestToWindow(chatId: string, msgs: seq[MsgInfo]) =
   ## The newest part of the chat. The window reads the older pages from the database when it needs them: a long chat
   ## sent whole froze the window for seconds.
+  shareNames(chatId, namesOfChat(msgs))
   emitirCaudaMsgsParaGui(chatId, msgs, msgs.len - NEWEST_FOR_WINDOW)
 
 proc formatarNotificacaoMsg*(chatId: string, m: MsgInfo, meusIds: HashSet[string]): string =
@@ -132,7 +142,8 @@ proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): str
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
   try:
     let msgs = carregarMsgsRecentes(chatId, limite, antesDeId)
-    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs)
+    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs, namesShared(chatId))
   except Exception:
+    registrarExcecao("Leitura local da conversa")
     fecharBanco()
     result = ""

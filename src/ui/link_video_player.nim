@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import accessibility, wppapi, audio, message_tools, status_webvideo, status_reply, media_player, player_rules,
+import accessibility, wppapi, audio, message_tools, message_popup, status_webvideo, status_reply, media_player, player_rules,
   web_video, video_title_fetcher, i18n
 import chat_layout, chat_windows, link_video_rows, media_state, message_history, message_rows, open_chat_state,
   voice_playback
@@ -66,10 +66,7 @@ proc chooseVideo(m: MsgUi, videos: seq[InfoVideo]): int =
   if menu == 0: return -1
   for i, v in videos:
     discard AppendMenuW(menu, MF_STRING, UINT_PTR(i + 1), newWideCString(videoLabel(m, v).replace("&", "&&")))
-  var rc: RECT
-  discard GetWindowRect(hwndMessageList, rc.addr)
-  result = TrackPopupMenu(menu, TPM_RETURNCMD or TPM_NONOTIFY, rc.left + 20, rc.top + 20, 0, hwndChatParent, nil).int - 1
-  discard DestroyMenu(menu)
+  result = mostrarPopup(hwndChatParent, menu, hwndMessageList) - 1
   discard SetFocus(hwndMessageList)
 
 proc activateVideo*(): bool =

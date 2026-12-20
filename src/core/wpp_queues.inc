@@ -443,8 +443,28 @@ proc proximoEvento*(kind: var int, s: var string): bool =
 
 var leituraLocalBloqueada = false
 
+var
+  sharedNamesLock: Lock
+  sharedNamesChat: string                    ## chat of the names below
+  sharedNames: Table[string, string]         ## jid -> name to show, for the older pages that the window reads by itself
+initLock(sharedNamesLock)
+
+proc shareNames(chatId: string, names: sink Table[string, string]) =
+  ## The contacts are only in memory in the WhatsApp thread: without this, an older page would show the phone number
+  ## in place of the saved name.
+  {.cast(gcsafe).}:
+    withLock sharedNamesLock:
+      sharedNamesChat = chatId
+      sharedNames = names
+
+proc namesShared(chatId: string): Table[string, string] =
+  {.cast(gcsafe).}:
+    withLock sharedNamesLock:
+      if sharedNamesChat == chatId: result = sharedNames
+
 proc bloquearLeituraLocal*() =
   leituraLocalBloqueada = true
+  shareNames("", initTable[string, string]())
   fecharBanco()
 
 proc liberarLeituraLocal*() = leituraLocalBloqueada = false

@@ -85,6 +85,7 @@ proc rebuildMessageList*(inicio: int, selId: string, irParaFim: bool) =
     if esconder: discard ShowWindow(hwndMessageList, SW_SHOWNA)
     if tinhaFoco: discard SetFocus(hwndMessageList)
     discard InvalidateRect(hwndMessageList, nil, TRUE)
+  releaseHeldRows()               # the selection may have moved to another row
   refreshPlayButton()
   requestMissingTitles()
 
@@ -114,6 +115,35 @@ proc dropDeliveredOutgoing*(chat: string) =
   for s in outgoingRows:
     if not (s.pronta and s.chat == chat): restantes.add s
   outgoingRows = restantes
+
+proc loadFromDatabase(limit: int): string =
+  ## Puts up to `limit` older messages, read from SQLite, before the loaded ones. Returns the id of the one right
+  ## above the old first message ("" = there was nothing older).
+  if openChatId.len == 0 or loadedMessages.len == 0 or loadedMessages[0].id.len == 0: return ""
+  let corpo = payloadMsgsLocal(openChatId, limit, loadedMessages[0].id)
+  let p = corpo.split(SEP_GRUPO, 1)
+  if p.len < 2: return ""
+  var velhas: seq[MsgUi]
+  let comparar = min(loadedMessages.len, 100)   # repetidas só existem na borda (mesmo horário)
+  for m in parseMessages(p[1], openChatNames):
+    var repetida = false
+    for i in 0 ..< comparar:
+      if sameMessage(loadedMessages[i], m):
+        repetida = true
+        break
+    if not repetida: velhas.add m
+  if velhas.len == 0 or velhas[^1].id.len == 0: return ""
+  result = velhas[^1].id
+  loadedMessages = velhas & loadedMessages
+
+proc refreshOlderNames(msgs: var seq[MsgUi], tailStart: int) =
+  ## The part that arrived has the names of now (a contact saved or found later): the older messages follow it.
+  if tailStart <= 0: return
+  var names = initTable[string, string]()
+  for i in tailStart ..< msgs.len:
+    if msgs[i].remJid.len > 0: names[msgs[i].remJid] = msgs[i].remetente
+  for i in 0 ..< tailStart:
+    if names.hasKey(msgs[i].remJid): msgs[i].remetente = names[msgs[i].remJid]
 
 proc fillMessages*(payload: string) =
   if payload == lastMessagesPayload: return
@@ -147,12 +177,14 @@ proc fillMessages*(payload: string) =
 
   # O 1º payload do thread depois de abrir traz só as 300 mais novas. Se o usuário já rolou além
   # disso lendo páginas locais, não deixa o histórico encolher (nem a lista pular).
+  var tailStart = 0                # where the part that just arrived begins
   if awaitingFirstPayload or cauda:
     if not cauda: awaitingFirstPayload = false
     if loadedMessages.len > 0:
       for i in countdown(loadedMessages.high, 0):   # no trecho final a âncora está perto do fim
         if sameMessage(loadedMessages[i], novas[0]):
           if i > 0: novas = loadedMessages[0 ..< i] & novas
+          tailStart = i
           break
 
   let selAntes = selectedMessageIndex()
@@ -177,6 +209,13 @@ proc fillMessages*(payload: string) =
         m.transcricao = transAntigas[m.id].txt
       if transAntigas[m.id].emCurso and m.transcricao.len == 0:
         m.transcrevendo = true
+  if cauda: refreshOlderNames(novas, tailStart)
+  # A chat at the limit: the oldest ones already left the database, so they leave here too.
+  let excess = novas.len - WHOLE_CHAT
+  var lostFirst = false
+  if excess > 0:
+    for i in 0 ..< excess: lostFirst = lostFirst or novas[i].id == firstVisibleId
+    novas = novas[excess .. ^1]
   loadedMessages = novas
   # Mensagem nova de outra pessoa na conversa aberta, com a janela em uso: new-message-1.
   # (idUltimaAntes vazio = conversa recém-aberta ou histórico carregando: não toca.)
@@ -186,6 +225,7 @@ proc fillMessages*(payload: string) =
 
   loadedMessages.add localMessages()
   var inicio = if primeiroAntes.len > 0: indexInLoaded(primeiroAntes) else: -1
+  if lostFirst: inicio = 0
   if inicio < 0: inicio = max(0, loadedMessages.len - MESSAGE_WINDOW)
   var alvo = selId
   var irFim = estavaNoFim and not waitingOlder
@@ -200,6 +240,15 @@ proc fillMessages*(payload: string) =
       alvo = loadedMessages[inicio - 1].id
       inicio = max(0, inicio - MESSAGE_WINDOW)
     loadMode = 0
+  elif waitingOlder and cauda:
+    # The older messages that were asked for may have just been saved: this payload only brings the newest part.
+    let above = loadFromDatabase(if loadMode == 2: WHOLE_CHAT else: MESSAGES_PER_PAGE)
+    if above.len > 0:
+      waitingOlder = false
+      irFim = false
+      inicio = 0
+      alvo = if loadMode == 2: loadedMessages[0].id else: above
+      loadMode = 0
 
   rebuildMessageList(inicio, alvo, irFim)
   firstMessageLoad = false
@@ -235,26 +284,6 @@ proc announceSelectedMessage() =
   elif GetFocus() == hwndMessageList:
     notifyWinEvent(EVENT_OBJECT_FOCUS, hwndMessageList, OBJID_CLIENT, int32(r + 1))
 
-proc loadFromDatabase(limit: int): string =
-  ## Puts up to `limit` older messages, read from SQLite, before the loaded ones. Returns the id of the one right
-  ## above the old first message ("" = there was nothing older).
-  if openChatId.len == 0 or loadedMessages.len == 0 or loadedMessages[0].id.len == 0: return ""
-  let corpo = payloadMsgsLocal(openChatId, limit, loadedMessages[0].id)
-  let p = corpo.split(SEP_GRUPO, 1)
-  if p.len < 2: return ""
-  var velhas: seq[MsgUi]
-  let comparar = min(loadedMessages.len, 100)   # repetidas só existem na borda (mesmo horário)
-  for m in parseMessages(p[1], openChatNames):
-    var repetida = false
-    for i in 0 ..< comparar:
-      if sameMessage(loadedMessages[i], m):
-        repetida = true
-        break
-    if not repetida: velhas.add m
-  if velhas.len == 0 or velhas[^1].id.len == 0: return ""
-  result = velhas[^1].id
-  loadedMessages = velhas & loadedMessages
-
 proc pageLocally(): bool =
   ## Topo da lista em memória: lê do SQLite a página anterior (30) e injeta no topo, sem rede e
   ## sem falar nada. A seleção fica na mensagem logo acima da que era a primeira, então a leitura
@@ -287,6 +316,6 @@ proc goToOldest*() =
 proc goToNewest*() =
   if messageOfRow.len == 0: return
   let r = messageOfRow.len - 1
-  discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
+  selectRow(r)
   refreshPlayButton()
   if not leitorDeTelaAtivo(): falar(listaTexto(hwndMessageList, r))

@@ -151,7 +151,6 @@ proc showLinkMenu*(parent: HWND, rowId: string): bool =
   discard AppendMenuW(menu, MF_STRING, 2, t("Copiar link\tCtrl+C", "Copy link\tCtrl+C", "Copiar enlace\tCtrl+C"))
   discard AppendMenuW(menu, MF_STRING, 3, t("Remover do registro", "Remove from history", "Quitar del registro"))
   let choice = mostrarPopup(parent, menu)
-  discard DestroyMenu(menu)
   case choice
   of 1: entrarNoLinkChamada(call.link, call.video, ord(call.aprovacao))
   of 2: copiarLink(parent, call.link)

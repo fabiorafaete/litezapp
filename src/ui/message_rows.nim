@@ -106,6 +106,12 @@ proc releaseHeldRows*() =
     let m = shownMessages[messageOfRow[r]]
     if m.id in ids: updateMediaRow(r, fullRowText(m))
 
+proc selectRow*(r: int) =
+  ## Moves the selection by code. Windows only sends LBN_SELCHANGE for the keyboard and the mouse, so the rows that
+  ## waited for the selection to leave are released here.
+  discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
+  releaseHeldRows()
+
 proc redrawMarks*(i: int = -1) =
   ## Reescreve só as linhas cujo texto mudou: reescrever a linha selecionada faz o leitor de tela
   ## ler a mensagem de novo (ex.: ao tocar um áudio), então linha igual fica como está.

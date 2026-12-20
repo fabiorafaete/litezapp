@@ -26,3 +26,11 @@ suite "changes between two versions of a chat":
   test "a message deleted in the middle: the window receives the whole chat":
     let c = compareMessages(before, @[before[0], before[2]])
     check c.removed.len == 1 and c.removed[0].id == "b" and c.first == 0
+
+  test "a message that comes back with a later time: the window also receives its old place":
+    let c = compareMessages(before, @[before[0], before[2], msg("b", 4)])
+    check c.changed.len == 1 and c.removed.len == 0 and c.first == 1
+
+  test "a receipt in a chat that also lost its oldest message":
+    let c = compareMessages(before, @[msg("b", 2), msg("c", 3, ack = 2), msg("d", 4)])
+    check c.removed.len == 1 and c.first == 1

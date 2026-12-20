@@ -28,13 +28,16 @@ proc compareMessages*(before, after: seq[MsgInfo]): ChatChange =
   var position = initTable[string, int]()
   for i, m in before: position[chaveDaMsg(m)] = i
   var kept = newSeq[bool](before.len)
+  var oldest = before.len          # old position of the first message that changed: it may have moved to a later one
   for i, m in after:
     let old = position.getOrDefault(chaveDaMsg(m), -1)
     if old >= 0: kept[old] = true
     if old < 0 or not msgIgual(before[old], m):
       result.changed.add m
       result.first = min(result.first, i)
+      if old >= 0: oldest = min(oldest, old)
   for i, m in before:
     if kept[i]: continue
     if i != result.removed.len: result.first = 0
     result.removed.add m
+  if oldest < before.len: result.first = clamp(oldest - result.removed.len, 0, result.first)

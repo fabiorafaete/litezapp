@@ -6,6 +6,7 @@ import app_log
 import github
 import download
 import installer
+from minisign import CHAVE_PUBLICA_MINISIGN
 import update_progress
 
 export update_progress
@@ -86,6 +87,17 @@ proc executarFluxo(manual: bool) =
           update_progress.enviarProgresso(t("Você já está na versão mais recente do LiteZapp.",
             "You already have the latest LiteZapp version.",
             "Ya tienes la versión más reciente de LiteZapp."), true)
+        return
+
+      if CHAVE_PUBLICA_MINISIGN.len == 0:
+        # Without the public key no download can be verified, so it would always be refused at the end.
+        escreverLog("Atualização: há a versão " & release.versao & ", mas este executável não tem a chave pública.")
+        if manual:
+          update_progress.enviarProgresso(
+            t("Há uma versão nova, ", "There is a new version, ", "Hay una versión nueva, ") & release.versao &
+            t(", mas esta cópia não consegue se atualizar sozinha. Baixe pela página do LiteZapp no GitHub.",
+              ", but this copy can't update itself. Download it from the LiteZapp page on GitHub.",
+              ", pero esta copia no puede actualizarse sola. Descárgala de la página de LiteZapp en GitHub."), true)
         return
 
       if not manual and release.versao == versaoPulada():

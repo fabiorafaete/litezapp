@@ -56,7 +56,7 @@ proc focusHistoryMessage(i: int) =
   if linha < 0:
     rebuildMessageList(max(0, i - 20), loadedMessages[i].id, false)
   else:
-    discard SendMessageW(hwndMessageList, LB_SETCURSEL, linha.WPARAM, 0)
+    selectRow(linha)
     refreshPlayButton()
   historyVisited = true
   discard SetFocus(hwndMessageList)

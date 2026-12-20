@@ -105,7 +105,7 @@ proc startPlaybackById(msgId: string, falarInicio: bool = true, moverSelecao: bo
     if moverSelecao and shownMessages[i].id == msgId:
       let r = rowOfMessage(i)
       if r >= 0 and SendMessageW(hwndMessageList, LB_GETCURSEL, 0, 0).int != r:
-        discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
+        selectRow(r)
       break
 
   let arqCache = caminhoCacheParaId(msgId)
@@ -154,7 +154,7 @@ proc goToPlayingAudio*(): bool =
     if shownMessages[i].id == id:
       let r = rowOfMessage(i)
       if r < 0: return false
-      discard SendMessageW(hwndMessageList, LB_SETCURSEL, r.WPARAM, 0)
+      selectRow(r)
       return true
   false
 
