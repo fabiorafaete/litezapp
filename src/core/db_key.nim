@@ -5,6 +5,8 @@ import std/[os, strutils]
 import app_data
 
 type
+  UnreadableKey* = object of IOError   ## the file was read and will never open here
+
   DataBlob = object
     cbData: uint32
     pbData: ptr byte
@@ -68,7 +70,7 @@ proc desproteger(dado: string): string =
   var bEnt = blobDe(ent)
   var bOut: DataBlob
   if dpapiDesproteger(addr bIn, nil, addr bEnt, nil, nil, CRYPTPROTECT_UI_FORBIDDEN, addr bOut) == 0:
-    raise newException(IOError, "DPAPI não conseguiu abrir a chave do banco (outro usuário do Windows?).")
+    raise newException(UnreadableKey, "DPAPI não conseguiu abrir a chave do banco (outro usuário do Windows?).")
   blobParaString(bOut)
 
 proc paraHex(s: string): string =
@@ -117,9 +119,10 @@ proc chaveDoBanco*(): string =
   ## Cria e guarda a chave na primeira execução. Levanta IOError se o db.key não abrir.
   let arq = arquivoChave()
   if fileExists(arq):
-    let chave = desproteger(readFile(arq))
+    let content = readFile(arq)
+    let chave = desproteger(content)
     if chave.len != 32:
-      raise newException(IOError, "Arquivo db.key inválido.")
+      raise newException(UnreadableKey, "Arquivo db.key inválido.")
     return paraHex(chave)
   let nova = bytesAleatorios(32)
   writeFile(arq, proteger(nova))

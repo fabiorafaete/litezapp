@@ -1,6 +1,6 @@
 ## Opens, updates, closes and clears the encrypted local database.
 
-import std/[os, tables, hashes, sets, json]
+import std/[os, strutils, tables, hashes, sets, json, times]
 import app_data, db_key, media_storage, i18n, db_meta, db_sqlcipher
 
 const
@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS agendadas_recebidas (
   rkid TEXT PRIMARY KEY, evento_b64 TEXT NOT NULL DEFAULT '', chave TEXT NOT NULL DEFAULT '',
   quando INTEGER NOT NULL DEFAULT 0, criado_em INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS titulos_video (url TEXT PRIMARY KEY, titulo TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS favoritas (msg_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reacoes_autores (
+  msg_id TEXT NOT NULL, autor TEXT NOT NULL, nome TEXT NOT NULL DEFAULT '', emoji TEXT NOT NULL,
+  ordem INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (msg_id, autor));
 CREATE TABLE IF NOT EXISTS perfis_ligacao (jid TEXT PRIMARY KEY, nome TEXT NOT NULL);
 """
 
@@ -103,16 +107,43 @@ proc fecharBanco*() =
     discard api.cFechar(db)
   db = nil
 
+var databaseSetAside* = false   ## the saved chats could not be opened, and a new database was created
+
+proc databaseFiles(): seq[string] =
+  for suf in ["", "-wal", "-shm"]: result.add dirDados() / (NOME_DB & suf)
+  result.add arquivoChave()
+
 proc descartarBanco() =
-  ## Banco inutilizável (chave perdida/arquivo corrompido). É só cache: o bootstrap refaz.
-  for suf in ["", "-wal", "-shm"]:
-    let a = dirDados() / (NOME_DB & suf)
+  ## Sair da conta: nada dela fica no computador, nem o que foi posto de lado por setDatabaseAside.
+  var files = databaseFiles()
+  for kind, path in walkDir(dirDados()):
+    if kind == pcFile and path.endsWith(".bad"): files.add path
+  for path in files:
     try:
-      if fileExists(a): removeFile(a)
+      if fileExists(path): removeFile(path)
     except Exception: discard
-  try:
-    if fileExists(arquivoChave()): removeFile(arquivoChave())
-  except Exception: discard
+
+proc setDatabaseAside(): bool =
+  ## A database that cannot be opened is renamed, never deleted: its key may still be recovered.
+  let suffix = "." & now().format("yyyyMMddHHmmss") & ".bad"
+  var moved: seq[string]
+  for path in databaseFiles():
+    if not fileExists(path): continue
+    try:
+      moveFile(path, path & suffix)
+      moved.add path
+    except Exception:
+      # In use by another program: everything goes back, because the key and the file only work together.
+      for done in moved:
+        try: moveFile(done & suffix, done)
+        except Exception: discard
+      return false
+  databaseSetAside = moved.len > 0
+  true
+
+proc unreadableDatabase(error: string): bool =
+  ## The file itself is the problem. Anything else (busy, disk, memory) can work in the next try.
+  "not a database" in error or "malformed" in error
 
 proc abrirUmaVez(recuperavel: var bool): string =
   let err = carregarApi()
@@ -122,7 +153,7 @@ proc abrirUmaVez(recuperavel: var bool): string =
   var chaveHex = ""
   try:
     chaveHex = chaveDoBanco()
-  except Exception as ex:
+  except UnreadableKey as ex:
     recuperavel = true
     return ex.msg
   if api.cAbrir(arq.cstring, addr db, ABRIR_RW_CRIAR, nil) != 0:
@@ -130,6 +161,7 @@ proc abrirUmaVez(recuperavel: var bool): string =
     fecharBanco()
     return t("Não consegui abrir o banco local: ", "Couldn't open the local database: ", "No se pudo abrir la base de datos local: ") & m
   execSql("PRAGMA key = \"x'" & chaveHex & "'\";")
+  execSql("PRAGMA busy_timeout = 3000;")      # há um segundo gravador (abrirBancoEscritaAux): espera em vez de SQLITE_BUSY
 
   # 1) A DLL carregada é SQLCipher de verdade? (SQLite comum não tem cipher_version.)
   var versao = ""
@@ -148,10 +180,9 @@ proc abrirUmaVez(recuperavel: var bool): string =
   try:
     execSql("SELECT count(*) FROM sqlite_master;")
   except Exception as ex:
-    recuperavel = true
+    recuperavel = unreadableDatabase(ex.msg)
     fecharBanco()
     return ex.msg
-  execSql("PRAGMA busy_timeout = 3000;")      # há um segundo gravador (abrirBancoEscritaAux): espera em vez de SQLITE_BUSY
   execSql("PRAGMA temp_store = MEMORY;")      # nada temporário em disco
   execSql("PRAGMA cache_size = -8192;")       # 8 MB de páginas já decifradas em memória (padrão: 2 MB)
   emTransacao:
@@ -307,7 +338,8 @@ proc abrirBanco*(): string =
   ## "" = pronto. Qualquer outro texto é o motivo para mostrar ao usuário; nesse caso o
   ## aplicativo NÃO deve gravar nada em disco (falha fechada).
   hashesChat = initTable[string, Hash]()
-  for tentativa in 1 .. 2:
+  const TRIES = 4
+  for tentativa in 1 .. TRIES:
     var recuperavel = false
     var erro = ""
     try:
@@ -318,10 +350,10 @@ proc abrirBanco*(): string =
     if erro.len == 0:
       migrarLegado()
       return ""
-    if tentativa == 1 and recuperavel:
-      descartarBanco()
-      continue
-    return erro
+    if tentativa == TRIES: return erro
+    if recuperavel:
+      if databaseSetAside or not setDatabaseAside(): return erro
+    else: sleep(400)   # an antivirus or a backup can hold the file for a moment
   t("Falha desconhecida ao abrir o banco local.", "Unknown failure opening the local database.", "Error desconocido al abrir la base de datos local.")
 
 proc migrarHistorico*() =
@@ -379,6 +411,21 @@ proc abrirBancoEscritaAux*(): bool =
   except Exception:
     fecharBanco()
     result = false
+
+proc clearLocalData*() =
+  ## Another account connected: every table is emptied. The file stays, because the window may be reading it.
+  hashesChat = initTable[string, Hash]()
+  var tables: seq[string]
+  let st = preparar("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+  try:
+    while passo(st) == SQLITE_ROW: tables.add col(st, 0)
+  finally:
+    fim(st)
+  emTransacao:
+    for table in tables: execSql("DELETE FROM \"" & table & "\";")
+  try:
+    if dirExists(pastaMidia()): removeDir(pastaMidia())
+  except Exception: discard
 
 proc limparTudoLocal*() =
   ## Sair da conta: apaga banco, chave e mídias. A próxima conta recebe banco e chave novos
