@@ -267,3 +267,7 @@ proc codificarPatchDeleteMessageForMe*(chatJid, msgId: string, fromMe: bool,
   codificarPatchInfo(4'i32, @["deleteMessageForMe", chatWa, msgId, fromStr, partWa],
                      3'i32, val, agoraMs)
 
+
+proc syncedCollection*(event: string): string =
+  ## AppStateSyncComplete (event 56): name of the collection that was read whole, such as "regular_low".
+  decodificarStrCampo1(event)

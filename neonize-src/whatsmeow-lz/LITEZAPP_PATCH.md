@@ -17,5 +17,10 @@ Mudanças (todas marcadas com "LiteZapp"):
 
 5. upload.go, `rawUpload`: até 3 tentativas quando a rede falha antes da resposta, só com corpo que dá para reler
    (`io.Seeker`). Resposta de erro do servidor não é repetida.
+6. `appstate/litezapp_snapshot.go` (arquivo nosso) e `decodeSnapshot`, em appstate/decode.go: depois de uma troca de chave, o
+   servidor pode mandar o registro antigo e o novo da mesma conversa. Se a soma de todos não bate com a assinatura, soma um por
+   conversa. Só aceita se a assinatura bater; senão, o erro leva a quantidade de registros, nomes e chaves.
+7. appstate.go, `handleAppStateRecovery`: a cópia da coleção "regular_low" mandada pelo celular emite os eventos de cada item
+   (conversas fixadas e trancadas).
 
 Ao atualizar o whatsmeow: copie a versão nova para cá e reaplique as partes marcadas com "LiteZapp".

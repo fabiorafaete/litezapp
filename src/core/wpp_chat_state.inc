@@ -49,7 +49,10 @@ proc arquivadaEf(e: var Estado, id: string): bool =
 proc fixadaEf(e: var Estado, id: string): bool =
   ## Conversa arquivada não fica fixada (como no WhatsApp).
   if arquivadaEf(e, id): return false
-  if e.convFix.hasKey(id): e.convFix[id] else: id in e.srvFixadas
+  if e.convFix.hasKey(id): return e.convFix[id]
+  for other, pinned in e.convFix:      # the pin may have arrived with the @lid, before the number was known
+    if other.endsWith("@lid") and normalizarJid(e.lidFone.getOrDefault(other)) == id: return pinned
+  id in e.srvFixadas
 
 proc silencioEf(e: var Estado, id: string): int64 =
   ## 0 = não silenciada; -1 = para sempre; senão, até quando (segundos Unix).

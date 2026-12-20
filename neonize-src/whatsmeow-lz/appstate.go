@@ -120,15 +120,16 @@ func (cli *Client) handleAppStateRecovery(
 	}
 	var eventsToDispatch []any
 	eventsToDispatchPtr := &eventsToDispatch
-	if !cli.EmitAppStateEventsOnFullSync {
-		eventsToDispatchPtr = nil
-	}
 	snapshot, err := appstate.ParseRecovery(result[0].GetSyncdSnapshotFatalRecoveryResponse())
 	if err != nil {
 		cli.Log.Warnf("Failed to parse app state recovery blob for %s: %v", reqID, err)
 		return true
 	}
 	name := appstate.WAPatchName(snapshot.GetCollectionName())
+	// LiteZapp: pinned and locked chats have to reach the program, which asked for this copy.
+	if !cli.EmitAppStateEventsOnFullSync && name != appstate.WAPatchRegularLow {
+		eventsToDispatchPtr = nil
+	}
 	version := snapshot.GetVersion().GetVersion()
 	currentVersion, _, err := cli.Store.AppState.GetAppStateVersion(ctx, string(name))
 	if err != nil {

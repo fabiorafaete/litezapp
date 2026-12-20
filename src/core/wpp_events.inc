@@ -75,6 +75,10 @@ proc handleLoggedOut(e: var Estado) =
     e.modo = mOciosa
     enviarEvento(EV_DESCONECTADO, t("Sua sessão do WhatsApp foi desconectada. Conecte novamente.", "Your WhatsApp session was disconnected. Connect again.", "Tu sesión de WhatsApp se desconectó. Vuelve a conectarte."))
 
+const META_REGULAR_LOW = "regular_low_loaded"   ## this account already received its pinned and locked chats
+
+proc reloadRegularLow(e: var Estado) {.gcsafe.}
+
 proc handleOfflineSyncDone(e: var Estado) =
   e.offlineSyncConcluido = true
   if e.offlineDesde > 0:
@@ -92,16 +96,37 @@ proc handleOfflineSyncDone(e: var Estado) =
       if concluiAgora: concluirBootstrapNeonize(e, true)
     else:
       atualizarChats(e)
+    # An account connected before this existed, or whose first fetch failed, never gets another full sync (event 56).
+    reloadRegularLow(e)
 
-proc handleAppStateSynced(e: var Estado, eventId: int) =
+proc markRegularLowLoaded() =
+  try: metaGravar(META_REGULAR_LOW, "1")
+  except Exception: registrarExcecao("Could not save that regular_low was loaded")
+
+proc reloadRegularLow(e: var Estado) =
+  ## Once per run: fetches the regular_low collection again with the events on. Only then the chats that were already
+  ## pinned or locked, and the secret code created before, reach LiteZapp. Later changes arrive one by one.
+  ## When the copy of the server does not pass the check ("mismatching LTHash"), asks the phone for its own. It comes
+  ## later: one event per chat, and then event 56.
+  if e.modo != mConectado or e.trancRecarregada or not neonizeRecarregarAppStateDisponivel(): return
+  if metaLer(META_REGULAR_LOW) == "1": return
+  e.trancRecarregada = true       # before the call: its own result also arrives as event 56
+  let err = neonizeRecarregarAppState("regular_low")
+  escreverLog("REGULAR_LOW (pinned and locked chats): " & (if err.len > 0: err else: "loaded"))
+  if err.len == 0: markRegularLowLoaded()
+  else:
+    let failure = neonizePedirRecuperacaoAppState("regular_low", int64(epochTime()))
+    escreverLog("REGULAR_LOW: " & (if failure.len > 0: "could not ask the phone: " & failure else: "copy asked to the phone"))
+
+proc handleAppStateSynced(e: var Estado, eventId: int, payload: string) =
   if e.modo == mConectado: agendarReleituraAgenda(e)
-  # Uma vez por sessão, depois da primeira sincronização: busca de novo a regular_low com os eventos
-  # ligados. Só assim chegam as conversas que já estavam trancadas e o código secreto criado antes.
-  if eventId == 56 and e.modo == mConectado and not e.trancRecarregada and
-     neonizeRecarregarAppStateDisponivel():
-    e.trancRecarregada = true
-    let err = neonizeRecarregarAppState("regular_low")
-    if err.len > 0: escreverLog("TRANCADAS: recarregar regular_low: " & err)
+  if eventId != 56: return
+  let fromPhone = syncedCollection(payload) == "regular_low" and e.trancRecarregada and
+                  metaLer(META_REGULAR_LOW) != "1"
+  if fromPhone:
+    markRegularLowLoaded()
+    escreverLog("REGULAR_LOW: copy of the phone received")
+  else: reloadRegularLow(e)
 
 proc handleChatState(e: var Estado, eventId: int, payload: string) =
   ## Archived, pinned, muted or marked as read on another device.
@@ -110,6 +135,15 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
   if eventId == 49 and st.doSyncCompleto: return
   let chatCanon = knownChatId(e, jidParaString(st.jid))
   if chatCanon.len > 0:
+    if eventId == 47:
+      # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
+      # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
+      # Also for a chat that is not in chatsHist, such as a group with no history yet: it is still in the list.
+      garantirEstadoConv(e)
+      if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
+        e.convFix[chatCanon] = st.flag
+        salvarEstadoConv(e)
+        if e.modo == mConectado: marcarChatsDirty(e)
     # A mesma conversa pode estar em mais de uma linha em e.chatsHist (número e @lid). Se o evento só
     # atualizasse a linha que bate com e.lidFone, a outra linha ficaria com o valor antigo e, ao montar
     # a lista (listarChats), o merge de aliases pegaria o maior unreadCount das duas — ressuscitando
@@ -129,12 +163,6 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
           salvarEstadoConv(e)
       of 47:
         c.pinned = (if st.flag: 1'u32 else: 0'u32)
-        # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
-        # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
-        garantirEstadoConv(e)
-        if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
-          e.convFix[chatCanon] = st.flag
-          salvarEstadoConv(e)
       of 48:
         c.muteEndTime = silencioParaPb(silencioDeMuteAction(st.flag, st.muteEndTimestamp))
       of 49:
@@ -220,7 +248,7 @@ proc handleWhatsAppEvent(e: var Estado, eventId: int, payload: string) =
   of 30: # BlocklistEv: bloqueou/desbloqueou no celular
     atualizarBloqueados(e)
   of 56, 58: # AppStateSyncCompleteEv, ContactSyncEv
-    handleAppStateSynced(e, eventId)
+    handleAppStateSynced(e, eventId, payload)
   of 59: # PushNameEv: a mensagem que o trouxe já leva o nome à tela (agendarPerfisNaTela); a agenda vem depois
     if e.modo == mConectado: agendarReleituraAgenda(e, 30.0)
   of 46, 47, 48, 49: # ChatArchiveEv, ChatPinEv, ChatMuteEv, ChatMarkAsReadEv

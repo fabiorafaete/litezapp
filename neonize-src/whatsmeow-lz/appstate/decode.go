@@ -276,24 +276,18 @@ func (proc *Processor) decodeSnapshot(
 	}
 
 	var fakeIndexesToRemove map[[32]byte][]byte
-	var warn []error
-	warn, err = currentState.updateHash(encryptedMutations, func(indexMAC []byte, maxIndex int) ([]byte, error) {
-		return nil, nil
-	})
-	if err != nil {
-		err = fmt.Errorf("failed to update state hash: %w", err)
-		return
-	}
-
 	if validateMACs {
-		_, err = proc.validateSnapshotMAC(ctx, name, currentState, ss.GetKeyID().GetID(), ss.GetMac())
+		// LiteZapp: see litezapp_snapshot.go.
+		encryptedMutations, currentState, err = proc.verifySnapshot(ctx, name, ss, currentState, encryptedMutations)
 		if err != nil {
-			if len(warn) > 0 {
-				proc.Log.Warnf("Warnings while updating hash for %s: %+v", name, warn)
-			}
 			err = fmt.Errorf("failed to verify snapshot: %w", err)
 			return
 		}
+	} else if _, err = currentState.updateHash(encryptedMutations, func(indexMAC []byte, maxIndex int) ([]byte, error) {
+		return nil, nil
+	}); err != nil {
+		err = fmt.Errorf("failed to update state hash: %w", err)
+		return
 	}
 
 	var out patchOutput
