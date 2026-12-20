@@ -87,6 +87,17 @@ proc msgDaLinha(st: PStmt): MsgInfo =
                    mime: col(st, 22))
   if result.id.startsWith("sint:"): result.id = ""    # mensagem que veio sem id do servidor
 
+proc messagesWhere*(condition, chatId: string, limit: int): seq[tuple[chatId: string, msg: MsgInfo]] =
+  ## Messages of any chat that match a condition written in the code (never typed text), the newest first.
+  ## `chatId` fills the only `?` of the condition ("" = it has none).
+  let st = preparar("SELECT " & COLUNAS_MSG & ", chat_id FROM mensagens WHERE " & condition &
+                    " ORDER BY t DESC, rowid DESC LIMIT " & $limit)
+  try:
+    if chatId.len > 0: liga(st, 1, chatId)
+    while passo(st) == SQLITE_ROW: result.add (col(st, 23), msgDaLinha(st))
+  finally:
+    fim(st)
+
 proc carregarMsgs*(chatId: string): seq[MsgInfo] =
   let st = preparar("SELECT " & COLUNAS_MSG & " FROM mensagens WHERE chat_id = ? ORDER BY t, rowid")
   try:
@@ -176,8 +187,17 @@ proc apagarConversaLocal*(chatId: string) =
   ## registros de mídia e fixadas). Os arquivos de mídia em disco não são tocados.
   if chatId.len == 0: return
   emTransacao:
+    for sql in ["DELETE FROM reacoes_autores WHERE msg_id IN (SELECT id FROM mensagens WHERE chat_id = ?)",
+                "DELETE FROM favoritas WHERE msg_id IN (SELECT id FROM mensagens WHERE chat_id = ?)"]:
+      let st = preparar(sql)
+      try:
+        liga(st, 1, chatId)
+        executar(st)
+      finally:
+        fim(st)
     apagarMsgsDoChat(chatId)
-    for sql in ["DELETE FROM sync_estado WHERE chat_id = ?",
+    for sql in ["DELETE FROM favoritas WHERE chat_id = ?",
+                "DELETE FROM sync_estado WHERE chat_id = ?",
                 "DELETE FROM hist_completo WHERE chat_id = ?",
                 "DELETE FROM midias WHERE chat_id = ?",
                 "DELETE FROM midia_protos WHERE chat_id = ?",
@@ -241,7 +261,8 @@ proc migrarChatIdBanco*(origemChatId, destinoChatId: string) =
                 "UPDATE OR IGNORE sync_estado SET chat_id = ? WHERE chat_id = ?",
                 "DELETE FROM sync_estado WHERE chat_id = ?",
                 "UPDATE OR IGNORE hist_completo SET chat_id = ? WHERE chat_id = ?",
-                "DELETE FROM hist_completo WHERE chat_id = ?"]:
+                "DELETE FROM hist_completo WHERE chat_id = ?",
+                "UPDATE favoritas SET chat_id = ? WHERE chat_id = ?"]:
       let st = preparar(sql)
       try:
         if "SET " in sql:
@@ -323,6 +344,8 @@ proc apagarMensagemPorId*(chatId, msgId: string) =
   if chatId.len == 0 or msgId.len == 0: return
   emTransacao:
     for sql in ["DELETE FROM mensagens WHERE chat_id = ? AND id = ?",
+                "DELETE FROM reacoes_autores WHERE msg_id = ?",
+                "DELETE FROM favoritas WHERE msg_id = ?",
                 "DELETE FROM midia_protos WHERE msg_id = ?"]:
       let st = preparar(sql)
       try:
@@ -405,6 +428,25 @@ proc contarMsgsChat*(chatId: string): int =
   let st = preparar("SELECT count(*) FROM mensagens WHERE chat_id = ?")
   try:
     liga(st, 1, chatId)
+    if passo(st) == SQLITE_ROW: result = int(colI(st, 0))
+  finally:
+    fim(st)
+
+proc unreadAfter*(chatId: string, readIds: seq[string]): int =
+  ## Messages of other people newer than the last one of `readIds`. -1 when none of them is stored.
+  var last = -1'i64
+  for id in readIds:
+    let st = preparar("SELECT t FROM mensagens WHERE id = ?")
+    try:
+      liga(st, 1, id)
+      if passo(st) == SQLITE_ROW: last = max(last, colI(st, 0))
+    finally:
+      fim(st)
+  if last < 0: return -1
+  let st = preparar("SELECT count(*) FROM mensagens WHERE chat_id = ? AND eu = 0 AND t > ?")
+  try:
+    liga(st, 1, chatId)
+    liga(st, 2, last)
     if passo(st) == SQLITE_ROW: result = int(colI(st, 0))
   finally:
     fim(st)

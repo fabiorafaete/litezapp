@@ -133,8 +133,10 @@ proc cbQr*(uuid: pointer, qrPtr: pointer) {.cdecl, gcsafe.} =
   if n > 0:
     enfileirarRaw(cint(ord(nekQr)), 1'i32, cint(n), qrPtr, csize_t(n))
 
-proc cbLogin*(uuid: pointer, status: cint) {.cdecl, gcsafe.} =
-  enfileirarRaw(cint(ord(nekLogin)), 0'i32, status, nil, 0'u)
+proc cbLogin*(uuid: pointer, status: cstring) {.cdecl, gcsafe.} =
+  ## How the pairing ended: "success", "timeout" or "err-...".
+  if status == nil or status.len == 0: return
+  enfileirarRaw(cint(ord(nekLogin)), 0'i32, cint(status.len), status, csize_t(status.len))
 
 proc cbEvent*(uuid: cstring, data: pointer, size: cint, eventId: cint) {.cdecl, gcsafe.} =
   let clen = if size > 0 and data != nil: csize_t(size) else: 0'u

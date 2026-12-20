@@ -9,6 +9,12 @@ type
     fromMe*: bool
     opcoes*: seq[string]   ## SHA-256 do nome de cada opção escolhida
 
+  PbHistoryReaction* = object
+    ## WebMessageInfo.reactions (41).
+    author*: string      ## "" in a private chat: the other person
+    fromMe*: bool
+    emoji*: string
+
   PbWebMessage* = object
     remoteJid*: string
     fromMe*: bool
@@ -23,6 +29,8 @@ type
     msg*: PbE2EMessage
     rawE2E*: string
     pollVotos*: seq[PbVotoHistorico]
+    reactions*: seq[PbHistoryReaction]
+    starred*: bool
 
   PbConversation* = object
     id*: string
@@ -112,11 +120,22 @@ proc decodificarVotoHistorico*(buf: string): PbVotoHistorico =
     else:
       pularCampo(buf, pos, wt)
 
+proc decodeHistoryReaction(buf: string): PbHistoryReaction =
+  ## Reaction: key 1 (of the reaction itself: says who reacted), text 2.
+  let k = decodificarMessageKey(campoBytes(buf, 1))
+  PbHistoryReaction(author: k.participant, fromMe: k.fromMe, emoji: campoBytes(buf, 2))
+
 proc decodificarWebMessage(buf: string): PbWebMessage =
   var pos = 0
   var campo, wt: int
   while lerTag(buf, pos, campo, wt):
     case campo
+    of 41:
+      if wt == 2: result.reactions.add decodeHistoryReaction(lerSlice(buf, pos))
+      else: pularCampo(buf, pos, wt)
+    of 17:
+      if wt == 0: result.starred = lerVarint(buf, pos) != 0
+      else: pularCampo(buf, pos, wt)
     of 45:
       if wt == 2: result.pollVotos.add decodificarVotoHistorico(lerSlice(buf, pos))
       else: pularCampo(buf, pos, wt)

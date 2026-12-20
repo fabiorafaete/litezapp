@@ -33,10 +33,19 @@ proc neonizeUploadArquivo*(caminho: string, tipoMidia: int, tag: string): PbUplo
   if result.erro.len == 0 and (result.url.len == 0 or result.mediaKey.len == 0):
     result.erro = t("Upload sem URL ou chave da mídia.", "The upload returned no URL or media key.", "La subida no devolvió la URL ni la clave del archivo.")
 
-proc neonizeBaixarParaArquivo*(msgBytes, caminho, tag: string): string =
+type MessagePlace* = object
+  ## Where a message is, for the phone to find its media. Empty msgId = do not ask the phone.
+  chat*, sender*, msgId*: string
+  fromMe*: bool
+
+proc neonizeBaixarParaArquivo*(msgBytes, caminho, tag: string, place = MessagePlace()): string =
   ## Baixa e decifra direto no disco. Devolve "" se deu certo, senão o erro (o arquivo parcial é apagado).
   if dllHandle == nil or fnDownloadToPath == nil: return t("Download por arquivo indisponível na DLL.", "File download unavailable in the DLL.", "Descarga de archivos no disponible en la DLL.")
   if msgBytes.len == 0: return t("Conteúdo da mensagem ausente para download.", "The message content is missing for the download.", "Falta el contenido del mensaje para la descarga.")
+  if place.msgId.len > 0 and fnDownloadOrPhone != nil:
+    return lerCStrEFree(fnDownloadOrPhone(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len), cstring(caminho),
+                                          cstring(tag), cstring(place.chat), cstring(place.sender), cstring(place.msgId),
+                                          place.fromMe))
   lerCStrEFree(fnDownloadToPath(cstring(GO_UUID), unsafeAddr msgBytes[0], cint(msgBytes.len),
                                 cstring(caminho), cstring(tag)))
 

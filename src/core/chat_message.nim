@@ -70,6 +70,7 @@ proc textoCopiavel*(m: MsgUi): string =
   if ehApagada(m): ""
   elif ehTexto(m): m.texto
   elif isVoice(m): m.transcricao.strip()
+  elif carriesText(kindOf(m)): displayText(m.tipo, m.texto)
   else: ""
 
 proc sameMessage*(a, b: MsgUi): bool =
@@ -109,6 +110,9 @@ proc durationText(m: MsgUi): string =
 proc hasQuote(m: MsgUi): bool =
   m.citAutor.len > 0 or m.citEu or m.citTexto.len > 0 or m.citTipo.len > 0
 
+proc oneLine(text: string): string = text.replace("\n", " ")
+  ## The text keeps the line breaks for reading, copying and editing. A row of the list has one line.
+
 proc bodyText(m: MsgUi, s: RowState, names: Table[string, string], ownIds: HashSet[string]): string =
   let prefix = if s.selected: t("Selecionada, ", "Selected, ", "Seleccionada, ") else: ""
   var who = if m.euMesmo: you() else: m.remetente
@@ -123,10 +127,10 @@ proc bodyText(m: MsgUi, s: RowState, names: Table[string, string], ownIds: HashS
     let media = mediaClass(m, s.channel)
     if usaLibMpv(media):
       # Audio or video message: the "button" of the row switches between Play and Pause (Enter).
-      text = textoExibicaoMidia(media, m.texto)
+      text = oneLine(textoExibicaoMidia(media, m.texto))
       suffix = durationText(m) & " [" & rotuloBotaoMidia(media, s.playing) & "]"
     else:
-      text = displayText(m.tipo, m.texto)
+      text = oneLine(displayText(m.tipo, m.texto))
       let links = linkCount(m)
       if playsAsVoice(m, s.channel): suffix = durationText(m) & t(" [Reproduzir]", " [Play]", " [Reproducir]")
       else:
@@ -170,7 +174,7 @@ proc messageRowText*(m: MsgUi, s: RowState, names: Table[string, string], ownIds
 
 proc excerpt*(m: MsgUi): string =
   ## Start of the message, for "Replying to Ana: ...".
-  result = displayText(m.tipo, m.texto).replace("\n", " ").strip()
+  result = oneLine(displayText(m.tipo, m.texto)).strip()
   if result.len <= 40: return
   var n = 40
   while n > 0 and (ord(result[n]) and 0xC0) == 0x80: dec n   # never in the middle of a UTF-8 character

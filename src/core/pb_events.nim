@@ -104,6 +104,16 @@ proc decodificarNeonizeMessage*(buf: string): PbNeonizeMessage =
     else:
       pularCampo(buf, pos, wt)
 
+proc decodeUndecryptable*(buf: string): tuple[info: PbMessageInfo, hidden, viewOnce: bool] =
+  ## UndecryptableMessage: Info 1, DecryptFailMode 3 (2 = the sender says not to show it). 4 is ours: view once.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2: result.info = decodificarMessageInfo(lerSlice(buf, pos))
+    elif campo == 3 and wt == 0: result.hidden = lerVarint(buf, pos) == 2
+    elif campo == 4 and wt == 0: result.viewOnce = lerVarint(buf, pos) != 0
+    else: pularCampo(buf, pos, wt)
+
 proc decodificarReceipt*(buf: string): PbReceipt =
   var pos = 0
   var campo, wt: int

@@ -16,15 +16,31 @@ const
     ("image", "Imagem"), ("video", "Vídeo"), ("ptt", "Mensagem de voz"), ("audio", "Áudio"),            # i18n-ok: stored labels
     ("audio_sticker", "Figurinha de áudio"), ("document", "Documento"), ("sticker", "Figurinha"),       # i18n-ok: stored labels
     ("location", "Localização"), ("contact", "Contato compartilhado"), ("poll", "Enquete"), ("call", "Ligação")]  # i18n-ok: stored labels
+  # Not read from the text of a message that says "chat": a person can type just "Evento" or "Pedido".
+  OTHER_LABELS = [
+    ("live_location", "Localização em tempo real"), ("event", "Evento"), ("invite", "Convite para grupo"),   # i18n-ok: stored labels
+    ("product", "Produto"), ("order", "Pedido"), ("album", "Álbum de mídia"),                                # i18n-ok: stored labels
+    ("unavailable", "Mensagem ainda não recebida"), ("view_once", "Mensagem de visualização única"),         # i18n-ok: stored labels
+    ("unsupported", "Mensagem não compatível")]                                                              # i18n-ok: stored labels
   STORED_OPTIONS = ". Opções: "           # i18n-ok: stored text
   VISUAL_KINDS = ["image", "video"]
   FILE_KINDS = ["image", "video", "ptt", "audio", "audio_sticker", "document", "sticker"]
+
+proc isPlaceholder*(kind: string): bool =
+  ## A message that arrived but could not be opened: it only keeps the place of the real one.
+  kind in ["unavailable", "view_once"]
 
 proc isDeletedText*(text: string): bool = text == DELETED_TEXT
 
 proc storedLabel(kind: string): string =
   for (k, label) in STORED_LABELS:
     if k == kind: return label
+  for (k, label) in OTHER_LABELS:
+    if k == kind: return label
+
+proc storedText*(kind, detail: string): string =
+  ## How a message that is not text is saved: "Evento: Aniversário".
+  storedLabel(kind) & (if detail.len > 0: ": " & detail else: "")
 
 proc translatedLabel(kind: string): string =
   case kind
@@ -39,6 +55,19 @@ proc translatedLabel(kind: string): string =
   of "contact": t("Contato compartilhado", "Shared contact", "Contacto compartido")
   of "poll": t("Enquete", "Poll", "Encuesta")
   of "call": t("Ligação", "Call", "Llamada")
+  of "live_location": t("Localização em tempo real", "Live location", "Ubicación en tiempo real")
+  of "event": t("Evento", "Event", "Evento")
+  of "invite": t("Convite para grupo", "Group invite", "Invitación a grupo")
+  of "product": t("Produto", "Product", "Producto")
+  of "order": t("Pedido", "Order", "Pedido")
+  of "album": t("Álbum de mídia", "Media album", "Álbum multimedia")
+  of "unavailable": t("Mensagem ainda não recebida. Abra o WhatsApp no celular para ela chegar aqui",
+                      "Message not received yet. Open WhatsApp on the phone so it arrives here",
+                      "Mensaje aún no recibido. Abre WhatsApp en el teléfono para que llegue aquí")
+  of "view_once": t("Mensagem de visualização única. Só abre no celular", "View once message. It opens only on the phone",
+                    "Mensaje de visualización única. Solo se abre en el teléfono")
+  of "unsupported": t("Mensagem que o LiteZapp ainda não mostra. Abra no celular", "Message that LiteZapp can't show yet. Open it on the phone",
+                      "Mensaje que LiteZapp aún no muestra. Ábrelo en el teléfono")
   else: ""
 
 proc kindFromLabel*(text: string, exactOnly = false): string =
@@ -50,6 +79,9 @@ proc kindFromLabel*(text: string, exactOnly = false): string =
     if rest.len == 0: return kind
     if exactOnly: continue
     if rest.startsWith(": ") or (kind == "document" and rest.startsWith(" ")): return kind
+  if exactOnly: return
+  for (kind, label) in OTHER_LABELS:
+    if text == label or text.startsWith(label & ": "): return kind
 
 proc messageKind*(kind, text: string): string =
   ## The protocol kind when the message has one. Messages stored by old versions have an empty kind, or "chat"
@@ -67,6 +99,20 @@ proc isFileKind*(kind: string): bool = kind in FILE_KINDS
 proc isPlainText*(kind: string): bool =
   ## Typed text (it can be copied and edited), not media, location, contact, poll or call.
   storedLabel(kind).len == 0
+
+proc carriesText*(kind: string): bool =
+  ## A label followed by something worth copying, such as an address or the data of an event.
+  kind in ["location", "live_location", "event", "invite", "product", "order"]
+
+proc editedText*(kind, before, after: string): string =
+  ## The stored text of an edited message. In media only the caption changes: the label and the file name stay.
+  let k = messageKind(kind, before)
+  if not isFileKind(k): return after
+  var base = storedLabel(k)
+  if k == "document":
+    let size = before.find("): ")
+    base = if size >= 0: before[0 .. size] else: before
+  base & (if after.len > 0: ": " & after else: "")
 
 proc translateLabel(kind, text: string): string =
   let label = storedLabel(kind)

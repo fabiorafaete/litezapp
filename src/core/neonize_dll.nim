@@ -8,7 +8,7 @@ type
     data*: pointer
     size*: csize_t
   FnQrCb = proc(uuid: pointer, qrPtr: pointer) {.cdecl, gcsafe.}
-  FnLoginCb = proc(uuid: pointer, status: cint) {.cdecl, gcsafe.}
+  FnLoginCb = proc(uuid: pointer, status: cstring) {.cdecl, gcsafe.}
   FnEventCb = proc(uuid: cstring, data: pointer, size: cint, eventId: cint) {.cdecl, gcsafe.}
   FnLogCb = proc(data: pointer, size: cint) {.cdecl, gcsafe.}
 
@@ -28,6 +28,8 @@ type
   FnGetBytesStr = proc(id: cstring): ptr BytesReturn {.cdecl, gcsafe.}
   FnGetBytesPayload = proc(id: cstring, buf: pointer, size: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnSendMsg = proc(id: cstring, jidBuf: pointer, jidLen: cint, msgBuf: pointer, msgLen: cint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnSendWithId = proc(id: cstring, jidBuf: pointer, jidLen: cint, msgBuf: pointer, msgLen: cint, msgId: cstring, expiration: cuint): ptr BytesReturn {.cdecl, gcsafe.}
+  FnDownloadOrPhone = proc(id: cstring, msgBuf: pointer, msgLen: cint, path, tag, chat, sender, msgId: cstring, fromMe: bool): cstring {.cdecl, gcsafe.}
   FnMarkRead = proc(id, ids: cstring, ts: cint, chatBuf: pointer, chatLen: cint, senderBuf: pointer, senderLen: cint, rec: cstring): pointer {.cdecl, gcsafe.}
   FnRequestHistorySync = proc(id: cstring, chatBuf: pointer, chatLen: cint, msgId: cstring, fromMe: cint, ts: int64, count: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnTryFetchPrivacySettings = proc(id: cstring, ignoreCache: bool): ptr BytesReturn {.cdecl, gcsafe.}
@@ -50,8 +52,9 @@ type
   FnJidBoolBytes = proc(id: cstring, buf: pointer, size: cint, valor: bool): ptr BytesReturn {.cdecl, gcsafe.}
   FnSetGroupTopic = proc(id: cstring, buf: pointer, size: cint, anterior, novo, texto: cstring): pointer {.cdecl, gcsafe.}
 
-  FnUpdateParticipants = proc(id: cstring, buf: pointer, size: cint, parts: pointer, partsLen: cint,
+  FnUpdateParticipants* = proc(id: cstring, buf: pointer, size: cint, parts: pointer, partsLen: cint,
                               acao: cstring): ptr BytesReturn {.cdecl, gcsafe.}
+  FnJidRet = proc(id: cstring, buf: pointer, size: cint): ptr BytesReturn {.cdecl, gcsafe.}
   FnSetDisappearing = proc(id: cstring, buf: pointer, size: cint, timer, settingTs: int64): pointer {.cdecl, gcsafe.}
   FnLinkGroup = proc(id: cstring, pai: pointer, paiLen: cint, filho: pointer, filhoLen: cint): pointer {.cdecl, gcsafe.}
   FnLzCom1 = proc(id, comunidade: cstring): pointer {.cdecl, gcsafe.}
@@ -120,6 +123,8 @@ var
   fnGetPnFromLid*: FnGetBytesPayload
   fnGetLidFromPn*: FnGetBytesPayload
   fnSendMessage*: FnSendMsg
+  fnSendWithId*: FnSendWithId          ## LiteZapp: with the id of the message and the disappearing time
+  fnDownloadOrPhone*: FnDownloadOrPhone   ## LiteZapp: asks the phone when the server lost the file
   fnGetJoinedGroups*: FnGetBytesStr
   fnMarkRead*: FnMarkRead
   fnRequestHistorySync*: FnRequestHistorySync
@@ -170,7 +175,8 @@ var
   fnSetGroupName*, fnSetGroupMemberAddMode*: FnJidStr
   fnSetGroupAnnounce*, fnSetGroupLocked*, fnSetGroupJoinApproval*: FnJidBool
   fnSetGroupTopic*: FnSetGroupTopic
-  fnUpdateGroupParticipants*: FnUpdateParticipants
+  fnUpdateGroupParticipants*, fnAnswerJoinRequests*: FnUpdateParticipants
+  fnJoinRequests*: FnJidRet
   fnSetDisappearingTimer*: FnSetDisappearing
   fnGetGroupInviteLink*: FnJidBoolBytes
   fnGetProfilePicture*: FnJidBytes
@@ -245,6 +251,8 @@ proc carregarDllNeonize*(erro: var string): bool =
   pega(fnGetPnFromLid, FnGetBytesPayload, "GetPNFromLID")
   pega(fnGetLidFromPn, FnGetBytesPayload, "GetLIDFromPN")
   pega(fnSendMessage, FnSendMsg, "SendMessage")
+  fnSendWithId = cast[FnSendWithId](winGetProcAddress(dllHandle, cstring("LzSendMessage")))
+  fnDownloadOrPhone = cast[FnDownloadOrPhone](winGetProcAddress(dllHandle, cstring("DownloadToPathOrPhone")))
   pega(fnGetJoinedGroups, FnGetBytesStr, "GetJoinedGroups")
   pega(fnMarkRead, FnMarkRead, "MarkRead")
   fnRequestHistorySync = cast[FnRequestHistorySync](winGetProcAddress(dllHandle, cstring("RequestHistorySync")))
@@ -295,6 +303,8 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnSetGroupJoinApproval = cast[FnJidBool](winGetProcAddress(dllHandle, cstring("SetGroupJoinApprovalMode")))
   fnSetGroupTopic = cast[FnSetGroupTopic](winGetProcAddress(dllHandle, cstring("SetGroupTopic")))
   fnUpdateGroupParticipants = cast[FnUpdateParticipants](winGetProcAddress(dllHandle, cstring("UpdateGroupParticipants")))
+  fnAnswerJoinRequests = cast[FnUpdateParticipants](winGetProcAddress(dllHandle, cstring("UpdateGroupRequestParticipants")))
+  fnJoinRequests = cast[FnJidRet](winGetProcAddress(dllHandle, cstring("GetGroupRequestParticipants")))
   fnSetDisappearingTimer = cast[FnSetDisappearing](winGetProcAddress(dllHandle, cstring("SetDisappearingTimer")))
   fnGetGroupInviteLink = cast[FnJidBoolBytes](winGetProcAddress(dllHandle, cstring("GetGroupInviteLink")))
   fnGetProfilePicture = cast[FnJidBytes](winGetProcAddress(dllHandle, cstring("GetProfilePicture")))

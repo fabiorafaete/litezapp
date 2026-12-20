@@ -121,3 +121,11 @@ proc codificarArrayString*(xs: seq[string]): string =
   ## Neonize ArrayString: data (1, repetido).
   result = ""
   for x in xs: addStr(result, 1, x)
+
+proc readNumber*(buf: string, field: int): int64 =
+  ## Number or yes/no of a field, 0 when it did not come.
+  var pos = 0
+  var f, wt: int
+  while lerTag(buf, pos, f, wt):
+    if f == field and wt == 0: result = cast[int64](lerVarint(buf, pos))
+    else: pularCampo(buf, pos, wt)

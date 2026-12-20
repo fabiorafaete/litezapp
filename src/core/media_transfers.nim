@@ -17,6 +17,7 @@ type
     path*: string           ## file to send, or where to save
     mediaKind*: int         ## upload: kind of media of the DLL
     proto*: string          ## download: the original message
+    place*: MessagePlace    ## download: set when the phone may be asked for a file that the server lost
     target*: string         ## message on the screen that shows the progress ("" = none)
     total*: int64
     quiet*: bool            ## the message does not show the progress, but the transfer can be canceled
@@ -138,7 +139,7 @@ proc transfer(job: TransferJob, tag: string): TransferResult =
                     else: neonizeUpload(readFile(job.path), job.mediaKind)
     result.error = result.upload.erro
   of tlFileDownload, tlAudioDownload, tlAutoDownload:
-    result.error = neonizeBaixarParaArquivo(job.proto, job.path, tag)
+    result.error = neonizeBaixarParaArquivo(job.proto, job.path, tag, job.place)
 
 proc takeLane(job: TransferJob): bool =
   ## false: canceled while it was waiting.

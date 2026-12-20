@@ -1,7 +1,7 @@
 ## Content of a message (waE2E.Message): text, media, quotes, reactions, polls, contacts and more.
 
 import std/strutils
-import pb_message_text, pb_wire
+import pb_message_text, pb_shared_content, pb_wire
 
 type
   PbQuotedCtx* = object
@@ -65,6 +65,11 @@ proc decodificarContextInfo(buf: string): PbQuotedCtx =
       if wt == 0: result.expiracao = uint32(lerVarint(buf, pos)) else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
+
+proc sharedContent(kind: string, content: SharedContent): PbE2EMessage =
+  result.kind = kind
+  result.text = content.text
+  if content.context.len > 0: result.ctx = decodificarContextInfo(content.context)
 
 proc decodificarMessageKey*(buf: string): tuple[remoteJid: string, fromMe: bool, id: string, participant: string] =
   var pos = 0
@@ -323,7 +328,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         result.kind = "chat"
         result.text = lerSlice(buf, pos)
       else: pularCampo(buf, pos, wt)
-    of 3:
+    of 3, 135:   # 135: photo taken and sent at once
       if wt == 2:
         result.kind = "image"
         decodificarMediaCampos(lerSlice(buf, pos), result, 2, 3, 5, 0, 0, 0, 17)
@@ -338,10 +343,11 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         result.kind = "contact"
         decodificarContatos(lerSlice(buf, pos), campo == 13, result)
       else: pularCampo(buf, pos, wt)
-    of 5, 18:
-      if wt == 2:
-        result.kind = "location"
-        pularCampo(buf, pos, wt)
+    of 5:
+      if wt == 2: result = sharedContent("location", locationContent(lerSlice(buf, pos)))
+      else: pularCampo(buf, pos, wt)
+    of 18:
+      if wt == 2: result = sharedContent("live_location", liveLocationContent(lerSlice(buf, pos)))
       else: pularCampo(buf, pos, wt)
     of 6:
       if wt == 2: result = decodificarExtendedText(lerSlice(buf, pos))
@@ -356,7 +362,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         decodificarMediaCampos(lerSlice(buf, pos), result, 2, 0, 4, 5, 6, 0, 17)
         result.kind = if result.ptt: "ptt" else: "audio"
       else: pularCampo(buf, pos, wt)
-    of 9, 66:
+    of 9, 66, 140:   # 66 and 140: video messages recorded in the chat
       if wt == 2:
         result.kind = "video"
         decodificarMediaCampos(lerSlice(buf, pos), result, 2, 7, 4, 5, 0, 0, 17, campoGif = 8)  # 8 = gifPlayback
@@ -384,7 +390,8 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
           result = inner
       else: pularCampo(buf, pos, wt)
-    of 37, 40, 53, 55, 58, 59, 62, 67, 74, 104, 118, 134:   # 67/104: mensagens de robô (Meta IA)
+    of 37, 40, 53, 55, 58, 59, 62, 67, 74, 77, 85, 87, 90, 91, 92, 93, 96, 99, 101, 103, 104, 106, 118, 134:
+      # Another message inside. 67/104: mensagens de robô (Meta IA); 77: comment; 93: poll.
       if wt == 2:
         let inner = decodificarFutureProof(lerSlice(buf, pos))
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
@@ -405,11 +412,6 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
       if wt == 2:
         result.kind = "poll"
         decodificarCriacaoEnquete(lerSlice(buf, pos), result)
-      else: pularCampo(buf, pos, wt)
-    of 93:
-      if wt == 2:
-        result.kind = "poll"
-        pularCampo(buf, pos, wt)
       else: pularCampo(buf, pos, wt)
     of 50:
       # PollUpdateMessage: um voto (cifrado). targetId = a enquete votada (pollCreationMessageKey).
@@ -451,22 +453,22 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         if t.len > 0: result.text = t
         elif result.text.len == 0: result.text = "Resposta selecionada"
       else: pularCampo(buf, pos, wt)
-    of 28, 30, 38:
-      if wt == 2:
-        result.kind = "chat"
-        if result.text.len == 0:
-          result.text = case campo
-                        of 28: "Convite para grupo"   # i18n-ok: canonical marker stored in the database
-                        of 30: "Produto"
-                        else: "Pedido"
-        pularCampo(buf, pos, wt)
+    of 28:
+      if wt == 2: result = sharedContent("invite", inviteContent(lerSlice(buf, pos)))
+      else: pularCampo(buf, pos, wt)
+    of 30:
+      if wt == 2: result = sharedContent("product", productContent(lerSlice(buf, pos)))
+      else: pularCampo(buf, pos, wt)
+    of 38:
+      if wt == 2: result = sharedContent("order", orderContent(lerSlice(buf, pos)))
       else: pularCampo(buf, pos, wt)
     of 83:
-      if wt == 2:
-        result.kind = "chat"
-        if result.text.len == 0: result.text = "Álbum de mídia"
-        pularCampo(buf, pos, wt)
-      else: pularCampo(buf, pos, wt)
+      if wt == 2: result.kind = "album"
+      pularCampo(buf, pos, wt)
+    of 61, 122, 129:
+      # Scheduled call, invite to an event and music: there is something to see, and only the phone shows it.
+      if wt == 2 and result.kind.len == 0: result.kind = "unsupported"
+      pularCampo(buf, pos, wt)
     of 97:
       # Resposta da Meta IA (richResponseMessage): texto, código e tabelas viram texto simples.
       if wt == 2:
@@ -476,10 +478,7 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
           result.text = t
       else: pularCampo(buf, pos, wt)
     of 75:
-      if wt == 2:
-        result.kind = "chat"
-        result.text = "Evento"
-        pularCampo(buf, pos, wt)
+      if wt == 2: result = sharedContent("event", eventContent(lerSlice(buf, pos)))
       else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)

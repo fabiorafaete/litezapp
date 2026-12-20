@@ -8,12 +8,12 @@
 ##
 ## Each subject has its own db_ module. This one gathers them for who needs several.
 
-import db_calls, db_media, db_messages, db_meta, db_my_status, db_open, db_polls,
-  db_scheduled, db_session_import, db_sqlcipher, db_status, db_status_queue, db_sync,
+import db_calls, db_media, db_messages, db_meta, db_my_status, db_open, db_polls, db_reactions,
+  db_scheduled, db_session_import, db_sqlcipher, db_starred, db_status, db_status_queue, db_sync,
   db_transcripts
 
 export db_messages, db_sync, db_my_status, db_session_import, db_polls, db_scheduled,
-  db_open, db_media, db_calls, db_transcripts, db_status_queue
+  db_open, db_media, db_calls, db_transcripts, db_status_queue, db_starred, db_reactions
 export db_meta except lerMeta, gravarMeta
 export db_status except agoraUnixStatus
 export execSql, emTransacao, loteBancoAberto, abrirLoteBanco, fecharLoteBanco

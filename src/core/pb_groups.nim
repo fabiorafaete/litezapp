@@ -25,6 +25,9 @@ type
     linkedParentJid*: PbJid
     isDefaultSubGroup*: bool
     participants*: seq[PbGroupParticipant]
+    hasMemberRules*: bool        ## the DLL informs the two below
+    onlyAdminsAdd*: bool
+    joinNeedsApproval*: bool
 
   PbJoinedGroupsRet* = object
     groups*: seq[PbGroupInfo]
@@ -114,6 +117,12 @@ proc decodificarGroupInfo(buf: string): PbGroupInfo =
       if wt == 2: result.linkedParentJid = decodificarJid(decodificarStrCampo1(lerSlice(buf, pos))) else: pularCampo(buf, pos, wt)
     of 12:
       if wt == 2: result.isDefaultSubGroup = decodificarBoolCampo1(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
+    of 16, 17:
+      if wt == 0:
+        result.hasMemberRules = true
+        let on = lerVarint(buf, pos) != 0
+        if campo == 16: result.onlyAdminsAdd = on else: result.joinNeedsApproval = on
+      else: pularCampo(buf, pos, wt)
     of 15:
       if wt == 2: result.participants.add decodificarGroupParticipant(lerSlice(buf, pos)) else: pularCampo(buf, pos, wt)
     else:
@@ -138,6 +147,28 @@ proc decodificarGetGroupInfoRet*(buf: string): tuple[info: PbGroupInfo, erro: st
   while lerTag(buf, pos, campo, wt):
     if campo == 1 and wt == 2: result.info = decodificarGroupInfo(lerSlice(buf, pos))
     elif campo == 2 and wt == 2: result.erro = lerSlice(buf, pos)
+    else: pularCampo(buf, pos, wt)
+
+type PbJoinRequest* = object
+  jid*: PbJid
+  time*: int64    ## unix seconds
+
+proc decodeJoinRequests*(buf: string): tuple[people: seq[PbJoinRequest], error: string] =
+  ## GetGroupRequestParticipantsReturnFunction: Participants 1 {Participant 1, TimeAt 2 in microseconds}, Error 2.
+  var pos = 0
+  var field, wt: int
+  while lerTag(buf, pos, field, wt):
+    if field == 2 and wt == 2: result.error = lerSlice(buf, pos)
+    elif field == 1 and wt == 2:
+      let item = lerSlice(buf, pos)
+      var one: PbJoinRequest
+      var p2 = 0
+      var f2, w2: int
+      while lerTag(item, p2, f2, w2):
+        if f2 == 1 and w2 == 2: one.jid = decodificarJid(lerSlice(item, p2))
+        elif f2 == 2 and w2 == 0: one.time = int64(lerVarint(item, p2) div 1_000_000)
+        else: pularCampo(item, p2, w2)
+      if one.jid.user.len > 0: result.people.add one
     else: pularCampo(buf, pos, wt)
 
 proc decodificarUpdateParticipantsRet*(buf: string): tuple[falhas: seq[tuple[jid: PbJid, codigo: int]], erro: string] =
