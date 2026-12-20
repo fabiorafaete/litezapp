@@ -128,3 +128,19 @@ proc tratarTeclaMidia(wParam: WPARAM, foco: HWND, ctrlOn, shiftOn, altOn: bool):
       if t.len > 0: falar(t)
       return true
   false
+
+proc aoMidiaPronta*(payload: string) =
+  try:
+    let resposta = parseJson(payload)
+    if resposta{"status"}.getStr() != "success":
+      falar(resposta{"message"}.getStr(t("Não consegui preparar a prévia desta mídia.", "Could not prepare this media preview.", "No pude preparar la vista previa de este archivo.")))
+      return
+    let caminho = resposta{"response", "path"}.getStr()
+    if caminho.len == 0:
+      falar(t("O WhatsApp não retornou o arquivo para visualização.", "WhatsApp did not return the file to view.", "WhatsApp no devolvió el archivo para verlo."))
+      return
+    let abriu = abrirArquivoMidia(hwndPai, caminho)
+    if abriu.ok: falar(t("Mídia aberta no aplicativo padrão.", "Media opened in the default app.", "Archivo abierto en la aplicación predeterminada."))
+    else: falar(abriu.mensagem)
+  except CatchableError:
+    falar(t("Não consegui interpretar o resultado da prévia de mídia.", "Could not read the media preview result.", "No pude interpretar el resultado de la vista previa."))

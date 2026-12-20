@@ -694,13 +694,7 @@ proc limparEstadoChat*() =
   aguardandoAudioTranscricao.clear()
   transcricoesAutomaticas.clear()
   fecharJanelaStatus()
-  statusVistos.clear()
-  statusVistosCarregado = false
-  itensStatus.setLen(0)
-  gruposStatus.setLen(0)
-  statusGruposVisiveis.setLen(0)
-  ultimoErroStatusLista = ""
-  statusSincronizadoUmaVez = false
+  resetStatusData()
   if hwndLblConv != 0: setWinText(hwndLblConv, nomesGuias()[ABA_CONVERSAS])
   definirRotuloBusca(rotuloBuscaAtual())
   ultimoPayloadMsgs = ""
