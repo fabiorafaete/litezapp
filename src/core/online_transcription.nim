@@ -2,10 +2,9 @@
 ## As chaves de API ficam protegidas pelo Windows (DPAPI, db_key.nim) em transcricao_ia.dat;
 ## a chamada HTTP roda na thread da transcrição (transcription.nim), nunca na interface.
 import std/[os, strutils, json, base64]
-import app_data, db_key, i18n, win_http
+import app_data, db_key, i18n, saved_names, win_http
 
 const
-  ARQ_CHAVES = "transcricao_ia.dat"
   TIMEOUT_ONLINE_MS = 120_000
   MAX_BYTES_GEMINI = 14 * 1024 * 1024   ## 20 MB por pedido, já contando o aumento do base64
   MAX_BYTES_OPENAI = 25 * 1024 * 1024
@@ -21,7 +20,7 @@ const
 var caminhoChavesPersonalizado*: string = ""   ## usado por testes automatizados
 
 proc arquivoChaves(): string =
-  if caminhoChavesPersonalizado.len > 0: caminhoChavesPersonalizado else: dirDados() / ARQ_CHAVES
+  if caminhoChavesPersonalizado.len > 0: caminhoChavesPersonalizado else: savedPath(dirDados(), TRANSCRIPTION_KEYS_FILE)
 
 proc lerTodasChaves(): seq[tuple[motor, hexa: string]] =
   try:

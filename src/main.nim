@@ -2,6 +2,7 @@
 
 import dll_folder  # first: registers bin/ for the DLLs that depend on others
 import winim/lean
+import app_data, saved_names
 import accessibility, app_updater, qr_view, wppapi, audio, background, sounds, list_arrows, config, app_log, emojis, startup
 import incoming_links, main_timers, main_window, main_window_state, message_loop, service_start, window_closing
 
@@ -13,6 +14,7 @@ proc main() =
     if not instanciaUnica(link = pendingLink): ExitProcess(0)
     if recoverInterruptedUpdate(): ExitProcess(0)
     registerWhatsAppLinks()
+    if not renameSavedFiles(dirDados()): escreverLog("DATA: some saved file kept its old name")
     semEstrangulamentoEmSegundoPlano()   # na bandeja, eventos e toque de ligação sem atraso do Windows
     inicializarVoz()
     carregarConfig()

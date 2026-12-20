@@ -2,10 +2,10 @@
 
 import winim/lean
 import std/[os, strutils]
-import webvideo_state
+import saved_names, webvideo_state
 from app_data import dirDados
 
-proc profilesFolder*(): string = dirDados() / "player_video"
+proc profilesFolder*(): string = savedPath(dirDados(), VIDEO_PLAYER_FOLDER)
 
 proc deleteLeftovers*(raiz: string) =
   ## Profiles left by a forced end (power cut, Task Manager).

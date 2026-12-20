@@ -169,7 +169,7 @@ proc WndProcConfiguracoes(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM)
     return 0
   of WM_HSCROLL:
     # SB_THUMBTRACK dispara a cada pixel arrastado — só grava em disco quando o arraste termina
-    # (SB_ENDSCROLL) ou num clique/seta isolado, senão sons.cfg seria regravado dezenas de vezes por
+    # (SB_ENDSCROLL) ou num clique/seta isolado, senão sounds.cfg seria regravado dezenas de vezes por
     # segundo durante o arraste.
     let codigo = (wParam and 0xFFFF).int
     if codigo != SB_THUMBTRACK: handleScroll(cast[HWND](lParam))

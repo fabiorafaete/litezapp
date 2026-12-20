@@ -157,7 +157,7 @@ proc transcreverTodasSozinho*(): bool =
 
 proc definirTranscreverTodasSozinho*(sim: bool) =
   if transcreverTodasSozinho() == sim: return
-  cfgAtual.transcricaoAuto = if sim: "todas" else: "nao"   # i18n-ok: values saved in config.cfg
+  cfgAtual.transcricaoAuto = if sim: "all" else: "off"
   discard salvarConfigApp(cfgAtual)
 
 proc transcricaoOnline*(): bool = motorOnline(cfgAtual.transcricaoMotor)

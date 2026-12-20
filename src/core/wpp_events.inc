@@ -38,7 +38,7 @@ proc handleQrCode(e: var Estado, payload: string): bool =
   result = true
   let qrTexto = payload.strip()
   if e.modo == mReconectando:
-    limparMarcadorSessao()
+    clearPaired()
     forgetCollections(e)
     pararServidor(e)
     let msg = if e.reconInicial: "" else: t("Sua sessão do WhatsApp foi desconectada. Conecte novamente.", "Your WhatsApp session was disconnected. Connect again.", "Tu sesión de WhatsApp se desconectó. Vuelve a conectarte.")
@@ -56,7 +56,7 @@ proc handleQrCode(e: var Estado, payload: string): bool =
 proc handleConnected(e: var Estado) =
   e.neonizeOnline = true
   inc e.conexaoSeq
-  salvarMarcadorSessao()
+  markPaired()
   if e.modo == mLogin:
     entrarConectado(e)
   elif e.modo == mReconectando:
@@ -70,7 +70,7 @@ proc handleConnected(e: var Estado) =
 
 proc handleLoggedOut(e: var Estado) =
   e.neonizeOnline = false
-  limparMarcadorSessao()
+  clearPaired()
   forgetCollections(e)
   pararServidor(e)
   if e.modo == mReconectando:
@@ -263,7 +263,7 @@ proc handleWhatsAppEvent(e: var Estado, eventId: int, payload: string) =
   of 2:  # PairStatusEv
     let ps = decodificarPairStatus(payload)
     if ps.status == 2:
-      salvarMarcadorSessao()
+      markPaired()
       if ps.id.user.len > 0:
         registrarMeuId(e, jidParaString(ps.id))
   of 3:  # ConnectedEv

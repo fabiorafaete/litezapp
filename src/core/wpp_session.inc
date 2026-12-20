@@ -7,7 +7,7 @@ proc cmdIniciar(e: var Estado) =
   if e.listaSalva.len > 0:
     enviarEvento(EV_CHATS_CACHE, e.listaSalva)
   restoreOutgoing(e)
-  if not temSessaoSalva(e.cfg):
+  if not hasSavedSession(e.cfg):
     e.modo = mOciosa
     enviarEvento(EV_PRONTO)
     return
@@ -66,7 +66,7 @@ proc tickReconectando(e: var Estado) =
     if e.falhaServidor == fsFatal: desistirReconexao(e, t("Não foi possível iniciar o motor Neonize.", "Couldn't start the Neonize engine.", "No se pudo iniciar el motor Neonize."), false)
     return
 
-  if e.reconInicial and not temSessaoSalva(e.cfg):
+  if e.reconInicial and not hasSavedSession(e.cfg):
     desistirReconexao(e, "", false)
     return
 

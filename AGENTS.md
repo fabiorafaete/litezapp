@@ -47,7 +47,8 @@ The LiteZapp interface is in Portuguese, English and Spanish. Every new or chang
 - Existing Portuguese code is renamed only when its area is being refactored or fixed. Do not mass-rename untouched areas: it conflicts with everyone else's work.
 - Keep renames in commits separate from behavior changes, so both are easy to review.
 - Inside an old file you are only patching, call the existing Portuguese names as they are.
-- Never translate persisted or external names: database tables and columns, `config.cfg` and `sons.cfg` keys, file names in the user's data folder, window class names, DLL exports and WhatsApp protocol fields. Renaming them breaks existing installations.
+- Never rename persisted or external names: database tables and columns, keys and file names in the user's data folder, window class names, DLL exports and WhatsApp protocol fields. It breaks existing installations.
+- If a file or a key in the user's data folder must change its name, `core/saved_names.nim` is the only place for it: it converts what an older version saved. Add the old name there, with a test.
 
 ## 5. One responsibility per module
 

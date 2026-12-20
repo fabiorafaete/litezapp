@@ -1,14 +1,13 @@
 ## Status: the items received from WhatsApp, their grouping by contact, what was already seen, and which one is
 ## playing. No window here: the screens read this and draw.
 import std/[algorithm, json, os, sets, strutils, tables]
-import i18n, status_host
+import i18n, saved_names, status_host
 from std/times import epochTime
 from app_data import dirDados
 from database import DURACAO_STATUS_SEG
 
 const
   NOME_AUTOR_GENERICO = "Contato"   ## i18n-ok: compared with the name the core sends; autor de Status de quem não se sabe nome nem número (igual ao do serviço)
-  ARQUIVO_STATUS_VISTOS = "status_vistos.json"
 
 type
   ItemStatusUi* = object
@@ -76,7 +75,7 @@ proc carregarStatusVistos() =
   if statusVistosCarregado: return
   statusVistosCarregado = true
   try:
-    let arq = dirDados() / ARQUIVO_STATUS_VISTOS
+    let arq = savedPath(dirDados(), SEEN_STATUSES_FILE)
     if fileExists(arq):
       for n in parseJson(readFile(arq)).getElems():
         statusVistos.incl n.getStr()
@@ -91,7 +90,7 @@ proc salvarStatusVistos() =
   try:
     var arr = newJArray()
     for m in statusVistos: arr.add(%m)
-    writeFile(dirDados() / ARQUIVO_STATUS_VISTOS, $arr)
+    writeFile(savedPath(dirDados(), SEEN_STATUSES_FILE), $arr)
   except CatchableError: discard
 
 proc marcarStatusVistoLocal*(messageId: string) =

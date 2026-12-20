@@ -1,4 +1,4 @@
-## Reads chats and contacts from sessao.db (whatsmeow) when the local database has none yet.
+## Reads chats and contacts from session.db (whatsmeow) when the local database has none yet.
 
 import std/[os, strutils, tables, hashes, sets, times, json]
 import db_sqlcipher
@@ -20,7 +20,7 @@ proc lerDadosSessaoDb*(dbSessaoPath: string): tuple[
     lidMap: seq[(string, string)],
     chats: seq[SessaoChatMeta],
     contatos: seq[SessaoContatoMeta]] =
-  ## Lê em modo somente leitura tabelas existentes em `sessao.db` (whatsmeow) caso `litezapp.db`
+  ## Lê em modo somente leitura tabelas existentes em `session.db` (whatsmeow) caso `litezapp.db`
   ## ainda não possua conversas gravadas (ex.: sessão já pareada antes da persistência de chats).
   if dbSessaoPath.len == 0 or not fileExists(dbSessaoPath): return
   if api.lib == nil and carregarApi().len > 0: return

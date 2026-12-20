@@ -6,11 +6,10 @@
 ## coluna em NOMES_CATEGORIAS e SINONIMOS.
 import std/[strutils, os, tables]
 from std/unicode import Rune, runes, toUTF8
-import app_data
+import app_data, saved_names
 
 const
   MAX_RECENTES* = 30
-  ARQ_RECENTES = "emojis_recentes.txt"
 
 type
   IdiomaEmoji* = enum   ## mesma ordem de config.Idioma
@@ -250,7 +249,7 @@ proc nomeCategoria*(catIdx: int): string =
   nomeCategoria(CATEGORIAS[catIdx])
 
 proc caminhoRecentes(): string =
-  dirDados() / ARQ_RECENTES
+  savedPath(dirDados(), RECENT_EMOJIS_FILE)
 
 proc buscarIndicePorSimbolo*(simbolo: string): int =
   for i in 0 ..< EMOJIS.len:

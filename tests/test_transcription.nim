@@ -49,7 +49,7 @@ suite "transcricao":
 
       # Só ativar na config não basta sem o modelo ggml-small-q8_0.bin
       cfg.transcricaoModo = mtManualmente
-      cfg.transcricaoQualidade = "media"
+      cfg.transcricaoQualidade = "medium"
       check salvarConfigApp(cfg)
       check not transcricaoOnlineEscolhida()
       check not transcricaoDisponivel()

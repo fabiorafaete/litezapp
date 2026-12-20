@@ -5,7 +5,7 @@
 import std/[os, strutils]
 import app_data
 import app_log
-import app_version, media_queue, media_storage, semver
+import app_version, media_queue, media_storage, saved_names, semver
 
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
@@ -22,7 +22,7 @@ type
 
 const
   IDIOMA_CHAVES: array[Idioma, string] = ["pt", "en", "es"]
-  TEMA_CHAVES: array[Tema, string] = ["claro", "escuro", "sistema"]
+  TEMA_CHAVES: array[Tema, string] = ["light", "dark", "system"]
 
 proc localeDoSistema*(): string =
   ## Idioma e país do Windows em minúsculas, como "pt-br" ou "en-us". Vazio se não der para ler.
@@ -113,25 +113,25 @@ proc salvarConfig*() =
   ## Grava config.cfg. Nunca levanta erro: falha só vai para o log.
   try:
     createDir(dirDados())
-    var t = "# LiteZapp - configurações gerais.\n"   # i18n-ok: cabeçalho do arquivo config.cfg
-    t.add "idioma=" & IDIOMA_CHAVES[cfg.idioma] & "\n"
-    t.add "idioma_escolhido=1\n"
-    t.add "minimizar_bandeja_ao_fechar=" & (if cfg.minimizarBandejaAoFechar: "1" else: "0") & "\n"
-    t.add "confirmar_antes_sair=" & (if cfg.confirmarAntesSair: "1" else: "0") & "\n"
-    t.add "tema=" & TEMA_CHAVES[cfg.tema] & "\n"
-    t.add "verificar_atualizacoes_auto=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
+    var t = "# LiteZapp - general settings.\n"
+    t.add "language=" & IDIOMA_CHAVES[cfg.idioma] & "\n"
+    t.add "language_chosen=1\n"
+    t.add "close_to_tray=" & (if cfg.minimizarBandejaAoFechar: "1" else: "0") & "\n"
+    t.add "confirm_exit=" & (if cfg.confirmarAntesSair: "1" else: "0") & "\n"
+    t.add "theme=" & TEMA_CHAVES[cfg.tema] & "\n"
+    t.add "auto_check_updates=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
     t.add "update_channel=" & CHANNEL_KEYS[cfg.updateChannel] & "\n"
-    t.add "mostrar_notificacao_mensagem=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
-    t.add "baixar_midias_auto=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
+    t.add "message_notifications=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
+    t.add "auto_download_all=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
     t.add "audio_split=1\n"   # the list above knows audio files apart from voice messages
-    t.add "video_na_conversa=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
-    t.add "dispositivo_saida_id=" & cfg.dispositivoSaidaId & "\n"
-    t.add "dispositivo_entrada_id=" & cfg.dispositivoEntradaId & "\n"
-    t.add "velocidade_audio=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
-    t.add "velocidade_midia=" & formatFloat(cfg.velocidadeMidia, ffDecimal, 2) & "\n"
+    t.add "video_in_chat=" & (if cfg.videoNaConversa: "1" else: "0") & "\n"
+    t.add "output_device_id=" & cfg.dispositivoSaidaId & "\n"
+    t.add "input_device_id=" & cfg.dispositivoEntradaId & "\n"
+    t.add "voice_speed=" & formatFloat(cfg.velocidadeAudio, ffDecimal, 2) & "\n"
+    t.add "media_speed=" & formatFloat(cfg.velocidadeMidia, ffDecimal, 2) & "\n"
     if cfg.atalhoMostrarTecla > 0:
-      t.add "atalho_mostrar=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
+      t.add "show_shortcut=" & $cfg.atalhoMostrarMods & "," & $cfg.atalhoMostrarTecla & "\n"
     writeFile(arquivoConfig(), t)
     updatePolicy()
     idiomaUi = cfg.idioma.ord
@@ -149,41 +149,35 @@ proc carregarConfig*() =
       salvarConfig()
       return
     var jaEscolheu, audioSplit = false
-    for linha in readFile(arquivoConfig()).splitLines():
-      let l = linha.strip()
-      if l.len == 0 or l[0] == '#': continue
-      let p = l.find('=')
-      if p <= 0: continue
-      let chave = l[0 ..< p].strip().toLowerAscii()
-      let valor = l[p + 1 .. ^1].strip()
+    for chave, valor in generalSettings(readFile(arquivoConfig())):
       case chave
-      of "idioma":
+      of "language":
         for i in Idioma:
           if IDIOMA_CHAVES[i] == valor: cfg.idioma = i
-      of "idioma_escolhido": jaEscolheu = valor == "1"
-      of "minimizar_bandeja_ao_fechar": cfg.minimizarBandejaAoFechar = valor != "0"
-      of "confirmar_antes_sair": cfg.confirmarAntesSair = valor != "0"
-      of "tema":
+      of "language_chosen": jaEscolheu = valor == "1"
+      of "close_to_tray": cfg.minimizarBandejaAoFechar = valor != "0"
+      of "confirm_exit": cfg.confirmarAntesSair = valor != "0"
+      of "theme":
         for i in Tema:
           if TEMA_CHAVES[i] == valor: cfg.tema = i
-      of "verificar_atualizacoes_auto": cfg.verificarAtualizacoesAuto = valor != "0"
+      of "auto_check_updates": cfg.verificarAtualizacoesAuto = valor != "0"
       of "update_channel":
         for c in ReleaseChannel:
           if CHANNEL_KEYS[c] == valor: cfg.updateChannel = c
-      of "mostrar_notificacao_mensagem": cfg.mostrarNotificacaoMensagem = valor != "0"
-      of "baixar_midias_auto": cfg.baixarMidiasAuto = valor != "0"
+      of "message_notifications": cfg.mostrarNotificacaoMensagem = valor != "0"
+      of "auto_download_all": cfg.baixarMidiasAuto = valor != "0"
       of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
       of "audio_split": audioSplit = valor == "1"
-      of "video_na_conversa": cfg.videoNaConversa = valor != "0"
-      of "dispositivo_saida_id": cfg.dispositivoSaidaId = valor
-      of "dispositivo_entrada_id": cfg.dispositivoEntradaId = valor
-      of "velocidade_audio", "velocidade_midia":
+      of "video_in_chat": cfg.videoNaConversa = valor != "0"
+      of "output_device_id": cfg.dispositivoSaidaId = valor
+      of "input_device_id": cfg.dispositivoEntradaId = valor
+      of "voice_speed", "media_speed":
         try:
           let v = parseFloat(valor)
-          if chave == "velocidade_audio": cfg.velocidadeAudio = v
+          if chave == "voice_speed": cfg.velocidadeAudio = v
           else: cfg.velocidadeMidia = v
         except ValueError: discard
-      of "atalho_mostrar":
+      of "show_shortcut":
         let partes = valor.split(',')
         if partes.len == 2:
           try:
@@ -266,7 +260,7 @@ proc autoDownloadSkip*(): set[CategoriaMidia] =
   cfg.autoDownloadSkip
 
 proc videoNaConversa*(): bool =
-  ## Configurações, categoria Reprodução (video_na_conversa no config.cfg). Desligada, o padrão: sem botão "Reproduzir vídeo", sem busca de título e sem player.
+  ## Configurações, categoria Reprodução (video_in_chat no config.cfg). Desligada, o padrão: sem botão "Reproduzir vídeo", sem busca de título e sem player.
   garantirConfig()
   cfg.videoNaConversa
 

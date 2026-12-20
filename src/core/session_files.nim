@@ -1,7 +1,6 @@
-## Sessão Neonize: banco do whatsmeow (sessao.db) e marcador de pareamento,
-## guardados na pasta recomendada de dados do usuário (%LOCALAPPDATA%\liteZapp\sessao).
+## Neonize session: the whatsmeow database and the mark of a paired device, in the "session" folder of the account.
 import std/os
-import app_data
+import app_data, saved_names
 
 const
   sessaoPadrao = "litezapp"
@@ -9,14 +8,14 @@ type
   Config* = object
     sessao*: string        ## nome da sessão
 
-proc pastaSessaoDados*(): string =
-  result = dirDados() / "sessao"
+proc sessionFolder*(): string =
+  result = savedPath(dirDados(), SESSION_FOLDER)
   if not dirExists(result):
     try: createDir(result)
     except CatchableError: discard
 
-proc arquivoBancoSessao*(): string = pastaSessaoDados() / "sessao.db"
-proc arquivoMarcadorSessao*(): string = pastaSessaoDados() / "sessao_pareada.flag"
+proc sessionDatabase*(): string = savedPath(sessionFolder(), SESSION_DB)
+proc pairedMarker*(): string = savedPath(sessionFolder(), SESSION_PAIRED)
 
 proc gravarAtomico(caminho, conteudo: string) =
   let tmp = caminho & ".tmp"
@@ -33,21 +32,21 @@ proc gravarAtomico(caminho, conteudo: string) =
 # ------------------------------------------------------------------------------
 # API do módulo
 # ------------------------------------------------------------------------------
-proc temSessaoSalva*(c: Config): bool =
+proc hasSavedSession*(c: Config): bool =
   ## true quando há banco da sessão Neonize gravado e pareamento confirmado.
   try:
-    let dbPath = arquivoBancoSessao()
-    let flagPath = arquivoMarcadorSessao()
+    let dbPath = sessionDatabase()
+    let flagPath = pairedMarker()
     result = fileExists(dbPath) and getFileSize(dbPath) > 0 and fileExists(flagPath)
   except CatchableError:
     result = false
 
-proc salvarMarcadorSessao*() =
-  gravarAtomico(arquivoMarcadorSessao(), "pareado\r\n")
+proc markPaired*() =
+  gravarAtomico(pairedMarker(), "paired\r\n")
 
-proc limparMarcadorSessao*() =
+proc clearPaired*() =
   try:
-    if fileExists(arquivoMarcadorSessao()): removeFile(arquivoMarcadorSessao())
+    if fileExists(pairedMarker()): removeFile(pairedMarker())
   except CatchableError: discard
 
 proc carregarConfig*(): Config =
@@ -55,6 +54,6 @@ proc carregarConfig*(): Config =
   # sessao.env (SECRET_KEY) e sessao.token eram do wppconnect-server: a DLL não usa.
   for antigo in ["sessao.env", "sessao.token"]:
     try:
-      let p = pastaSessaoDados() / antigo
+      let p = sessionFolder() / antigo
       if fileExists(p): removeFile(p)
     except CatchableError: discard

@@ -106,7 +106,7 @@ proc entrarConectado(e: var Estado) =
   e.histInicialRecebido = false
   e.histReconexoes = 0
   e.histEsperaDesde = if e.syncPrimeira: e.bootConectadoEm else: 0.0
-  salvarMarcadorSessao()
+  markPaired()
   try: escreverLog("ABERTURA: conectado ao WhatsApp.")
   except Exception: discard
   enviarEvento(EV_CONECTADO, if temInternet(): "1" else: "0")
@@ -153,7 +153,7 @@ proc retomarConectado(e: var Estado) =
   except Exception: discard
   if not e.syncPrimeira: e.histEsperaDesde = 0.0
   elif e.histEsperaDesde == 0.0: e.histEsperaDesde = e.bootConectadoEm
-  salvarMarcadorSessao()
+  markPaired()
   if e.syncPrimeira:
     bootProgresso(e.bootPctAtual, 1, t("Sincronizando conversas", "Syncing chats", "Sincronizando chats"))
   garantirMeusIdsWpp(e)
@@ -180,7 +180,7 @@ proc garantirServidor(e: var Estado, kind: int, payload: string): bool =
   if goRodando: return true
   var erro = ""
   # Só o login (QR/telefone) descarta eventos antigos; reconectar a sessão salva grava tudo o que já chegou.
-  if not iniciarNeonize(arquivoBancoSessao(), erro, limparFila = kind in [CMD_QR, CMD_FONE]):
+  if not iniciarNeonize(sessionDatabase(), erro, limparFila = kind in [CMD_QR, CMD_FONE]):
     e.falhaServidor = fsFatal
     enviarEvento(EV_ERRO, erro)
     return false

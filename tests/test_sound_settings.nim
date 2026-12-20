@@ -23,7 +23,7 @@ suite "sound choices":
   test "a choice is saved in the user's folder and read again":
     definirVolume(35)
     definirAtivo(sGrupo, false)
-    check "volume=35" in readFile(folder / "liteZapp" / "sons.cfg")
+    check "volume=35" in readFile(folder / "liteZapp" / "sounds.cfg")
     carregarConfigSons()
     check volumeSons() == 35 and not somAtivo(sGrupo) and somAtivo(sAway)
 

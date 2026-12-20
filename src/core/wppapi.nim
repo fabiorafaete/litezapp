@@ -137,7 +137,7 @@ proc cmdSair(e: var Estado) =
   discard neonizeLogout()
   neonizeParar()
   e.neonizeOnline = false
-  limparMarcadorSessao()
+  clearPaired()
   e.modo = mOciosa
   e.chatId = ""
   e.syncAtiva = false

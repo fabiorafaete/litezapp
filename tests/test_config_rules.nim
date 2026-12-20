@@ -8,7 +8,7 @@ suite "configregras":
     check cfg.transcricaoIdioma == "pt"
     check resumoTranscricao(cfg) == "Nunca · Português · Qualidade nenhuma"
     check cfg.transcricaoMotor == "local"
-    check cfg.transcricaoAuto == "nao"
+    check cfg.transcricaoAuto == "off"
     check cfg.transcreverConversas.len == 0
     check cfg.notifMensagens.sons
     check cfg.notifMensagens.alertas
@@ -40,7 +40,7 @@ suite "configregras":
       cfg.transcricaoMotor = "grok"
       cfg.notifMensagens.sons = false
       cfg.notifGrupos.previas = false
-      cfg.transcricaoAuto = "nao"
+      cfg.transcricaoAuto = "off"
       cfg.transcreverConversas = @["5511999999999@s.whatsapp.net"]
       check salvarConfigApp(cfg)
 
@@ -49,7 +49,7 @@ suite "configregras":
       check lida.transcricaoIdioma == "es"
       check lida.transcricaoMotor == "grok"
       check resumoTranscricao(lida) == "Manualmente · Español · Grok"
-      check lida.transcricaoAuto == "nao"
+      check lida.transcricaoAuto == "off"
       check lida.transcreverConversas == @["5511999999999@s.whatsapp.net"]
       check not transcreveSozinha(lida, "1234@g.us", grupo = true)
       check transcreveSozinha(lida, "5511999999999@s.whatsapp.net", grupo = false)
@@ -74,7 +74,7 @@ suite "configregras":
       config.idiomaUi = idEn.ord
       check resumoTranscricao(cfg) == "Never · Português · Quality none"
       check nomeMotorCurto("local") == "On this computer"
-      check nomeQualidadeCurto("media") == "Medium"
+      check nomeQualidadeCurto("medium") == "Medium"
       check rotuloModoTranscricao(mtManualmente) == "Manually"
       config.idiomaUi = idEs.ord
       check resumoTranscricao(cfg) == "Nunca · Português · Calidad ninguna"

@@ -3,11 +3,11 @@
 ## procs exportadas daqui (definirSom, definirAtivo, definirVolume, listarArquivosSons...).
 ##
 ## Os arquivos de som ficam na pasta "sounds", ao lado do programa. A escolha de cada som fica em
-## sons.cfg, na pasta de dados do usuário (criado com os padrões se não existir). Sons marcados como não trocáveis na tabela
-## `regras` são nativos do aplicativo: o sons.cfg não consegue mudá-los.
+## sounds.cfg, na pasta de dados do usuário (criado com os padrões se não existir). Sons marcados como não trocáveis na tabela
+## `regras` são nativos do aplicativo: o sounds.cfg não consegue mudá-los.
 ## Sons NATIVOS (k70, k69, k67, new-message-1, ringback_tone, k4q) vão embutidos no executável (staticRead) e são
 ## gravados numa pasta interna de sistema na primeira vez que tocam; o usuário não os vê nem os apaga. Cada um tem
-## só o liga/desliga (sons.cfg, chave "<nome>.ativo"). Os arquivos ficam em sons_sistema/, ao lado deste .nim.
+## só o liga/desliga (sounds.cfg, chave "<name>.enabled"). Os arquivos ficam em sons_sistema/, ao lado deste .nim.
 ## O toque da ligação RECEBIDA (k5b.ogg) é externo: fica em sounds/, ao lado do programa, e pode ser trocado.
 ##
 ## Sons da ligação (somChamada*): uma máquina de estados só, para nunca haver dois sons de ligação juntos nem um
@@ -16,7 +16,7 @@
 ## Só a thread da interface usa este módulo.
 import winim/lean
 import std/[os, strutils, times]
-import app_data, app_log
+import app_data, app_log, saved_names
 
 type
   Som* = enum
@@ -46,8 +46,8 @@ type
     sPararGravacao   ## nativo wa_ptt_stop_record (WhatsApp): gravação parada para ouvir antes de enviar
 
   RegraSom = object
-    chave: string      ## nome da linha no sons.cfg
-    padrao: string     ## arquivo (com ou sem extensão) usado quando o sons.cfg não escolhe outro
+    chave: string      ## nome da linha no sounds.cfg
+    padrao: string     ## arquivo (com ou sem extensão) usado quando o sounds.cfg não escolhe outro
     trocavel: bool     ## false = som nativo do aplicativo, o usuário não troca
     cooldown: float    ## segundos mínimos entre dois toques do mesmo som (rajada de mensagens)
     nativo: bool       ## true = arquivo embutido no executável (padrão = nome do arquivo embutido)
@@ -58,30 +58,30 @@ type
 
 const
   regras: array[Som, RegraSom] = [
-    sMensagem: RegraSom(chave: "mensagem", padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
-    sGrupo:    RegraSom(chave: "grupo",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),   # i18n-ok: chave do sons.cfg
-    sAway:     RegraSom(chave: "fora_da_janela", padrao: "message_background.ogg", trocavel: true, cooldown: 0.8),
-    sLigacao:  RegraSom(chave: "ligacao",  padrao: "k5b.ogg",       trocavel: true, cooldown: 0.0),
-    sEnviada:        RegraSom(chave: "enviada",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
-    sGravacaoInicio: RegraSom(chave: "gravacao_inicio", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
-    sGravacaoEnvio:  RegraSom(chave: "gravacao_envio",  padrao: "k67.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
-    sNovaNaConversa: RegraSom(chave: "nova_conversa",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true),
-    sChamando:       RegraSom(chave: "chamando",        padrao: "ringback_tone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
-    sChamadaFim:     RegraSom(chave: "chamada_fim",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
-    sCarregando:     RegraSom(chave: "carregando",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),   # i18n-ok: chave do sons.cfg
-    sConversasProntas: RegraSom(chave: "conversas_prontas", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true),
-    sProximoAudio:   RegraSom(chave: "proximo_audio",   padrao: "ptt_middle_fast.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sFimAudios:      RegraSom(chave: "fim_audios",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true),
-    sMudo: RegraSom(chave: "mudo", padrao: "wa_call_mute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sDesmudo: RegraSom(chave: "desmudo", padrao: "wa_call_unmute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sConectou: RegraSom(chave: "ligacao_conectou", padrao: "wa_call_connect.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sSemResposta: RegraSom(chave: "sem_resposta", padrao: "wa_call_timeout.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sRedeFraca: RegraSom(chave: "rede_fraca", padrao: "poor_network.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sEntrouChamada: RegraSom(chave: "entrou_chamada", padrao: "wa_call_join.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sSaiuChamada: RegraSom(chave: "saiu_chamada", padrao: "wa_call_leave.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sLigacaoGrupo: RegraSom(chave: "ligacao_grupo", padrao: "incoming_group_call_ringtone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
-    sCancelarGravacao: RegraSom(chave: "cancelar_gravacao", padrao: "wa_ptt_quick_cancel.m4a", trocavel: false, cooldown: 0.0, nativo: true),
-    sPararGravacao: RegraSom(chave: "parar_gravacao", padrao: "wa_ptt_stop_record.ogg", trocavel: false, cooldown: 0.0, nativo: true)]
+    sMensagem: RegraSom(chave: "message", padrao: "new-message-3", trocavel: true, cooldown: 0.8),
+    sGrupo:    RegraSom(chave: "group",    padrao: "new-message-3", trocavel: true, cooldown: 0.8),
+    sAway:     RegraSom(chave: "away", padrao: "message_background.ogg", trocavel: true, cooldown: 0.8),
+    sLigacao:  RegraSom(chave: "call",  padrao: "k5b.ogg",       trocavel: true, cooldown: 0.0),
+    sEnviada:        RegraSom(chave: "sent",         padrao: "k70.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
+    sGravacaoInicio: RegraSom(chave: "recording_start", padrao: "k69.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
+    sGravacaoEnvio:  RegraSom(chave: "recording_sent",  padrao: "k67.m4a",           trocavel: false, cooldown: 0.0, nativo: true),
+    sNovaNaConversa: RegraSom(chave: "message_in_chat",   padrao: "new-message-1.wav", trocavel: false, cooldown: 0.8, nativo: true),
+    sChamando:       RegraSom(chave: "ringback",        padrao: "ringback_tone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
+    sChamadaFim:     RegraSom(chave: "call_end",     padrao: "k4q.ogg",           trocavel: false, cooldown: 0.0, nativo: true),
+    sCarregando:     RegraSom(chave: "loading",      padrao: "loading.mp3",       trocavel: false, cooldown: 0.0, nativo: true),
+    sConversasProntas: RegraSom(chave: "chats_ready", padrao: "loaded_conversations.mp3", trocavel: false, cooldown: 0.0, nativo: true),
+    sProximoAudio:   RegraSom(chave: "next_voice",   padrao: "ptt_middle_fast.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sFimAudios:      RegraSom(chave: "last_voice",      padrao: "ptt_end_fast.m4a",    trocavel: false, cooldown: 0.0, nativo: true),
+    sMudo: RegraSom(chave: "mute", padrao: "wa_call_mute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sDesmudo: RegraSom(chave: "unmute", padrao: "wa_call_unmute.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sConectou: RegraSom(chave: "call_connected", padrao: "wa_call_connect.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sSemResposta: RegraSom(chave: "no_answer", padrao: "wa_call_timeout.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sRedeFraca: RegraSom(chave: "weak_network", padrao: "poor_network.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sEntrouChamada: RegraSom(chave: "call_joined", padrao: "wa_call_join.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sSaiuChamada: RegraSom(chave: "call_left", padrao: "wa_call_leave.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sLigacaoGrupo: RegraSom(chave: "group_call", padrao: "incoming_group_call_ringtone.ogg", trocavel: false, cooldown: 0.0, nativo: true),
+    sCancelarGravacao: RegraSom(chave: "recording_cancel", padrao: "wa_ptt_quick_cancel.m4a", trocavel: false, cooldown: 0.0, nativo: true),
+    sPararGravacao: RegraSom(chave: "recording_stop", padrao: "wa_ptt_stop_record.ogg", trocavel: false, cooldown: 0.0, nativo: true)]
   SONS_LIGACAO = {sLigacao, sChamando, sChamadaFim}   ## usam o volume da ligação
   # Arquivos embutidos no executável (caminho relativo a este .nim).
   DIR_SONS_SISTEMA = currentSourcePath().parentDir() / "system_sounds"   # sempre ao lado deste .nim, em qualquer PC
@@ -141,14 +141,14 @@ proc pastaSons*(): string =
   if extractFilename(appDir).toLowerAscii() == "bin":
     return parentDir(appDir) / "sounds"
   appDir / "sounds"
-proc arquivoConfig(): string = dirDados() / "sons.cfg"
+proc arquivoConfig(): string = savedPath(dirDados(), SOUNDS_FILE)
 
 proc bringOldChoices*(old, current: string) =
   ## The choices used to live beside the program, in sounds/sons.cfg. The first time, they come to the user's folder.
   if not fileExists(current) and fileExists(old): copyFile(old, current)
 
 proc nomeSeguro(nome: string): string =
-  ## Só o nome do arquivo, nunca um caminho: o sons.cfg não pode apontar para fora da pasta sounds.
+  ## Só o nome do arquivo, nunca um caminho: o sounds.cfg não pode apontar para fora da pasta sounds.
   result = extractFilename(nome.strip())
   if result == ".." or result == ".": result = ""
 
@@ -227,22 +227,22 @@ proc escolhasPadrao() =
   volLigacao = 100
 
 proc salvarConfigSons*() =
-  ## Grava o sons.cfg. Nunca levanta erro: falha só vai para o log.
+  ## Grava o sounds.cfg. Nunca levanta erro: falha só vai para o log.
   try:
-    var t = "# LiteZapp - sons. Nome do arquivo na pasta sounds (a extensão é opcional).\n"   # i18n-ok: cabeçalho do arquivo sons.cfg
+    var t = "# LiteZapp - sounds. File name in the sounds folder (the extension is optional).\n"
     t.add "volume=" & $volumeGeral & "\n"
-    t.add "volume_ligacao=" & $volLigacao & "\n"
+    t.add "call_volume=" & $volLigacao & "\n"
     for s in Som:
       let r = regras[s]
       if r.trocavel:
         t.add r.chave & "=" & (if escolhas[s].arquivo.len > 0: escolhas[s].arquivo else: r.padrao) & "\n"
-      t.add r.chave & ".ativo=" & (if escolhas[s].ativo: "1" else: "0") & "\n"
+      t.add r.chave & ".enabled=" & (if escolhas[s].ativo: "1" else: "0") & "\n"
     writeFile(arquivoConfig(), t)
   except Exception:
-    registrarExcecao("Erro ao salvar sons.cfg")
+    registrarExcecao("Erro ao salvar sounds.cfg")
 
 proc carregarConfigSons*() =
-  ## Lê o sons.cfg; se não existe, cria com os padrões. Chamar uma vez na inicialização
+  ## Lê o sounds.cfg; se não existe, cria com os padrões. Chamar uma vez na inicialização
   ## (tocarSom também chama, caso ninguém tenha chamado).
   configCarregada = true
   escolhasPadrao()
@@ -252,18 +252,12 @@ proc carregarConfigSons*() =
     if not fileExists(arquivoConfig()):
       salvarConfigSons()
       return
-    for linha in readFile(arquivoConfig()).splitLines():
-      let l = linha.strip()
-      if l.len == 0 or l[0] == '#': continue
-      let p = l.find('=')
-      if p <= 0: continue
-      let chave = l[0 ..< p].strip().toLowerAscii()
-      let valor = l[p + 1 .. ^1].strip()
+    for chave, valor in soundSettings(readFile(arquivoConfig())):
       if chave == "volume":
         try: volumeGeral = max(0, min(100, parseInt(valor)))
         except ValueError: discard
         continue
-      if chave == "volume_ligacao":
+      if chave == "call_volume":
         try: volLigacao = max(0, min(100, parseInt(valor)))
         except ValueError: discard
         continue
@@ -271,10 +265,10 @@ proc carregarConfigSons*() =
         let r = regras[s]
         if r.trocavel and chave == r.chave:          # som nativo: o arquivo de configuração não troca o arquivo
           escolhas[s].arquivo = (if valor == r.padrao: "" else: nomeSeguro(valor))
-        elif chave == r.chave & ".ativo":
+        elif chave == r.chave & ".enabled":
           escolhas[s].ativo = valor != "0"
   except Exception:
-    registrarExcecao("Erro ao ler sons.cfg")
+    registrarExcecao("Erro ao ler sounds.cfg")
 
 proc garantirConfig() =
   if not configCarregada: carregarConfigSons()

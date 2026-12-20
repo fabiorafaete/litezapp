@@ -119,7 +119,7 @@ proc definirQualidadeModelo*(indice: int) =
 proc qualidadeModelo*(): int {.gcsafe.} = qualidadeSel.load
 
 proc indiceModeloDaQualidade*(codigoQualidade: string): int =
-  ## "nenhuma" = -1; "media"/"alta" = posição em MODELOS_TRANSCRICAO.
+  ## "none" = -1; "medium"/"high" = posição em MODELOS_TRANSCRICAO.
   indiceQualidadePorCodigo(codigoQualidade) - 1
 
 proc sincronizarQualidadeComConfig*() =

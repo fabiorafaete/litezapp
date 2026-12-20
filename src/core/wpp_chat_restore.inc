@@ -163,7 +163,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
   if cache.len > 0:
     restoreSavedList(e, cache, tempos)
 
-  let dbS = arquivoBancoSessao()
+  let dbS = sessionDatabase()
   var mesclouSessaoDb = false
   if fileExists(dbS):
     try:
