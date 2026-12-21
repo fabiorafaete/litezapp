@@ -134,7 +134,7 @@ proc handleChatNotify*(lParam: LPARAM): bool =
   false
 
 proc openCreateLink*() =
-  ## Botão "Criar link de chamada" (guia Ligações).
+  ## Botão "Criar link de chamada" (guia Ligações), ou o atalho dele (keys_navigation.handleCreateLinkKey).
   if hwndChatParent == 0: return
   let escolha = mostrarCriarLinkChamada(hwndChatParent)
   if escolha.entrar and escolha.link.len > 0:

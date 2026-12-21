@@ -23,23 +23,32 @@ proc nomeDoOculto(chatId, nome: string): string =
   let n = ocultoNoGrupo.getOrDefault(chatId).getOrDefault(chave)
   if n.len > 0: n else: nome
 
-proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string]): string =
+proc knownName(jid: string, memo: var Table[string, string], lookUp: bool): string =
+  ## Name of `jid` to show now; "" when it is not known. Without `lookUp` (window thread), only what `memo` already
+  ## has: the contacts and the WhatsApp library belong to the WhatsApp thread, and asking the library from the window
+  ## froze it for seconds while connecting.
+  if memo.hasKey(jid): return memo[jid]
+  if not lookUp: return ""
+  result = nomeAtualDoJid(jid)
+  memo[jid] = result
+
+proc nomeParaTela(chatId, jid, gravado: string, memo: var Table[string, string], lookUp: bool): string =
   ## Nome escolhido agora pelo jid (salvo > telefone real); sem isso, o gravado (mascarado trocado no grupo).
   ## Quem não está salvo mantém o "~perfil" gravado com a mensagem quando o de agora ainda não o conhece
   ## (mensagem com PushName, base de contatos ainda carregando): o WhatsApp mostra o perfil e o número.
   if jid.len > 0:
-    if not memo.hasKey(jid): memo[jid] = nomeAtualDoJid(jid)
-    if memo[jid].len > 0:
-      let atual = lerNome(memo[jid])
+    let agora = knownName(jid, memo, lookUp)
+    if agora.len > 0:
+      let atual = lerNome(agora)
       if atual.salvo.len == 0 and atual.perfil.len == 0:
         let grav = lerNome(gravado)
         if grav.salvo.len == 0 and grav.perfil.len > 0 and (atual.fone.len == 0 or atual.fone == grav.fone):
           return nomeComposto(IdentidadeContato(fone: (if atual.fone.len > 0: atual.fone else: grav.fone),
                                                 perfil: grav.perfil))
-      return memo[jid]
-  result = nomeDoOculto(chatId, gravado)
+      return agora
+  result = if lookUp: nomeDoOculto(chatId, gravado) else: gravado
 
-proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string]): string =
+proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, string], lookUp: bool): string =
   ## Pares "jid=Nome" da mensagem com o nome de hoje de cada mencionado (salvo > telefone real).
   if m.mencionados.len == 0: return m.mencoesNomes
   var pares: seq[(string, string)]
@@ -47,8 +56,7 @@ proc mencoesNomesAtuais(chatId: string, m: MsgInfo, memo: var Table[string, stri
     let eq = item.find('=')
     if eq > 0: pares.add (item[0 ..< eq], item[eq + 1 .. ^1])
   for mn in m.mencionados:
-    if not memo.hasKey(mn): memo[mn] = nomeAtualDoJid(mn)
-    let nome = memo[mn]
+    let nome = knownName(mn, memo, lookUp)
     if nome.len == 0: continue
     var achou = false
     for p in pares.mitems:
@@ -68,8 +76,9 @@ proc namesOfChat(msgs: seq[MsgInfo]): Table[string, string] =
     for jid in m.mencionados:
       if not result.hasKey(jid): result[jid] = nomeAtualDoJid(jid)
 
-proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[string, string]()): string =
-  ## `names`: the ones already known (see shareNames).
+proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[string, string](), lookUp = true): string =
+  ## `names`: the ones already known (see shareNames). `lookUp` = false on the window thread: a name it does not have
+  ## stays the one saved with the message, and the next list from the WhatsApp thread brings the current one.
   var regs: seq[string]
   var memo = names
   for m in msgs:
@@ -77,7 +86,7 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[str
       m.id & SEP_CAMPO &
       (if m.euMesmo: "1" else: "0") & SEP_CAMPO &
       limpar(if m.euMesmo: m.remetente
-             else: nomeParaMostrar(nomeParaTela(chatId, m.remJid, m.remetente, memo))) & SEP_CAMPO &
+             else: nomeParaMostrar(nomeParaTela(chatId, m.remJid, m.remetente, memo, lookUp))) & SEP_CAMPO &
       limparTextoLongo(m.texto) & SEP_CAMPO &
       m.hora & SEP_CAMPO &
       (if m.ehAudio: "1" else: "0") & SEP_CAMPO &
@@ -85,8 +94,8 @@ proc montarPayloadMsgs(chatId: string, msgs: seq[MsgInfo], names = initTable[str
       $m.duracao & SEP_CAMPO &
       (if m.tAck > 0 and m.tAck < 253402300799'i64: horaLocalCurta(m.tAck) else: "") & SEP_CAMPO &
       limpar(m.mencionados.join(",")) & SEP_CAMPO &
-      limpar(mencoesNomesAtuais(chatId, m, memo)) & SEP_CAMPO &
-      limpar(if m.citEu: m.citAutor else: nomeParaMostrar(nomeParaTela(chatId, m.citJid, m.citAutor, memo))) & SEP_CAMPO &
+      limpar(mencoesNomesAtuais(chatId, m, memo, lookUp)) & SEP_CAMPO &
+      limpar(if m.citEu: m.citAutor else: nomeParaMostrar(nomeParaTela(chatId, m.citJid, m.citAutor, memo, lookUp))) & SEP_CAMPO &
       limpar(m.citTexto) & SEP_CAMPO &
       limpar(m.citTipo) & SEP_CAMPO &
       (if m.citEu: "1" else: "0") & SEP_CAMPO &
@@ -145,7 +154,7 @@ proc localMessages(read: proc (): seq[StoredMessage] {.gcsafe.}): seq[LocalMessa
   if leituraLocalBloqueada or not abrirBancoLeitura(): return
   try:
     for found in read():
-      result.add (found.chatId, found.msg.t, montarPayloadMsgs(found.chatId, @[found.msg]).split(SEP_GRUPO, 1)[^1])
+      result.add (found.chatId, found.msg.t, montarPayloadMsgs(found.chatId, @[found.msg], lookUp = false).split(SEP_GRUPO, 1)[^1])
   except Exception:
     registrarExcecao("Local list of messages")
     fecharBanco()
@@ -168,7 +177,7 @@ proc payloadMsgsLocal*(chatId: string, limite: int, antesDeId: string = ""): str
   if leituraLocalBloqueada or not abrirBancoLeitura(): return ""
   try:
     let msgs = carregarMsgsRecentes(chatId, limite, antesDeId)
-    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs, namesShared(chatId))
+    if msgs.len > 0: result = montarPayloadMsgs(chatId, msgs, namesShared(chatId), lookUp = false)
   except Exception:
     registrarExcecao("Leitura local da conversa")
     fecharBanco()

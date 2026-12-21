@@ -11,7 +11,7 @@ import call_log                     # registro das ligações (aba Ligações)
 import meta_ai_rules                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import status_rules                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from link_rules import extrairLinks
-import whatsapp_links, invites, chat_batches
+import whatsapp_links, invites, chat_batches, chat_removals, phone_pairing
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
 import connection_rules                     # why WhatsApp closed the connection
@@ -291,12 +291,12 @@ proc threadWpp*() {.thread.} =
         of CMD_CHAMADA_RECUSAR_OUTRA: cmdChamadaRecusarOutra(e, s)
         of CMD_CHAMADA_ADICIONAR: cmdChamadaAdicionar(e, s)
         of CMD_CHAMADA_ENTRAR: cmdChamadaEntrar(e, s)
-        of CMD_LIGACOES_GRAVAR: cmdLigacoesGravar(s)
+        of CMD_LIGACOES_GRAVAR: cmdLigacoesGravar(e, s)
         of CMD_LINK_CHAMADA_CRIAR: cmdLinkChamadaCriar(e, s)
         of CMD_LINK_CHAMADA_ENTRAR: cmdLinkChamadaEntrar(e, s)
         of CMD_CHAMADA_APROVAR: cmdChamadaAprovar(e, s)
         of CMD_CHAMADA_MAO: cmdChamadaMao(e, s)
-        of CMD_LIGACAO_REMOVER: cmdLigacaoRemover(s)
+        of CMD_LIGACAO_REMOVER: cmdLigacaoRemover(e, s)
         of CMD_PERFIL_LIGACAO: cmdPerfilLigacao(s)
         of CMD_TRANCAR_CONVERSA: cmdTrancarConversa(e, s)
         of CMD_CHAMADA_MODERAR: cmdChamadaModerar(s)

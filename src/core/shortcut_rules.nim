@@ -57,7 +57,7 @@ type
     # Program.
     saHelp, saSettings, saNewChat, saRefresh, saSearch,
     # Lists and tabs.
-    saGoToList, saGoToMessages, saTab1, saTab2, saTab3, saTab4, saTab5, saMarkChat, saMarkAll,
+    saGoToList, saGoToMessages, saTab1, saTab2, saTab3, saTab4, saTab5, saMarkChat, saMarkAll, saDeleteCall, saClearCalls,
     # Open chat.
     saFocusField, saRecordVoice, saEmojis, saComputerAudio, saMoreOptions, saChatDetails, saVoiceCall, saVideoCall,
     # Selected message.
@@ -104,7 +104,7 @@ const
     "show_window", "hide_window", "new_chat", "search", "settings", "say_unread", "play_pause",
     "answer_call", "end_call", "call_microphone", "call_camera",
     "help", "settings", "new_chat", "refresh", "search",
-    "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all",
+    "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all", "delete_call", "clear_calls",
     "message_field", "record_voice", "emojis", "computer_audio", "more_options", "chat_details", "voice_call", "video_call",
     "reply", "go_to_replied", "message_info", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
     "reaction_menu", "reaction_1", "reaction_2", "reaction_3", "reaction_4", "reaction_5", "reaction_6",
@@ -129,7 +129,7 @@ func groupOf*(a: ShortcutAction): ShortcutGroup =
   case a
   of saShowWindow .. saAnywhereCamera: sgAnywhere
   of saHelp .. saSearch: sgProgram
-  of saGoToList .. saMarkAll: sgLists
+  of saGoToList .. saClearCalls: sgLists
   of saFocusField .. saVideoCall: sgChat
   of saReply .. saNewest: sgMessage
   of saFaster .. saVolumeDown: sgPlayback
@@ -142,6 +142,7 @@ func placesOf*(a: ShortcutAction): set[Place] =
   of saFocusField: {plMessages}
   of saMarkChat: {plChats}
   of saMarkAll: {plChats, plMessages}
+  of saDeleteCall, saClearCalls: {plChats}
   of saRecordVoice: {plMain, plStatus, plNewStatus}
   of saEmojis: {plMain, plNewStatus}
   of saComputerAudio: {plAudioButton, plNewStatus}
@@ -175,6 +176,8 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saTab1 .. saTab5: @[ctrl(ord('1') + a.ord - saTab1.ord)]
   of saMarkChat: @[ctrl(KEY_SPACE)]
   of saMarkAll: @[ctrl(ord('A'))]
+  of saDeleteCall: @[plain(KEY_DELETE)]
+  of saClearCalls: @[ctrlShift(KEY_DELETE)]
   of saFocusField: @[plain(ord('E'))]
   of saRecordVoice: @[ctrl(ord('R'))]
   of saEmojis: @[ctrlShift(ord('E'))]
@@ -270,7 +273,8 @@ func comboProblem*(a: ShortcutAction, c: KeyCombo): ComboProblem =
     return cpReserved                          # marks a range
   if places <= {plMessages, plStatus, plChats}:      # no text is typed there
     if c.mods == 0 and moves: return cpReserved
-    let typed = c.mods in [0, MOD_KEY_SHIFT] and key notin KEY_F1 .. KEY_F24 and not moves
+    # In the chat list a key by itself goes to a name; Delete types nothing.
+    let typed = c.mods in [0, MOD_KEY_SHIFT] and key notin KEY_F1 .. KEY_F24 and key != KEY_DELETE and not moves
     return if plChats in places and typed: cpNeedsModifier else: cpNone
   if (moves or key in [KEY_BACK, KEY_DELETE]) and not hasAlt and not hasWin: return cpReserved
   if places != {plCallWindow} and c.mods == MOD_KEY_CTRL and key in TEXT_LETTERS: return cpReserved

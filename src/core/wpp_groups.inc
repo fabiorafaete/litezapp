@@ -40,9 +40,8 @@ proc textoFalhaMembro(codigo: int): string =
   of 500: t("o grupo está cheio", "the group is full", "el grupo está lleno")
   else: t("o servidor recusou (código ", "the server refused (code ", "el servidor lo rechazó (código ") & $codigo & ")"
 
-proc cmdSairGrupo(e: var Estado, payload: string) =
-  ## chatId do grupo. LeaveGroup; a conversa fica na lista (como no WhatsApp), só sem poder enviar.
-  let id = normalizarJid(payload)
+proc leaveGroupNow(e: var Estado, id: string): bool {.gcsafe.} =
+  ## LeaveGroup. false: it did not leave, and the person was told why.
   if not grupoConectado(e, id, t("sair do grupo", "leave the group", "salir del grupo")): return
   let err = neonizeSairDoGrupo(id)
   if err.len > 0:
@@ -50,6 +49,12 @@ proc cmdSairGrupo(e: var Estado, payload: string) =
     enviarEvento(EV_ERRO, t("Não foi possível sair do grupo.", "Couldn't leave the group.", "No se pudo salir del grupo."))
     return
   markGroupLeft(e, id)
+  true
+
+proc cmdSairGrupo(e: var Estado, payload: string) =
+  ## chatId do grupo. A conversa fica na lista (como no WhatsApp), só sem poder enviar.
+  let id = normalizarJid(payload)
+  if not leaveGroupNow(e, id): return
   reenviarListaChats(e)
   enviarEvento(EV_ACAO_OK, t("Você saiu do grupo.", "You left the group.", "Saliste del grupo."))
 

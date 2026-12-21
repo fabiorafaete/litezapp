@@ -253,9 +253,17 @@ proc atualizarGruposNeonize(e: var Estado, forcar: bool = false) {.gcsafe.} =
   let res = neonizeGetJoinedGroups()
   if res.erro.len > 0 or res.groups.len == 0: return
   var joined: HashSet[string]
+  loadRemovedChats(e)
+  var rejoined = false
   for g in res.groups:
+    let gid = normalizarJid(jidParaString(g.jid))
+    if e.removedChats.hasKey(gid):
+      # Deleted after leaving: right after that the server may still list it. Later, you are in it again.
+      if not e.removedChats.joinedAgain(gid, int64(agora), confirmed = false): continue
+      rejoined = true
     registrarGrupoNeonize(e, g, agora)
-    joined.incl normalizarJid(jidParaString(g.jid))
+    joined.incl gid
+  if rejoined: saveRemovedChats(e)
   var left: seq[string]
   for id, g in e.gruposMeta:
     if not g.isParent and id notin joined: left.add id   # left or removed, on the phone or by an admin

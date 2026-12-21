@@ -1,8 +1,8 @@
 ## Sign-in screens: QR code and phone number with pairing code.
 
 import winim/lean
-import std/strutils
-import accessibility, winutil, qr_view, wppapi, app_updater, config, i18n
+import std/[strutils, times]
+import accessibility, winutil, qr_view, wppapi, app_updater, config, i18n, phone_pairing
 import main_screens, main_window_state, sync_progress
 
 template WELCOME_TEXT*: string =
@@ -61,29 +61,27 @@ proc startQrLogin*(forcar: bool) =
 proc goToPhoneLogin*() =
   awaitingPairingCode = false
   setWinText(hwndLblStatus, t("Conectar por número", "Connect with a number", "Conectar con número"))
-  showScreen(tNumero, hwndEditPhone, t("Digite seu telefone com código do país e DDD. Fora do Brasil, comece com +.",
-    "Enter your phone number with country code and area code, starting with +.",
-    "Escribe tu teléfono con código de país y área, empezando con +."))
+  showScreen(tNumero, hwndEditPhone, t("Digite seu telefone com DDD. Número de outro país: comece com + e o código do país.",
+    "Enter your phone number with the area code. A number from another country: start with + and the country code.",
+    "Escribe tu teléfono con el código de área. Número de otro país: empieza con + y el código del país."))
+
+var pairingAskedAt: float   ## Enter and the button together asked twice: each request counts in WhatsApp's limit
 
 proc requestPairingCode*() =
-  let digitado = getWinText(hwndEditPhone).strip()
-  var fone = apenasDigitos(digitado)
-  if fone.len < 10:
+  if epochTime() - pairingAskedAt < 3.0: return
+  # With +, 00 or the country code, with or without the 0 before the area code: the form WhatsApp wants. Without the
+  # country, the one of Windows. More than one form when the number may be registered in another (ninth digit).
+  let numbers = pairingNumbers(getWinText(hwndEditPhone), windowsCallingCode())
+  if numbers.len == 0:
     falar(t("Número incompleto.", "Incomplete number.", "Número incompleto."))
     discard SetFocus(hwndEditPhone)
     return
-  # Com "+" o número já vem com o código do país. Sem "+":
-  # - 11 dígitos: celular brasileiro sem o 55 tem o 3º dígito 9 (DDD + 9); EUA/Canadá (1 + 10 dígitos)
-  #   nunca têm 9 ali, porque nenhum código de área de lá tem 9 no meio.
-  # - 10 dígitos: fixo brasileiro ou EUA sem o 1; decide pelo país do Windows.
-  if not digitado.startsWith("+"):
-    if fone.len == 11 and fone[2] == '9': fone = "55" & fone
-    elif fone.len == 10 and windowsDoBrasil(): fone = "55" & fone
+  pairingAskedAt = epochTime()
   awaitingPairingCode = true
   currentCode = ""
   setWinText(hwndEditCode, "")
   setWinText(hwndLblStatus, t("Gerando código...", "Generating code...", "Generando código..."))
-  enviarComando(CMD_FONE, fone)
+  enviarComando(CMD_FONE, numbers.join(","))
 
 proc showQrCode*(s: string) =
   if currentScreen == tNumero and not awaitingPairingCode: return

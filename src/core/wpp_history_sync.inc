@@ -87,10 +87,20 @@ type
     starred: seq[string]
     newProfiles: bool      ## brought profile names that were not known
 
-proc readSyncedMessages(e: var Estado, c: PbConversation, idCanon: string): SyncedMessages =
+proc deletedBefore(e: var Estado, forms: seq[string], wm: PbWebMessage): bool =
+  for id in forms:
+    if chatHidden(e, id, normalizarTempoSeg(wm.timestamp)): return true
+
+proc newerThanDeletion(e: var Estado, c: PbConversation, forms: seq[string]): bool =
+  for wm in c.messages:
+    if not deletedBefore(e, forms, wm): return true
+
+proc readSyncedMessages(e: var Estado, c: PbConversation, idCanon: string, deletedForms: seq[string]): SyncedMessages =
+  ## deletedForms: the chat was deleted, and what came before that is left out.
   for wm in c.messages:
     let mid = wm.id.strip()
     if mid.len == 0: continue
+    if deletedForms.len > 0 and deletedBefore(e, deletedForms, wm): continue
     let rawRem = if wm.participant.len > 0: normalizarJid(wm.participant)
                  elif not ehGrupo(idCanon): idCanon
                  else: ""
@@ -190,6 +200,9 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
       continue
     if idCanon.len == 0 or idCanon.endsWith("@broadcast") or idCanon.endsWith("@newsletter"):
       continue
+    # Deleted chat: the phone may still send its old history. Only what is newer than the deletion brings it back.
+    let deletedForms = if chatHidden(e, idCanon, 0) or chatHidden(e, rawNorm, 0): @[idCanon, rawNorm] else: @[]
+    if deletedForms.len > 0 and not newerThanDeletion(e, c, deletedForms): continue
     if not ehGrupo(idCanon) and (c.ephemeralExpiration > 0'u32 or c.ephemeralSettingTimestamp > 0):
       registrarTemporarias(e, idCanon, int64(c.ephemeralExpiration), c.ephemeralSettingTimestamp, avisar = false)
     if hs.syncType == 6:   # ON_DEMAND: resposta a RequestHistorySync (mesmo que sem mensagens mais antigas)
@@ -208,7 +221,7 @@ proc concluiHistorySyncContato(e: var Estado, hs: PbHistorySync) =
     e.chatsHist[idCanon] = final
 
     # Extrai mensagens da conversa para gravação em lote numa única transação SQLite
-    var synced = readSyncedMessages(e, c, idCanon)
+    var synced = readSyncedMessages(e, c, idCanon, deletedForms)
     if synced.newProfiles: perfisNovos = true
     protosBatch.add synced.protos
     reactionsBatch.add synced.reactions

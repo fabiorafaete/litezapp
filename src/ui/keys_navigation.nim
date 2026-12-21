@@ -62,6 +62,24 @@ proc handleSearchField*(key: KeyPress): KeyOutcome =
       return keyHandled
   keyNotMine
 
+proc createLinkKey(): WPARAM =
+  ## Shortcut of the "Criar link de chamada" button (Calls tab).
+  WPARAM(ord(t("K", "K", "C")[0]))
+
+proc handleCreateLinkKey*(key: KeyPress): KeyOutcome =
+  ## Alt+K (Alt+C in Spanish) on the Calls tab: create a call link, same as the button.
+  if callsTabActive() and key.alt and not key.ctrl and not key.shift and key.wParam == createLinkKey():
+    if not key.repeated: openCreateLink()
+    return keyHandled
+  keyNotMine
+
+proc handleClearCallsKey*(key: KeyPress): KeyOutcome =
+  ## Ctrl+Shift+Delete while the Calls tab is open, wherever the focus is: clears the whole call history, after asking.
+  if callsTabActive() and key.asks(saClearCalls):
+    if not key.repeated: clearCalls(hwndChatParent)
+    return keyHandled
+  keyNotMine
+
 proc handleTabActionButton*(key: KeyPress): KeyOutcome =
   ## Tab button: New status (Status) or Create call link (Calls).
   if key.focus != 0 and key.focus == tabActionButton() and not key.ctrl and not key.alt and not key.shift:
@@ -107,6 +125,11 @@ proc handleChatList*(key: KeyPress): KeyOutcome =
     return keyHandled
   if key.focus == hwndChatList and key.wParam == VK_APPS and not key.ctrl and not key.alt:
     if not key.repeated: openChatMenu()
+    return keyHandled
+  # Delete in the Calls tab: removes the call from the history (here, the phone and the linked devices).
+  if key.focus == hwndChatList and key.asks(saDeleteCall) and callsTabActive():
+    let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+    if not key.repeated and linha >= 0 and linha < chatRowIds.len: removeCall(hwndChatParent, chatRowIds[linha])
     return keyHandled
   # Copying on a call link in the Calls tab: copy the link (same as "Copy link" in the menu).
   if key.focus == hwndChatList and key.asks(saCopyMessage) and callsTabActive():
@@ -208,7 +231,10 @@ proc handleTabOrder*(key: KeyPress): KeyOutcome =
   if key.wParam != VK_TAB or key.ctrl or key.alt: return keyNotMine
   let order = conversationTabOrder()
   if key.focus notin order: return keyNotMine
-  let target = nextTabStop(order, key.focus, backwards = key.shift)
+  # Shift+Tab from the message field goes straight to the history: the buttons of the message (Save, Transcribe...)
+  # are reached with Tab from the history.
+  let target = if key.shift and key.focus == hwndEditMessage and hwndMessageList in order: hwndMessageList
+               else: nextTabStop(order, key.focus, backwards = key.shift)
   if target != key.focus: focusConversationControl(target)
   keyHandled
 

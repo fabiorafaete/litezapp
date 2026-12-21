@@ -196,3 +196,26 @@ proc detalheIndividual*(r: RegistroLigacao, nome, numero: string, agora: DateTim
     of rlAtendida, rlPerdida, rlSemFim: textoStatus(r)
   result.linhas.add situacao & " " & textoQuando(r.t, agora)
   if r.duracaoSeg > 0: result.linhas.add t("Duração: ", "Duration: ", "Duración: ") & duracaoPorExtenso(r.duracaoSeg)
+
+# ---------------------------------------------------------------------------------------------
+# Remover do registro (aba Ligações): só neste computador. O WhatsApp não deixa um aparelho conectado apagar o
+# registro do celular; a ligação apagada fica anotada e não volta na sincronização.
+# ---------------------------------------------------------------------------------------------
+const TODAS_LIGACOES* = "*"   ## no lugar dos ids: "Limpar registro de ligações"
+
+proc perguntaRemover*(r: RegistroLigacao): string =
+  if ehLink(r): t("Remover este link?", "Remove this link?", "¿Quitar este enlace?")
+  else:
+    t("Remover esta ligação do LiteZapp? No celular ela continua.", "Remove this call from LiteZapp? It stays on the phone.",
+      "¿Quitar esta llamada de LiteZapp? En el teléfono sigue.")
+
+proc perguntaLimpar*(): string =
+  t("Limpar todo o registro de ligações do LiteZapp? No celular ele continua.",
+    "Clear the whole call history in LiteZapp? It stays on the phone.",
+    "¿Vaciar todo el registro de llamadas de LiteZapp? En el teléfono sigue.")
+
+proc textoRemovida*(ids: openArray[string]): string =
+  if ids.len == 1 and ids[0] == TODAS_LIGACOES:
+    t("Registro de ligações limpo.", "Call history cleared.", "Registro de llamadas vaciado.")
+  elif ids.len == 1 and ids[0].startsWith(PREFIXO_ID_LINK): t("Link removido.", "Link removed.", "Enlace quitado.")
+  else: t("Ligação removida.", "Call removed.", "Llamada quitada.")

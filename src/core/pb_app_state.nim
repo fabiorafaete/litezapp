@@ -76,22 +76,37 @@ type
     ## A conversa, a última mensagem dela (o WhatsApp pede) e o que fazer: apagar = sai da lista (deleteChat);
     ## senão só as mensagens saem (clearChat). `wireJid`: the @lid the phone keeps the chat under.
 
-proc mutacaoConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
-  ## appstate.BuildDeleteChat / BuildClearChat (whatsmeow), versão 6: deleteChatAction (22) ou
-  ## clearChatAction (21), as duas com {1 messageRange}.
+const
+  CLEAR_CHAT_ACTION = 21   ## SyncActionValue.clearChatAction
+  DELETE_CHAT_ACTION = 22  ## SyncActionValue.deleteChatAction
+  CHAT_ACTION_VERSION = 6'i32
+
+proc flagMidia(deleteMedia: bool): string = (if deleteMedia: "1" else: "0")
+
+proc mutacaoLimparConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
+  ## appstate.BuildClearChat (whatsmeow): ["clearChat", jid, mídia, "0"], clearChatAction {1 messageRange}. The range
+  ## ends at the last message: what arrives after it stays.
   var act = ""
-  addMsgField(act, 1, codificarIntervaloMsgs(c.wireJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid,
-                                             c.lastMsgTsSec))
+  addMsgField(act, 1, codificarIntervaloMsgs(c.wireJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid, c.lastMsgTsSec))
   var val = ""
   addI64(val, 1, agoraMs)
-  let chatWa = jidParaWhatsAppString(c.wireJid)
-  let delStr = if deleteMedia: "1" else: "0"
-  if c.apagar:
-    addMsgField(val, 22, act)
-    (@["deleteChat", chatWa, delStr], 6'i32, val)
-  else:
-    addMsgField(val, 21, act)
-    (@["clearChat", chatWa, delStr, "0"], 6'i32, val)
+  addMsgField(val, CLEAR_CHAT_ACTION, act)
+  (@["clearChat", jidParaWhatsAppString(c.wireJid), flagMidia(deleteMedia), "0"], CHAT_ACTION_VERSION, val)
+
+proc mutacaoApagarConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
+  ## ["deleteChat", jid, mídia], deleteChatAction {1 messageRange}, written as the phone writes it: an empty range,
+  ## with no time and no message. A range with a time or a message key
+  ## made the phone keep the chat: a time ahead of its clock, a message newer than it ("Você saiu") or a key written
+  ## another way (number or @lid of the sender).
+  var act = ""
+  addMsgField(act, 1, "")
+  var val = ""
+  addI64(val, 1, agoraMs)
+  addMsgField(val, DELETE_CHAT_ACTION, act)
+  (@["deleteChat", jidParaWhatsAppString(c.wireJid), flagMidia(deleteMedia)], CHAT_ACTION_VERSION, val)
+
+proc mutacaoConversa(c: ConversaParaLimpar, deleteMedia: bool, agoraMs: int64): MutacaoApp =
+  if c.apagar: mutacaoApagarConversa(c, deleteMedia, agoraMs) else: mutacaoLimparConversa(c, deleteMedia, agoraMs)
 
 proc codificarPatchConversasN*(conversas: openArray[ConversaParaLimpar], deleteMedia: bool,
                                agoraMs: int64 = 0): string =

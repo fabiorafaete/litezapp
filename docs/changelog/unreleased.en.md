@@ -5,14 +5,19 @@
 - **LiteZapp manual**, in **Help > Manual**: how to use each feature, step by step, grouped by subject, with a search.
 - **`Ctrl+S` saves the file** of the selected message: photo, video, audio, voice message or document.
 - **`Alt+Enter` opens the text and the info** of the selected message in one window, even when it has a link or is media with a caption. The text comes first, to read line by line and copy a part, and with `Tab` come the time, the delivery, the mentions and the reactions. In the Application key menu, **Read full text** and **Message info** became **Message text and info**.
+- On the Calls tab, the Delete key removes the selected call from LiteZapp, after you confirm, and Ctrl+Shift+Delete clears the whole call history in LiteZapp, from anywhere on the screen. The Create call link button got the Alt+K shortcut. The calls stay on the phone, and syncing with WhatsApp brings the history back, as before.
+- One-to-one calls made or received in LiteZapp go into WhatsApp's call history, in the same format the phone uses, and show up on the phone and other devices.
 
 ### Changed
 
 - **Shortcut help (`F1`)** that is quicker to read: one short line for each shortcut, grouped by subject. Commands without a shortcut are no longer listed.
-- **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. Voice messages have no buttons, and **Transcribe** stays on `Ctrl+T` and the Application key. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
+- **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. **Save** and **Transcribe** are no longer buttons: they are on the Application key, `Ctrl+S` and `Ctrl+T`. `Shift+Tab` in the message field goes straight to the messages. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
 - **Raising or lowering your hand** in a group call is now `Ctrl+H`, instead of `Alt+H`.
 - **The call buttons say their shortcut**, such as **End (Alt+Shift+R)** and **Microphone on (Ctrl+D)**. If you change a shortcut in Settings, the button shows the new one.
 
 ### Fixed
 
+- Opening a chat right after starting LiteZapp, while it was still connecting or syncing, froze the window for about two seconds. Now the chat opens at once with the messages saved on this computer, and the new ones arrive right after, as before.
+- Deleting a chat in LiteZapp now deletes it on the phone and the other devices too, also when deleting all chats. A deleted chat, or a group you left and deleted, no longer comes back to the list by itself. The chat returns only with a new message, and the group when you join it again.
+- Connecting with a phone number works again. Before, it said "Couldn't generate the code: info query returned status 400: bad-request". The number can be typed with or without + and the country code, with 00, with or without the 0 before the area code, from any country.
 - **Letters of the call buttons**: no button of the call window uses `Alt+A` or `Alt+R` anymore, which looked like answering and ending.

@@ -94,6 +94,8 @@ type
   FnCallLinkJoin = proc(id, link: cstring, video: bool, aprovacao: cint): pointer {.cdecl, gcsafe.}
   FnCallWaitingAdmit = proc(id, callId, user: cstring, admit: bool): pointer {.cdecl, gcsafe.}
   FnCallModerate = proc(id, callId, user, acao: cstring): pointer {.cdecl, gcsafe.}
+  FnCallLogRegister = proc(id, callId, peer: cstring, inicio, duracao: int64, recebida, video: bool,
+                           resultado: cstring): pointer {.cdecl, gcsafe.}
   FnSomPcIniciar = proc(id, callId: cstring): cint {.cdecl, gcsafe.}
   FnSomPcEnviar* = proc(alca: cint, dados: ptr float32, n: cint): cint {.cdecl, gcsafe.}
   FnSomPcParar = proc(alca: cint) {.cdecl, gcsafe.}
@@ -199,6 +201,7 @@ var
   fnCallLinkJoin*: FnCallLinkJoin
   fnCallWaitingAdmit*: FnCallWaitingAdmit
   fnCallModerate*: FnCallModerate
+  fnCallLogRegister*: FnCallLogRegister      ## LiteZapp: ligação feita aqui no registro de ligações do WhatsApp
   fnCallSetHandRaised*: FnCallMute
   fnSomPcIniciar*: FnSomPcIniciar
   fnSomPcEnviar*: FnSomPcEnviar
@@ -338,6 +341,7 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnCallLinkJoin = cast[FnCallLinkJoin](winGetProcAddress(dllHandle, cstring("CallLinkJoin")))
   fnCallWaitingAdmit = cast[FnCallWaitingAdmit](winGetProcAddress(dllHandle, cstring("CallWaitingAdmit")))
   fnCallModerate = cast[FnCallModerate](winGetProcAddress(dllHandle, cstring("CallModerate")))
+  fnCallLogRegister = cast[FnCallLogRegister](winGetProcAddress(dllHandle, cstring("CallLogRegister")))
   fnCallSetHandRaised = cast[FnCallMute](winGetProcAddress(dllHandle, cstring("CallSetHandRaised")))
   # Som do PC na ligação (litezapp_somdopc.go): opcional, uma DLL antiga só fica sem o botão.
   fnSomPcIniciar = cast[FnSomPcIniciar](winGetProcAddress(dllHandle, cstring("LzSomPcIniciar")))

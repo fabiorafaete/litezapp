@@ -1,6 +1,25 @@
 # Builds the chat list.
 # Part of wppapi.nim: included by it, does not compile alone. The order of the includes matters.
 
+const META_REMOVED_CHATS = "removed_chats"
+
+proc loadRemovedChats(e: var Estado) =
+  if e.removedLoaded: return
+  e.removedLoaded = true
+  try:
+    e.removedChats = decodeRemovedChats(metaLer(META_REMOVED_CHATS))
+    e.removedChats.prune(getTime().toUnix())
+  except Exception: registrarExcecao("Could not read the deleted chats")
+
+proc saveRemovedChats(e: var Estado) =
+  try: metaGravar(META_REMOVED_CHATS, e.removedChats.encode())
+  except Exception: registrarExcecao("Could not save the deleted chats")
+
+proc chatHidden(e: var Estado, chat: string, lastActivity: int64): bool =
+  ## Deleted, and nothing newer than the deletion arrived for it.
+  loadRemovedChats(e)
+  e.removedChats.hides(chat, lastActivity)
+
 proc nomeConversaPropria(e: Estado, id: string): string =
   ## Conversa comigo mesmo, como no WhatsApp: "Meu nome (você)" ou "+55 93 99999-0000 (você)".
   let fone = if e.meuUser.len >= 8: formatarFoneLimpo(e.meuUser) else: foneExibicao(id)
@@ -231,6 +250,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
       elif nomeReal:
         adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
     preencherUltimaChat(e, ci, aliasesPorChat.getOrDefault(ci.id, @[]))
+    if chatHidden(e, ci.id, ci.t): continue
     result.add(ci)
 
   # 2) Conversas já existentes no banco local que ainda não vieram no HistorySyncEv atual
@@ -262,6 +282,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
         elif nomeReal:
           adicionarMapaNomes(nomesJidsGlobal, ci.id, ci.nome)
       preencherUltimaChat(e, ci, (if idCanon != normalizarJid(rawLocal): @[normalizarJid(rawLocal)] else: @[]))
+      if chatHidden(e, ci.id, ci.t): continue
       result.add(ci)
   except Exception: discard
 
@@ -276,6 +297,7 @@ proc listarChats(e: var Estado, ok: var bool, exigirRodando: bool = true): seq[C
     ci.nome = primeiroNaoVazio(g.name, parteUsuario(idCanon))
     if not e.srvGrupo.hasKey(idCanon): e.srvGrupo[idCanon] = "2"
     preencherUltimaChat(e, ci)
+    if chatHidden(e, ci.id, ci.t): continue
     result.add(ci)
 
   # Mais recente no topo (última interação); sem data, por nome, no fim.

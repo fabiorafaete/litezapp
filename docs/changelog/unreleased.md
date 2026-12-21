@@ -5,14 +5,19 @@
 - **Manual do LiteZapp**, em **Ajuda > Manual**: o passo a passo de cada recurso, separado por assunto, com busca.
 - **`Ctrl+S` salva o arquivo** da mensagem selecionada: foto, vídeo, áudio, mensagem de voz ou documento.
 - **`Alt+Enter` abre o texto e os dados** da mensagem selecionada numa janela só, mesmo quando ela tem link ou é uma mídia com legenda. O texto vem primeiro, para ler linha por linha e copiar um trecho, e com `Tab` vêm a hora, a entrega, as menções e as reações. No menu da tecla Aplicação, **Ler texto completo** e **Dados da mensagem** viraram **Texto e dados da mensagem**.
+- Na guia Ligações, a tecla Delete remove a ligação selecionada do LiteZapp, depois de confirmar, e Ctrl+Shift+Delete limpa todo o registro de ligações do LiteZapp, de qualquer lugar da tela. O botão Criar link de chamada ganhou o atalho Alt+K. No celular as ligações continuam, e a sincronização com o WhatsApp traz o registro de volta, como antes.
+- As ligações de duas pessoas feitas ou recebidas no LiteZapp entram no registro de ligações do WhatsApp, no mesmo formato do celular, e aparecem no celular e nos outros aparelhos.
 
 ### Alterado
 
 - **Ajuda de atalhos (`F1`)** mais rápida de ler: uma linha curta para cada atalho, separada por assunto. Os comandos sem atalho não aparecem mais.
-- **Menos paradas no `Tab`** depois das mensagens: saíram a lista de links e os botões que repetiam o `Enter` ou um atalho. Mensagens de voz ficam sem botões, e o **Transcrever** fica no `Ctrl+T` e na tecla Aplicação. Numa foto, vídeo ou áudio com link na legenda, o link abre pelo botão **Abrir link**.
+- **Menos paradas no `Tab`** depois das mensagens: saíram a lista de links e os botões que repetiam o `Enter` ou um atalho. **Salvar** e **Transcrever** não são mais botões: ficam na tecla Aplicação, no `Ctrl+S` e no `Ctrl+T`. `Shift+Tab` no campo de escrever vai direto para as mensagens. Numa foto, vídeo ou áudio com link na legenda, o link abre pelo botão **Abrir link**.
 - **Levantar ou abaixar a mão** numa chamada em grupo agora é `Ctrl+H`, em vez de `Alt+H`.
 - **Os botões da chamada dizem o seu atalho**, como **Encerrar (Alt+Shift+R)** e **Microfone ativado (Ctrl+D)**. Se você trocar um atalho nas Configurações, o botão mostra o novo.
 
 ### Corrigido
 
+- Abrir uma conversa logo ao iniciar o LiteZapp, enquanto ele ainda conecta ou sincroniza, travava a janela por cerca de dois segundos. Agora a conversa abre na hora com as mensagens guardadas no computador, e as novas chegam em seguida, como antes.
+- Apagar uma conversa no LiteZapp agora apaga também no celular e nos outros aparelhos, inclusive na opção de apagar todas. Uma conversa apagada, ou um grupo de que você saiu e apagou, não volta mais para a lista sozinho. Ela só reaparece com uma mensagem nova, e o grupo, quando você entrar nele de novo.
+- Conectar pelo número de telefone voltou a funcionar. Antes aparecia "Não foi possível gerar o código: info query returned status 400: bad-request". O número pode ser digitado com ou sem +55, com 00, com ou sem o 0 antes do DDD, e de qualquer país.
 - **Letras dos botões da chamada**: nenhum botão da janela da chamada usa mais `Alt+A` ou `Alt+R`, que lembravam atender e encerrar.

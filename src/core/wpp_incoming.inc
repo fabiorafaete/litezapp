@@ -223,6 +223,7 @@ proc handleUndecryptable(e: var Estado, payload: string) =
   registrarAltJid(e, info.source.chat, info.source.recipientAlt)
   let chatCanon = chatOfMessage(e, info.source)
   if chatCanon.len == 0 or chatCanon.endsWith("@broadcast") or chatCanon.endsWith("@newsletter"): return
+  if chatHidden(e, chatCanon, normalizarTempoSeg(if info.timestamp > 0: info.timestamp else: getTime().toUnix())): return
   try:
     if msgIdExiste(msgId): return
   except Exception: return
@@ -259,6 +260,9 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
     tratarStatusNeonize(e, nm, autor)
     return
   if chatCanon.len == 0 or chatCanon.endsWith("@broadcast") or chatCanon.endsWith("@newsletter"):
+    return
+  # Deleted chat: what was sent before the deletion (or the notice of leaving the group) does not bring it back.
+  if chatHidden(e, chatCanon, normalizarTempoSeg(if nm.info.timestamp > 0: nm.info.timestamp else: getTime().toUnix())):
     return
 
   let (rawSenderCanon, senderCanon) = senderOfMessage(e, src)

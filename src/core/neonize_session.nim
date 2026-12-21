@@ -117,7 +117,9 @@ proc neonizeParearTelefone*(fone: string, showPush: bool = true): PbPairPhoneRet
   if dllHandle == nil or fnPairPhone == nil:
     return PbPairPhoneRet(erro: t("Neonize não carregada.", "Neonize isn't loaded.", "Neonize no está cargada."))
   let limpa = fone.multiReplace(("+", ""), (" ", ""), ("-", ""), ("(", ""), (")", ""))
-  let params = codificarPairPhoneParams(limpa, showPush, 9'i32, "liteZapp (Windows)")
+  # The server accepts only "Browser (OS)" with a common browser: anything else is "400 bad-request". The name the
+  # phone shows for this computer after pairing is the one of DeviceProps (LiteZapp).
+  let params = codificarPairPhoneParams(limpa, showPush, 1'i32, "Chrome (Windows)")   # 1 = Chrome
   let pParams = if params.len > 0: unsafeAddr params[0] else: nil
   let raw = lerBytesRet(fnPairPhone(cstring(GO_UUID), pParams, cint(params.len)))
   if raw.len == 0:

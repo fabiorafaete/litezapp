@@ -7,7 +7,7 @@ const
 
   CMD_INICIAR*        = 1
   CMD_QR*             = 2
-  CMD_FONE*           = 3
+  CMD_FONE*           = 3    ## the forms of the number, separated by commas, the likeliest first
   CMD_CANCELAR*       = 4
   CMD_ABRIR*          = 5
   CMD_FECHAR_CHAT*    = 6
@@ -59,7 +59,7 @@ const
   CMD_REAGIR_STATUS*   = 55 ## chatId SEP_CAMPO statusId SEP_CAMPO emoji SEP_CAMPO contato SEP_CAMPO previa
   CMD_MARCAR_REPRODUZIDO* = 56 ## chatId SEP_CAMPO msgId: envia recibo played / played-self ao reproduzir voz
   CMD_BLOQUEAR*        = 57 ## jid SEP_CAMPO bloquear(1/0)
-  CMD_APAGAR_CONVERSA* = 58 ## ids separated by commas, grupo(1/0), apagar mídias(1/0)
+  CMD_APAGAR_CONVERSA* = 58 ## ids separated by commas, grupo(1/0), apagar mídias(1/0), leave the group first(1/0)
   CMD_GRUPO_NOME*      = 59 ## grupo SEP_CAMPO novo nome
   CMD_GRUPO_DESCRICAO* = 60 ## grupo SEP_CAMPO nova descrição (vazia = apagar)
   CMD_GRUPO_MEMBRO*    = 61 ## grupo SEP_CAMPO acao(remove/promote/demote) SEP_CAMPO jid
@@ -94,7 +94,7 @@ const
   CMD_LINK_CHAMADA_ENTRAR* = 90 ## link SEP_CAMPO video(1/0) SEP_CAMPO aprovação(1/0) SEP_CAMPO geração: entra como host
   CMD_CHAMADA_APROVAR* = 91     ## id da ligação SEP_CAMPO jid de quem espera SEP_CAMPO aprovar(1/0)
   CMD_CHAMADA_MAO*    = 92      ## id da ligação SEP_CAMPO levantar(1/0)
-  CMD_LIGACAO_REMOVER* = 93     ## id do registro (link de chamada): tira da aba Ligações
+  CMD_LIGACAO_REMOVER* = 93     ## ids separated by commas, or "*" for all: out of the call history on this computer only
   CMD_LINK_WHATSAPP* = 94       ## link do WhatsApp (grupo, chamada ou canal): prévia, volta em EV_LINK_WHATSAPP
   CMD_GRUPO_ENTRAR_LINK* = 95   ## código do convite SEP_CAMPO nome do grupo: entra (ou pede); volta em EV_GRUPO_ENTRAR_LINK
   CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações

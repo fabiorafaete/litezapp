@@ -14,6 +14,8 @@ type
     isSaved*: proc (id: string): bool {.nimcall.}       ## in the address book
     chatName*: proc (id: string): string {.nimcall.}    ## name of a chat or group ("" = unknown)
 
+template ROTULO_LIMPAR_LIGACOES*: string = t("Limpar registro de ligações", "Clear call history", "Vaciar registro de llamadas")
+
 var
   callPeople*: CallPeople
   savedCalls: seq[RegistroLigacao]   ## from the newest to the oldest
@@ -111,6 +113,33 @@ proc readDetails(id: string, details: var DetalheLigacao): bool =
     details = detalheIndividual(call, title, (if number.len > 0: formatarFoneLimpo(number) else: ""), now())
   true
 
+proc removeCall*(parent: HWND, rowId: string) =
+  ## Delete on the focused call, or the menu of a call link: out of the history of
+  ## LiteZapp (the phone keeps its own), after asking. The core says how it went.
+  var call: RegistroLigacao
+  var active: ChamadaAtiva
+  if acharChamadaAtiva(rowId[CALL_ROW_PREFIX.len .. ^1], active):
+    falar(t("A ligação ainda está em andamento.", "The call is still going on.", "La llamada todavía está en curso."))
+    return
+  if not findCall(rowId, call): return
+  if MessageBoxW(parent, perguntaRemover(call), t("Remover do registro", "Remove from history", "Quitar del registro"),
+                 MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES: return
+  falar(t("Removendo.", "Removing.", "Quitando."))
+  enviarComando(CMD_LIGACAO_REMOVER, call.id)
+
+proc clearCalls*(parent: HWND) =
+  ## Ctrl+Shift+Delete on the Calls tab: every call leaves the history of LiteZapp (the phone keeps its own) and none
+  ## of them comes back in the next sync.
+  loadCalls()
+  if savedCalls.len == 0:
+    falar(t("O registro de ligações já está vazio.", "The call history is already empty.",
+            "El registro de llamadas ya está vacío."))
+    return
+  if MessageBoxW(parent, perguntaLimpar(), ROTULO_LIMPAR_LIGACOES, MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) != IDYES:
+    return
+  falar(t("Limpando.", "Clearing.", "Vaciando."))
+  enviarComando(CMD_LIGACAO_REMOVER, TODAS_LIGACOES)
+
 proc openCall*(parent, list: HWND, rowId: string) =
   ## Enter on a call: its details, where a button joins it or calls again. A call link is joined right away as host.
   let id = rowId[CALL_ROW_PREFIX.len .. ^1]
@@ -149,12 +178,11 @@ proc showLinkMenu*(parent: HWND, rowId: string): bool =
   if menu == 0: return
   discard AppendMenuW(menu, MF_STRING, 1, t("Entrar na chamada", "Join call", "Entrar en la llamada"))
   discard AppendMenuW(menu, MF_STRING, 2, t("Copiar link", "Copy link", "Copiar enlace") & menuKeys(saCopyMessage))
-  discard AppendMenuW(menu, MF_STRING, 3, t("Remover do registro", "Remove from history", "Quitar del registro"))
+  discard AppendMenuW(menu, MF_STRING, 3, t("Remover do registro", "Remove from history", "Quitar del registro") &
+                                          menuKeys(saDeleteCall))
   let choice = mostrarPopup(parent, menu)
   case choice
   of 1: entrarNoLinkChamada(call.link, call.video, ord(call.aprovacao))
   of 2: copiarLink(parent, call.link)
-  of 3:
-    enviarComando(CMD_LIGACAO_REMOVER, call.id)
-    falar(t("Link removido do registro.", "Link removed from history.", "Enlace quitado del registro."))
+  of 3: removeCall(parent, rowId)
   else: discard

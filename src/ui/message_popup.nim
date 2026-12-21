@@ -107,8 +107,9 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
 const CHANNEL_ACTIONS = {amCopiar, amDados, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
 
 const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amAbrirLink,
-                         amVisualizar, amOpenDocument, amSalvar]
-  ## What has a button of its own after the messages, in the order of Tab. The rest is in the menu.
+                         amVisualizar, amOpenDocument]
+  ## What has a button of its own after the messages, in the order of Tab. The rest is in the menu, with its shortcut
+  ## (Save with Ctrl+S, Transcribe with Ctrl+T).
 
 proc enterDoesSomethingElse(m: MsgUi): bool =
   ## Enter plays or shows the media, so it does not open the link of the caption.
@@ -119,7 +120,6 @@ proc hasButton(a: AcaoMsg, m: MsgUi): bool =
   case a
   of amAbrirLink: enterDoesSomethingElse(m)
   of amVisualizar: usaLibMpv(mediaClass(m))       # Enter plays the video; on a photo, Enter already shows it
-  of amSalvar: not isVoice(m)                       # Ctrl+S and the menu
   else: true
 
 proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false): seq[AcaoMsg] =
