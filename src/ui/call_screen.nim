@@ -21,6 +21,16 @@ proc reservedLetters(): set[char] =
     for c in config.shortcutsOf(a):
       if (c.mods and MOD_KEY_ALT) != 0 and c.key in ord('0') .. ord('Z'): result.incl chr(c.key)
 
+proc withKeys(label, keys: string): string =
+  ## "Encerrar (Alt+Shift+R)": the button says its shortcut, which follows what the person chose in Settings.
+  if keys.len > 0: label & " (" & keys & ")" else: label
+
+proc keysOf(a: ShortcutAction): string =
+  let combos = config.shortcutsOf(a)
+  if combos.len > 0: comboText(combos[0]) else: ""
+
+proc handLabel*(raised: bool): string = withKeys(rotuloBotaoMao(raised), keysOf(saRaiseHand))
+
 proc hintText(): string =
   var p: seq[string]
   proc add(label, keys: string) =
@@ -99,8 +109,8 @@ proc labelWaitingButtons*() =
   ## de botões por pedido).
   let i = int(SendMessageW(waitingList, LB_GETCURSEL, 0, 0))
   let nome = if i >= 0 and i < waiting.len: " " & escaparTecla(waitingName(waiting[i])) else: ""
-  setText(approveButton, t("Aprovar", "Approve", "Aprobar") & nome)
-  setText(declineButton, t("Recusar", "Decline", "Rechazar") & nome)
+  setText(approveButton, withKeys(t("Aprovar", "Approve", "Aprobar") & nome, keysOf(saApprove)))
+  setText(declineButton, withKeys(t("Recusar", "Decline", "Rechazar") & nome, keysOf(saDeclineWaiting)))
 
 proc fillWaiting() =
   ## Lista "Aguardando aprovação": um nome por linha, na ordem em que pediram para entrar.
@@ -140,14 +150,15 @@ proc updateControls() =
   if l: fillParticipants()
   discard ShowWindow(addButton, if e: SW_SHOW else: SW_HIDE)
   discard ShowWindow(handButton, if m: SW_SHOW else: SW_HIDE)
-  if m: setText(handButton, rotuloBotaoMao(call.minhaMao))
+  if m: setText(handButton, handLabel(call.minhaMao))
   discard ShowWindow(mainButton, if a.len > 0: SW_SHOW else: SW_HIDE)
   discard ShowWindow(endButton, if b.len > 0: SW_SHOW else: SW_HIDE)
   discard ShowWindow(cameraButton, if c: SW_SHOW else: SW_HIDE)
   discard ShowWindow(pcSoundButton, if d: SW_SHOW else: SW_HIDE)
-  if a.len > 0: setText(mainButton, a)
-  if b.len > 0: setText(endButton, b)
-  if c: setText(cameraButton, rotuloCamera(call.camera or wantsCamera))
+  if a.len > 0:
+    setText(mainButton, withKeys(a, if call.fase == faseRecebendo: hotkeyText(saAnswerCall) else: keysOf(saMicrophone)))
+  if b.len > 0: setText(endButton, withKeys(b, hotkeyText(saEndCall)))
+  if c: setText(cameraButton, withKeys(rotuloCamera(call.camera or wantsCamera), keysOf(saCamera)))
   if d: setText(pcSoundButton, rotuloSomPc(somPcAtivo()))
   layoutWindow()
 

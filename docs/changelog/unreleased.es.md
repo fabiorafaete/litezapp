@@ -10,7 +10,9 @@
 
 - **Ayuda de atajos (`F1`)** más rápida de leer: una línea corta para cada atajo, separada por tema. Los comandos sin atajo ya no aparecen.
 - **Menos paradas con `Tab`** después de los mensajes: se quitaron la lista de enlaces y los botones que repetían `Enter` o un atajo. Los mensajes de voz no tienen botones, y **Transcribir** queda en `Ctrl+T` y en la tecla Aplicación. En una foto, video o audio con un enlace en la leyenda, el enlace se abre con el botón **Abrir enlace**.
+- **Levantar o bajar la mano** en una llamada en grupo ahora es `Ctrl+H`, en lugar de `Alt+H`.
+- **Los botones de la llamada dicen su atajo**, como **Colgar (Alt+Shift+R)** y **Micrófono activado (Ctrl+D)**. Si cambias un atajo en Ajustes, el botón muestra el nuevo.
 
 ### Corregido
 
-- **Letras de los botones de la llamada**: ningún botón de la ventana de la llamada usa ya `Alt+A` o `Alt+R`, que parecían contestar y colgar. El botón de levantar la mano no tiene letra propia: usa `Alt+H`, que la levanta y la baja.
+- **Letras de los botones de la llamada**: ningún botón de la ventana de la llamada usa ya `Alt+A` o `Alt+R`, que parecían contestar y colgar.

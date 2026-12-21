@@ -1,9 +1,9 @@
-## Raised hand (Alt+H) and the waiting room of calls joined by link.
+## Raised hand (Ctrl+H) and the waiting room of calls joined by link.
 
 import std/[strutils, unicode]
 import i18n, contact_display, call_group_rules
 
-# Mão levantada (Alt+H) e chamada por link: sala de espera ("Aguardando aprovação")
+# Mão levantada (Ctrl+H) e chamada por link: sala de espera ("Aguardando aprovação")
 template ROTULO_AGUARDANDO*: string =
   t("Aguardando aprovação", "Waiting for approval", "Esperando aprobación")
 

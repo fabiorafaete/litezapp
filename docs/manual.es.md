@@ -242,9 +242,9 @@ Con el chat abierto, `Ctrl+L` hace una llamada de voz y `Ctrl+Shift+L`, una vide
 
 - `Ctrl+D` activa o desactiva el micrófono. Desde otro programa, usa `Ctrl+Shift+D`.
 - `Ctrl+E` activa o desactiva la cámara.
-- `Alt+H` levanta o baja la mano, en una llamada en grupo.
+- `Ctrl+H` levanta o baja la mano, en una llamada en grupo.
 
-`Tab` pasa por los botones. **Añadir participante** llama a más gente, hasta 32 personas contándote a ti. **Compartir el sonido del PC** hace que los otros oigan lo que suena en el equipo.
+`Tab` pasa por los botones, y cada uno dice su atajo, si tiene. **Añadir participante** llama a más gente, hasta 32 personas contándote a ti. **Compartir el sonido del PC** hace que los otros oigan lo que suena en el equipo.
 
 En la lista **Participantes de la llamada**, la tecla Aplicación muestra las opciones de la persona. En una videollamada, `Enter` muestra su video.
 

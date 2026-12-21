@@ -64,6 +64,10 @@ proc hotkeySpeech*(a: ShortcutAction): string =
   ## The keys that work right now; empty when none does.
   if registered[a].len > 0: comboSpeech(registered[a][0].combo) else: ""
 
+proc hotkeyText*(a: ShortcutAction): string =
+  ## "Alt+Shift+R": the keys that work right now, to show on a button; empty when none does.
+  if registered[a].len > 0: comboText(registered[a][0].combo) else: ""
+
 proc hotkeyAction*(id: WPARAM): ShortcutAction =
   ShortcutAction(clamp((id.int - FIRST_ID) div IDS_PER_ACTION, 0, ShortcutAction.high.ord))
 

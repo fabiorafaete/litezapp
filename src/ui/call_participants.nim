@@ -215,13 +215,13 @@ proc activateParticipant*() =
   else: showParticipantMenu()
 
 proc onHand*(peer, detalhe: string) =
-  ## Evento "hand": "levantou,eu". A sua confirma o Alt H; a dos outros reordena a lista e é falada.
+  ## Evento "hand": "levantou,eu". A sua confirma o atalho da mão; a dos outros reordena a lista e é falada.
   let f = detalhe.split(',')
   let levantou = f.len > 0 and f[0] == "1"
   if (f.len > 1 and f[1] == "1") or souEu(peer, ""):
     if call.minhaMao != levantou:
       call.minhaMao = levantou
-      setText(handButton, rotuloBotaoMao(levantou))
+      setText(handButton, handLabel(levantou))
       falar(textoMinhaMao(levantou))
     return
   let i = acharParticipante(participants, peer)
@@ -230,7 +230,7 @@ proc onHand*(peer, detalhe: string) =
   falar(textoMao(nomeParticipante(participants[i]), levantou), false)
 
 proc toggleHand*() =
-  ## Alt H: levanta ou abaixa a sua mão. A fala sai quando a DLL confirma (onHand).
+  ## Atalho da mão (Ctrl+H): levanta ou abaixa a sua mão. A fala sai quando a DLL confirma (onHand).
   if not call.ativa: return
   if not neonizeMaoLevantadaDisponivel():
     falar(t("Esta versão da DLL não levanta a mão. Atualize a DLL da pasta bin.", "This version of the DLL can't raise your hand. Update the DLL in the bin folder.", "Esta versión de la DLL no levanta la mano. Actualiza la DLL de la carpeta bin."))

@@ -242,9 +242,9 @@ With the chat open, `Ctrl+L` makes a voice call and `Ctrl+Shift+L`, a video call
 
 - `Ctrl+D` turns the microphone on or off. From another program, use `Ctrl+Shift+D`.
 - `Ctrl+E` turns the camera on or off.
-- `Alt+H` raises or lowers your hand, in a group call.
+- `Ctrl+H` raises or lowers your hand, in a group call.
 
-`Tab` goes through the buttons. **Add participant** calls more people, up to 32 counting you. **Share PC sound** lets the others hear what plays on the computer.
+`Tab` goes through the buttons, and each one says its shortcut, if it has one. **Add participant** calls more people, up to 32 counting you. **Share PC sound** lets the others hear what plays on the computer.
 
 In the **Call participants** list, the Application key shows the options of the person. In a video call, `Enter` shows their video.
 

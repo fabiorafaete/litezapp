@@ -208,7 +208,7 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saVolumeDown: @[ctrl(KEY_DOWN)]
   of saMicrophone: @[ctrl(ord('D'))]
   of saCamera: @[ctrl(ord('E'))]
-  of saRaiseHand: @[alt(ord('H'))]
+  of saRaiseHand: @[ctrl(ord('H'))]
   of saApprove: @[ctrl(ord('A'))]
   of saDeclineWaiting: @[ctrl(ord('R'))]
   of saApproveAll: @[ctrlShift(ord('A'))]

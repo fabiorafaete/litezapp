@@ -242,9 +242,9 @@ Com a conversa aberta, `Ctrl+L` faz uma chamada de voz e `Ctrl+Shift+L`, de víd
 
 - `Ctrl+D` liga ou desliga o microfone. De outro programa, use `Ctrl+Shift+D`.
 - `Ctrl+E` liga ou desliga a câmera.
-- `Alt+H` levanta ou abaixa a mão, numa chamada em grupo.
+- `Ctrl+H` levanta ou abaixa a mão, numa chamada em grupo.
 
-`Tab` passa pelos botões. **Adicionar participante** chama mais gente, até 32 pessoas contando você. **Compartilhar som do PC** faz os outros ouvirem o que toca no computador.
+`Tab` passa pelos botões, e cada um diz o seu atalho, se tiver. **Adicionar participante** chama mais gente, até 32 pessoas contando você. **Compartilhar som do PC** faz os outros ouvirem o que toca no computador.
 
 Na lista **Participantes da ligação**, a tecla Aplicação mostra as opções da pessoa. Numa chamada de vídeo, `Enter` mostra o vídeo dela.
 

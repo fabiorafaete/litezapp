@@ -89,7 +89,7 @@ type
     porLink*: bool          ## entrando pela chamada de um link de chamada (aba Ligações)
     naEspera*: bool         ## entrou pelo link de outra pessoa e aguarda o criador aprovar (sala de espera)
     limite*: int            ## pessoas que cabem na chamada, você incluído (connected-limit; 0 = LIMITE_CHAMADA_GRUPO)
-    minhaMao*: bool         ## você está com a mão levantada (Alt+H)
+    minhaMao*: bool         ## você está com a mão levantada (Ctrl+H)
 
 proc nomeExibido*(c: Chamada): string =
   if c.grupo and c.quem.len > 0 and c.quem != c.nome: c.nome & t(", iniciada por ", ", started by ", ", iniciada por ") & c.quem

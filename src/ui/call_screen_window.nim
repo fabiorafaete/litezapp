@@ -6,7 +6,7 @@
 ## Add participant, Raise hand (group calls only) and End.
 ##
 ## Keyboard in the window: Tab goes through the lists and buttons, Enter activates, Control D microphone, Control E camera,
-## Alt H raises or lowers the hand, Esc declines or cancels, Alt F4 declines or ends. The lists of participants and of
+## Ctrl+H raises or lowers the hand, Esc declines or cancels, Alt F4 declines or ends. The lists of participants and of
 ## who waits for approval come first, and Applications opens the menu of the selected person.
 
 import winim/lean
@@ -80,7 +80,7 @@ proc handleCallKey(msg: UINT, wp: WPARAM, lp: LPARAM): bool =
   else: false
 
 proc buttonProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
-  ## Teclado dos botões: Control D, Control E, Alt H, Enter, Esc e Tab (a janela não tem gerenciador de diálogo).
+  ## Teclado dos botões: Control D, Control E, Control H, Enter, Esc e Tab (a janela não tem gerenciador de diálogo).
   if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
@@ -94,7 +94,7 @@ proc buttonProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcal
 
 proc waitingProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Lista "Aguardando aprovação": Delete recusa a pessoa selecionada; Aplicações (ou Shift F10) abre Aprovar /
-  ## Recusar. Control A/R/Shift A, Control D/E, Alt H, Tab e Esc vêm do tratamento comum da janela.
+  ## Recusar. Control A/R/Shift A, Control D/E/H, Tab e Esc vêm do tratamento comum da janela.
   if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
@@ -122,7 +122,7 @@ proc waitingProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdca
 
 proc participantsProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM): LRESULT {.stdcall.} =
   ## Lista de participantes: setas percorrem (padrão da lista); Enter aciona "Ver vídeo de <nome>"; o menu de
-  ## contexto tem também Abrir conversa e Bloquear. Tab/Shift+Tab, Control D/E, Alt H e Esc como nos botões.
+  ## contexto tem também Abrir conversa e Bloquear. Tab/Shift+Tab, Control D/E/H e Esc como nos botões.
   if handleCallKey(msg, wp, lp): return 0
   if msg == WM_KEYDOWN:
     let repetida = (lp and (1 shl 30)) != 0
@@ -239,7 +239,7 @@ proc ehJanelaDaChamada*(h: HWND): bool =
   callWindow != 0 and h != 0 and (h == callWindow or IsChild(callWindow, h) != 0)
 
 proc traduzirTeclaChamada*(msg: var MSG) = traduzirTeclaAcesso(callWindow, msg)
-  ## Alt+letra dos botões da janela da chamada (Alt+H tem tratamento próprio).
+  ## Alt+letra dos botões da janela da chamada (os atalhos da chamada vêm antes).
 
 proc saveProfileName(chave, nome: string) {.nimcall.} =
   enviarComando(CMD_PERFIL_LIGACAO, chave & SEP_CH & nome)
@@ -281,15 +281,15 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
   waitingList = CreateWindowExW(WS_EX_CLIENTEDGE, "LISTBOX", ROTULO_AGUARDANDO,
                                WS_CHILD or WS_TABSTOP or WS_VSCROLL or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT,
                                0, 0, 0, 0, callWindow, cast[HMENU](ID_WAITING), hInst, nil)
-  approveButton = filho("BUTTON", t("Aprovar", "Approve", "Aprobar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_APPROVE)
-  declineButton = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_DECLINE)
-  mainButton = filho("BUTTON", t("Atender", "Answer", "Contestar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_A)
-  cameraButton = filho("BUTTON", rotuloCamera(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_C)
+  approveButton = filho("BUTTON", t("Aprovar", "Approve", "Aprobar"), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_APPROVE)
+  declineButton = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_DECLINE)
+  mainButton = filho("BUTTON", t("Atender", "Answer", "Contestar"), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_A)
+  cameraButton = filho("BUTTON", rotuloCamera(false), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_C)
   pcSoundButton = filho("BUTTON", rotuloSomPc(false), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_D)
   addButton = filho("BUTTON", ROTULO_ADICIONAR_PARTICIPANTE, WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_E)
-  handButton = filho("BUTTON", rotuloBotaoMao(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_F)
-  skipAccessKey(handButton)   # Alt+H: "Levantar" and "Abaixar" would each get a different letter
-  endButton = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
+  handButton = filho("BUTTON", rotuloBotaoMao(false), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_F)
+  skipAccessKey(handButton)   # its shortcut is in the text: "Levantar" and "Abaixar" would each get a different letter
+  endButton = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_B)
   hintLabel = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   # Palco: sem foco nem clique (WS_DISABLED), para o teclado ficar sempre nos botões. O nome é lido pelo leitor de tela.
   videoPanel = filho("STATIC", t("Vídeo", "Video", "Video"), SS_BLACKRECT or WS_DISABLED or WS_CLIPSIBLINGS or WS_CLIPCHILDREN, 0)
