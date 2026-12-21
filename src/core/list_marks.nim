@@ -19,7 +19,7 @@ proc extendMarks*(marks: var seq[string], r: var MarkRange, rows: openArray[stri
   ## Shift moved the selection from one row to another. Going back unmarks what this range had marked.
   if fromRow notin 0 .. rows.high or toRow notin 0 .. rows.high: return
   if r.anchor.len == 0 or r.anchor notin rows or r.last != rows[fromRow]:
-    r = MarkRange(anchor: (if rows[fromRow].len > 0: rows[fromRow] else: rows[toRow]), before: marks)
+    r = MarkRange(anchor: (if rows[toRow].len > 0: rows[toRow] else: rows[fromRow]), before: marks)
   r.last = rows[toRow]
   if r.anchor.len == 0: return
   let start = rows.find(r.anchor)

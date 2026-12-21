@@ -16,30 +16,31 @@ suite "one and all":
     check not marks.markAll(ROWS) and marks.len == 0
 
 suite "range with Shift":
-  test "grows, and shrinks when going back":
+  test "starts at the destination row, grows, and shrinks when going back":
     var marks: seq[string]
     var r: MarkRange
     marks.extendMarks(r, ROWS, 1, 2)
+    check marks == @["bia"]
     marks.extendMarks(r, ROWS, 2, 3)
-    check marks == @["ana", "bia", "caio"]
+    check marks == @["bia", "caio"]
     marks.extendMarks(r, ROWS, 3, 2)
-    check marks == @["ana", "bia"]
+    check marks == @["bia"]
 
   test "crosses the row where it started":
     var marks: seq[string]
     var r: MarkRange
     marks.extendMarks(r, ROWS, 2, 4)
+    check marks == @["duda"]
     marks.extendMarks(r, ROWS, 4, 1)
-    check marks == @["ana", "bia"]
+    check marks == @["ana", "bia", "caio", "duda"]
 
   test "keeps what was marked before, and a new one starts elsewhere":
     var marks = @["duda"]
     var r: MarkRange
     marks.extendMarks(r, ROWS, 1, 2)
-    marks.extendMarks(r, ROWS, 2, 1)
-    check marks == @["duda", "ana"]
+    check marks == @["duda", "bia"]
     marks.extendMarks(r, ROWS, 3, 4)
-    check marks == @["duda", "ana", "caio"]
+    check marks == @["duda", "bia"]
 
   test "a row that cannot be marked is passed over":
     var marks: seq[string]

@@ -235,7 +235,9 @@ proc handleTabOrder*(key: KeyPress): KeyOutcome =
   # are reached with Tab from the history.
   let target = if key.shift and key.focus == hwndEditMessage and hwndMessageList in order: hwndMessageList
                else: nextTabStop(order, key.focus, backwards = key.shift)
-  if target != key.focus: focusConversationControl(target)
+  if target != key.focus:
+    if key.shift: noteShiftFocusMove(target)
+    focusConversationControl(target)
   keyHandled
 
 proc handleRefresh*(key: KeyPress): KeyOutcome =

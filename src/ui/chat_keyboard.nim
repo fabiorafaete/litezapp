@@ -18,6 +18,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   ## The order matters: the first handler that takes the key wins, and several handlers share the same keys.
 
   # 1. Every message, not only key presses.
+  clearShiftFocusMove(msg, foco)
   tryKey swallowHandledChars(msg, foco)
   tryKey closeMentionsWhenCaretLeaves(msg, foco)
   tryKey swallowHeaderContextMenu(msg, foco)

@@ -16,7 +16,20 @@ type
     ctrl*, alt*, shift*: bool
     repeated*: bool   ## automatic repetition (key held down)
 
-var pressedOn: HWND   ## control where Enter or Space went down (0 = in a menu)
+var
+  pressedOn: HWND        ## control where Enter or Space went down (0 = in a menu)
+  shiftLeftoverOn: HWND  ## list that received focus via Shift+Tab while Shift was still held
+
+proc noteShiftFocusMove*(target: HWND) =
+  ## Remembers that focus moved to `target` with Shift held (e.g. Shift+Tab), so arrows before releasing Shift
+  ## do not start a range selection.
+  shiftLeftoverOn = target
+
+proc clearShiftFocusMove*(msg: MSG, focus: HWND) =
+  if shiftLeftoverOn == 0: return
+  if focus != shiftLeftoverOn or (msg.message == WM_KEYUP and msg.wParam == VK_SHIFT) or
+     (GetKeyState(VK_SHIFT) and 0x8000) == 0:
+    shiftLeftoverOn = 0
 
 proc asks*(a: ShortcutAction, wParam: WPARAM, ctrl, alt, shift: bool): bool =
   ## Whether the key pressed is a shortcut of the command, with the choices of Settings.
@@ -42,7 +55,7 @@ proc activates*(key: KeyPress): bool =
 
 proc rangeTarget*(key: KeyPress, list: HWND): int =
   ## Shift with Up, Down, Home or End on a list: the row to go to, which may be past the ends. -1 = not one of those.
-  if not key.shift or key.ctrl or key.alt: return -1
+  if not key.shift or key.ctrl or key.alt or shiftLeftoverOn == list: return -1
   let row = SendMessageW(list, LB_GETCURSEL, 0, 0).int
   if row < 0: return -1
   case key.wParam.int
