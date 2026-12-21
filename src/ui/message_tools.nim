@@ -134,15 +134,14 @@ const MEU_NOME = "\x02"   ## marcador: o worker troca pelo seu nome no WhatsApp
 proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
                      chatIds, chatNomes: seq[string]): bool =
   ## Abre a escolha de destinatários e dispara o encaminhamento. true se enviou o comando.
-  ## Se houver mensagens de outra pessoa, cada texto vai como "Nome: texto" e cada mídia
-  ## é precedida de "Nome:" (só quando o autor muda), para o destinatário saber quem disse o quê.
+  ## Se houver mensagens de outra pessoa, cada texto vai como "Nome: texto". Mídia (áudio, foto,
+  ## documento...) vai só ela, encaminhada como no celular: nenhum texto com o nome antes.
   var ident = false
   for m in ms:
     if not m.euMesmo: ident = true
 
-  var itens: seq[string]   # 't' texto | 'h' cabeçalho | 'm' encaminhar nativo (id)
+  var itens: seq[string]   # 't' texto | 'm' encaminhar nativo (id)
   var total = 0
-  var ultimo = ""
   for m in ms:
     if m.id.len == 0: continue
     inc total
@@ -150,9 +149,7 @@ proc encaminharMsgs*(pai: HWND, hFont: HFONT, chatId: string, ms: seq[MsgUi],
     if ident and ehTexto(m):
       itens.add "t" & autor & ": " & m.texto
     else:
-      if ident and autor != ultimo: itens.add "h" & autor & ":"
       itens.add "m" & m.id
-    ultimo = autor
   if total == 0: return false
 
   # "My status" comes first in the list, when everything chosen can be a status.
