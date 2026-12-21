@@ -7,7 +7,7 @@ const
 
   CMD_INICIAR*        = 1
   CMD_QR*             = 2
-  CMD_FONE*           = 3
+  CMD_FONE*           = 3    ## the forms of the number, separated by commas, the likeliest first
   CMD_CANCELAR*       = 4
   CMD_ABRIR*          = 5
   CMD_FECHAR_CHAT*    = 6

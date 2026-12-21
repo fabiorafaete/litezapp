@@ -11,7 +11,7 @@ import call_log                     # registro das ligações (aba Ligações)
 import meta_ai_rules                         # conversa com a Meta IA (resposta pelo robô, em pedaços)
 import status_rules                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from link_rules import extrairLinks
-import whatsapp_links, invites, chat_batches
+import whatsapp_links, invites, chat_batches, phone_pairing
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
 import connection_rules                     # why WhatsApp closed the connection

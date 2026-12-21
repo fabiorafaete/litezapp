@@ -10,6 +10,9 @@ import app_version, media_queue, media_storage, saved_names, semver, shortcut_ru
 when defined(windows):
   proc getUserDefaultLocaleName(buf: ptr uint16, cch: int32): int32
     {.stdcall, dynlib: "kernel32", importc: "GetUserDefaultLocaleName".}
+  proc getUserGeoID(geoClass: int32): int32 {.stdcall, dynlib: "kernel32", importc: "GetUserGeoID".}
+  proc getGeoInfoW(location, geoType: int32, data: ptr uint16, cch: int32, langId: uint16): int32
+    {.stdcall, dynlib: "kernel32", importc: "GetGeoInfoW".}
 
 const VELOCIDADES_AUDIO* = [1.0, 1.25, 1.5, 1.75, 2.0]   ## passos de V / Shift+V nas mensagens de áudio e vídeo
 
@@ -39,6 +42,20 @@ proc windowsDoBrasil*(): bool =
   ## Verdadeiro se o Windows está configurado no Brasil (ou se não deu para saber o país).
   let cod = localeDoSistema()
   cod.len == 0 or cod.endsWith("-br") or not cod.contains('-')
+
+proc windowsCallingCode*(): string =
+  ## Country code of the "Country or region" of Windows, as "55". Brazil when it cannot be read, as windowsDoBrasil.
+  when defined(windows):
+    const GEOCLASS_NATION = 16'i32
+    const GEO_DIALINGCODE = 14'i32   # Windows 10 and later
+    let geo = getUserGeoID(GEOCLASS_NATION)
+    if geo > 0:
+      var buf: array[16, uint16]
+      let n = getGeoInfoW(geo, GEO_DIALINGCODE, addr buf[0], buf.len.int32, 0)
+      for i in 0 ..< max(0, n - 1):
+        if buf[i] in 0x30'u16 .. 0x39'u16: result.add chr(buf[i])
+      if result.len > 0: return
+  if windowsDoBrasil(): "55" else: ""
 
 proc idiomaDoSistema(): Idioma =
   ## Inglês, espanhol ou português, conforme o idioma da interface do Windows.

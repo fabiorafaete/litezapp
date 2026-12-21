@@ -10,3 +10,7 @@
 
 - **Shortcut help (`F1`)** that is quicker to read: one short line for each shortcut, grouped by subject. Commands without a shortcut are no longer listed.
 - **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. Voice messages have no buttons, and **Transcribe** stays on `Ctrl+T` and the Application key. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
+
+### Fixed
+
+- Connecting with a phone number works again. Before, it said "Couldn't generate the code: info query returned status 400: bad-request". The number can be typed with or without + and the country code, with 00, with or without the 0 before the area code, from any country.

@@ -139,15 +139,20 @@ proc cmdFone(e: var Estado, fone: string) =
     if prontoParaPair: break
     sleep(80)
 
-  let ret = neonizeParearTelefone(fone, true)
+  # The UI sends the forms the number may have, the likeliest first: the first one WhatsApp accepts wins.
+  var ret: PbPairPhoneRet
+  for number in fone.split(','):
+    if number.len == 0: continue
+    ret = neonizeParearTelefone(number, true)
+    if ret.erro.len == 0 and ret.code.len > 0: break
+    escreverLog("PAIR_PHONE (" & number & "): " & ret.erro)
+    if not triesOtherForm(ret.erro): break
   if ret.erro.len == 0 and ret.code.len > 0:
     enviarEvento(EV_CODIGO, ret.code)
   else:
     pararServidor(e)
     e.modo = mOciosa
-    let msg = if ret.erro.len > 0: t("Não foi possível gerar o código: ", "Couldn't generate the code: ", "No se pudo generar el código: ") & ret.erro
-              else: t("Não foi possível gerar o código de pareamento.", "Couldn't generate the pairing code.", "No se pudo generar el código de vinculación.")
-    enviarEvento(EV_ERRO, msg)
+    enviarEvento(EV_ERRO, pairingErrorText(ret.erro))
     enviarEvento(EV_PRONTO)
 
 proc guardarEventosAoEncerrar(e: var Estado) =
