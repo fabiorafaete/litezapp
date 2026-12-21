@@ -178,7 +178,28 @@ proc cmdChamadaEntrar(e: var Estado, payload: string) =
   revelarIdChamada(id)
   emitirCh(aeFase, id, dirSaida, faseConectando)   # confirma o pedido (a janela já está em "Conectando")
 
-proc cmdLigacoesGravar(payload: string) =
+proc resultadoNoWhatsApp(r: RegistroLigacao): string =
+  ## O resultado como o celular grava no registro de ligações (o inverso de call_log.registroDoCelular).
+  case r.resultado
+  of rlAtendida: "CONNECTED"
+  of rlOutroAparelho: "ACCEPTEDELSEWHERE"
+  of rlRecusada: "REJECTED"
+  of rlCancelada: "CANCELLED"
+  of rlNaoAtendida, rlPerdida: "MISSED"
+  of rlFalhou: "FAILED"
+  of rlSemFim: ""
+
+proc shareCallMadeHere(e: Estado, r: RegistroLigacao) =
+  ## A ligação de duas pessoas que terminou na janela do LiteZapp vai para o registro de ligações do WhatsApp, como
+  ## faz o aplicativo oficial: aparece no celular e nos outros aparelhos. Só acrescenta; se o celular já gravou a
+  ## mesma ligação, a DLL não faz nada.
+  let resultado = resultadoNoWhatsApp(r)
+  if not r.daqui or r.grupo or r.peer.len == 0 or r.link.len > 0 or r.t <= 0 or resultado.len == 0: return
+  if e.modo notin {mConectado, mReconectando}: return
+  let erro = neonizeCallLogRegister(r.id, r.peer, r.t, int64(r.duracaoSeg), not r.feita, r.video, resultado)
+  if erro.len > 0: logarFalhaLigacao("CallLogRegister", erro)
+
+proc cmdLigacoesGravar(e: var Estado, payload: string) =
   var regs: seq[RegistroLigacao]
   for item in payload.split(SEP_REG):
     var r: RegistroLigacao
@@ -188,6 +209,7 @@ proc cmdLigacoesGravar(payload: string) =
     gravarLigacoesBanco(regs)
     enviarEvento(EV_LIGACOES)
   except Exception as ex: escreverLog("LIGACAO: registro não gravado -> " & ex.msg)
+  for r in regs: shareCallMadeHere(e, r)
 
 # ==============================================================================
 # Chamada por link (aba Ligações: "Criar link de chamada"): criar, entrar como host, sala de espera e mão.
@@ -276,12 +298,20 @@ proc cmdChamadaMao(e: var Estado, payload: string) =
     logarFalhaLigacao("CallSetHandRaised", erro)
     negarLigacao(t("Não foi possível mudar a sua mão.", "Couldn't change your hand.", "No se pudo cambiar tu mano."))
 
-proc cmdLigacaoRemover(payload: string) =
-  if payload.len == 0: return
+proc cmdLigacaoRemover(e: var Estado, payload: string) =
+  ## Ids separated by commas, or TODAS_LIGACOES (Ctrl+Shift+Delete). Only on this computer: WhatsApp has no way for a
+  ## linked device to delete calls from the phone's history, and the sync brings back what is there, as before.
+  let ids = chatIdsOf(payload)
+  if ids.len == 0: return
   try:
-    removerLigacaoBanco(payload)
-    enviarEvento(EV_LIGACOES)
-  except Exception as ex: escreverLog("LIGACAO: registro não removido -> " & ex.msg)
+    if ids == @[TODAS_LIGACOES]: limparLigacoesBanco()
+    else:
+      for id in ids: removerLigacaoBanco(id)
+  except Exception as ex:
+    escreverLog("LIGACAO: registro não removido -> " & ex.msg)
+    return
+  enviarEvento(EV_LIGACOES)
+  enviarEvento(EV_ACAO_OK, textoRemovida(ids))
 
 proc cmdPerfilLigacao(payload: string) =
   let f = payload.split(SEP_CAMPO)

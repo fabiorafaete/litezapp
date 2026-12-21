@@ -1,5 +1,5 @@
 ## Guia Ligações: linhas, nomes, registro do celular e junção das versões da mesma ligação no banco.
-import std/[unittest, os, times]
+import std/[unittest, os, strutils, times]
 import calls, call_log, database, config
 
 let agora = dateTime(2026, mDec, 15, 18, 0, 0)
@@ -110,6 +110,15 @@ suite "registro":
       check l[0].id == "g" and l[1].id == "velha"
       check l[0].duracaoSeg == 90 and l[0].t == t0 and l[0].resultado == rlAtendida
       check l[0].grupo and l[0].pessoas.len == 2
+      # Removida do registro: some daqui, e a sincronização pode trazer de volta, como antes.
+      removerLigacaoBanco("g")
+      check listarLigacoesBanco().len == 1
+      gravarLigacoesBanco([reg("g", t = t0, dur = 800, daqui = false)])
+      check listarLigacoesBanco().len == 2
+      limparLigacoesBanco()
+      check listarLigacoesBanco().len == 0
+      gravarLigacoesBanco([reg("velha", t = t0 - 100)])
+      check listarLigacoesBanco().len == 1
     finally:
       fecharBanco()
       putEnv("LOCALAPPDATA", antes)
@@ -125,3 +134,15 @@ suite "idiomas":
       idiomaUi = idioma.ord
       check textoRegistro(r, "Ana", agora) == linha
     idiomaUi = antes
+
+suite "remover do registro":
+  test "what is asked and said":
+    let before = idiomaUi
+    idiomaUi = idPt.ord
+    check "celular" in perguntaRemover(RegistroLigacao(id: "A1"))
+    check "link" in perguntaRemover(RegistroLigacao(id: PREFIXO_ID_LINK & "tok", link: "https://call.whatsapp.com/voice/tok"))
+    check "celular" in perguntaLimpar()
+    check textoRemovida(["A1"]) == "Ligação removida."
+    check textoRemovida([PREFIXO_ID_LINK & "tok"]) == "Link removido."
+    check textoRemovida([TODAS_LIGACOES]) == "Registro de ligações limpo."
+    idiomaUi = before

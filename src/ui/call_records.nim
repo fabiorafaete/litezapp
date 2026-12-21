@@ -52,6 +52,9 @@ proc handlePhoneRecord*(nz: EventoNeonizeCh): bool =
   if nz.nome == "calllog_fora":
     logInfo("LIGACAO: registro do servidor incompleto: " & nz.detalhe)
     return true
+  if nz.nome == "calllog_registro":   # ligação feita aqui, no registro de ligações do WhatsApp (só o resultado)
+    logInfo("LIGACAO: registro no WhatsApp: " & nz.detalhe)
+    return true
   if nz.nome != "calllog": return false
   var r: RegistroLigacao
   if registroDoCelular(nz, r):

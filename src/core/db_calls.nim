@@ -50,13 +50,21 @@ proc listarLigacoesBanco*(limite = 500): seq[RegistroLigacao] =
     fim(st)
 
 proc removerLigacaoBanco*(id: string) =
-  ## "Remover do registro" (aba Ligações): por ora, só usado no link de chamada.
-  let st = preparar("DELETE FROM ligacoes WHERE id = ?")
+  ## "Remover do registro" (aba Ligações, Delete): só neste computador. Como antes, a sincronização com o WhatsApp
+  ## pode trazer a ligação de volta.
+  let st = preparar("DELETE FROM ligacoes WHERE id = ? COLLATE NOCASE")
   try:
     liga(st, 1, id)
     executar(st)
   finally:
     fim(st)
+
+proc limparLigacoesBanco*() =
+  ## Ctrl+Shift+Delete na aba Ligações: o registro todo sai deste computador; a sincronização traz de volta o que
+  ## está no WhatsApp.
+  let st = preparar("DELETE FROM ligacoes")
+  try: executar(st)
+  finally: fim(st)
 
 proc guardarPerfilLigacao*(jid, nome: string) =
   ## O nome que a pessoa definiu (perfil, ou o digitado por quem entra pelo navegador, sem conta), para o

@@ -41,6 +41,8 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleHeaderShortcuts(key)
   tryKey handleMessageShortcuts(key)
   tryKey handleCallMenuAltDown(key)
+  tryKey handleCreateLinkKey(key)
+  tryKey handleClearCallsKey(key)
   # Alt+letter of the buttons and menus goes on to Windows, unless the person made it a shortcut.
   if msg.message == WM_SYSKEYDOWN and not key.asksAny(MAIN_WINDOW_COMMANDS): return false
 

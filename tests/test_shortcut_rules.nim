@@ -41,6 +41,9 @@ suite "what a command accepts":
       check comboProblem(a, combo(SHIFT, K)) == cpNeedsModifier
       check comboProblem(a, combo(CTRL, K)) == cpNone
       check comboProblem(a, combo(0, F5)) == cpNone
+    check comboProblem(saDeleteCall, combo(0, 0x2E)) == cpNone     # Delete types nothing in the chat list
+    check comboProblem(saDeleteCall, combo(0, K)) == cpNeedsModifier
+    check comboProblem(saClearCalls, combo(CTRL or SHIFT, 0x2E)) == cpNone
 
   test "the keys that move, edit and belong to Windows stay":
     for a in ShortcutAction:

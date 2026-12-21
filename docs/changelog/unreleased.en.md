@@ -5,6 +5,8 @@
 - **LiteZapp manual**, in **Help > Manual**: how to use each feature, step by step, grouped by subject, with a search.
 - **`Ctrl+S` saves the file** of the selected message: photo, video, audio, voice message or document.
 - **`Alt+Enter` opens the text and the info** of the selected message in one window, even when it has a link or is media with a caption. The text comes first, to read line by line and copy a part, and with `Tab` come the time, the delivery, the mentions and the reactions. In the Application key menu, **Read full text** and **Message info** became **Message text and info**.
+- On the Calls tab, the Delete key removes the selected call from LiteZapp, after you confirm, and Ctrl+Shift+Delete clears the whole call history in LiteZapp, from anywhere on the screen. The Create call link button got the Alt+K shortcut. The calls stay on the phone, and syncing with WhatsApp brings the history back, as before.
+- One-to-one calls made or received in LiteZapp go into WhatsApp's call history, in the same format the phone uses, and show up on the phone and other devices.
 
 ### Changed
 

@@ -48,7 +48,8 @@ func (l *Leitura) item(ctx context.Context, proc *Processor, i int, m *waServerS
 	if _, ja := l.itens[k]; !ja {
 		l.ordem = append(l.ordem, k)
 	}
-	l.itens[k] = Mutation{KeyID: m.GetRecord().GetKeyID().GetID(), Operation: m.GetOperation(), Action: acao.GetValue(), Index: index}
+	l.itens[k] = Mutation{KeyID: m.GetRecord().GetKeyID().GetID(), Operation: m.GetOperation(), Action: acao.GetValue(),
+		Version: acao.GetVersion(), Index: index}
 }
 
 func (l *Leitura) falhou(err error) {

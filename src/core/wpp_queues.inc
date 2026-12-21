@@ -94,7 +94,7 @@ const
   CMD_LINK_CHAMADA_ENTRAR* = 90 ## link SEP_CAMPO video(1/0) SEP_CAMPO aprovação(1/0) SEP_CAMPO geração: entra como host
   CMD_CHAMADA_APROVAR* = 91     ## id da ligação SEP_CAMPO jid de quem espera SEP_CAMPO aprovar(1/0)
   CMD_CHAMADA_MAO*    = 92      ## id da ligação SEP_CAMPO levantar(1/0)
-  CMD_LIGACAO_REMOVER* = 93     ## id do registro (link de chamada): tira da aba Ligações
+  CMD_LIGACAO_REMOVER* = 93     ## ids separated by commas, or "*" for all: out of the call history on this computer only
   CMD_LINK_WHATSAPP* = 94       ## link do WhatsApp (grupo, chamada ou canal): prévia, volta em EV_LINK_WHATSAPP
   CMD_GRUPO_ENTRAR_LINK* = 95   ## código do convite SEP_CAMPO nome do grupo: entra (ou pede); volta em EV_GRUPO_ENTRAR_LINK
   CMD_PERFIL_LIGACAO* = 96      ## jid SEP_CAMPO nome que a pessoa definiu: guarda para o registro das ligações

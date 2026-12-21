@@ -138,6 +138,14 @@ proc neonizeCallModerar*(callId, usuario, acao: string): string =
   if dllHandle == nil or fnCallModerate == nil: return SEM_LIGACAO_NA_DLL
   erroDaDll(lerCStrEFree(fnCallModerate(cstring(GO_UUID), cstring(callId), cstring(usuario), cstring(acao))))
 
+proc neonizeCallLogRegister*(callId, peer: string, inicio, duracao: int64, recebida, video: bool,
+                              resultado: string): string =
+  ## Ligação de duas pessoas feita ou recebida aqui: entra no registro de ligações do WhatsApp (celular e outros
+  ## aparelhos), no formato que o celular usa. Só acrescenta. O resultado volta no evento "calllog_registro".
+  if dllHandle == nil or fnCallLogRegister == nil: return SEM_LIGACAO_NA_DLL
+  erroDaDll(lerCStrEFree(fnCallLogRegister(cstring(GO_UUID), cstring(callId), cstring(peer), inicio, duracao,
+                                           recebida, video, cstring(resultado))))
+
 proc neonizeCallSetHandRaised*(callId: string, levantada: bool): string =
   if dllHandle == nil or fnCallSetHandRaised == nil: return SEM_LIGACAO_NA_DLL
   erroDaDll(lerCStrEFree(fnCallSetHandRaised(cstring(GO_UUID), cstring(callId), levantada)))
