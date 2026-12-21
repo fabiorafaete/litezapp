@@ -275,6 +275,9 @@ proc threadWpp*() {.thread.} =
         of CMD_JOIN_REQUESTS: cmdJoinRequests(e, s)
         of CMD_ANSWER_JOIN_REQUESTS: cmdAnswerJoinRequests(e, s)
         of CMD_SAVE_DRAFTS: metaGravar("drafts", s)
+        of CMD_PREPARE_MUSE:
+          let errMuse = if e.modo == mConectado: neonizePrepareMuse() else: "offline"
+          enviarEvento(EV_MUSE_PREPARED, if errMuse.len == 0: "1" else: "0")
         of CMD_INFO_CONTATO: cmdInfoContato(e, s)
         of CMD_FOTO_PERFIL: cmdFotoPerfil(e, s)
         of CMD_BUSCAR_NA_CONVERSA: cmdBuscarNaConversa(e, s)

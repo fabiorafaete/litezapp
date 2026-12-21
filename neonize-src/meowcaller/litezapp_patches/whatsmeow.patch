@@ -35,7 +35,7 @@ index e3e522f..cc6bb0f 100644
  
  	var out patchOutput
 diff --git a/appstate/encode.go b/appstate/encode.go
-index 88a4110..52335e1 100644
+index 88a4110..0c82a82 100644
 --- a/appstate/encode.go
 +++ b/appstate/encode.go
 @@ -24,6 +24,10 @@ type MutationInfo struct {
@@ -49,7 +49,14 @@ index 88a4110..52335e1 100644
  }
  
  // PatchInfo contains information about a patch to the app state.
-@@ -274,6 +278,12 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
+@@ -270,10 +274,19 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
+ 		patchInfo.Timestamp = time.Now()
+ 	}
+ 
++	// LiteZapp: one mutation per index. Two for the same chat in one patch (its number and its @lid both become the
++	// @lid) left the sum of the collection different from the one every other device computes: they then refuse it.
++	patchInfo.Mutations = umaPorIndice(patchInfo.Mutations)
+ 	mutations := make([]*waServerSync.SyncdMutation, 0, len(patchInfo.Mutations))
  	for _, mutationInfo := range patchInfo.Mutations {
  		mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
  
@@ -62,7 +69,7 @@ index 88a4110..52335e1 100644
  		indexBytes, err := json.Marshal(mutationInfo.Index)
  		if err != nil {
  			return nil, fmt.Errorf("failed to marshal mutation index: %w", err)
-@@ -296,11 +306,11 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
+@@ -296,11 +309,11 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
  			return nil, fmt.Errorf("failed to encrypt mutation: %w", err)
  		}
  
@@ -242,3 +249,85 @@ index 9894fb6..9803831 100644
  }
  
  // DeleteMedia deletes the media at the given direct path from WhatsApp servers.
+diff --git a/user.go b/user.go
+index d2d39d0..a0d80f5 100644
+--- a/user.go
++++ b/user.go
+@@ -299,21 +299,8 @@ func (cli *Client) GetBotListV2(ctx context.Context) ([]types.BotListInfo, error
+ 		return nil, &ElementMissingError{Tag: "bot", In: "response to bot list query"}
+ 	}
+ 
+-	var list []types.BotListInfo
+-
+-	for _, section := range botNode.GetChildrenByTag("section") {
+-		if section.AttrGetter().String("type") == "all" {
+-			for _, bot := range section.GetChildrenByTag("bot") {
+-				ag := bot.AttrGetter()
+-				list = append(list, types.BotListInfo{
+-					PersonaID: ag.String("persona_id"),
+-					BotJID:    ag.JID("jid"),
+-				})
+-			}
+-		}
+-	}
+-
+-	return list, nil
++	// LiteZapp: include bots from all sections (and direct children) without duplicates.
++	return litezappBotListFromNode(botNode), nil
+ }
+ 
+ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListInfo) ([]types.BotProfileInfo, error) {
+@@ -334,50 +321,10 @@ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListIn
+ 
+ 	var profiles []types.BotProfileInfo
+ 	for _, user := range list.GetChildren() {
+-		jid := user.AttrGetter().JID("jid")
+-		bot := user.GetChildByTag("bot")
+-		profile := bot.GetChildByTag("profile")
+-		name := string(profile.GetChildByTag("name").Content.([]byte))
+-		attributes := string(profile.GetChildByTag("attributes").Content.([]byte))
+-		description := string(profile.GetChildByTag("description").Content.([]byte))
+-		category := string(profile.GetChildByTag("category").Content.([]byte))
+-		_, isDefault := profile.GetOptionalChildByTag("default")
+-		personaID := profile.AttrGetter().String("persona_id")
+-		commandsNode := profile.GetChildByTag("commands")
+-		commandDescription := string(commandsNode.GetChildByTag("description").Content.([]byte))
+-		var commands []types.BotProfileCommand
+-		for _, commandNode := range commandsNode.GetChildrenByTag("command") {
+-			commands = append(commands, types.BotProfileCommand{
+-				Name:        string(commandNode.GetChildByTag("name").Content.([]byte)),
+-				Description: string(commandNode.GetChildByTag("description").Content.([]byte)),
+-			})
+-		}
+-
+-		promptsNode := profile.GetChildByTag("prompts")
+-		var prompts []string
+-		for _, promptNode := range promptsNode.GetChildrenByTag("prompt") {
+-			prompts = append(
+-				prompts,
+-				fmt.Sprintf(
+-					"%s %s",
+-					string(promptNode.GetChildByTag("emoji").Content.([]byte)),
+-					string(promptNode.GetChildByTag("text").Content.([]byte)),
+-				),
+-			)
++		// LiteZapp: parse bot profiles safely when optional fields (commands, prompts, etc.) are absent.
++		if p, ok := litezappBotProfileFromUser(user); ok {
++			profiles = append(profiles, p)
+ 		}
+-
+-		profiles = append(profiles, types.BotProfileInfo{
+-			JID:                 jid,
+-			Name:                name,
+-			Attributes:          attributes,
+-			Description:         description,
+-			Category:            category,
+-			IsDefault:           isDefault,
+-			Prompts:             prompts,
+-			PersonaID:           personaID,
+-			Commands:            commands,
+-			CommandsDescription: commandDescription,
+-		})
+ 	}
+ 
+ 	return profiles, nil

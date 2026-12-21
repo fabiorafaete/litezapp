@@ -1,7 +1,7 @@
 ## Contacts: names, numbers, blocked people, profile pictures and about texts.
 
 import std/strutils
-import protobuf_mini, i18n, neonize_dll
+import protobuf_mini, i18n, neonize_dll, meta_ai_rules
 
 proc neonizeGetAllContacts*(): PbContactsRet =
   if dllHandle == nil or fnGetAllContacts == nil:
@@ -102,3 +102,45 @@ proc neonizeRecados*(jids: seq[string]): seq[tuple[jid, recado: string]] =
   let raw = lerBytesRet(fnGetUserInfo(cstring(GO_UUID), unsafeAddr req[0], cint(req.len)))
   if raw.len == 0: return
   for r in decodificarRecados(raw): result.add (jid: jidParaString(r.jid), recado: r.recado)
+
+proc neonizeEnabledBots*(): tuple[bots: seq[tuple[jid, name: string]], erro: string] =
+  ## Queries GetBotListV2 and resolves bot names via GetBotProfiles (with "Muse" fallback for MuseJID).
+  var hasMuse = fnLzHasMuseSecret != nil and fnLzHasMuseSecret(cstring(GO_UUID)) == 1
+  if dllHandle != nil and fnGetBotListV2 != nil:
+    let rawList = lerBytesRet(fnGetBotListV2(cstring(GO_UUID)))
+    if rawList.len > 0:
+      let listRet = decodificarBotListV2Ret(rawList)
+      if listRet.erro.len > 0:
+        result.erro = listRet.erro
+      elif listRet.bots.len > 0:
+        var namesByJid: seq[(string, string)]
+        if fnGetBotProfiles != nil:
+          let req = codificarBotListInfoArray(listRet.bots)
+          if req.len > 0:
+            let rawProf = lerBytesRet(fnGetBotProfiles(cstring(GO_UUID), unsafeAddr req[0], cint(req.len)))
+            if rawProf.len > 0:
+              let profRet = decodificarBotProfilesRet(rawProf)
+              for p in profRet.profiles:
+                let j = jidParaString(p.jid).toLowerAscii()
+                if j.len > 0 and p.name.len > 0:
+                  namesByJid.add (j, p.name)
+        for b in listRet.bots:
+          let j = jidParaString(b.jid).toLowerAscii()
+          if j.len == 0: continue
+          var name = ""
+          for (pj, pn) in namesByJid:
+            if pj == j:
+              name = pn
+              break
+          if name.len == 0 and j == MUSE_BOT_JID:
+            name = "Muse"
+          if j == MUSE_BOT_JID: hasMuse = false   # already added with its profile name
+          if name.len > 0:
+            result.bots.add (jid: j, name: name)
+  if hasMuse:
+    result.bots.add (jid: MUSE_BOT_JID, name: "Muse")
+
+proc neonizePrepareMuse*(): string =
+  ## Syncs app state / requests welcome message if Muse WASA root secret is not yet stored.
+  if dllHandle == nil or fnLzPrepareMuse == nil: return ""
+  lerCStrEFree(fnLzPrepareMuse(cstring(GO_UUID)))

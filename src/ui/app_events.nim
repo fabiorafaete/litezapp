@@ -4,7 +4,7 @@ import winim/lean
 import accessibility, winutil, wppapi, chat_menu_actions, background, sounds, group_actions, message_events,
   status_actions, status_sync, locked_chats, channel_posts, channels_tab, chat_access, chat_header,
   chat_list_view, chat_reset, join_requests, chat_search, chat_tabs, group_creation, media_playback, message_actions,
-  message_history, outgoing_messages, pinned_messages, voice_transcripts, whatsapp_links_screen
+  message_buttons, message_history, message_menu, outgoing_messages, pinned_messages, voice_transcripts, whatsapp_links_screen
 import account_menu, accounts, connection_events, login_screen, main_window_state, sync_progress, window_return
 from create_call_link import aoLinkChamada
 from whatsapp_link_dialog import aoLinkWhatsApp
@@ -88,6 +88,8 @@ proc handleEvent*(k: int, s: string) =
   of EV_BOOT_FIM: finishInitialSync(s)
   of EV_NOVA: notifyNewMessage(s, isWindowActive())
   of EV_CODIGO_TRANCADAS: setSecretCode(s)
+  of EV_MUSE_AVAILABLE: setMuseAvailable(s == "1")
+  of EV_MUSE_PREPARED: onMusePrepared(s == "1")
   of EV_APAGADO, EV_ACAO_OK: falar(s)   # resultado de apagar/reagir/editar/fixar/favoritar/salvar...
   of EV_ENVIADO: tocarSom(sEnviada)   # só chega aqui quando o servidor confirmou o envio (offline não emite)
   else: discard

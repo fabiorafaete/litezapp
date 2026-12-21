@@ -33,6 +33,7 @@ proc clearChatState*() =
   savedNames.clear()
   lidPhones.clear()
   addressBook.setLen(0)
+  museAvailable = false
   openChatNames.clear()
   communityNotices = false
   chatAdminsOnly = false

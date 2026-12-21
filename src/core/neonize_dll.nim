@@ -156,6 +156,10 @@ var
   fnFreeBytesStruct: FnFreeBytes
   fnFreeString: FnFreePtr
   fnGetUserInfo*: FnGetBytesPayload
+  fnGetBotListV2*: FnGetBytesStr
+  fnGetBotProfiles*: FnGetBytesPayload
+  fnLzHasMuseSecret*: proc (id: cstring): cint {.cdecl, gcsafe.}
+  fnLzPrepareMuse*: proc (id: cstring): cstring {.cdecl, gcsafe.}
   fnGetGroupInfo*, fnCommunityMembers*: FnGetBytesPayload
   fnCreateGroup*: FnGetBytesPayload
   fnLinkGroup*: FnLinkGroup
@@ -277,6 +281,10 @@ proc carregarDllNeonize*(erro: var string): bool =
   fnUpdateBlocklist = cast[FnUpdateBlocklist](winGetProcAddress(dllHandle, cstring("UpdateBlocklist")))
   fnGetBlocklist = cast[FnGetBlocklist](winGetProcAddress(dllHandle, cstring("GetBlocklist")))
   fnGetUserInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetUserInfo")))
+  fnGetBotListV2 = cast[FnGetBytesStr](winGetProcAddress(dllHandle, cstring("GetBotListV2")))
+  fnGetBotProfiles = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetBotProfiles")))
+  fnLzHasMuseSecret = cast[proc (id: cstring): cint {.cdecl, gcsafe.}](winGetProcAddress(dllHandle, cstring("LzHasMuseSecret")))
+  fnLzPrepareMuse = cast[proc (id: cstring): cstring {.cdecl, gcsafe.}](winGetProcAddress(dllHandle, cstring("LzPrepareMuse")))
   # Grupos, temporárias e foto do perfil: opcionais, uma DLL sem eles só avisa "indisponível".
   fnGetGroupInfo = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetGroupInfo")))
   fnCommunityMembers = cast[FnGetBytesPayload](winGetProcAddress(dllHandle, cstring("GetLinkedGroupsParticipants")))

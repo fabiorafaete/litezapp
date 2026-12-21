@@ -11,7 +11,34 @@ import std/strutils
 const
   META_IA_CHAT* = "13135550002@c.us"          ## conversa da Meta IA na lista (o número oficial)
   META_IA_ROBO* = "867051314767696@bot"       ## JID de robô pelo qual a Meta IA responde
+  MUSE_BOT_JID* = "1807055946647697@bot"      ## JID of WhatsApp's Muse bot
+  WHATSAPP_SUPPORT_JID* = "0@c.us"            ## Official WhatsApp support / PSA chat
   JANELA_PEDACOS_IA* = 180'i64                ## segundos: pedaços da mesma resposta chegam dentro disto
+
+proc isMuseBot*(jid: string): bool =
+  jid.strip().toLowerAscii() == MUSE_BOT_JID
+
+proc isWhatsAppSupportChat*(jid: string): bool =
+  let norm = jid.strip().toLowerAscii()
+  norm in [WHATSAPP_SUPPORT_JID, "0@s.whatsapp.net", "16505361212@c.us", "16505361212@s.whatsapp.net"]
+
+proc messageMentionsMuse*(text: string): bool =
+  ## True when `text` contains "muse" as a standalone word (case-insensitive).
+  let lower = text.toLowerAscii()
+  var i = 0
+  while i < lower.len:
+    let found = lower.find("muse", start = i)
+    if found < 0: return false
+    let beforeOk = found == 0 or not (lower[found - 1] in Letters + Digits)
+    let afterIdx = found + 4
+    let afterOk = afterIdx >= lower.len or not (lower[afterIdx] in Letters + Digits)
+    if beforeOk and afterOk: return true
+    i = found + 4
+  false
+
+proc shouldShowMuseButton*(chatId, msgText: string, museEnabled: bool): bool =
+  ## Shows the "Open Muse" button on the WhatsApp support message announcing Muse.
+  museEnabled and isWhatsAppSupportChat(chatId) and messageMentionsMuse(msgText)
 
 proc soDigitos(s: string): bool =
   s.len > 0 and s.allCharsInSet(Digits)

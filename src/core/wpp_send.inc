@@ -75,6 +75,7 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
   let quoted = findQuoted(e, chatNorm, quotedId, origemChat)
 
   let sendStart = epochTime()
+  if isMuseBot(chatNorm): discard neonizePrepareMuse()
   let ret = sendToChat(e, chatNorm, codificarMensagemTexto(msg, quotedId, quoted.text, quoted.participant,
     (if origemChat.len > 0: normalizarJid(origemChat) else: ""), mencoes, quoted.raw, unpackPreview(preview)), messageId)
   registrarEvento("envio: o WhatsApp respondeu em " & $int((epochTime() - sendStart) * 1000) & " ms")
@@ -82,7 +83,13 @@ proc enviarMensagemNeonize(e: var Estado, chatId: string, grupo: bool, msg: stri
     if not goRodando or not neonizeConectado():
       return reOffline
     escreverLog("Envio para " & chatNorm & " falhou: " & ret.erro)   # sem o texto da mensagem
-    e.sendError = msgFalha
+    e.sendError =
+      if isMuseBot(chatNorm) and "wasa root secret" in ret.erro.toLowerAscii():
+        t("Abra o Muse uma vez no celular para ativar a chave da conversa e tente novamente.",
+          "Open Muse once on your phone to activate the chat key, then try again.",
+          "Abre Muse una vez en el teléfono para activar la clave del chat e inténtalo de nuevo.")
+      else:
+        msgFalha
     return reFalhou
 
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())

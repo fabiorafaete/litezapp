@@ -39,6 +39,44 @@ proc limparLidsContatosRemovidos(ids: openArray[string]) =
       mudou = true
   if mudou: gravarLidsContatosRemovidos(lids)
 
+proc hasMuseSupportAnnouncement(): bool =
+  ## Fallback when GetBotListV2/WASA secret hasn't reported Muse yet, but WhatsApp Support already sent
+  ## the announcement message in the local database.
+  try:
+    for row in messagesWhere(
+        "chat_id IN ('0@c.us','0@s.whatsapp.net','16505361212@c.us','16505361212@s.whatsapp.net') AND lower(texto) LIKE '%muse%'",
+        "", 10):
+      if messageMentionsMuse(row.msg.texto):
+        return true
+  except Exception:
+    discard
+  false
+
+proc syncEnabledBots(e: var Estado) =
+  ## Fetches bots enabled for this account (such as Muse) once per connection, registers their names,
+  ## and notifies the UI whether Muse is available.
+  if e.modo != mConectado or e.botsLoaded: return
+  e.botsLoaded = true
+  try:
+    let ret = neonizeEnabledBots()
+    if ret.erro.len > 0:
+      escreverLog("GetBotListV2 failed: " & ret.erro)
+    e.enabledBots = ret.bots
+    var hasMuse = false
+    for b in e.enabledBots:
+      if isMuseBot(b.jid):
+        hasMuse = true
+        break
+    if not hasMuse and hasMuseSupportAnnouncement():
+      e.enabledBots.add (jid: MUSE_BOT_JID, name: "Muse")
+      hasMuse = true
+    for b in e.enabledBots:
+      registrarNomeComercial(b.jid, b.name)
+      adicionarMapaNomes(nomesJidsGlobal, b.jid, b.name)
+    enviarEvento(EV_MUSE_AVAILABLE, if hasMuse: "1" else: "0")
+  except Exception:
+    discard
+
 var nomesVerifConsultados {.threadvar.}: HashSet[string]
 
 proc buscarNomesComerciais(e: var Estado) =
@@ -278,6 +316,15 @@ proc atualizarAgendaContatos(e: var Estado, forcar: bool = false) {.gcsafe.} =
     vistosChave.incl chave
     if tipo == "s": vistosNomesSalvos.incl nmNorm
     regsContatos.add(limpar(jidCanon) & SEP_CAMPO & limpar(nmEnviar) & SEP_CAMPO & tipo)
+  if e.modo == mConectado:
+    syncEnabledBots(e)
+  for b in e.enabledBots:
+    let jidBot = normalizarJid(b.jid)
+    if jidBot.len == 0 or b.name.len == 0: continue
+    let chave = chaveCanonicaContato(jidBot)
+    if chave.len == 0 or chave in vistosChave: continue
+    vistosChave.incl chave
+    regsContatos.add(limpar(jidBot) & SEP_CAMPO & limpar(b.name) & SEP_CAMPO & "s")
   if regsContatos.len > 0:
     enviarEvento(EV_CONTATOS_SALVOS, regsContatos.join($SEP_REG))
   try: buscarNomesComerciais(e)

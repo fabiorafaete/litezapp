@@ -9,7 +9,7 @@ import accessibility, winutil, message_tools, link_rules, transcription, i18n, s
 type
   AcaoMsg* = enum
     amNenhuma
-    amAbrirEnquete, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
+    amAbrirEnquete, amOpenMuse, amConversarContato, amAdicionarContato, amDados, amResponder, amIrRespondida, amResponderPrivado, amAbrirConversa, amAbrirLink, amConfirmarLinks, amCopiar,
     amReagir, amEncaminhar, amFixar, amFavoritar, amEditar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amApagar, amTentarNovamente
 
   RespostaLink* = enum
@@ -60,7 +60,7 @@ proc podeApagarParaTodos*(alvos: seq[MsgUi]): bool =
     if not m.euMesmo or m.id.len == 0: return false
   true
 
-proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): seq[AcaoMsg] =
+proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false, openMuse = false): seq[AcaoMsg] =
   ## contatoSalvo: mensagem de contato em que todos já estão na agenda (não há o que adicionar).
   if alvos.len == 0: return
   let unica = alvos.len == 1
@@ -75,6 +75,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
 
   if unica and m.chave.len > 0 and m.ack == ACK_FALHA: result.add amTentarNovamente           # -1 (falha no envio)
   if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
+  if unica and openMuse and not ehApagada(m): result.add amOpenMuse
   if unica and msgEhContato(m):                                                            # só contato
     result.add amConversarContato
     if not contatoSalvo: result.add amAdicionarContato
@@ -106,7 +107,7 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): se
 
 const CHANNEL_ACTIONS = {amCopiar, amDados, amAbrirLink, amConfirmarLinks, amReagir}   ## a post of a channel
 
-const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amConversarContato, amAdicionarContato, amAbrirLink,
+const BUTTON_ACTIONS* = [amTentarNovamente, amAbrirEnquete, amOpenMuse, amConversarContato, amAdicionarContato, amAbrirLink,
                          amVisualizar, amOpenDocument]
   ## What has a button of its own after the messages, in the order of Tab. The rest is in the menu, with its shortcut
   ## (Save with Ctrl+S, Transcribe with Ctrl+T).
@@ -122,15 +123,16 @@ proc hasButton(a: AcaoMsg, m: MsgUi): bool =
   of amVisualizar: usaLibMpv(mediaClass(m))       # Enter plays the video; on a photo, Enter already shows it
   else: true
 
-proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false): seq[AcaoMsg] =
+proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false, openMuse = false): seq[AcaoMsg] =
   ## The buttons of the focused message: what can be opened or saved in it, with the rules of the menu.
-  let available = acoesDisponiveis(@[m], group, contactSaved)
+  let available = acoesDisponiveis(@[m], group, contactSaved, openMuse)
   for a in BUTTON_ACTIONS:
     if a in available and (not channel or a in CHANNEL_ACTIONS) and hasButton(a, m): result.add a
 
 proc rotulo(a: AcaoMsg, alvos: seq[MsgUi], fixada, favorita: bool): string =
   case a
   of amAbrirEnquete: t("Abrir enquete", "Open poll", "Abrir encuesta")
+  of amOpenMuse: t("Começar", "Get started", "Comenzar")
   of amConversarContato: t("Conversar", "Message", "Enviar mensaje")
   of amAdicionarContato: t("Adicionar", "Add", "Añadir")
   of amDados: t("Texto e dados da mensagem", "Message text and info", "Texto y datos del mensaje") & menuKeys(saMessageInfo)
@@ -241,10 +243,10 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
 
 var soAcoesDeCanal* = false   ## postagem de canal aberta como conversa: só copiar, abrir link e reagir
 
-proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string, contatoSalvo = false): AcaoMsg =
+proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string, contatoSalvo = false, openMuse = false): AcaoMsg =
   ## Menu da tecla Aplicação. Se escolher uma reação, `emoji` volta preenchido (vazio = remover).
   emoji = ""
-  var acoes = acoesDisponiveis(alvos, grupo, contatoSalvo)
+  var acoes = acoesDisponiveis(alvos, grupo, contatoSalvo, openMuse)
   if soAcoesDeCanal:
     var so: seq[AcaoMsg]
     for a in acoes:

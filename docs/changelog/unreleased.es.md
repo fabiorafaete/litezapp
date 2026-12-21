@@ -7,6 +7,7 @@
 - **`Alt+Enter` abre el texto y los datos** del mensaje seleccionado en una sola ventana, aunque tenga un enlace o sea un archivo con leyenda. El texto va primero, para leer línea por línea y copiar una parte, y con `Tab` vienen la hora, la entrega, las menciones y las reacciones. En el menú de la tecla Aplicación, **Leer texto completo** y **Datos del mensaje** pasaron a ser **Texto y datos del mensaje**.
 - En la pestaña Llamadas, la tecla Suprimir quita la llamada seleccionada de LiteZapp, después de confirmar, y Ctrl+Mayús+Suprimir vacía todo el registro de llamadas de LiteZapp, desde cualquier lugar de la pantalla. El botón Crear enlace de llamada tiene el atajo Alt+C. En el teléfono las llamadas siguen, y la sincronización con WhatsApp trae el registro de vuelta, como antes.
 - Las llamadas entre dos personas hechas o recibidas en LiteZapp entran en el registro de llamadas de WhatsApp, con el mismo formato del teléfono, y aparecen en el teléfono y en los otros dispositivos.
+- **Muse (asistente de WhatsApp)** cuando está habilitado en tu cuenta: aparece en la búsqueda de chats y en **Nuevo chat**, recibe mensajes y enlaces completos, y muestra el botón **Comenzar** en el mensaje oficial de WhatsApp que anuncia la función.
 
 ### Cambiado
 

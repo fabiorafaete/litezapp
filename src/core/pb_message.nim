@@ -390,8 +390,8 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:
           result = inner
       else: pularCampo(buf, pos, wt)
-    of 37, 40, 53, 55, 58, 59, 62, 67, 74, 77, 85, 87, 90, 91, 92, 93, 96, 99, 101, 103, 104, 106, 118, 134:
-      # Another message inside. 67/104: mensagens de robô (Meta IA); 77: comment; 93: poll.
+    of 37, 40, 53, 55, 58, 59, 62, 67, 74, 77, 85, 87, 90, 91, 92, 93, 96, 99, 100, 101, 103, 104, 106, 118, 131, 134, 137:
+      # Another message inside. 67/100/104/131/137: mensagens de robô (Meta IA / Muse); 77: comment; 93: poll.
       if wt == 2:
         let inner = decodificarFutureProof(lerSlice(buf, pos))
         if inner.kind.len > 0 or inner.text.len > 0 or inner.caption.len > 0:

@@ -327,6 +327,19 @@ proc tratarMensagemNeonize(e: var Estado, payload: string) =
     of arReplacesPlaceholder: not e.chatsHist.hasKey(chatCanon) or e.chatsHist[chatCanon].unreadCount == 0'u32
     of arRepeated: false
   storeIncoming(e, chatCanon, senderCanon, nm, mi)
+  if isWhatsAppSupportChat(chatCanon) and messageMentionsMuse(mi.texto):
+    var hasMuse = false
+    for b in e.enabledBots:
+      if isMuseBot(b.jid):
+        hasMuse = true
+        break
+    if not hasMuse:
+      e.enabledBots.add (jid: MUSE_BOT_JID, name: "Muse")
+      registrarNomeComercial(MUSE_BOT_JID, "Muse")
+      adicionarMapaNomes(nomesJidsGlobal, MUSE_BOT_JID, "Muse")
+      enviarEvento(EV_MUSE_AVAILABLE, "1")
+      e.botsLoaded = true
+      atualizarAgendaContatos(e, forcar = true)
   updateChatEntry(e, chatCanon, senderCanon, mi, countUnread)
   if arrival != arRepeated: notifyIncoming(e, chatCanon, nm.info.pushname, mi, acumulada)
   # Transcrição automática (Configurações, aba Transcrições): a tela decide se transcreve. Só a que chegou agora;

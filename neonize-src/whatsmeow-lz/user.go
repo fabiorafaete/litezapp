@@ -299,21 +299,8 @@ func (cli *Client) GetBotListV2(ctx context.Context) ([]types.BotListInfo, error
 		return nil, &ElementMissingError{Tag: "bot", In: "response to bot list query"}
 	}
 
-	var list []types.BotListInfo
-
-	for _, section := range botNode.GetChildrenByTag("section") {
-		if section.AttrGetter().String("type") == "all" {
-			for _, bot := range section.GetChildrenByTag("bot") {
-				ag := bot.AttrGetter()
-				list = append(list, types.BotListInfo{
-					PersonaID: ag.String("persona_id"),
-					BotJID:    ag.JID("jid"),
-				})
-			}
-		}
-	}
-
-	return list, nil
+	// LiteZapp: include bots from all sections (and direct children) without duplicates.
+	return litezappBotListFromNode(botNode), nil
 }
 
 func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListInfo) ([]types.BotProfileInfo, error) {
@@ -334,50 +321,10 @@ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListIn
 
 	var profiles []types.BotProfileInfo
 	for _, user := range list.GetChildren() {
-		jid := user.AttrGetter().JID("jid")
-		bot := user.GetChildByTag("bot")
-		profile := bot.GetChildByTag("profile")
-		name := string(profile.GetChildByTag("name").Content.([]byte))
-		attributes := string(profile.GetChildByTag("attributes").Content.([]byte))
-		description := string(profile.GetChildByTag("description").Content.([]byte))
-		category := string(profile.GetChildByTag("category").Content.([]byte))
-		_, isDefault := profile.GetOptionalChildByTag("default")
-		personaID := profile.AttrGetter().String("persona_id")
-		commandsNode := profile.GetChildByTag("commands")
-		commandDescription := string(commandsNode.GetChildByTag("description").Content.([]byte))
-		var commands []types.BotProfileCommand
-		for _, commandNode := range commandsNode.GetChildrenByTag("command") {
-			commands = append(commands, types.BotProfileCommand{
-				Name:        string(commandNode.GetChildByTag("name").Content.([]byte)),
-				Description: string(commandNode.GetChildByTag("description").Content.([]byte)),
-			})
+		// LiteZapp: parse bot profiles safely when optional fields (commands, prompts, etc.) are absent.
+		if p, ok := litezappBotProfileFromUser(user); ok {
+			profiles = append(profiles, p)
 		}
-
-		promptsNode := profile.GetChildByTag("prompts")
-		var prompts []string
-		for _, promptNode := range promptsNode.GetChildrenByTag("prompt") {
-			prompts = append(
-				prompts,
-				fmt.Sprintf(
-					"%s %s",
-					string(promptNode.GetChildByTag("emoji").Content.([]byte)),
-					string(promptNode.GetChildByTag("text").Content.([]byte)),
-				),
-			)
-		}
-
-		profiles = append(profiles, types.BotProfileInfo{
-			JID:                 jid,
-			Name:                name,
-			Attributes:          attributes,
-			Description:         description,
-			Category:            category,
-			IsDefault:           isDefault,
-			Prompts:             prompts,
-			PersonaID:           personaID,
-			Commands:            commands,
-			CommandsDescription: commandDescription,
-		})
 	}
 
 	return profiles, nil

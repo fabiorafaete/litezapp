@@ -153,7 +153,7 @@ index cbdb341..ffe9857 100644
  google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
  google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 diff --git a/main.go b/main.go
-index 3e40e4d..a62bf77 100644
+index 3e40e4d..044bcf8 100644
 --- a/main.go
 +++ b/main.go
 @@ -748,6 +748,7 @@ func StopAll() {
@@ -177,7 +177,16 @@ index 3e40e4d..a62bf77 100644
  	if sprSupported {
  		sprStore := newSPRRetryStore(C.GoString(db))
  		sprRetryStores.Store(uuid, sprStore)
-@@ -1412,6 +1415,7 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+@@ -989,6 +992,8 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+ 						v.IsEdit = true
+ 					}
+ 				}
++				// LiteZapp: unwrap bot task / Jarvis unified responses (e.g. Muse) before encoding.
++				litezappNormalizeBotMessage(v)
+ 				messageSource := utils.EncodeEventTypesMessage(v)
+ 				messageEvent := MessageEvent{
+ 					eventType: 17,
+@@ -1412,6 +1417,7 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
  				eventChan <- messageEvent
  			}
  		case *events.MediaRetry:
@@ -185,7 +194,7 @@ index 3e40e4d..a62bf77 100644
  			if subscribers[29] {
  				mr := defproto.MediaRetry{
  					Ciphertext: v.Ciphertext,
-@@ -1652,11 +1656,22 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
+@@ -1652,11 +1658,22 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice
  				}
  				eventChan <- MessageEvent{eventType: 76, message: &ev}
  			}
@@ -208,7 +217,7 @@ index 3e40e4d..a62bf77 100644
  	qrFuncCb := func(data string) {
  		cstr := C.CString(data)
  		defer C.free(unsafe.Pointer(cstr))
-@@ -2561,7 +2576,13 @@ func MarkRead(id *C.char, ids *C.char, timestamp C.int, chatByte *C.uchar, chatS
+@@ -2561,7 +2578,13 @@ func MarkRead(id *C.char, ids *C.char, timestamp C.int, chatByte *C.uchar, chatS
  	if sender_err != nil {
  		return C.CString(sender_err.Error())
  	}
@@ -223,7 +232,7 @@ index 3e40e4d..a62bf77 100644
  	if err != nil {
  		return C.CString(err.Error())
  	}
-@@ -3686,10 +3707,12 @@ func CallbackFunction(ctx context.Context, callback C.ptr_to_python_function_byt
+@@ -3686,10 +3709,12 @@ func CallbackFunction(ctx context.Context, callback C.ptr_to_python_function_byt
  			return nil
  		case message := <-channel:
  			bufPtr := getBuf()
@@ -238,7 +247,7 @@ index 3e40e4d..a62bf77 100644
  			}
  			uchars, size := getBytesAndSize(buff)
  			C.call_c_func_callback_bytes(callback, uuid, uchars, size, C.int(message.eventType))
-@@ -3769,7 +3792,8 @@ func RequestHistorySync(
+@@ -3769,7 +3794,8 @@ func RequestHistorySync(
  		return_.Error = proto.String("failed to build history sync request")
  		return ProtoReturnV3(&return_)
  	}
@@ -248,7 +257,7 @@ index 3e40e4d..a62bf77 100644
  	if err != nil {
  		return_.Error = proto.String(err.Error())
  		return ProtoReturnV3(&return_)
-@@ -3800,7 +3824,7 @@ func SendPeerMessage(id *C.char, messageByte *C.uchar, messageSize C.int) *C.str
+@@ -3800,7 +3826,7 @@ func SendPeerMessage(id *C.char, messageByte *C.uchar, messageSize C.int) *C.str
  		return_.Error = proto.String(err.Error())
  		return ProtoReturnV3(&return_)
  	}

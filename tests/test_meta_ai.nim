@@ -57,3 +57,44 @@ suite "Meta IA: richResponseMessage":
     let m = decodificarE2EMessage(campo(104, campo(1, campo(1, "Oi, sou a Meta IA"))))
     check m.kind == "chat"
     check m.text == "Oi, sou a Meta IA"
+
+suite "Muse: bot and WhatsApp support button":
+  test "identifies Muse JID and WhatsApp support chat":
+    check isMuseBot("1807055946647697@bot")
+    check isMuseBot("1807055946647697@BOT")
+    check not isMuseBot("867051314767696@bot")
+    check isWhatsAppSupportChat("0@c.us")
+    check isWhatsAppSupportChat("0@s.whatsapp.net")
+    check not isWhatsAppSupportChat("5511999990000@c.us")
+
+  test "detects Muse mention as standalone word":
+    check messageMentionsMuse("O Muse já está disponível para você!")
+    check messageMentionsMuse("Try Muse now.")
+    check not messageMentionsMuse("Fomos ao museu ontem.")
+    check not messageMentionsMuse("Mensagem comum sem o nome.")
+
+  test "shows Muse button only when enabled, in WhatsApp support chat, on Muse message":
+    check shouldShowMuseButton("0@c.us", "Muse está disponível para você!", true)
+    check shouldShowMuseButton("0@s.whatsapp.net", "Muse is available", true)
+    check not shouldShowMuseButton("0@c.us", "Muse está disponível para você!", false)
+    check not shouldShowMuseButton("5511999990000@c.us", "Muse está disponível para você!", true)
+    check not shouldShowMuseButton("0@c.us", "Atualização de segurança.", true)
+
+  test "decodes GetBotListV2 and GetBotProfiles protobuf payloads":
+    let jidBytes = campo(1, "1807055946647697") & campo(5, "bot")
+    let botInfo = campo(1, jidBytes) & campo(2, "1807055946647697$1")
+    let listRet = decodificarBotListV2Ret(campo(1, botInfo))
+    check listRet.erro == ""
+    check listRet.bots.len == 1
+    check jidParaString(listRet.bots[0].jid) == "1807055946647697@bot"
+    check listRet.bots[0].personaId == "1807055946647697$1"
+
+    let reqArr = codificarBotListInfoArray(listRet.bots)
+    check reqArr.len > 0
+
+    let profInfo = campo(1, jidBytes) & campo(2, "Muse") & campo(4, "Assistant") & campo(8, "1807055946647697$1")
+    let profRet = decodificarBotProfilesRet(campo(1, profInfo))
+    check profRet.erro == ""
+    check profRet.profiles.len == 1
+    check profRet.profiles[0].name == "Muse"
+    check jidParaString(profRet.profiles[0].jid) == "1807055946647697@bot"

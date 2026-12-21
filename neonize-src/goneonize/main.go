@@ -992,6 +992,8 @@ func Neonize(db *C.char, id *C.char, JIDByte *C.uchar, JIDSize C.int, newDevice 
 						v.IsEdit = true
 					}
 				}
+				// LiteZapp: unwrap bot task / Jarvis unified responses (e.g. Muse) before encoding.
+				litezappNormalizeBotMessage(v)
 				messageSource := utils.EncodeEventTypesMessage(v)
 				messageEvent := MessageEvent{
 					eventType: 17,

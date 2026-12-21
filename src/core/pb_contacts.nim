@@ -170,3 +170,62 @@ proc decodificarBlocklistRet*(buf: string): tuple[jids: seq[string], erro: strin
       result.erro = lerSlice(buf, pos)
     else:
       pularCampo(buf, pos, wt)
+
+type
+  PbBotInfo* = object
+    jid*: PbJid
+    personaId*: string
+
+  PbBotProfile* = object
+    jid*: PbJid
+    name*, description*, personaId*: string
+
+proc decodificarBotListV2Ret*(buf: string): tuple[bots: seq[PbBotInfo], erro: string] =
+  ## GetBotListV2ReturnFunction: Bots = 1 (BotListInfo: BotJID = 1, PersonaID = 2), Error = 2.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let sub = lerSlice(buf, pos)
+      var item: PbBotInfo
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(sub, p2, c2, w2):
+        if c2 == 1 and w2 == 2: item.jid = decodificarJid(lerSlice(sub, p2))
+        elif c2 == 2 and w2 == 2: item.personaId = lerSlice(sub, p2)
+        else: pularCampo(sub, p2, w2)
+      if item.jid.user.len > 0: result.bots.add item
+    elif campo == 2 and wt == 2:
+      result.erro = lerSlice(buf, pos)
+    else:
+      pularCampo(buf, pos, wt)
+
+proc codificarBotListInfoArray*(bots: seq[PbBotInfo]): string =
+  ## BotListInfoArray: Bots = 1 (BotListInfo: BotJID = 1, PersonaID = 2).
+  for b in bots:
+    var item = ""
+    addStr(item, 1, codificarJid(b.jid))
+    if b.personaId.len > 0: addStr(item, 2, b.personaId)
+    addStr(result, 1, item)
+
+proc decodificarBotProfilesRet*(buf: string): tuple[profiles: seq[PbBotProfile], erro: string] =
+  ## GetBotProfilesReturnFunction: Profiles = 1 (BotProfileInfo: JID = 1, Name = 2, Description = 4, PersonaID = 8), Error = 2.
+  var pos = 0
+  var campo, wt: int
+  while lerTag(buf, pos, campo, wt):
+    if campo == 1 and wt == 2:
+      let sub = lerSlice(buf, pos)
+      var item: PbBotProfile
+      var p2 = 0
+      var c2, w2: int
+      while lerTag(sub, p2, c2, w2):
+        if c2 == 1 and w2 == 2: item.jid = decodificarJid(lerSlice(sub, p2))
+        elif c2 == 2 and w2 == 2: item.name = lerSlice(sub, p2).strip()
+        elif c2 == 4 and w2 == 2: item.description = lerSlice(sub, p2).strip()
+        elif c2 == 8 and w2 == 2: item.personaId = lerSlice(sub, p2)
+        else: pularCampo(sub, p2, w2)
+      if item.jid.user.len > 0: result.profiles.add item
+    elif campo == 2 and wt == 2:
+      result.erro = lerSlice(buf, pos)
+    else:
+      pularCampo(buf, pos, wt)

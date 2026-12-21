@@ -105,6 +105,7 @@ const
   CMD_JOIN_REQUESTS*  = 102     ## group: who asked to join it (answers with EV_JOIN_REQUESTS)
   CMD_ANSWER_JOIN_REQUESTS* = 103  ## group SEP_CAMPO approve/reject SEP_CAMPO jids separated by commas
   CMD_SAVE_DRAFTS*    = 104     ## JSON of saved_drafts.nim
+  CMD_PREPARE_MUSE*   = 105     ## checks/prepares Muse WASA session; replies with EV_MUSE_PREPARED
   CMD_ENCERRAR*       = 99
 
   EV_STATUS*        = 1
@@ -169,6 +170,8 @@ const
   EV_JOIN_REQUESTS*    = 68 ## group SEP_GRUPO error SEP_GRUPO people (SEP_REG): jid, name, unix time (SEP_CAMPO)
   EV_CODIGO_TRANCADAS* = 66 ## UserPassword do código secreto das trancadas, em hexadecimal (vazio = sem código)
   EV_GRUPO_ENTRAR_LINK* = 64 ## jid SEP_CAMPO nome SEP_CAMPO erro SEP_CAMPO pedido(1 = aguarda os admins)
+  EV_MUSE_AVAILABLE*   = 69 ## "1" when Muse bot is enabled for this WhatsApp account, "0" otherwise
+  EV_MUSE_PREPARED*    = 70 ## "1" when Muse WASA session is ready, "0" when account setup on official WhatsApp is needed
 
   HIST_MAX_PASSADAS     = 1      ## em segundo plano só as últimas 100 de cada conversa; mais antigas só quando o usuário sobe no topo
   MAX_MSGS_CHAT         = 20000
@@ -310,6 +313,8 @@ proc nomeEvento*(k: int): string =  ## nome para o registro (gerado da lista aci
   of 64: "EV_GRUPO_ENTRAR_LINK"
   of 65: "EV_VOZ_RECEBIDA"
   of 66: "EV_CODIGO_TRANCADAS"
+  of 69: "EV_MUSE_AVAILABLE"
+  of 70: "EV_MUSE_PREPARED"
   else: "#" & $k
 
 proc nomeComando*(k: int): string =  ## nome para o registro (gerado da lista acima)

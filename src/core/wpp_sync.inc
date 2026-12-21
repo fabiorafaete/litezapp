@@ -32,6 +32,7 @@ proc iniciarReconexao(e: var Estado, inicial: bool = false, msg: string = "") =
   e.reconStatus = ""
   e.reconForcar = false
   e.reconZumbis = 0
+  e.botsLoaded = false
   zerarFilaOffline(e)
   e.reconMsg =if msg.len > 0: msg else: t("Conexão com o WhatsApp perdida. Reconectando automaticamente.", "Connection to WhatsApp lost. Reconnecting automatically.", "Se perdió la conexión con WhatsApp. Reconectando automáticamente.")
 

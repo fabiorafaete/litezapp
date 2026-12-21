@@ -118,6 +118,8 @@ type
     sendError: string                ## why the last try failed, spoken only when there is no other try
     emitirMsgsPendente: bool         ## a conversa aberta ainda não recebeu a lista completa do thread
     grupoParticipantes: Table[string, seq[ParticipanteGrupo]] ## cache em memória de participantes por grupo
+    botsLoaded: bool                 ## GetBotListV2/GetBotProfiles already fetched in this connection
+    enabledBots: seq[tuple[jid, name: string]] ## WhatsApp bots enabled for this account (e.g. Muse)
     grupoSouAdmin: Table[string, bool]                         ## cache se usuário é admin no grupo
     grupoPartConsulta: Table[string, float]                    ## timestamp da última busca na API por grupo
     contatosAgenda: Table[string, RegistroContato]             ## agenda salva (/all-contacts) para priorizar nome salvo > perfil > número

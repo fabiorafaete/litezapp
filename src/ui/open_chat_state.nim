@@ -44,6 +44,7 @@ var
   typingInOpenChat* = ""             ## "digitando" / "gravando áudio" da conversa aberta (some com o aviso de parou)
   myContacts* = initHashSet[string]() ## ids/números do próprio contato recebidos do WPP
   openChatIsOwn* = false        ## true quando a conversa aberta é consigo mesmo
+  museAvailable* = false        ## true when Muse bot is enabled for this WhatsApp account
   loadedMessages*: seq[MsgUi]
   firstVisibleId* = ""
   historyEnded* = false

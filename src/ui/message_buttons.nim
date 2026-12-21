@@ -3,7 +3,7 @@
 
 import winim/lean
 import std/strutils
-import accessibility, winutil, message_tools, message_popup
+import accessibility, winutil, message_tools, message_popup, meta_ai_rules
 import chat_windows, message_rows, open_chat_state
 
 const MESSAGE_BUTTONS_HEIGHT* = 30
@@ -50,7 +50,8 @@ proc refreshMessageButtons*() =
   var actions: seq[AcaoMsg]
   if m.id.len > 0 or m.chave.len > 0:
     actions = messageButtons(m, isGroupId(openChatId), openChatId.endsWith("@newsletter"),
-                             contactSaved = contactsAreSaved != nil and msgEhContato(m) and contactsAreSaved(m))
+                             contactSaved = contactsAreSaved != nil and msgEhContato(m) and contactsAreSaved(m),
+                             openMuse = shouldShowMuseButton(openChatId, m.texto, museAvailable))
   var changed = false
   for i, h in messageButtonWindows:
     let wanted = BUTTON_ACTIONS[i] in actions
@@ -59,3 +60,8 @@ proc refreshMessageButtons*() =
       if getWinText(h) != label: setWinText(h, label)
     if showItem(h, wanted): changed = true
   if changed: placeMessageButtons(area.x, area.y, area.width)
+
+proc setMuseAvailable*(available: bool) =
+  if museAvailable == available: return
+  museAvailable = available
+  refreshMessageButtons()
