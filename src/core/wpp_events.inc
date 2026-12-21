@@ -298,9 +298,16 @@ proc handleWhatsAppEvent(e: var Estado, eventId: int, payload: string) =
   of 20: # PresenceEv
     tratarPresencaNeonize(e, payload)
   of 21: # JoinedGroupEv: GroupInfo 4, whose JID is 1
-    reloadGroupLater(e, normalizarJid(jidParaString(decodificarJid(campoBytes(campoBytes(payload, 4), 1)))))
+    let group = normalizarJid(jidParaString(decodificarJid(campoBytes(campoBytes(payload, 4), 1))))
+    loadRemovedChats(e)
+    if e.removedChats.hasKey(group):   # joined or added again: a group deleted here comes back
+      discard e.removedChats.joinedAgain(group, getTime().toUnix(), confirmed = true)
+      saveRemovedChats(e)
+    reloadGroupLater(e, group)
   of 22: # GroupInfoEv: JID 1
-    reloadGroupLater(e, normalizarJid(jidParaString(decodificarJid(campoBytes(payload, 1)))))
+    let group = normalizarJid(jidParaString(decodificarJid(campoBytes(payload, 1))))
+    if not chatHidden(e, group, getTime().toUnix()):   # the notice that you left a group you deleted
+      reloadGroupLater(e, group)
   of 44: # UndecryptableMessageEv
     handleUndecryptable(e, payload)
   of 25: # PrivacySettingsEv

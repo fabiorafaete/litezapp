@@ -59,7 +59,7 @@ const
   CMD_REAGIR_STATUS*   = 55 ## chatId SEP_CAMPO statusId SEP_CAMPO emoji SEP_CAMPO contato SEP_CAMPO previa
   CMD_MARCAR_REPRODUZIDO* = 56 ## chatId SEP_CAMPO msgId: envia recibo played / played-self ao reproduzir voz
   CMD_BLOQUEAR*        = 57 ## jid SEP_CAMPO bloquear(1/0)
-  CMD_APAGAR_CONVERSA* = 58 ## ids separated by commas, grupo(1/0), apagar mídias(1/0)
+  CMD_APAGAR_CONVERSA* = 58 ## ids separated by commas, grupo(1/0), apagar mídias(1/0), leave the group first(1/0)
   CMD_GRUPO_NOME*      = 59 ## grupo SEP_CAMPO novo nome
   CMD_GRUPO_DESCRICAO* = 60 ## grupo SEP_CAMPO nova descrição (vazia = apagar)
   CMD_GRUPO_MEMBRO*    = 61 ## grupo SEP_CAMPO acao(remove/promote/demote) SEP_CAMPO jid

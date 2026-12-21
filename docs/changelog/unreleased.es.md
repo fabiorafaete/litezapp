@@ -13,4 +13,5 @@
 
 ### Corregido
 
+- Eliminar un chat en LiteZapp ahora lo elimina también en el teléfono y en los otros dispositivos, también al eliminar todos. Un chat eliminado, o un grupo del que saliste y eliminaste, ya no vuelve solo a la lista. El chat solo reaparece con un mensaje nuevo, y el grupo cuando vuelvas a entrar en él.
 - Conectar con el número de teléfono vuelve a funcionar. Antes aparecía "No se pudo generar el código: info query returned status 400: bad-request". El número se puede escribir con o sin + y el código del país, con 00, con o sin el 0 antes del código de área, de cualquier país.

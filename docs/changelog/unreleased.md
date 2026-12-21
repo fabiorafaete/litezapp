@@ -13,4 +13,5 @@
 
 ### Corrigido
 
+- Apagar uma conversa no LiteZapp agora apaga também no celular e nos outros aparelhos, inclusive na opção de apagar todas. Uma conversa apagada, ou um grupo de que você saiu e apagou, não volta mais para a lista sozinho. Ela só reaparece com uma mensagem nova, e o grupo, quando você entrar nele de novo.
 - Conectar pelo número de telefone voltou a funcionar. Antes aparecia "Não foi possível gerar o código: info query returned status 400: bad-request". O número pode ser digitado com ou sem +55, com 00, com ou sem o 0 antes do DDD, e de qualquer país.

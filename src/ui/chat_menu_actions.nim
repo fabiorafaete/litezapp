@@ -179,11 +179,12 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
       "Espera, limpiando el chat en segundo plano."))
     enviarComando(CMD_LIMPAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
   of acApagarConversa:
-    if podeSairDoGrupo(info): enviarComando(CMD_SAIR_GRUPO, info.id)   # grupo ativo: sai antes de apagar
     falar(t("Aguarde, apagando a conversa em segundo plano.",
       "Please wait, deleting the chat in the background.",
       "Espera, borrando el chat en segundo plano."))
-    enviarComando(CMD_APAGAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")))
+    # Active group: the same command leaves it first, and deletes it only if it left.
+    enviarComando(CMD_APAGAR_CONVERSA, dadosComando(info, (if apagarMidias: "1" else: "0")) & SEP_CAMPO &
+                                       (if podeSairDoGrupo(info): "1" else: "0"))
   of acArquivar:
     let novo = not estaArquivada(info)
     enviarComando(CMD_ARQUIVAR, dadosComando(info, (if novo: "1" else: "0")))

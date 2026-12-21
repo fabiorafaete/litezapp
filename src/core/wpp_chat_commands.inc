@@ -286,33 +286,101 @@ proc cmdBloquear(e: var Estado, payload: string) =
   enviarEvento(EV_ACAO_OK, if bloquear: t("Contato bloqueado.", "Contact blocked.", "Contacto bloqueado.")
                          else: t("Contato desbloqueado.", "Contact unblocked.", "Contacto desbloqueado."))
 
+proc formsOfChat(e: var Estado, chatCanon: string): seq[string] =
+  ## Every id under which the chat may be kept here: the one in the list, its @lid and the other lines of chatsHist
+  ## that join with it in the list.
+  for id in jidsAppStateConversa(e, chatCanon).locais:
+    if id notin result: result.add id
+  if not ehGrupo(chatCanon):
+    for lid, pn in e.lidFone:
+      if normalizarJid(pn) == chatCanon and lid notin result: result.add lid
+  for rawId, c in e.chatsHist:
+    let n = normalizarJid(rawId)
+    if n notin result and idNaLista(e, rawId, c.pnJid) == chatCanon: result.add n
+
+proc lastActivityOf(e: var Estado, forms: seq[string]): int64 =
+  ## Time of the newest thing known about the chat. The server's clock may be ahead of this computer's.
+  for id in forms:
+    if e.chatsHist.hasKey(id):
+      let c = e.chatsHist[id]
+      result = max(result, normalizarTempoSeg(int64(max(c.lastMsgTimestamp, c.conversationTimestamp))))
+    if e.ultimasHist.hasKey(id): result = max(result, normalizarTempoSeg(e.ultimasHist[id].t))
+    try:
+      for m in carregarMsgsRecentes(id, 1): result = max(result, normalizarTempoSeg(m.t))
+    except Exception: discard
+
+proc forgetLeftGroup(e: var Estado, gid: string) =
+  ## The list adds every group it knows: a deleted one is forgotten until you join it again.
+  e.gruposMeta.del(gid)
+  e.grupoParticipantes.del(gid)
+  e.grupoSouAdmin.del(gid)
+  e.grupoPartConsulta.del(gid)
+  e.srvGrupo.del(gid)
+  e.srvCom.del(gid)
+  myMembership.del gid
+  let waiting = groupsToReload.find(gid)
+  if waiting >= 0: groupsToReload.delete(waiting)
+  let changed = changedGroups.find(gid)
+  if changed >= 0: changedGroups.delete(changed)
+
 proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false,
                           atualizarLista = true) {.gcsafe.} =
-  ## Conversa apagada (aqui ou no celular): sai da lista, da memória e do banco. atualizarLista = false: quem
+  ## Conversa apagada (aqui ou no celular): sai da lista, da memória e do banco, em todas as formas do id (número
+  ## e @lid). Fica anotada: o que chegar atrasado sobre ela não a traz de volta. atualizarLista = false: quem
   ## chama apaga várias e atualiza a lista uma vez só no fim.
-  e.chatsHist.del(chatCanon)
-  e.ultimasHist.del(chatCanon)
-  e.naoLidas.del(chatCanon)
-  if apagarMidias:
-    try: discard apagarMidiasDoChat(chatCanon)
-    except CatchableError: discard
-  apagarConversaLocal(chatCanon)
+  let forms = formsOfChat(e, chatCanon)
+  let grupo = ehGrupo(chatCanon)
+  let at = max(getTime().toUnix(), lastActivityOf(e, forms))
+  loadRemovedChats(e)
+  for id in forms:
+    e.removedChats.remember(id, at, leftGroup = grupo)   # WhatsApp only deletes a group you left
+    e.chatsHist.del(id)
+    e.ultimasHist.del(id)
+    e.naoLidas.del(id)
+    e.chatsNotifSuprimidas.del(id)
+    if apagarMidias:
+      try: discard apagarMidiasDoChat(id)
+      except CatchableError: discard
+    try: apagarConversaLocal(id)
+    except Exception: registrarExcecao("Could not delete a chat from the database")
+  saveRemovedChats(e)
+  if grupo: forgetLeftGroup(e, chatCanon)
   e.starredChanged = true
-  if chatCanon == e.chatId:
-    emitirListaMsgsParaGui(chatCanon, @[])
+  if chatCanon == e.chatId or e.chatId in forms:
+    emitirListaMsgsParaGui(e.chatId, @[])
   if atualizarLista and e.modo == mConectado: marcarChatsDirty(e, imediato = true)
 
+proc leaveGroupNow(e: var Estado, id: string): bool {.gcsafe.}   # em wpp_groups.inc
+
+const LEAVE_NOTICE_MS = 2000   ## time for "Você saiu" to reach the phone
+
+proc waitForLeaveNotice(ids: seq[string]) =
+  ## The phone gets "Você saiu" when you leave a group. Deleting the chat before that notice arrives would bring the
+  ## chat back on the phone with it, so the deletion waits for it.
+  for id in ids:
+    if ehGrupo(normalizarJid(id)):
+      sleep(LEAVE_NOTICE_MS)
+      return
+
 proc cmdApagarConversa(e: var Estado, payload: string) =
-  ## chats, grupo (1/0), apagar mídias (1/0). Apaga no WhatsApp (app state "deleteChat") e depois aqui.
-  let f = campos(payload, 3)
+  ## chats, grupo (1/0), apagar mídias (1/0) and, optionally, leave the group first (1/0). Apaga no WhatsApp (app
+  ## state "deleteChat") e depois aqui. A group you could not leave is not deleted: it would come back to the list.
+  let f = campos(payload, 4)
   if f.len < 3: return
-  let ids = chatIdsOf(f[0])
+  var ids = chatIdsOf(f[0])
   if ids.len == 0: return
   if e.modo != mConectado:
     enviarEvento(EV_ERRO, t("Sem conexão com o WhatsApp. Não foi possível apagar.",
                             "No connection to WhatsApp. Couldn't delete.",
                             "Sin conexión con WhatsApp. No se pudo eliminar."))
     return
+  if f.len >= 4 and f[3] == "1":
+    var left: seq[string]
+    for id in ids:
+      if not ehGrupo(normalizarJid(id)) or leaveGroupNow(e, normalizarJid(id)): left.add id
+    ids = left
+    if ids.len == 0: return     # leaveGroupNow already said why
+    waitForLeaveNotice(ids)
   let delMidias = f[2] == "1"
   var conversas: seq[ConversaParaLimpar]
   for id in ids: conversas.add paraLimpar(e, normalizarJid(id), apagar = true)

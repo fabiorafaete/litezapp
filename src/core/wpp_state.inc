@@ -78,6 +78,8 @@ type
     collectionsReloaded: HashSet[string]   ## app state collections already fetched again in this run
     starredChanged: bool               ## the window does not have the current list of starred messages yet
     trancadas: HashSet[string]         ## conversas trancadas (vindas do celular na sincronização ou trancadas aqui)
+    removedChats: RemovedChats         ## deleted chats: what arrives late about them does not bring them back
+    removedLoaded: bool
     convTemp: Table[string, tuple[seg, ts: int64]] ## conversa individual -> mensagens temporárias (segundos; 0 = desativadas) e quando mudou
     srvGrupo: Table[string, string]    ## grupo -> "0" não participa, "1" admin (pode adicionar membros), "2" membro comum
     srvCom: Table[string, string]      ## grupo -> "C|idComunidade" (avisos) ou "S|idComunidade" (subgrupo)

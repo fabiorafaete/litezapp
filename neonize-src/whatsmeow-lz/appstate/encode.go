@@ -274,6 +274,9 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 		patchInfo.Timestamp = time.Now()
 	}
 
+	// LiteZapp: one mutation per index. Two for the same chat in one patch (its number and its @lid both become the
+	// @lid) left the sum of the collection different from the one every other device computes: they then refuse it.
+	patchInfo.Mutations = umaPorIndice(patchInfo.Mutations)
 	mutations := make([]*waServerSync.SyncdMutation, 0, len(patchInfo.Mutations))
 	for _, mutationInfo := range patchInfo.Mutations {
 		mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
