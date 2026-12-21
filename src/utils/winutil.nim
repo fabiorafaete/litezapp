@@ -92,8 +92,15 @@ proc campoDoRotulo(h: HWND): HWND =
      (GetWindowLongPtrW(campo, GWL_STYLE) and WS_TABSTOP.LONG_PTR) != 0: campo
   else: 0
 
+const PROP_NO_KEY = "LiteZappNoKey"
+
+proc skipAccessKey*(hwnd: HWND) =
+  ## The control gets no Alt+letter from darTeclas: it has a shortcut of its own, and a letter that changes with its
+  ## text would only stop working.
+  if hwnd != 0: discard SetPropW(hwnd, PROP_NO_KEY, cast[HANDLE](1))
+
 proc aceitaTecla(h: HWND): bool =
-  if not visivelNaTela(h): return false
+  if not visivelNaTela(h) or GetPropW(h, PROP_NO_KEY) != 0: return false
   case classeDe(h)
   of "button": (GetWindowLongPtrW(h, GWL_STYLE) and 0xF) != BS_GROUPBOX
   of "static":

@@ -13,7 +13,7 @@ import winim/lean
 import accessibility, call_actions, call_camera, call_events, call_layout, call_participants, call_records,
   call_screen, call_session, call_shortcuts, call_start, call_state, call_waiting_room, calls, hotkeys, i18n,
   key_press, pc_sound, shortcut_rules, call_video, wppapi
-from winutil import leitorDeTelaAtivo, traduzirTeclaAcesso
+from winutil import leitorDeTelaAtivo, skipAccessKey, traduzirTeclaAcesso
 
 export nomeParticipante, souEu, chamadaAtiva, alternarMicrofoneLigacao, alternarCameraLigacao, solicitarLigacao,
   atualizarNomeChamada, listaChamadasAtivas, acharChamadaAtiva, entrarEmChamadaAtiva, entrarNoLinkChamada,
@@ -288,6 +288,7 @@ proc iniciarChamadas*(pai: HWND, hInst: HINSTANCE) =
   pcSoundButton = filho("BUTTON", rotuloSomPc(false), WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_D)
   addButton = filho("BUTTON", ROTULO_ADICIONAR_PARTICIPANTE, WS_TABSTOP or BS_PUSHBUTTON or BS_MULTILINE, ID_BTN_E)
   handButton = filho("BUTTON", rotuloBotaoMao(false), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_F)
+  skipAccessKey(handButton)   # Alt+H: "Levantar" and "Abaixar" would each get a different letter
   endButton = filho("BUTTON", t("Recusar", "Decline", "Rechazar"), WS_TABSTOP or BS_PUSHBUTTON, ID_BTN_B)
   hintLabel = filho("STATIC", "", WS_VISIBLE or SS_LEFT, 0)
   # Palco: sem foco nem clique (WS_DISABLED), para o teclado ficar sempre nos botões. O nome é lido pelo leitor de tela.

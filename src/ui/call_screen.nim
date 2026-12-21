@@ -14,11 +14,12 @@ var
   warnedNoMpv = false
 
 proc reservedLetters(): set[char] =
-  ## Alt+letter of a shortcut of the call: no button of the window may have the same letter.
+  ## Letters of the call shortcuts that use Alt, also with Shift or Ctrl: a button with Alt+R or Alt+A of its own would
+  ## be taken for answering or ending the call.
   for a in [saAnswerCall, saEndCall, saAnywhereMicrophone, saAnywhereCamera, saMicrophone, saCamera, saRaiseHand,
             saApprove, saDeclineWaiting, saApproveAll]:
     for c in config.shortcutsOf(a):
-      if c.mods == MOD_KEY_ALT and c.key in ord('0') .. ord('Z'): result.incl chr(c.key)
+      if (c.mods and MOD_KEY_ALT) != 0 and c.key in ord('0') .. ord('Z'): result.incl chr(c.key)
 
 proc hintText(): string =
   var p: seq[string]
