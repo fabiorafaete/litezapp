@@ -15,5 +15,6 @@
 
 ### Corregido
 
+- Abrir un chat justo al iniciar LiteZapp, mientras todavía se conectaba o sincronizaba, bloqueaba la ventana unos dos segundos. Ahora el chat se abre al instante con los mensajes guardados en este equipo, y los nuevos llegan enseguida, como antes.
 - Eliminar un chat en LiteZapp ahora lo elimina también en el teléfono y en los otros dispositivos, también al eliminar todos. Un chat eliminado, o un grupo del que saliste y eliminaste, ya no vuelve solo a la lista. El chat solo reaparece con un mensaje nuevo, y el grupo cuando vuelvas a entrar en él.
 - Conectar con el número de teléfono vuelve a funcionar. Antes aparecía "No se pudo generar el código: info query returned status 400: bad-request". El número se puede escribir con o sin + y el código del país, con 00, con o sin el 0 antes del código de área, de cualquier país.
