@@ -231,7 +231,10 @@ proc handleTabOrder*(key: KeyPress): KeyOutcome =
   if key.wParam != VK_TAB or key.ctrl or key.alt: return keyNotMine
   let order = conversationTabOrder()
   if key.focus notin order: return keyNotMine
-  let target = nextTabStop(order, key.focus, backwards = key.shift)
+  # Shift+Tab from the message field goes straight to the history: the buttons of the message (Save, Transcribe...)
+  # are reached with Tab from the history.
+  let target = if key.shift and key.focus == hwndEditMessage and hwndMessageList in order: hwndMessageList
+               else: nextTabStop(order, key.focus, backwards = key.shift)
   if target != key.focus: focusConversationControl(target)
   keyHandled
 

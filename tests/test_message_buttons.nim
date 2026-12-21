@@ -9,19 +9,19 @@ suite "Buttons of the message":
   setup: idiomaUi = idPt.ord
 
   test "only what Enter and the shortcuts do not do":
-    check buttons(message("document")) == @[amOpenDocument, amSalvar]
-    check buttons(message("image")) == @[amSalvar]                     # Enter shows the photo
-    check buttons(message("video")) == @[amVisualizar, amSalvar]       # Enter plays the video
-    check buttons(message("audio")) == @[amSalvar]                     # Ctrl+T transcribes
+    check buttons(message("document")) == @[amOpenDocument]
+    check buttons(message("image")).len == 0                           # Enter shows the photo; Ctrl+S saves
+    check buttons(message("video")) == @[amVisualizar]                 # Enter plays the video
+    check buttons(message("audio")).len == 0                           # Ctrl+S saves, Ctrl+T transcribes
     check buttons(message("ptt")).len == 0                             # Ctrl+S saves
     check buttons(message("chat")).len == 0
 
   test "a link has a button only where Enter does something else":
     const LINK = "Veja https://example.com/a"
     check buttons(message("chat", LINK)).len == 0                      # Enter opens it
-    check buttons(message("image", LINK)) == @[amAbrirLink, amSalvar]
+    check buttons(message("image", LINK)) == @[amAbrirLink]
     check buttons(message("audio", LINK))[0] == amAbrirLink
-    check buttons(message("document", LINK)) == @[amOpenDocument, amSalvar]   # Enter opens the link
+    check buttons(message("document", LINK)) == @[amOpenDocument]   # Enter opens the link
 
   test "a channel has no buttons":
     check buttons(message("document"), channel = true).len == 0

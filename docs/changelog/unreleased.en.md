@@ -11,7 +11,7 @@
 ### Changed
 
 - **Shortcut help (`F1`)** that is quicker to read: one short line for each shortcut, grouped by subject. Commands without a shortcut are no longer listed.
-- **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. Voice messages have no buttons, and **Transcribe** stays on `Ctrl+T` and the Application key. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
+- **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. **Save** and **Transcribe** are no longer buttons: they are on the Application key, `Ctrl+S` and `Ctrl+T`. `Shift+Tab` in the message field goes straight to the messages. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
 
 ### Fixed
 
