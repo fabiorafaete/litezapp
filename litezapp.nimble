@@ -2,7 +2,7 @@
 # Install dependencies:  nimble install -d
 # Build:                  nim c src/main.nim
 
-version       = "1.0.0"
+version       = "1.1.0"
 author        = "litezapp"
 license       = "GPL-3.0-or-later"
 description   = "Native, lightweight and accessible WhatsApp client for Windows (Win32 API + Neonize)"

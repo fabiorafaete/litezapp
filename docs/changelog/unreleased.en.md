@@ -29,3 +29,4 @@
 - Deleting a chat in LiteZapp now deletes it on the phone and the other devices too, also when deleting all chats. A deleted chat, or a group you left and deleted, no longer comes back to the list by itself. The chat returns only with a new message, and the group when you join it again.
 - Connecting with a phone number works again. Before, it said "Couldn't generate the code: info query returned status 400: bad-request". The number can be typed with or without + and the country code, with 00, with or without the 0 before the area code, from any country.
 - **Letters of the call buttons**: no button of the call window uses `Alt+A` or `Alt+R` anymore, which looked like answering and ending.
+- **Accidental selection**: when going back to the messages with `Shift+Tab` and pressing an arrow before releasing `Shift`, the list started selecting messages. Now it only moves. And `Shift+arrows` selects one message at a time, without also selecting the one you were on.

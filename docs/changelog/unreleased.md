@@ -29,3 +29,4 @@
 - Apagar uma conversa no LiteZapp agora apaga também no celular e nos outros aparelhos, inclusive na opção de apagar todas. Uma conversa apagada, ou um grupo de que você saiu e apagou, não volta mais para a lista sozinho. Ela só reaparece com uma mensagem nova, e o grupo, quando você entrar nele de novo.
 - Conectar pelo número de telefone voltou a funcionar. Antes aparecia "Não foi possível gerar o código: info query returned status 400: bad-request". O número pode ser digitado com ou sem +55, com 00, com ou sem o 0 antes do DDD, e de qualquer país.
 - **Letras dos botões da chamada**: nenhum botão da janela da chamada usa mais `Alt+A` ou `Alt+R`, que lembravam atender e encerrar.
+- **Seleção sem querer**: ao voltar para as mensagens com `Shift+Tab` e usar uma seta antes de soltar o `Shift`, a lista começava a selecionar mensagens. Agora ela só anda. E `Shift+setas` marca uma mensagem por vez, sem marcar também aquela em que você estava.
