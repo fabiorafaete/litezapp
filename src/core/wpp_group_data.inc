@@ -98,6 +98,7 @@ proc atualizarPerfisNaTela(e: var Estado) {.gcsafe.} =
   statusSinalizar()   # a lista de Status refaz os nomes (só vai à tela se algum mudou)
 
 var communityMembers {.threadvar.}: Table[string, seq[PbJid]]   ## announcements group -> everyone in the community
+var communityRefused {.threadvar.}: HashSet[string]   ## announcements groups whose community does not show its members to me
 
 proc withCommunityMembers(g: PbGroupInfo, gId: string): PbGroupInfo =
   ## The announcements group with the members of the community that the server left out of it. Each person once, even if
@@ -124,9 +125,15 @@ proc readCommunityMembers(g: PbGroupInfo) =
   if not g.isDefaultSubGroup or community.len == 0: return
   let gId = normalizarJid(jidParaString(g.jid))
   let r = neonizeCommunityMembers(community)
+  if saysForbidden(r.error):
+    # Not a failure: the list keeps the members of the announcements. Asked again with the group, as the person may
+    # become an admin, but told only once.
+    if not communityRefused.containsOrIncl(gId): logInfo("COMMUNITY members: not shown to this account (403).")
+    return
   if r.error.len > 0:
     escreverLog("COMMUNITY members: " & r.error)
     return
+  communityRefused.excl gId
   communityMembers[gId] = r.members
   logInfo("COMMUNITY members: " & $g.participants.len & " in the announcements, " & $r.members.len &
               " in its groups, " & $withCommunityMembers(g, gId).participants.len & " in all")
@@ -284,6 +291,13 @@ proc recarregarGrupo(e: var Estado, groupId: string): bool {.gcsafe, discardable
     registrarGrupoNeonize(e, r.info, epochTime())
     reemitirChatComOculto(e)
     result = true
+  elif saysNotInGroup(r.erro):
+    # Expected right after leaving: WhatsApp tells that the group changed. Nothing else has to be read again.
+    if e.srvGrupo.getOrDefault(groupId) != "0":
+      markGroupLeft(e, groupId)
+      marcarChatsDirty(e)
+    reemitirChatComOculto(e)
+    result = true
   else:
     if r.erro.len > 0: escreverLog("GRUPO (" & groupId & "): GetGroupInfo: " & r.erro)
     atualizarGruposNeonize(e, forcar = true)
@@ -314,7 +328,8 @@ proc cmdParticipantesGrupo(e: var Estado, payload: string) {.gcsafe.} =
   if e.grupoParticipantes.hasKey(groupId):
     emitirParticipantesGrupo(e, groupId, forcar = true)
     # The list of all the groups has no members of the community: for announcements, that is asked the first time.
-    let missing = groupId notin communityMembers and e.gruposMeta.getOrDefault(groupId).isDefaultSubGroup
+    let missing = groupId notin communityMembers and groupId notin communityRefused and
+                  e.gruposMeta.getOrDefault(groupId).isDefaultSubGroup
     if not missing and epochTime() - e.grupoPartConsulta.getOrDefault(groupId, 0.0) < 30.0:
       return
   else:

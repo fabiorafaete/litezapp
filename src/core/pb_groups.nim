@@ -1,5 +1,6 @@
 ## Groups: data, participants and the request that creates one.
 
+from std/strutils import contains
 import pb_jid, pb_wire
 
 type
@@ -148,6 +149,16 @@ proc decodificarGetGroupInfoRet*(buf: string): tuple[info: PbGroupInfo, erro: st
     if campo == 1 and wt == 2: result.info = decodificarGroupInfo(lerSlice(buf, pos))
     elif campo == 2 and wt == 2: result.erro = lerSlice(buf, pos)
     else: pularCampo(buf, pos, wt)
+
+const NOT_IN_GROUP* = "you're not participating in that group"   ## ErrNotInGroup of whatsmeow (errors.go)
+
+func saysNotInGroup*(error: string): bool =
+  ## The answer to asking about a group that the person left or was removed from. It is not a failure.
+  NOT_IN_GROUP in error
+
+func saysForbidden*(error: string): bool =
+  ## WhatsApp does not let this person see what was asked. The start is of IQError of whatsmeow (errors.go).
+  "info query returned status 403" in error
 
 type PbJoinRequest* = object
   jid*: PbJid
