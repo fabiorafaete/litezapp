@@ -12,19 +12,16 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
       if isChatLocked(f[0]):   # neither who nor what, as in WhatsApp
         let notice = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
                        "Nuevo mensaje en un chat bloqueado.")
-        if windowInUse or not (config.mostrarNotificacaoMensagem() and mostrarAviso(programTitle(), notice)):
+        if windowInUse or (config.mostrarNotificacaoMensagem() and not mostrarAviso(programTitle(), notice)):
           falar((if windowInUse: "" else: noticePrefix()) & notice, false)
         return
-      # Janela em uso: fala curta, como antes. Em outro programa ou na bandeja: notificação do Windows
-      # (o leitor de tela lê sozinho), a menos que o usuário tenha desligado em Configurações > Geral.
-      # Essa opção só controla a notificação visual do Windows — o aviso falado (accessibility)
-      # sempre acontece quando ela não foi mostrada, desligada ou não.
+      # Window in use: a short speech. In another program or in the tray: a Windows notification, which the screen
+      # reader reads by itself, or speech if Windows could not show it. Turned off in Settings > General, there is
+      # neither: only the sound, which has its own switch in Program sounds.
       if windowInUse:
         falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
-      else:
-        let mostrou = config.mostrarNotificacaoMensagem() and
-                      mostrarAviso(noticePrefix() & f[2], corpoDoAviso(f[2], f[3], f[1] == "1"))
-        if not mostrou:
+      elif config.mostrarNotificacaoMensagem():
+        if not mostrarAviso(noticePrefix() & f[2], corpoDoAviso(f[2], f[3], f[1] == "1")):
           falar(noticePrefix() & textoFalaAviso(f[2], f[3], f[1] == "1"), false)
 
 proc audioFailed(msgId, reason: string) =

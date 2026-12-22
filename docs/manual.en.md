@@ -295,7 +295,7 @@ Here are the language, the theme and what happens when the program opens and clo
 
 With **Minimize to the tray when closing** checked, which is the default, `Alt+F4` only hides the window and messages keep arriving. To leave for good, use **Menu > Close**.
 
-**Show a notification when a message arrives** controls the Windows notifications. **Update channel** chooses between stable and test versions.
+**Show a notification when a message arrives** controls the notices with another program in front. When unchecked, only the sound plays, and it is turned off in **Program sounds**. **Update channel** chooses between stable and test versions.
 
 ### Sounds and devices
 

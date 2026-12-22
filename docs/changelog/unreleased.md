@@ -19,6 +19,7 @@
 ### Corrigido
 
 - **Conversas silenciadas**: uma conversa silenciada no celular podia avisar e entrar na contagem de não lidas, principalmente um grupo ainda sem mensagens no LiteZapp ou logo ao abrir o programa.
+- **Mostrar notificação ao receber mensagem** desmarcada: o leitor de tela ainda falava as mensagens com outro programa na frente. Agora só toca o som, que se desliga em **Sons do programa**.
 - **Status repetido**: quando alguém publicava um vídeo ou uma foto, às vezes aparecia mais um Status logo depois, que repetia o anterior ou dizia que não foi possível baixar a mídia. Era a cópia em alta qualidade que o WhatsApp manda junto. Agora ela não aparece, como no celular.
 - Abrir uma conversa logo ao iniciar o LiteZapp, enquanto ele ainda conecta ou sincroniza, travava a janela por cerca de dois segundos. Agora a conversa abre na hora com as mensagens guardadas no computador, e as novas chegam em seguida, como antes.
 - Apagar uma conversa no LiteZapp agora apaga também no celular e nos outros aparelhos, inclusive na opção de apagar todas. Uma conversa apagada, ou um grupo de que você saiu e apagou, não volta mais para a lista sozinho. Ela só reaparece com uma mensagem nova, e o grupo, quando você entrar nele de novo.

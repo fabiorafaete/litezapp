@@ -295,7 +295,7 @@ Aquí están el idioma, el tema y lo que pasa al abrir y cerrar el programa.
 
 Con **Minimizar a la bandeja al cerrar** marcada, que es lo predeterminado, `Alt+F4` solo oculta la ventana y los mensajes siguen llegando. Para salir del todo, usa **Menú > Cerrar**.
 
-**Mostrar una notificación al recibir un mensaje** controla los avisos de Windows. **Canal de actualización** elige entre versiones estables y de prueba.
+**Mostrar una notificación al recibir un mensaje** controla los avisos con otro programa delante. Desmarcada, solo suena el sonido, que se desactiva en **Sonidos del programa**. **Canal de actualización** elige entre versiones estables y de prueba.
 
 ### Sonidos y dispositivos
 

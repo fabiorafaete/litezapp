@@ -54,8 +54,9 @@ proc applyTexts*() =
   definirDica(hwndChkMinimizar, t("O programa continua aberto e avisando as mensagens novas.",
     "The program stays open and keeps telling you about new messages.",
     "El programa sigue abierto y avisando de los mensajes nuevos."))
-  definirDica(hwndChkNotificacao, t("Conversas silenciadas não mostram notificação.",
-    "Muted chats do not show a notification.", "Los chats silenciados no muestran notificación."))
+  definirDica(hwndChkNotificacao, t("Desmarcada, fora da janela só toca o som, que se desliga em Sons do programa. Conversas silenciadas nunca avisam.",
+    "When unchecked, only the sound plays outside the window, and it is turned off in Program sounds. Muted chats never notify.",
+    "Desmarcada, fuera de la ventana solo suena el sonido, que se desactiva en Sonidos del programa. Los chats silenciados nunca avisan."))
   definirDica(hwndBtnRestaurar, t("Inclui dispositivos de som e mídia. Sons, atalhos e transcrições ficam como estão.",
     "Includes sound devices and media. Sounds, shortcuts and transcripts stay as they are.",
     "Incluye dispositivos de sonido y multimedia. Los sonidos, los atajos y las transcripciones quedan como están."))
