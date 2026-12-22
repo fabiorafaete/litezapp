@@ -139,7 +139,7 @@ proc chatRowText*(c: Chat, preview, clock: string, now: int64, withCommunity = t
     result &= preview
     let footer = lastMessageFooter(status, clock, c.lastDuration)
     if footer.len > 0: result &= " — " & footer
-  if c.mutedUntil == -1 or c.mutedUntil > now: result &= t(" — silenciada", " — muted", " — silenciada")
+  if isMuted(c.mutedUntil, now): result &= t(" — silenciada", " — muted", " — silenciada")
   result = semNumeroOculto(result)   # a masked number ("+55∙∙∙92") becomes readable text
 
 proc contactName*(c: ItemContatoUi): string =

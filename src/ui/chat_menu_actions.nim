@@ -8,6 +8,7 @@
 import winim/lean
 import std/[strutils, times, sets]
 import accessibility, wppapi, group_rules, meta_ai_rules, group_actions, i18n, config_rules, question_dialog, chat_batches
+from mute_rules import isMuted
 
 type
   ConversaInfo* = object
@@ -134,7 +135,7 @@ proc podeSairDoGrupo*(info: ConversaInfo): bool =
   info.grupo and info.grupoFlags != "0"
 proc estaArquivada*(info: ConversaInfo): bool = info.arquivada
 proc estaSilenciada*(info: ConversaInfo): bool =
-  info.silenciadaAte == -1 or info.silenciadaAte > int64(epochTime())
+  isMuted(info.silenciadaAte, int64(epochTime()))
 
 proc silencioAte*(d: DuracaoSilencio): int64 =
   ## Tempos do WhatsApp: 8 horas, 1 semana e sempre (-1). dsNenhuma = 0 = ativar as notificações.

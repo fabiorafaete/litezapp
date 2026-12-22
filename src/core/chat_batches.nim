@@ -2,6 +2,7 @@
 
 import std/strutils
 import chat_list, i18n
+from mute_rules import isMuted
 
 const
   PATCH_CHATS* = 50         ## chats in each change sent to WhatsApp
@@ -22,7 +23,7 @@ proc chatIdsOf*(field: string): seq[string] =
 proc stillInGroup*(c: Chat): bool = c.isGroup and c.groupFlags != "0"
 
 proc changes(a: ChatsAction, c: Chat, now: int64): bool =
-  let muted = c.mutedUntil == -1 or c.mutedUntil > now
+  let muted = isMuted(c.mutedUntil, now)
   case a
   of caNone: false
   of caArchive: not c.archived

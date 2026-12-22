@@ -3,6 +3,13 @@
 import std/strutils
 import accessibility, accounts, chat_access, media_playback, media_state, open_chat_state, voice_playback, voice_transcripts, background, sounds, config, audio, wppapi, i18n
 
+proc announce(windowInUse: bool, spoken, title, body: string) =
+  ## Window in use: a short speech. In another program or in the tray: a Windows notification, which the screen
+  ## reader reads by itself, or speech if Windows could not show it. Turned off in Settings > General, there is
+  ## neither: only the sound, which has its own switch in Program sounds.
+  if windowInUse: falar(spoken, false)
+  elif config.mostrarNotificacaoMensagem() and not mostrarAviso(title, body): falar(noticePrefix() & spoken, false)
+
 proc notifyNewMessage*(s: string, windowInUse: bool) =
   # chatId, grupo (1/0), nome da conversa, "remetente: texto"
   let f = s.split(SEP_CAMPO, 3)
@@ -12,17 +19,11 @@ proc notifyNewMessage*(s: string, windowInUse: bool) =
       if isChatLocked(f[0]):   # neither who nor what, as in WhatsApp
         let notice = t("Nova mensagem em conversa trancada.", "New message in a locked chat.",
                        "Nuevo mensaje en un chat bloqueado.")
-        if windowInUse or (config.mostrarNotificacaoMensagem() and not mostrarAviso(programTitle(), notice)):
-          falar((if windowInUse: "" else: noticePrefix()) & notice, false)
-        return
-      # Window in use: a short speech. In another program or in the tray: a Windows notification, which the screen
-      # reader reads by itself, or speech if Windows could not show it. Turned off in Settings > General, there is
-      # neither: only the sound, which has its own switch in Program sounds.
-      if windowInUse:
-        falar(textoFalaAviso(f[2], f[3], f[1] == "1"), false)
-      elif config.mostrarNotificacaoMensagem():
-        if not mostrarAviso(noticePrefix() & f[2], corpoDoAviso(f[2], f[3], f[1] == "1")):
-          falar(noticePrefix() & textoFalaAviso(f[2], f[3], f[1] == "1"), false)
+        announce(windowInUse, notice, programTitle(), notice)
+      else:
+        let isGroup = f[1] == "1"
+        announce(windowInUse, textoFalaAviso(f[2], f[3], isGroup), noticePrefix() & f[2],
+                 corpoDoAviso(f[2], f[3], isGroup))
 
 proc audioFailed(msgId, reason: string) =
   ## The person asked to play this message and it could not be downloaded.
