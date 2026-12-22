@@ -10,6 +10,7 @@
 - **Muse (asistente de WhatsApp)** cuando está habilitado en tu cuenta: aparece en la búsqueda de chats, recibe mensajes y enlaces completos, y muestra el botón **Comenzar** en el mensaje oficial de WhatsApp que anuncia la función.
 - **Contar no leídos por mensajes o por chats**, en **Ajustes > General**. Por chats, 10 mensajes de un grupo cuentan como uno. Vale para el título de la ventana, el icono de la bandeja y el atajo global que dice lo no leído.
 - **Atajos para eliminar, vaciar y salir**. En la lista de chats, `Supr` elimina el chat seleccionado y `Shift+Supr` vacía sus mensajes; con varios seleccionados, valen para todos. Dentro del chat, `Shift+Supr` vacía el chat abierto. `Alt+S` sale del grupo o de la comunidad, o deja de seguir el canal, en la lista o con el chat abierto. Donde no hay de qué salir, la tecla hace lo de siempre. Todo pregunta antes, y las teclas se pueden cambiar en **Ajustes > Atajos**.
+- **`Alt+M` abre Más opciones de la pantalla inicial**, desde cualquier punto fuera del chat: nuevo grupo, nueva comunidad, mensajes destacados y las demás. Dentro del chat, sigue abriendo las opciones de ese chat. Para la barra de menús, suelta `Alt` y luego pulsa `M`.
 
 ### Cambiado
 

@@ -77,7 +77,7 @@ Con el chat abierto, pulsa `Ctrl+I`. La información está en un campo de solo l
 
 ### Usar las otras opciones del chat
 
-`Alt+M` abre **Más opciones** del chat abierto. Ahí están, entre otras:
+Dentro del chat, `Alt+M` abre sus **Más opciones**. Ahí están, entre otras:
 
 - **Buscar**: busca un texto en el chat. Repite el mismo texto para encontrar el anterior.
 - **Mensajes temporales**: los mensajes nuevos desaparecen después de 24 horas, 7 días o 90 días.
@@ -209,7 +209,7 @@ Los grupos están en la pestaña **Chats** y se abren como cualquier chat. El fi
 
 ### Crear un grupo
 
-1. En la pantalla inicial, activa **Más opciones > Nuevo grupo**.
+1. En la pantalla inicial, abre **Más opciones** con `Alt+M` y elige **Nuevo grupo**.
 2. Busca a las personas, marca cada una con `Espacio` y pulsa `Enter`.
 3. Escribe el nombre del grupo y pulsa `Enter`.
 

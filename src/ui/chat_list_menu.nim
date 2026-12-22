@@ -5,9 +5,10 @@ import chat_menus, chat_menu_actions, chat_list, calls_tab, call_log
 import channel_screen, chat_contact, chat_list_state, chat_list_view, chat_tab_info, chat_windows,
   chat_selection, contact_info, group_creation, message_lists, open_chat_state, whatsapp_links_screen
 
-proc openListMenu*() =
+proc openListMenu*(focus: HWND = 0) =
   ## Botão "Mais opções": novo grupo, nova comunidade, marcar como lidas, favoritas.
   ## (Arquivadas e Ligações ficam nas abas, junto de Todas, Não lidas e Grupos.)
+  ## `focus`: where the shortcut was used, which gets the focus back. 0 = the button.
   let acao = escolherAcaoLista(hwndChatParent)
   case acao
   of alNovoGrupo: startNewGroup()
@@ -19,7 +20,7 @@ proc openListMenu*() =
     if GetFocus() == hwndMessageList or openChatId != openBefore: return   # went to a message
   of alNenhuma: discard
   else: executarAcaoLista(hwndChatParent, acao)
-  discard SetFocus(hwndBtnListOptions)
+  discard SetFocus(focusToReturnTo(focus, hwndBtnListOptions))
 
 proc applyChatEffect*(info: ConversaInfo, ef: EfeitoConv) =
   ## Atualiza a tela na hora; a lista que o WPP manda logo depois confirma o mesmo estado.

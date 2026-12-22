@@ -107,7 +107,9 @@ proc actionName*(a: ShortcutAction): string =
   of saRecordVoice: t("Gravar e enviar mensagem de voz", "Record and send a voice message", "Grabar y enviar un mensaje de voz")
   of saEmojis: t("Abrir o seletor de emojis", "Open the emoji picker", "Abrir el selector de emojis")
   of saComputerAudio: t("Menu do botão Gravar áudio do sistema", "Menu of the Record system audio button", "Menú del botón Grabar audio del sistema")
-  of saMoreOptions: t("Mais opções da conversa", "More options of the chat", "Más opciones del chat")
+  of saMoreOptions: t("Mais opções da conversa aberta ou, fora dela, da tela inicial",
+                      "More options of the open chat or, outside it, of the home screen",
+                      "Más opciones del chat abierto o, fuera de él, de la pantalla inicial")
   of saChatDetails: t("Dados do contato ou do grupo", "Contact or group info", "Datos del contacto o del grupo")
   of saVoiceCall: t("Fazer chamada de voz", "Make a voice call", "Hacer una llamada de voz")
   of saVideoCall: t("Fazer chamada de vídeo", "Make a video call", "Hacer una videollamada")

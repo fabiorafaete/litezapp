@@ -10,6 +10,7 @@
 - **Muse (WhatsApp assistant)** when enabled on your account: shows up in chat search, receives full messages and links, and shows the **Get started** button on WhatsApp's official announcement message.
 - **Count unread by messages or by chats**, in **Settings > General**. By chats, 10 messages from one group count as one. It applies to the window title, the tray icon and the global shortcut that says what is unread.
 - **Shortcuts to delete, clear and leave**. In the chat list, `Delete` deletes the selected chat and `Shift+Delete` clears its messages; with several selected, they apply to all of them. Inside a chat, `Shift+Delete` clears the open chat. `Alt+S` leaves the group or community, or unfollows the channel, in the list or with the chat open. Where there is nothing to leave, the key does what it always did. All of them ask first, and the keys can be changed in **Settings > Shortcuts**.
+- **`Alt+M` opens More options of the home screen**, from anywhere outside the chat: new group, new community, starred messages and the others. Inside a chat, it still opens the options of that chat. For the menu bar, release `Alt` and then press `M`.
 
 ### Changed
 

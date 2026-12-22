@@ -77,7 +77,7 @@ Com a conversa aberta, pressione `Ctrl+I`. As informações ficam num campo só 
 
 ### Usar as outras opções da conversa
 
-`Alt+M` abre **Mais opções** da conversa aberta. Ali ficam, entre outras:
+Dentro da conversa, `Alt+M` abre **Mais opções** dela. Ali ficam, entre outras:
 
 - **Pesquisar**: procura um texto na conversa. Repita com o mesmo texto para achar a anterior.
 - **Mensagens temporárias**: as mensagens novas somem depois de 24 horas, 7 dias ou 90 dias.
@@ -209,7 +209,7 @@ Grupos ficam na guia **Conversas** e se abrem como qualquer conversa. O filtro *
 
 ### Criar um grupo
 
-1. Na tela inicial, ative **Mais opções > Novo grupo**.
+1. Na tela inicial, abra **Mais opções** com `Alt+M` e escolha **Novo grupo**.
 2. Procure as pessoas, marque cada uma com `Espaço` e pressione `Enter`.
 3. Digite o nome do grupo e pressione `Enter`.
 

@@ -65,6 +65,9 @@ proc shortcutHelp*(all: Shortcuts): string =
     line(enterOrSpace, t("Abrir o item selecionado", "Open the selected item", "Abrir el elemento seleccionado")),
     line(contextKey, t("Todas as opções do item ou das conversas selecionadas", "Every option of the item or of the selected chats",
       "Todas las opciones del elemento o de los chats seleccionados")),
+    line(keysText(all[saMoreOptions]), t("Mais opções da tela inicial: novo grupo, nova comunidade, mensagens favoritas",
+      "More options of the home screen: new group, new community, starred messages",
+      "Más opciones de la pantalla inicial: nuevo grupo, nueva comunidad, mensajes destacados")),
     all.commands([saMarkChat, saMarkAll, saDeleteChat, saClearChat, saLeave, saDeleteCall, saClearCalls]),
     line(t("Alt+K", "Alt+K", "Alt+C"), t("Criar link de chamada (guia Ligações)", "Create call link (Calls tab)",
       "Crear enlace de llamada (pestaña Llamadas)")),
@@ -72,10 +75,16 @@ proc shortcutHelp*(all: Shortcuts): string =
       t("Selecionar um trecho das conversas ou mensagens", "Select a range of chats or messages",
         "Seleccionar un tramo de chats o mensajes")))
 
+  result.add section(t("Nova conversa, na lista de contatos", "New chat, in the contact list", "Nuevo chat, en la lista de contactos"),
+    line("F2", t("Editar o contato", "Edit the contact", "Editar el contacto")),
+    line(t("Delete", "Delete", "Supr"), t("Remover o contato", "Remove the contact", "Quitar el contacto")))
+
   result.add section(t("Campo de mensagem", "Message field", "Campo de mensaje"),
     line("Enter", t("Enviar a mensagem", "Send the message", "Enviar el mensaje")),
     line("Shift+Enter", t("Inserir uma nova linha", "Insert a new line", "Insertar una línea nueva")),
     line("Ctrl+V", t("Colar texto ou arquivos", "Paste text or files", "Pegar texto o archivos")),
+    line(t("Delete, num anexo", "Delete, on an attachment", "Supr, en un adjunto"),
+      t("Remover o anexo", "Remove the attachment", "Quitar el adjunto")),
     line("@", t("Mencionar alguém: setas escolhem, Enter ou Tab confirma", "Mention someone: arrows choose, Enter or Tab confirms",
       "Mencionar a alguien: las flechas eligen, Enter o Tab confirma")),
     line("Shift+Tab", t("Voltar para as mensagens", "Go back to the messages", "Volver a los mensajes")))
@@ -119,6 +128,8 @@ proc shortcutHelp*(all: Shortcuts): string =
 
   result.add section(t("Durante a ligação", "During a call", "Durante la llamada"),
     all.commands([saMicrophone, saCamera, saRaiseHand, saApprove, saDeclineWaiting, saApproveAll]),
+    line(t("Delete, em Aguardando aprovação", "Delete, in Waiting for approval", "Supr, en Esperando aprobación"),
+      t("Recusar a pessoa selecionada", "Decline the selected person", "Rechazar a la persona seleccionada")),
     line(contextKey, t("Opções do participante ou de quem está aguardando", "Options of the participant or of who is waiting",
       "Opciones del participante o de quien espera")))
 
@@ -127,6 +138,10 @@ proc shortcutHelp*(all: Shortcuts): string =
       "Estado siguiente o anterior")),
     line(t("Page Down / Page Up", "Page Down / Page Up", "Av Pág / Re Pág"), t("O mesmo: próximo ou anterior",
       "The same: next or previous", "Lo mismo: siguiente o anterior")),
+    line(t("Ctrl+Seta direita / Ctrl+Seta esquerda", "Ctrl+Right arrow / Ctrl+Left arrow", "Ctrl+Flecha derecha / Ctrl+Flecha izquierda"),
+      t("O mesmo: próximo ou anterior", "The same: next or previous", "Lo mismo: siguiente o anterior")),
+    line(t("Delete, no seu status", "Delete, on your status", "Supr, en tu estado"),
+      t("Apagar o status", "Delete the status", "Eliminar el estado")),
     line(t("Espaço", "Space", "Espacio"), t("Pausar ou continuar", "Pause or resume", "Pausar o reanudar")),
     all.commands([saStatusReply, saStatusLike]),
     all.together(REACTIONS, t("Reagir rapidamente", "React quickly", "Reaccionar rápido")),

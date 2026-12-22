@@ -40,6 +40,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleTabSwitch(key)
   tryKey handleListShortcuts(key)
   tryKey handleHeaderShortcuts(key)
+  tryKey handleListOptionsKey(key)
   tryKey handleMessageShortcuts(key)
   tryKey handleCallMenuAltDown(key)
   tryKey handleCreateLinkKey(key)

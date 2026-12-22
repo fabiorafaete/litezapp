@@ -62,6 +62,13 @@ proc handleSearchField*(key: KeyPress): KeyOutcome =
       return keyHandled
   keyNotMine
 
+proc handleListOptionsKey*(key: KeyPress): KeyOutcome =
+  ## "More options" of the home screen, from any point outside the open chat (handleHeaderShortcuts comes first). The
+  ## "Menu" of the menu bar, which has the same letter, still opens with Alt and then M.
+  if not key.asks(saMoreOptions): return keyNotMine
+  if not key.repeated: openListMenu(key.focus)
+  keyHandled
+
 proc createLinkKey(): WPARAM =
   ## Shortcut of the "Criar link de chamada" button (Calls tab).
   WPARAM(ord(t("K", "K", "C")[0]))

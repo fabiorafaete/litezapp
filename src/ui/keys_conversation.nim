@@ -9,7 +9,7 @@ import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, cha
 
 proc handleHeaderShortcuts*(key: KeyPress): KeyOutcome =
   ## Shortcuts of the open conversation header: contact or group details and, with the focus in the conversation panel,
-  ## "More options". Outside the panel (chat list, search), Alt+M still opens the "Menu" of the menu bar.
+  ## "More options". Outside the panel (chat list, search), the same key is of handleListOptionsKey.
   if openChatId.len > 0 and messagePanelOpen:
     if key.asks(saMoreOptions) and key.focus in messagePanelControls():
       if not key.repeated: openChatMoreOptions(key.focus)

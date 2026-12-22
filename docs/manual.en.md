@@ -77,7 +77,7 @@ With the chat open, press `Ctrl+I`. The information is in a read-only field, whi
 
 ### Use the other options of the chat
 
-`Alt+M` opens **More options** of the open chat. Among others, it has:
+Inside the chat, `Alt+M` opens its **More options**. Among others, it has:
 
 - **Search**: looks for a text in the chat. Repeat the same text to find the previous one.
 - **Disappearing messages**: new messages disappear after 24 hours, 7 days or 90 days.
@@ -209,7 +209,7 @@ Groups are in the **Chats** tab and open like any chat. The **Communities** filt
 
 ### Create a group
 
-1. On the home screen, activate **More options > New group**.
+1. On the home screen, open **More options** with `Alt+M` and choose **New group**.
 2. Look for the people, check each one with `Space` and press `Enter`.
 3. Type the name of the group and press `Enter`.
 

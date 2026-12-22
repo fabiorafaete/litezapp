@@ -37,6 +37,11 @@ suite "shortcut help":
       checkpoint $a
       check (comboText(all[a][0]) & " / " & comboText(all[a][1]) & " — " & actionName(a)) in help
 
+  test "More options is told for the home screen and for the open chat":
+    let help = inLanguage(idPt.ord, firstShortcuts())
+    check "Alt+M — Mais opções da tela inicial" in help
+    check "Alt+M — Mais opções da conversa aberta" in help
+
   test "a command without a shortcut has no line":
     var all = firstShortcuts()
     check actionName(saReply) in shortcutHelp(all)
