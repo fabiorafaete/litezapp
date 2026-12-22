@@ -83,6 +83,13 @@ suite "names saved by an older version":
     check "theme" in keys and "tema" notin keys and "language_chosen" in keys
     same()
 
+  test "what the unread count counts is saved":
+    config.carregarConfig()
+    check unreadCount() == ucMessages
+    setUnreadCount(ucChats)
+    config.carregarConfig()
+    check unreadCount() == ucChats
+
   test "transcript choices are read and saved in English":
     put("config_conversas.cfg", "transcricao.modo=manualmente\ntranscricao.idioma=en\ntranscricao.qualidade=alta\n" &
         "transcricao.motor=gemini\ntranscricao.auto=todas\ntranscricao.auto.conversas=1@c.us,2@g.us\n" &

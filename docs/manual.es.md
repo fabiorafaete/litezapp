@@ -295,7 +295,7 @@ Aquí están el idioma, el tema y lo que pasa al abrir y cerrar el programa.
 
 Con **Minimizar a la bandeja al cerrar** marcada, que es lo predeterminado, `Alt+F4` solo oculta la ventana y los mensajes siguen llegando. Para salir del todo, usa **Menú > Cerrar**.
 
-**Mostrar una notificación al recibir un mensaje** controla los avisos con otro programa delante. Desmarcada, solo suena el sonido, que se desactiva en **Sonidos del programa**. **Canal de actualización** elige entre versiones estables y de prueba.
+**Mostrar una notificación al recibir un mensaje** controla los avisos con otro programa delante. Desmarcada, solo suena el sonido, que se desactiva en **Sonidos del programa**. **Contar no leídos por** elige si el título de la ventana, el icono de la bandeja y el atajo global dicen cuántos mensajes o cuántos chats no se han leído. **Canal de actualización** elige entre versiones estables y de prueba.
 
 ### Sonidos y dispositivos
 
@@ -317,7 +317,7 @@ De forma predeterminada, solo los mensajes de voz se descargan solos, y el resto
 
 `Supr` quita el atajo. **Agregar otro atajo** pone uno más en el mismo comando, hasta 4. Si la combinación ya es de otro comando, LiteZapp pregunta antes de cambiar.
 
-El grupo **Globales, desde cualquier programa** funciona con LiteZapp oculto. Ahí puedes crear atajos para mostrar la ventana, oír cuántos mensajes no se han leído o pausar el audio.
+El grupo **Globales, desde cualquier programa** funciona con LiteZapp oculto. Ahí puedes crear atajos para mostrar la ventana, oír cuántos no leídos hay o pausar el audio.
 
 ## Cuentas
 

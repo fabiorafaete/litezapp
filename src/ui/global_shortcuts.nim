@@ -1,9 +1,8 @@
 ## What the shortcuts that work from any program do. The ones of the call are in the call window.
 
 import winim/lean
-from std/times import epochTime
-import accessibility, audio, background, chat_list, chat_list_open, chat_list_state, chat_tab_info, chat_windows, hotkeys, i18n,
-  main_window_state, media_player, media_state, settings, shortcut_rules, unread_row,
+import accessibility, audio, background, chat_list_open, chat_tab_info, chat_windows, hotkeys, i18n,
+  main_window_state, media_player, media_state, settings, shortcut_rules, sync_progress,
   voice_playback, web_video, window_return
 from message_rows import refreshMediaRow
 
@@ -23,10 +22,7 @@ proc playOrPause() =
   elif videoWebAtivo() and webVideoUrl.len > 0: alternarVideoWeb()
   else: falar(t("Nada tocando.", "Nothing is playing.", "No hay nada en reproducción."))
 
-proc sayUnread() =
-  let unread = unreadTotal(chats, int64(epochTime()))
-  falar(if unread > 0: unreadText(unread) & "."
-        else: t("Nenhuma mensagem não lida.", "No unread messages.", "Ningún mensaje sin leer."))
+proc sayUnread() = falar(unreadSummary() & ".")
 
 proc hideWindow() =
   if not IsWindowEnabled(hwndMain).bool:        # a dialog is open: without the window, it would stay alone

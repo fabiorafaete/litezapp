@@ -8,6 +8,7 @@
 - En la pestaña Llamadas, la tecla Suprimir quita la llamada seleccionada de LiteZapp, después de confirmar, y Ctrl+Mayús+Suprimir vacía todo el registro de llamadas de LiteZapp, desde cualquier lugar de la pantalla. El botón Crear enlace de llamada tiene el atajo Alt+C. En el teléfono las llamadas siguen, y la sincronización con WhatsApp trae el registro de vuelta, como antes.
 - Las llamadas entre dos personas hechas o recibidas en LiteZapp entran en el registro de llamadas de WhatsApp, con el mismo formato del teléfono, y aparecen en el teléfono y en los otros dispositivos.
 - **Muse (asistente de WhatsApp)** cuando está habilitado en tu cuenta: aparece en la búsqueda de chats y en **Nuevo chat**, recibe mensajes y enlaces completos, y muestra el botón **Comenzar** en el mensaje oficial de WhatsApp que anuncia la función.
+- **Contar no leídos por mensajes o por chats**, en **Ajustes > General**. Por chats, 10 mensajes de un grupo cuentan como uno. Vale para el título de la ventana, el icono de la bandeja y el atajo global que dice lo no leído.
 
 ### Cambiado
 

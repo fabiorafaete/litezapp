@@ -8,6 +8,7 @@
 - Na guia Ligações, a tecla Delete remove a ligação selecionada do LiteZapp, depois de confirmar, e Ctrl+Shift+Delete limpa todo o registro de ligações do LiteZapp, de qualquer lugar da tela. O botão Criar link de chamada ganhou o atalho Alt+K. No celular as ligações continuam, e a sincronização com o WhatsApp traz o registro de volta, como antes.
 - As ligações de duas pessoas feitas ou recebidas no LiteZapp entram no registro de ligações do WhatsApp, no mesmo formato do celular, e aparecem no celular e nos outros aparelhos.
 - **Muse (assistente do WhatsApp)** quando habilitado na sua conta: aparece na busca de conversas e em **Nova conversa**, recebe mensagens e links completos, e mostra o botão **Começar** na mensagem oficial do WhatsApp que anuncia o recurso.
+- **Contar não lidas por mensagens ou por conversas**, em **Configurações > Geral**. Por conversas, 10 mensagens de um grupo contam como uma. Vale para o título da janela, o ícone da bandeja e o atalho global que diz as não lidas.
 
 ### Alterado
 

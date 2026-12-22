@@ -295,7 +295,7 @@ Here are the language, the theme and what happens when the program opens and clo
 
 With **Minimize to the tray when closing** checked, which is the default, `Alt+F4` only hides the window and messages keep arriving. To leave for good, use **Menu > Close**.
 
-**Show a notification when a message arrives** controls the notices with another program in front. When unchecked, only the sound plays, and it is turned off in **Program sounds**. **Update channel** chooses between stable and test versions.
+**Show a notification when a message arrives** controls the notices with another program in front. When unchecked, only the sound plays, and it is turned off in **Program sounds**. **Count unread by** chooses whether the window title, the tray icon and the global shortcut say how many messages or how many chats are unread. **Update channel** chooses between stable and test versions.
 
 ### Sounds and devices
 
@@ -317,7 +317,7 @@ By default, only voice messages download by themselves, and the rest downloads w
 
 `Delete` removes the shortcut. **Add another shortcut** puts one more on the same command, up to 4. If the combination already belongs to another command, LiteZapp asks before changing.
 
-The **Global, from any program** group works with LiteZapp hidden. There you can create shortcuts to show the window, hear how many messages are unread or pause the audio.
+The **Global, from any program** group works with LiteZapp hidden. There you can create shortcuts to show the window, hear how many are unread or pause the audio.
 
 ## Accounts
 

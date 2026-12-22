@@ -8,6 +8,7 @@
 - On the Calls tab, the Delete key removes the selected call from LiteZapp, after you confirm, and Ctrl+Shift+Delete clears the whole call history in LiteZapp, from anywhere on the screen. The Create call link button got the Alt+K shortcut. The calls stay on the phone, and syncing with WhatsApp brings the history back, as before.
 - One-to-one calls made or received in LiteZapp go into WhatsApp's call history, in the same format the phone uses, and show up on the phone and other devices.
 - **Muse (WhatsApp assistant)** when enabled on your account: shows up in chat search and **New chat**, receives full messages and links, and shows the **Get started** button on WhatsApp's official announcement message.
+- **Count unread by messages or by chats**, in **Settings > General**. By chats, 10 messages from one group count as one. It applies to the window title, the tray icon and the global shortcut that says what is unread.
 
 ### Changed
 

@@ -66,6 +66,10 @@ proc idiomaDoSistema(): Idioma =
   elif cod.startsWith("es"): result = idEs
   elif cod.startsWith("pt"): result = idPt
 
+type UnreadCount* = enum ucMessages, ucChats   ## what the window title, the tray and the shortcut count
+
+const UNREAD_KEYS: array[UnreadCount, string] = ["messages", "chats"]
+
 const CHANNEL_KEYS: array[ReleaseChannel, string] = ["stable", "alpha"]
 
 type
@@ -77,6 +81,7 @@ type
     verificarAtualizacoesAuto: bool
     updateChannel: ReleaseChannel
     mostrarNotificacaoMensagem: bool
+    unreadCount: UnreadCount
     baixarMidiasAuto: bool
     autoDownloadSkip: set[CategoriaMidia]   ## kinds that do not download by themselves
     videoNaConversa: bool        ## chave geral do vídeo de link tocado dentro da conversa
@@ -142,6 +147,7 @@ proc salvarConfig*() =
     t.add "auto_check_updates=" & (if cfg.verificarAtualizacoesAuto: "1" else: "0") & "\n"
     t.add "update_channel=" & CHANNEL_KEYS[cfg.updateChannel] & "\n"
     t.add "message_notifications=" & (if cfg.mostrarNotificacaoMensagem: "1" else: "0") & "\n"
+    t.add "unread_count=" & UNREAD_KEYS[cfg.unreadCount] & "\n"
     t.add "auto_download_all=" & (if cfg.baixarMidiasAuto: "1" else: "0") & "\n"
     t.add "auto_download_skip=" & skipToText(cfg.autoDownloadSkip) & "\n"
     t.add "audio_split=1\n"   # the list above knows audio files apart from voice messages
@@ -188,6 +194,9 @@ proc carregarConfig*() =
         for c in ReleaseChannel:
           if CHANNEL_KEYS[c] == valor: cfg.updateChannel = c
       of "message_notifications": cfg.mostrarNotificacaoMensagem = valor != "0"
+      of "unread_count":
+        for c in UnreadCount:
+          if UNREAD_KEYS[c] == valor: cfg.unreadCount = c
       of "auto_download_all": cfg.baixarMidiasAuto = valor != "0"
       of "auto_download_skip": cfg.autoDownloadSkip = textToSkip(valor)
       of "audio_split": audioSplit = valor == "1"
@@ -267,6 +276,10 @@ proc updateChannel*(): ReleaseChannel =
 proc mostrarNotificacaoMensagem*(): bool =
   garantirConfig()
   cfg.mostrarNotificacaoMensagem
+
+proc unreadCount*(): UnreadCount =
+  garantirConfig()
+  cfg.unreadCount
 
 proc downloadPolicy*(): DownloadPolicy {.gcsafe.} =
   ## Não lê `cfg`: a thread do WhatsApp chama isto dentro de tickMidias.
@@ -362,6 +375,11 @@ proc setUpdateChannel*(channel: ReleaseChannel) =
 proc definirMostrarNotificacaoMensagem*(v: bool) =
   garantirConfig()
   cfg.mostrarNotificacaoMensagem = v
+  salvarConfig()
+
+proc setUnreadCount*(count: UnreadCount) =
+  garantirConfig()
+  cfg.unreadCount = count
   salvarConfig()
 
 proc definirBaixarMidiasAuto*(v: bool) =

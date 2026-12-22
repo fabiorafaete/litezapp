@@ -13,6 +13,7 @@ const
   ID_CHK_NOTIFICACAO  = 206
   ID_BTN_RESTAURAR    = 207
   ID_CB_UPDATE_CHANNEL  = 211
+  ID_CB_UNREAD_COUNT = 212
   IDIOMAS_TEXTO = ["Português", "English", "Español"]   # i18n-ok: idiomas pelo nome nativo
 
 var
@@ -20,13 +21,16 @@ var
   hwndCbTema, hwndChkAutoUpdate, hwndChkNotificacao, hwndBtnRestaurar: HWND
   hwndLblIdioma, hwndLblTema: HWND
   channelLabel, channelCombo: HWND
+  unreadLabel, unreadCombo: HWND
   afterDefaults*: proc () {.nimcall.} = nil   ## "Restore defaults" also changed the other pages: the window fills them again
+  unreadCountChanged*: proc () {.nimcall.} = nil   ## the window title and the tray are written again
 
 type GeneralSnapshot* = object
   idioma: config.Idioma
   autostart, minimizar, confirmar, autoUpdate, notificacao: bool
   tema: config.Tema
   channel: ReleaseChannel
+  unread: UnreadCount
 
 proc nomesTemas(): array[3, string] =
   [t("Claro", "Light", "Claro"),
@@ -37,6 +41,9 @@ proc channelNames(): array[2, string] =
   [t("Estável", "Stable", "Estable"),
    t("Alfa, com novidades ainda em teste", "Alpha, with features still being tested",
      "Alfa, con novedades todavía en prueba")]
+
+proc unreadCountNames(): array[2, string] =
+  [t("Mensagens", "Messages", "Mensajes"), t("Conversas", "Chats", "Chats")]
 
 proc applyTexts*() =
   if hwndLblIdioma == 0: return
@@ -50,6 +57,8 @@ proc applyTexts*() =
   if channelLabel != 0: setWinText(channelLabel, t("Canal de atualização", "Update channel", "Canal de actualización"))
   if channelCombo != 0: fillCombo(channelCombo, channelNames(), config.updateChannel().ord)
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
+  if unreadLabel != 0: setWinText(unreadLabel, t("Contar não lidas por", "Count unread by", "Contar no leídos por"))
+  if unreadCombo != 0: fillCombo(unreadCombo, unreadCountNames(), config.unreadCount().ord)
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
   definirDica(hwndChkMinimizar, t("O programa continua aberto e avisando as mensagens novas.",
     "The program stays open and keeps telling you about new messages.",
@@ -57,6 +66,9 @@ proc applyTexts*() =
   definirDica(hwndChkNotificacao, t("Desmarcada, fora da janela só toca o som, que se desliga em Sons do programa. Conversas silenciadas nunca avisam.",
     "When unchecked, only the sound plays outside the window, and it is turned off in Program sounds. Muted chats never notify.",
     "Desmarcada, fuera de la ventana solo suena el sonido, que se desactiva en Sonidos del programa. Los chats silenciados nunca avisan."))
+  definirDica(unreadCombo, t("Vale para o título da janela, o ícone da bandeja e o atalho que diz as não lidas. Silenciadas não contam.",
+    "Applies to the window title, the tray icon and the shortcut that says what is unread. Muted chats do not count.",
+    "Vale para el título de la ventana, el icono de la bandeja y el atajo que dice lo no leído. Los silenciados no cuentan."))
   definirDica(hwndBtnRestaurar, t("Inclui dispositivos de som e mídia. Sons, atalhos e transcrições ficam como estão.",
     "Includes sound devices and media. Sounds, shortcuts and transcripts stay as they are.",
     "Incluye dispositivos de sonido y multimedia. Los sonidos, los atajos y las transcripciones quedan como están."))
@@ -72,6 +84,7 @@ proc loadValues*() =
   setChecked(hwndChkAutoUpdate, config.verificarAtualizacoesAuto())
   discard SendMessageW(channelCombo, CB_SETCURSEL, config.updateChannel().ord.WPARAM, 0)
   setChecked(hwndChkNotificacao, config.mostrarNotificacaoMensagem())
+  discard SendMessageW(unreadCombo, CB_SETCURSEL, config.unreadCount().ord.WPARAM, 0)
 
 proc handleCommand*(id, code: int) =
   case id
@@ -108,6 +121,12 @@ proc handleCommand*(id, code: int) =
       if i in 0 .. ord(high(ReleaseChannel)): config.setUpdateChannel(ReleaseChannel(i))
   of ID_CHK_NOTIFICACAO:
     if code == BN_CLICKED: config.definirMostrarNotificacaoMensagem(isChecked(hwndChkNotificacao))
+  of ID_CB_UNREAD_COUNT:
+    if code == CBN_SELCHANGE:
+      let i = SendMessageW(unreadCombo, CB_GETCURSEL, 0, 0).int
+      if i in 0 .. ord(high(UnreadCount)):
+        config.setUnreadCount(UnreadCount(i))
+        if unreadCountChanged != nil: unreadCountChanged()
   of ID_BTN_RESTAURAR:
     if code == BN_CLICKED:
       if askQuestion(settingsWindow,
@@ -141,22 +160,24 @@ proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndChkAutostart = newCheckbox(hInst, pai, ID_CHK_AUTOSTART, 16, y0 + 112, 440)
   hwndChkMinimizar = newCheckbox(hInst, pai, ID_CHK_MINIMIZAR, 16, y0 + 140, 440)
   hwndChkConfirmar = newCheckbox(hInst, pai, ID_CHK_CONFIRMAR, 16, y0 + 168, 440)
-  let quadroAvisos = newGroup(hInst, pai, gcAvisos, 8, y0 + 206, GROUP_WIDTH, 110)
+  let quadroAvisos = newGroup(hInst, pai, gcAvisos, 8, y0 + 206, GROUP_WIDTH, 142)
   hwndChkAutoUpdate = newCheckbox(hInst, pai, ID_CHK_AUTO_UPDATE, 16, y0 + 226, 440)
   channelLabel = newLabel(hInst, pai, 16, y0 + 256, 140, 20)
   channelCombo = newCombo(hInst, pai, ID_CB_UPDATE_CHANNEL, 160, y0 + 254, 300, channelNames())
   hwndChkNotificacao = newCheckbox(hInst, pai, ID_CHK_NOTIFICACAO, 16, y0 + 286, 440)
-  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 330, 170, WS_GROUP)
+  unreadLabel = newLabel(hInst, pai, 16, y0 + 318, 140, 20)
+  unreadCombo = newCombo(hInst, pai, ID_CB_UNREAD_COUNT, 160, y0 + 316, 220, unreadCountNames())
+  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 362, 170, WS_GROUP)
   for h in [hwndLblIdioma, hwndChkAutostart, hwndChkAutoUpdate]: startGroup(h)
   result = @[quadroAparencia, hwndLblIdioma, hwndCbIdioma, hwndLblTema, hwndCbTema,
              quadroInicio, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
-             quadroAvisos, hwndChkAutoUpdate, channelLabel, channelCombo, hwndChkNotificacao,
+             quadroAvisos, hwndChkAutoUpdate, channelLabel, channelCombo, hwndChkNotificacao, unreadLabel, unreadCombo,
              hwndBtnRestaurar]
 
 proc takeSnapshot*(): GeneralSnapshot =
   GeneralSnapshot(idioma: config.idioma(), autostart: autostart.autostartAtivo(),
     minimizar: config.minimizarBandejaAoFechar(), confirmar: config.confirmarAntesSair(), tema: config.tema(),
-    channel: config.updateChannel(),
+    channel: config.updateChannel(), unread: config.unreadCount(),
     autoUpdate: config.verificarAtualizacoesAuto(), notificacao: config.mostrarNotificacaoMensagem())
 
 proc restore*(s: GeneralSnapshot) =
@@ -176,4 +197,7 @@ proc restore*(s: GeneralSnapshot) =
   config.definirVerificarAtualizacoesAuto(s.autoUpdate)
   config.setUpdateChannel(s.channel)
   config.definirMostrarNotificacaoMensagem(s.notificacao)
+  if now.unread != s.unread:
+    config.setUnreadCount(s.unread)
+    if unreadCountChanged != nil: unreadCountChanged()
   loadValues()

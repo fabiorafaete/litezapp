@@ -3,6 +3,7 @@
 
 import std/[strutils, sets]
 import contact_rules, i18n, mentions, message_status, contact_display, separators, phone_numbers
+from mute_rules import isMuted
 
 const
   TAB_CHATS* = 0
@@ -210,12 +211,24 @@ proc rowToSelect*(ids: openArray[string], selectedId: string, previousRow: int):
 
 # ------------------------------------------------------------------ counting
 
+proc countsOutside(c: Chat, now: int64): bool =
+  not (c.archived or c.locked or isMuted(c.mutedUntil, now))
+
 proc unreadTotal*(chats: openArray[Chat], now: int64): int =
   ## Unread messages shown outside the list (tray icon and window title). Archived, locked and muted chats do not
   ## count: they do not notify either. `now` = Unix seconds.
   for c in chats:
-    if c.archived or c.locked or c.mutedUntil == -1 or c.mutedUntil > now: continue
-    result += max(0, c.unread)
+    if countsOutside(c, now): result += max(0, c.unread)
+
+proc unreadChats*(chats: openArray[Chat], now: int64): int =
+  ## Same, but each chat counts once, no matter how many messages it has.
+  for c in chats:
+    if countsOutside(c, now) and c.unread > 0: inc result
+
+proc unreadChatsText*(n: int): string =
+  if n == 0: t("Nenhuma conversa não lida", "No unread chats", "Ningún chat sin leer")
+  elif n == 1: t("1 conversa não lida", "1 unread chat", "1 chat no leído")
+  else: $n & t(" conversas não lidas", " unread chats", " chats no leídos")
 
 proc countText*(tab, filter: int, rows: openArray[int], contactCount: int, searching: bool): string =
   ## "120 chats." The rows that lead to the locked chats are not chats.

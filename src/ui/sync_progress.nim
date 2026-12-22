@@ -5,13 +5,26 @@ import std/strutils
 import accessibility, accounts, winutil, wppapi, background, sounds, config, progress_rules, i18n
 import chat_list, chat_list_state, main_screens, main_window_state, unread_row
 from std/times import epochTime
+from settings_general import nil
 
 var trayState = ""   ## last state of the connection: "2" = connected, "1" = syncing
 
-proc unreadNow(): int = unreadTotal(chats, int64(epochTime()))
+proc unreadNow(): int =
+  ## Messages or chats, as chosen in Settings.
+  let now = int64(epochTime())
+  case config.unreadCount()
+  of ucMessages: unreadTotal(chats, now)
+  of ucChats: unreadChats(chats, now)
+
+proc unreadSummary*(): string =
+  ## "5 unread messages" or "2 unread chats".
+  let n = unreadNow()
+  case config.unreadCount()
+  of ucMessages: (if n > 0: unreadText(n) else: t("Nenhuma mensagem não lida", "No unread messages", "Ningún mensaje sin leer"))
+  of ucChats: unreadChatsText(n)
 
 proc refreshWindowTitle() =
-  ## What Alt+Tab and the screen reader say: only the number of unread messages goes with the name.
+  ## What Alt+Tab and the screen reader say: only the number of unread messages or chats goes with the name.
   let unread = unreadNow()
   let title = programTitle() & (case windowStage
     of ejSync: t(", Sincronizando conversas", ", Syncing chats", ", Sincronizando chats")
@@ -20,10 +33,9 @@ proc refreshWindowTitle() =
   if getWinText(hwndMain) != title: setWinText(hwndMain, title)
 
 proc refreshTrayText() =
-  let unread = unreadNow()
   definirDicaBandeja(programTitle() & (case trayState
     of "2": t(", conectado", ", connected", ", conectado") &
-            (if unread > 0: ", " & unreadText(unread) else: "")
+            (if unreadNow() > 0: ", " & unreadSummary() else: "")
     of "1": t(", sincronizando as conversas", ", syncing chats", ", sincronizando los chats")
     else: ""))
 
@@ -35,6 +47,7 @@ proc refreshUnreadCount*() =
 aoMudarIdioma(proc () {.nimcall.} =
   refreshAccounts()        # "Account 2" is said in the new language
   refreshUnreadCount())
+settings_general.unreadCountChanged = refreshUnreadCount
 
 proc stopWindowStage*() =
   ## A conexão caiu ou a sessão acabou no meio da sincronização ou das mídias: o título volta ao normal,

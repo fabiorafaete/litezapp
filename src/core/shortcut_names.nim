@@ -79,7 +79,7 @@ proc actionName*(a: ShortcutAction): string =
   of saNewChat, saAnywhereNewChat: t("Nova conversa", "New chat", "Nuevo chat")
   of saSearch, saAnywhereSearch: t("Pesquisar conversas", "Search chats", "Buscar chats")
   of saSettings, saAnywhereSettings: t("Abrir as configurações", "Open settings", "Abrir los ajustes")
-  of saSayUnread: t("Dizer quantas mensagens não foram lidas", "Say how many messages are unread", "Decir cuántos mensajes no se han leído")
+  of saSayUnread: t("Dizer quantas não lidas há", "Say how many are unread", "Decir cuántos no leídos hay")
   of saPlayPause: t("Pausar ou continuar o áudio ou vídeo", "Pause or resume the audio or video", "Pausar o reanudar el audio o video")
   of saAnswerCall: t("Atender a ligação", "Answer the call", "Contestar la llamada")
   of saEndCall: t("Recusar ou encerrar a ligação", "Decline or end the call", "Rechazar o colgar la llamada")

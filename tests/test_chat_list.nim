@@ -48,6 +48,8 @@ suite "Unread messages outside the list":
                 Chat(unread: 4, mutedUntil: 50)]
     check unreadTotal(list, 100) == 7
     check unreadTotal(newSeq[Chat](), 100) == 0
+    check unreadChats(list, 100) == 3          # the same chats, each one once
+    check unreadChats(newSeq[Chat](), 100) == 0
 
 suite "Row text":
   setup: idiomaUi = idPt.ord
