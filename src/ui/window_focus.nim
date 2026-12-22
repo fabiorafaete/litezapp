@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, winutil, background, transcription_choices, i18n, chat_controls, chat_layout, chat_tab_info,
   chat_windows, message_rows
-import message_buttons, main_screens, main_window_state
+import main_screens, main_window_state
 from status_controls import statusJanelaAberta
 
 proc focusDescription(h: HWND): string =

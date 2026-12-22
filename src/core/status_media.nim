@@ -1,6 +1,6 @@
 ## One Status as the player shows it: its kinds, its label and what the screen reader says about it.
 
-import std/[os, strutils]
+import std/strutils
 import app_data, i18n
 
 type

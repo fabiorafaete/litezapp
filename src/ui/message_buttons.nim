@@ -3,7 +3,7 @@
 
 import winim/lean
 import std/strutils
-import accessibility, winutil, message_tools, message_popup, meta_ai_rules
+import winutil, message_tools, message_popup, meta_ai_rules
 import chat_windows, message_rows, open_chat_state
 
 const MESSAGE_BUTTONS_HEIGHT* = 30

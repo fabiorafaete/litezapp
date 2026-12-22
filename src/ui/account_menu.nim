@@ -1,7 +1,7 @@
 ## Accounts menu: goes to another account, adds, names and removes. Each account is another copy of the program.
 
 import winim/lean
-import accessibility, accounts, app_data, app_log, app_updater, background, i18n, shortcut_names, shortcut_rules, question_dialog, winutil, wppapi
+import accessibility, accounts, app_data, app_log, app_updater, background, i18n, shortcut_names, shortcut_rules, question_dialog, wppapi
 from std/strutils import replace
 from call_state import chamadaAtiva
 from group_details import pedirTextoCurto

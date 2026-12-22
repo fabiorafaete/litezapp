@@ -2,7 +2,7 @@
 
 import winim/lean
 import accessibility, wppapi, audio, message_tools, attachments, call_screen_window, i18n, shortcut_rules
-import message_buttons, chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
+import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
   chat_options, chat_tab_info, chat_windows, contact_info, key_press, media_state, mention_picker,
   mention_state, message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording,
   message_typing, voice_playback, voice_recording
