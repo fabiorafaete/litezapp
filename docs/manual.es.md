@@ -71,6 +71,20 @@ Con algún chat seleccionado, `Espacio` solo también marca y desmarca. `Esc` ca
 
 Si creaste un código secreto en el teléfono, LiteZapp lo pide para entrar. Sin código, la línea se abre directo. El código solo se puede crear en el teléfono.
 
+### Proteger y ocultar los chats bloqueados
+
+1. Abre **Ajustes > General** y pulsa `Enter` en **PIN y ocultación**.
+2. Crea un PIN de 6 a 12 números y un código secreto para la búsqueda.
+3. Guarda la clave de recuperación que aparece. Es la única forma de cambiar un PIN olvidado.
+
+El PIN vale para todos los chats bloqueados, solo en este equipo, y sustituye al código del teléfono.
+
+Con la línea **Chats bloqueados** oculta, ve a la pestaña **Chats**, escribe el código secreto en la búsqueda, pulsa `Enter` y escribe el PIN. Si olvidas el código, escribe allí la clave de recuperación.
+
+Los chats bloqueados se cierran cuando sales de ellos, cambias de pestaña, minimizas la ventana o la mandas a la bandeja, y después de 5 minutos sin uso. `Ctrl+Shift+K` los cierra al momento. Una grabación o un adjunto que aún no enviaste queda guardado hasta que abras el chat de nuevo, mientras LiteZapp esté abierto. El mismo botón de los ajustes cambia ese tiempo, cambia el PIN y el código o quita la protección.
+
+Después de 3 PIN incorrectos, hay que esperar 30 segundos. Desconectar este dispositivo desde el menú borra el PIN junto con los chats.
+
 ### Ver los datos de un contacto o grupo
 
 Con el chat abierto, pulsa `Ctrl+I`. La información está en un campo de solo lectura, que lees con las flechas y copias con `Ctrl+C`. `Tab` pasa por los botones, como **Multimedia, enlaces y documentos** y **Mensajes temporales**.

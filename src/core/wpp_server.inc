@@ -65,6 +65,7 @@ proc checkAccount(e: var Estado) =
       logInfo("Another account: the chats of the previous one were cleared.")
       forgetAccount(e)
       clearLocalData()
+      discard deleteVault()
       sendStarred(e)
       enviarEvento(EV_CHATS_CACHE, "")     # the window may be showing the saved list of the other account
     if before != user: metaGravar("account", user)

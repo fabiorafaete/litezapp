@@ -11,6 +11,7 @@
 - **Contar não lidas por mensagens ou por conversas**, em **Configurações > Geral**. Por conversas, 10 mensagens de um grupo contam como uma. Vale para o título da janela, o ícone da bandeja e o atalho global que diz as não lidas.
 - **Atalhos para apagar, limpar e sair**. Na lista de conversas, `Delete` apaga a conversa selecionada e `Shift+Delete` limpa as mensagens dela; com várias selecionadas, valem para todas. Dentro da conversa, `Shift+Delete` limpa a conversa aberta. `Alt+S` sai do grupo ou da comunidade, ou deixa de seguir o canal, na lista ou com a conversa aberta. Onde não há do que sair, a tecla faz o de sempre. Tudo pergunta antes, e as teclas podem ser trocadas em **Configurações > Atalhos**.
 - **`Alt+M` abre Mais opções da tela inicial**, de qualquer ponto fora da conversa: novo grupo, nova comunidade, mensagens favoritas e as demais. Dentro da conversa, continua abrindo as opções dela. Para a barra de menus, solte o `Alt` e depois pressione `M`.
+- **PIN para as conversas trancadas**, em **Configurações > Geral > PIN e ocultação**. O PIN vale neste computador e vem com uma chave de recuperação, para o caso de você esquecer. Dá para ocultar a linha **Conversas trancadas** e abrir digitando um código secreto na pesquisa de conversas. Elas se fecham ao minimizar, ao ir para a bandeja, ao trocar de guia, depois de um tempo sem uso ou na hora, com `Ctrl+Shift+K`.
 
 ### Alterado
 

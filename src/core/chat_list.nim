@@ -54,6 +54,7 @@ type
     tab*, filter*: int
     query*: string              ## already normalized; empty = no search
     lockedMode*: bool           ## only the locked chats
+    hideLockedRow*: bool        ## the way into the locked chats is a secret code, not a row
     contentHits*: seq[string]   ## chats found by the content of their messages
 
   VisibleRows* = object
@@ -174,13 +175,21 @@ proc contactsWithoutChat(chats: openArray[Chat], saved: openArray[ItemContatoUi]
     if c.jid.len == 0 or c.jid.split('@')[0] in withChat: continue
     if query in normalizarTextoBusca(c.nomeCompleto) or (digits.len >= 3 and digits in c.digitos): result.add c
 
+proc hasLockedNumber*(chats: openArray[Chat], number: string): bool =
+  ## Whether a locked chat is of this number, with or without the ninth digit of Brazil.
+  if number.len < 8: return false
+  let key = chaveCanonicaContato(number & "@c.us")
+  for c in chats:
+    if c.locked and not c.isGroup and
+       (chaveCanonicaContato(c.id) == key or (c.phone.len >= 8 and chaveCanonicaContato(c.phone & "@c.us") == key)): return true
+
 proc visibleRows*(chats: openArray[Chat], saved: openArray[ItemContatoUi], view: ChatListView): VisibleRows =
   ## Rows of the Chats and Archived tabs, in list order. The other tabs build their own rows.
   if view.tab notin [TAB_CHATS, TAB_ARCHIVED]: return
   let allChats = view.tab == TAB_CHATS and view.filter == FILTER_ALL
   # Way into (or out of) the locked chats, always first, as in WhatsApp.
   if view.lockedMode: result.rows.add ROW_LOCKED_EXIT
-  elif allChats and view.query.len == 0 and lockedCount(chats) > 0: result.rows.add ROW_LOCKED_ENTRY
+  elif allChats and view.query.len == 0 and not view.hideLockedRow and lockedCount(chats) > 0: result.rows.add ROW_LOCKED_ENTRY
   for i, c in chats:
     if belongsToView(c, view) and matchesSearch(c, view): result.rows.add i
   if allChats and view.query.len > 0 and not view.lockedMode:

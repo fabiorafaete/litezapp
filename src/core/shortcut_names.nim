@@ -103,6 +103,7 @@ proc actionName*(a: ShortcutAction): string =
                 "Salir del grupo o de la comunidad, o dejar de seguir el canal")
   of saDeleteCall: t("Remover a ligação do registro (guia Ligações)", "Remove the call from the history (Calls tab)", "Quitar la llamada del registro (pestaña Llamadas)")
   of saClearCalls: t("Limpar todo o registro de ligações (com a guia Ligações aberta)", "Clear the whole call history (with the Calls tab open)", "Vaciar todo el registro de llamadas (con la pestaña Llamadas abierta)")
+  of saCloseLocked: t("Fechar as conversas trancadas", "Close the locked chats", "Cerrar los chats bloqueados")
   of saFocusField: t("Ir para o campo de mensagem", "Go to the message field", "Ir al campo de mensaje")
   of saRecordVoice: t("Gravar e enviar mensagem de voz", "Record and send a voice message", "Grabar y enviar un mensaje de voz")
   of saEmojis: t("Abrir o seletor de emojis", "Open the emoji picker", "Abrir el selector de emojis")

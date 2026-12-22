@@ -4,7 +4,7 @@ import winim/lean
 import std/strutils
 import accessibility, background, winutil, audio, transcription, i18n, status_player, status_reply, chat_search,
   voice_playback
-import main_window_state, notice_screen
+import locked_chats_session, main_window_state, notice_screen
 
 proc handleTimer*(wParam: WPARAM) =
   if wParam == TIMER_AUDIO_ID:
@@ -29,6 +29,7 @@ proc handleTimer*(wParam: WPARAM) =
       falar(t("Aguarde.", "Please wait.", "Espera."), false)
   elif wParam == TIMER_DEVICES_ID:
     verificarDispositivosDesconectados()
+    checkLockedChats()
   elif wParam == TIMER_TRANSCRIPTION_IDLE_ID:
     verificarOciosidadeTranscricao()
   else:

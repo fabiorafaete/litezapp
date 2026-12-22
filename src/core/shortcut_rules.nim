@@ -58,7 +58,7 @@ type
     saHelp, saSettings, saNewChat, saRefresh, saSearch,
     # Lists and tabs.
     saGoToList, saGoToMessages, saTab1, saTab2, saTab3, saTab4, saTab5, saMarkChat, saMarkAll, saDeleteChat, saClearChat,
-    saLeave, saDeleteCall, saClearCalls,
+    saLeave, saDeleteCall, saClearCalls, saCloseLocked,
     # Open chat.
     saFocusField, saRecordVoice, saEmojis, saComputerAudio, saMoreOptions, saChatDetails, saVoiceCall, saVideoCall,
     # Selected message.
@@ -107,7 +107,7 @@ const
     "answer_call", "end_call", "call_microphone", "call_camera",
     "help", "settings", "new_chat", "refresh", "search",
     "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all", "delete_chat", "clear_chat",
-    "leave", "delete_call", "clear_calls",
+    "leave", "delete_call", "clear_calls", "close_locked_chats",
     "message_field", "record_voice", "emojis", "computer_audio", "more_options", "chat_details", "voice_call", "video_call",
     "reply", "go_to_replied", "message_info", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
     "reaction_menu", "reaction_1", "reaction_2", "reaction_3", "reaction_4", "reaction_5", "reaction_6",
@@ -132,7 +132,7 @@ func groupOf*(a: ShortcutAction): ShortcutGroup =
   case a
   of saShowWindow .. saAnywhereCamera: sgAnywhere
   of saHelp .. saSearch: sgProgram
-  of saGoToList .. saClearCalls: sgLists
+  of saGoToList .. saCloseLocked: sgLists
   of saFocusField .. saVideoCall: sgChat
   of saReply .. saNewest: sgMessage
   of saFaster .. saVolumeDown: sgPlayback
@@ -185,6 +185,7 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saClearChat: @[shift(KEY_DELETE)]
   of saLeave: @[alt(ord('S'))]
   of saClearCalls: @[ctrlShift(KEY_DELETE)]
+  of saCloseLocked: @[ctrlShift(ord('K'))]
   of saFocusField: @[plain(ord('E'))]
   of saRecordVoice: @[ctrl(ord('R'))]
   of saEmojis: @[ctrlShift(ord('E'))]

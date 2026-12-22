@@ -144,7 +144,7 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
   if tab != TAB_CHATS or filter != FILTER_ALL or lockedCount(chats) == 0: lockedMode = false
   forgetMarksOfOtherList(tab, filter)
   let view = ChatListView(tab: tab, filter: filter, query: normalizarBusca(getWinText(hwndEditSearch).strip()),
-                          lockedMode: lockedMode, contentHits: searchIds)
+                          lockedMode: lockedMode, hideLockedRow: lockedRowHidden(), contentHits: searchIds)
   let visible = visibleRows(chats, searchableContacts(), view)
   visibleChats = visible.rows
   searchContacts = visible.contacts
@@ -294,16 +294,14 @@ proc enterLockedChats*() =
   falar(t("Conversas trancadas, ", "Locked chats, ", "Chats bloqueados, ") & $n &
         (if n == 1: t(" conversa. Esc volta.", " chat. Escape goes back.", " chat. Esc vuelve.")
          else: t(" conversas. Esc volta.", " chats. Escape goes back.", " chats. Esc vuelve.")) &
-        (if not hasSecretCode():
-           t(" Sem código secreto: para proteger, crie um no celular, em Conversas trancadas, Configurações, " &
-             "com o LiteZapp aberto.",
-             " No secret code: to protect them, create one on your phone, in Locked chats, Settings, " &
-             "with LiteZapp open.",
-             " Sin código secreto: para protegerlos, crea uno en el teléfono, en Chats bloqueados, Ajustes, " &
-             "con LiteZapp abierto.")
+        (if not hasProtection():
+           t(" Sem proteção: crie um PIN em Configurações, Geral.",
+             " No protection: create a PIN in Settings, General.",
+             " Sin protección: crea un PIN en Ajustes, General.")
          else: ""), false)
 
 proc leaveLockedChats*() =
+  closeVault()                 # asks for the PIN again next time
   lockedMode = false
   applyChatFilter(irParaTopo = true)
   falar(t("Conversas.", "Chats.", "Chats."), false)

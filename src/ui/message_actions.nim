@@ -4,7 +4,7 @@ import winim/lean
 import std/[strutils, tables, sequtils]
 import accessibility, winutil, wppapi, message_status, message_tools, message_popup, mentions, poll_dialog, chat_list, list_marks, i18n
 import chat_access, chat_header, chat_layout, chat_list_open, chat_list_state, chat_windows,
-  community_groups_list, group_state, mention_picker, mention_state, message_history, message_rows,
+  community_groups_list, group_state, locked_chats, mention_picker, mention_state, message_history, message_rows,
   open_chat_state
 from app_data import alternarReacaoMsg
 from media_storage import runsWhenOpened
@@ -129,7 +129,8 @@ proc deleteTargets*() =
 
 proc forwardTargets*() =
   let ms = targetMessages()
-  if ms.len > 0 and encaminharMsgs(hwndChatParent, hChatFont, openChatId, ms, chats.mapIt(it.id), chats.mapIt(it.name)):
+  let options = chats.filterIt(not it.locked or mayShowLocked())
+  if ms.len > 0 and encaminharMsgs(hwndChatParent, hChatFont, openChatId, ms, options.mapIt(it.id), options.mapIt(it.name)):
     limparSel()
     redrawMarks()
   discard SetFocus(hwndMessageList)

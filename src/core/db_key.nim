@@ -95,7 +95,7 @@ proc pbkdf2*(hash: string, senha, sal: string, iteracoes, tamanho: int): string 
   finally:
     discard bcryptFecharAlgoritmo(alg, 0)
 
-proc iguaisTempoConstante(a, b: string): bool =
+proc iguaisTempoConstante*(a, b: string): bool =
   if a.len != b.len: return false
   var d = 0
   for i in 0 ..< a.len: d = d or (ord(a[i]) xor ord(b[i]))
@@ -111,6 +111,7 @@ proc conferirSenhaUsuario*(transformador: int, sal: string, iteracoes: int, guar
   of 2: iguaisTempoConstante(guardado, pbkdf2("SHA384", digitado, sal, iteracoes, guardado.len))
   else: false
 
+proc randomBytes*(n: int): string = bytesAleatorios(n)
 proc protegerDados*(dado: string): string = proteger(dado)
 proc desprotegerDados*(dado: string): string = desproteger(dado)
 

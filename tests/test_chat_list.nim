@@ -76,6 +76,11 @@ suite "What each tab shows":
   test "Chats: the locked row first, no archived nor locked chats":
     check rowsOf(TAB_CHATS).rows == @[ROW_LOCKED_ENTRY, 0, 1, 4]
 
+  test "the locked row can be hidden, and inside them nothing changes":
+    check visibleRows(chats, saved, ChatListView(tab: TAB_CHATS, hideLockedRow: true)).rows == @[0, 1, 4]
+    check visibleRows(chats, saved, ChatListView(tab: TAB_CHATS, hideLockedRow: true, lockedMode: true)).rows ==
+      @[ROW_LOCKED_EXIT, 3]
+
   test "filters, archived and communities":
     check rowsOf(TAB_CHATS, FILTER_UNREAD).rows == @[0]
     check rowsOf(TAB_CHATS, FILTER_GROUPS).rows == @[1, 4]
@@ -92,6 +97,12 @@ suite "What each tab shows":
   test "search by number and by message content":
     check rowsOf(TAB_CHATS, query = "90000000").contacts.len == 1
     check rowsOf(TAB_CHATS, query = "zzz", hits = @["g1@g.us"]).rows == @[1]
+
+  test "a locked chat is known by its number, with or without the ninth digit":
+    let list = [Chat(id: "551188887777@c.us", locked: true), Chat(id: "9@lid", phone: "5521977776666", locked: true),
+                Chat(id: "5531955554444@c.us")]
+    for number in ["5511988887777", "551188887777", "552177776666", "5521977776666"]: check list.hasLockedNumber(number)
+    for number in ["", "5531955554444", "5511988887778"]: check not list.hasLockedNumber(number)
 
   test "inside the locked chats":
     check rowsOf(TAB_CHATS, locked = true).rows == @[ROW_LOCKED_EXIT, 3]

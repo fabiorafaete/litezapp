@@ -5,14 +5,18 @@ import std/[strutils, tables]
 import wppapi, audio, message_tools, mentions, contact_rules, group_rules, group_actions, meta_ai_rules, chat_list,
   saved_contacts, i18n
 import chat_access, chat_header, chat_layout, chat_list_state, chat_windows, community_groups_list,
-  group_state, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,
+  group_state, kept_outgoing, locked_chats, media_state, mention_picker, mention_state, message_history, message_rows, open_chat_state,
   message_typing, saved_drafts, voice_playback, voice_recording
 
 proc loadLocalHistory*()
 
-proc openChat*(id, nome: string) =
+proc openChat*(id, nome: string): bool {.discardable.} =
+  ## false = it is a locked chat and the person did not type the PIN: the screen stays as it was.
   ## Abre uma conversa (da lista ou a partir de uma mensagem de grupo). Conversa particular com quem não está
   ## salvo: o título é o número e o perfil ("~Nome") fica como dado secundário do cabeçalho.
+  if isChatLocked(id) and not mayOpenLockedChat(hwndChatParent): return false
+  result = true
+  if not lockedMode and not isChatLocked(id): setClosed()    # left the locked chat: the next one asks for the PIN again
   if id != newChatReturnFocus.chat: newChatReturnFocus = ("", "", "", "", HWND(0))   # foi para outra conversa
   leaveSendMode(false)
   closeMentionPicker(false)
@@ -108,6 +112,7 @@ proc openChat*(id, nome: string) =
     pedirInfoContato(openChatId)   # recado e grupos em comum, em segundo plano (depois da presença)
   enviarComando(CMD_LISTAR_FIXADAS, openChatId & SEP_CAMPO & (if isGroupId(openChatId): "1" else: "0"))
 
+  restoreUnsent()
   # Campo primeiro, para digitar na hora. Shift+Tab cai no histórico, na linha das não lidas.
   if isReadOnlyChat():
     loadLocalHistory()    # before the focus: filled later, the screen reader read an old message before the newest one
@@ -119,6 +124,7 @@ proc openChat*(id, nome: string) =
 
 proc loadLocalHistory*() =
   ## Chamado depois que a abertura já devolveu o foco. Se o thread já mandou as mensagens, não substitui.
+  sayRestored()
   if openChatId.len == 0 or lastMessagesPayload.len > 0: return
   let id = openChatId
   let local = payloadMsgsLocal(id, max(MESSAGES_PER_PAGE, min(unreadToPlace + 10, 300)))

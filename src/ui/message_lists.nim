@@ -47,7 +47,7 @@ proc rows(messages: seq[ListedMessage]): seq[string] =
 
 proc goTo(target: ListedMessage) =
   if target.chatId != openChatId:
-    openChat(target.chatId, chatTitle(target.chatId))
+    if not openChat(target.chatId, chatTitle(target.chatId)): return
     loadLocalHistory()
   goToMessage(target.msgId)
 

@@ -2,7 +2,7 @@
 
 import winim/lean
 import chat_windows, key_press, keys_chat_actions, keys_common, keys_conversation, keys_messages, keys_navigation,
-  link_video_player, media_playback, open_chat_state, shortcut_rules
+  link_video_player, locked_chats_session, media_playback, open_chat_state, shortcut_rules
 
 const MAIN_WINDOW_COMMANDS = {saHelp .. saCamera}
 
@@ -37,6 +37,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
     repeated: (msg.lParam and (1 shl 30)) != 0)
 
   # 2. Shortcuts that may use Alt (WM_SYSKEYDOWN).
+  tryKey handleCloseLocked(key)
   tryKey handleTabSwitch(key)
   tryKey handleListShortcuts(key)
   tryKey handleHeaderShortcuts(key)

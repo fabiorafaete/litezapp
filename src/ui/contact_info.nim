@@ -80,7 +80,7 @@ proc showContactDetails(pai: HWND, info: ConversaInfo, idx: int, propria: bool):
           (true, ""))
         if escolhido >= 0:
           let g = extra.grupos[escolhido]
-          depois = proc () = openChat(g.id, g.nome)
+          depois = proc () = discard openChat(g.id, g.nome)
           return (true, "")
         return (false, t)
       of idcMidia:
@@ -165,7 +165,7 @@ proc chatWithMessageContact*(m: MsgUi): bool =
   let jid = c.digitos & "@c.us"
   let salvo = findName(savedNames, jid)
   let conversa = memberChat(ParticipanteGrupoUI(jid: jid, nomeSalvo: (if salvo.len > 0: salvo else: c.nome)))
-  openChat(conversa.id, conversa.nome)
+  if not openChat(conversa.id, conversa.nome): return true
   falar(t("Conversa com ", "Chat with ", "Chat con ") & conversa.nome & ".")
   true
 
@@ -191,7 +191,7 @@ proc memberAction*(dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): tuple[c
   case acao
   of ambConversar:
     let c = memberChat(p)
-    (true, proc () = openChat(c.id, c.nome))
+    (true, proc () = discard openChat(c.id, c.nome))
   of ambLigar, ambVideo:
     let c = memberChat(p)
     (true, proc () = solicitarLigacao(c.id, c.nome, acao == ambVideo))

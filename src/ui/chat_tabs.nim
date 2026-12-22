@@ -5,7 +5,7 @@ import std/strutils
 import accessibility, winutil, wppapi, call_screen_window, new_status, status_data, status_sync, chat_list,
   calls_tab, saved_contacts, create_call_link, i18n
 import channels_tab, chat_access, chat_controls, chat_layout, chat_list_state, chat_list_view, chat_opening,
-  chat_tab_info, chat_windows
+  chat_tab_info, chat_windows, locked_chats
 
 var listAnnouncementQueued = false
 
@@ -75,6 +75,7 @@ proc applyTabSelection(anunciarSempre: bool) =
   if lastLayoutW > 0: layoutChatScreen(lastLayoutW, lastLayoutH)
   clearSearchOnTabChange(currentListKey())
   lastListKey = currentListKey()
+  if tabIndex() != TAB_CHATS: closeVault(focusList = false)
   if tabIndex() == TAB_STATUS:
     lastFilterTab = TAB_STATUS
     ultimoErroStatusLista = ""
@@ -104,6 +105,7 @@ proc applyFilterSelection*(anunciarSempre: bool) =
   if not onChatsTab(): return
   clearSearchOnTabChange(currentListKey())
   lastListKey = currentListKey()
+  if filterIndex() != FILTER_ALL: closeVault(focusList = false)
   applyChatFilter()
   requestListAnnouncement(anunciarSempre)
 
@@ -154,7 +156,7 @@ proc openChatOfCall*(id, nome: string) {.nimcall.} =
       titulo = c.name
       break
   discard SetForegroundWindow(hwndChatParent)
-  openChat(alvo, titulo)
+  if not openChat(alvo, titulo): return
   falar(t("Conversa com ", "Chat with ", "Chat con ") & titulo & ".")
 
 proc redrawCallsTab() {.nimcall.} =

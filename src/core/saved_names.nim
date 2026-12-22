@@ -16,6 +16,8 @@ const
   RECENT_EMOJIS_FILE* = "recent_emojis.txt"
   TRANSCRIPTION_KEYS_FILE* = "transcription_keys.dat"
   VIDEO_PLAYER_FOLDER* = "video_player"
+  CHAT_VAULT_FILE* = "chat_vault.dat"
+  CHAT_VAULT_DELETED_FILE* = "chat_vault.deleted"   ## the file above could not be deleted yet, and no longer counts
 
   FILES: array[7, Renamed] = [
     ("sessao", SESSION_FOLDER), ("sons.cfg", SOUNDS_FILE), ("config_conversas.cfg", CHAT_SETTINGS_FILE),

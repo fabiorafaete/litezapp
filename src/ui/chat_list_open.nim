@@ -5,7 +5,7 @@ import std/strutils
 import accessibility, wppapi, message_tools, contact_rules, new_chat, status_data, status_window, chat_list,
   calls_tab, saved_contacts, i18n
 import channel_posts, chat_access, chat_list_state, chat_list_view, chat_opening, chat_tab_info, chat_windows,
-  open_chat_state
+  locked_chats, open_chat_state
 
 proc openSelectedChat*() =
   let linha = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
@@ -35,7 +35,7 @@ proc openSelectedChat*() =
     if k < searchContacts.len:
       let c = searchContacts[k]
       let nomeC = contactName(c)
-      openChat(c.jid, nomeC)
+      if not openChat(c.jid, nomeC): return
       falar(t("Conversa com ", "Chat with ", "Chat con ") & nomeC & ".")
     return
   openChat(chats[idx].id, chats[idx].name)
@@ -54,7 +54,7 @@ proc openAuthorChat*(m: MsgUi): bool =
       id = c.id
       nome = c.name
       break
-  openChat(id, nome)
+  if not openChat(id, nome): return true
   falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & ".")
   true
 
@@ -71,8 +71,8 @@ proc openNewChat*() =
   abrirNovaConversaDialogo(
     hwndChatParent, hChatFont, addressBook,
     proc (jid, nome: string) =
-      abriu = true
-      openChat(jid, nome)
+      abriu = openChat(jid, nome)
+      if not abriu: return
       if openChatId.len > 0 and openChatId != chatAntes:
         newChatReturnFocus = (openChatId, chatAntes, nomeAntes, selAntes, focoAntes)
       falar(t("Conversa com ", "Chat with ", "Chat con ") & nome & "."),
@@ -98,7 +98,7 @@ proc returnFromNewChat*(fechada: string): bool =
   let r = newChatReturnFocus
   if r.chat.len == 0 or r.chat != fechada: return false
   newChatReturnFocus = ("", "", "", "", HWND(0))
-  if r.chatAntes.len > 0:
+  if r.chatAntes.len > 0 and (not isChatLocked(r.chatAntes) or mayShowLocked()):
     openChat(r.chatAntes, r.nomeAntes)
     return true
   let linha = chatRowIds.find(r.selAntes)

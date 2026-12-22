@@ -205,13 +205,13 @@ proc cmdTrancarConversa(e: var Estado, payload: string) =
   let noWhatsapp = accepted[0]
   let aviso =
     if trancar and noWhatsapp:
-      t("Conversa trancada. Ela fica em Conversas trancadas, no topo da lista.",
-        "Chat locked. It is now in Locked chats, at the top of the list.",
-        "Chat bloqueado. Ahora está en Chats bloqueados, arriba de la lista.")
+      t("Conversa trancada. Ela fica em Conversas trancadas.",
+        "Chat locked. It is now in Locked chats.",
+        "Chat bloqueado. Ahora está en Chats bloqueados.")
     elif trancar:
-      t("Conversa trancada só neste computador. Ela fica em Conversas trancadas, no topo da lista.",
-        "Chat locked on this computer only. It is now in Locked chats, at the top of the list.",
-        "Chat bloqueado solo en este equipo. Ahora está en Chats bloqueados, arriba de la lista.")
+      t("Conversa trancada só neste computador. Ela fica em Conversas trancadas.",
+        "Chat locked on this computer only. It is now in Locked chats.",
+        "Chat bloqueado solo en este equipo. Ahora está en Chats bloqueados.")
     elif noWhatsapp:
       t("Conversa destrancada. Ela volta para a lista de conversas.",
         "Chat unlocked. It goes back to the chat list.",

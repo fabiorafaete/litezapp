@@ -1,7 +1,7 @@
 ## Settings, General page: language, theme, opening and closing, and notices.
 
 import winim/lean
-import accessibility, autostart, config, emojis, i18n, question_dialog, semver, settings_controls, theme, winutil
+import accessibility, autostart, config, emojis, i18n, locked_chats, question_dialog, semver, settings_controls, theme, winutil
 
 const
   ID_CB_IDIOMA        = 200
@@ -14,6 +14,7 @@ const
   ID_BTN_RESTAURAR    = 207
   ID_CB_UPDATE_CHANNEL  = 211
   ID_CB_UNREAD_COUNT = 212
+  ID_BTN_LOCKED = 213
   IDIOMAS_TEXTO = ["Português", "English", "Español"]   # i18n-ok: idiomas pelo nome nativo
 
 var
@@ -22,6 +23,7 @@ var
   hwndLblIdioma, hwndLblTema: HWND
   channelLabel, channelCombo: HWND
   unreadLabel, unreadCombo: HWND
+  lockedButton: HWND
   afterDefaults*: proc () {.nimcall.} = nil   ## "Restore defaults" also changed the other pages: the window fills them again
   unreadCountChanged*: proc () {.nimcall.} = nil   ## the window title and the tray are written again
 
@@ -59,6 +61,7 @@ proc applyTexts*() =
   if hwndChkNotificacao != 0: setWinText(hwndChkNotificacao, t("Mostrar notificação ao receber mensagem", "Show a notification when a message arrives", "Mostrar una notificación al recibir un mensaje"))
   if unreadLabel != 0: setWinText(unreadLabel, t("Contar não lidas por", "Count unread by", "Contar no leídos por"))
   if unreadCombo != 0: fillCombo(unreadCombo, unreadCountNames(), config.unreadCount().ord)
+  if lockedButton != 0: setWinText(lockedButton, t("PIN e ocultação", "PIN and hiding", "PIN y ocultación"))
   if hwndBtnRestaurar != 0: setWinText(hwndBtnRestaurar, t("Restaurar padrões", "Restore defaults", "Restaurar valores"))
   definirDica(hwndChkMinimizar, t("O programa continua aberto e avisando as mensagens novas.",
     "The program stays open and keeps telling you about new messages.",
@@ -69,6 +72,9 @@ proc applyTexts*() =
   definirDica(unreadCombo, t("Vale para o título da janela, o ícone da bandeja e o atalho que diz as não lidas. Silenciadas não contam.",
     "Applies to the window title, the tray icon and the shortcut that says what is unread. Muted chats do not count.",
     "Vale para el título de la ventana, el icono de la bandeja y el atajo que dice lo no leído. Los silenciados no cuentan."))
+  definirDica(lockedButton, t("Pede um PIN para abrir as conversas trancadas e pode ocultar a linha delas. Vale na hora, mesmo com Cancelar.",
+    "Asks for a PIN to open the locked chats and can hide their row. It applies at once, even with Cancel.",
+    "Pide un PIN para abrir los chats bloqueados y puede ocultar su fila. Vale al momento, incluso con Cancelar."))
   definirDica(hwndBtnRestaurar, t("Inclui dispositivos de som e mídia. Sons, atalhos e transcrições ficam como estão.",
     "Includes sound devices and media. Sounds, shortcuts and transcripts stay as they are.",
     "Incluye dispositivos de sonido y multimedia. Los sonidos, los atajos y las transcripciones quedan como están."))
@@ -127,6 +133,10 @@ proc handleCommand*(id, code: int) =
       if i in 0 .. ord(high(UnreadCount)):
         config.setUnreadCount(UnreadCount(i))
         if unreadCountChanged != nil: unreadCountChanged()
+  of ID_BTN_LOCKED:
+    if code == BN_CLICKED:
+      manageProtection(settingsWindow)
+      discard SetFocus(lockedButton)
   of ID_BTN_RESTAURAR:
     if code == BN_CLICKED:
       if askQuestion(settingsWindow,
@@ -167,12 +177,14 @@ proc createPage*(hInst: HINSTANCE, pai: HWND): seq[HWND] =
   hwndChkNotificacao = newCheckbox(hInst, pai, ID_CHK_NOTIFICACAO, 16, y0 + 286, 440)
   unreadLabel = newLabel(hInst, pai, 16, y0 + 318, 140, 20)
   unreadCombo = newCombo(hInst, pai, ID_CB_UNREAD_COUNT, 160, y0 + 316, 220, unreadCountNames())
-  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 362, 170, WS_GROUP)
-  for h in [hwndLblIdioma, hwndChkAutostart, hwndChkAutoUpdate]: startGroup(h)
+  let lockedGroup = newGroup(hInst, pai, gcLocked, 8, y0 + 356, GROUP_WIDTH, 60)
+  lockedButton = newButton(hInst, pai, ID_BTN_LOCKED, 16, y0 + 376, 220)
+  hwndBtnRestaurar = newButton(hInst, pai, ID_BTN_RESTAURAR, 16, y0 + 430, 170, WS_GROUP)
+  for h in [hwndLblIdioma, hwndChkAutostart, hwndChkAutoUpdate, lockedButton]: startGroup(h)
   result = @[quadroAparencia, hwndLblIdioma, hwndCbIdioma, hwndLblTema, hwndCbTema,
              quadroInicio, hwndChkAutostart, hwndChkMinimizar, hwndChkConfirmar,
              quadroAvisos, hwndChkAutoUpdate, channelLabel, channelCombo, hwndChkNotificacao, unreadLabel, unreadCombo,
-             hwndBtnRestaurar]
+             lockedGroup, lockedButton, hwndBtnRestaurar]
 
 proc takeSnapshot*(): GeneralSnapshot =
   GeneralSnapshot(idioma: config.idioma(), autostart: autostart.autostartAtivo(),

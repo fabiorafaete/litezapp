@@ -3,7 +3,7 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, chat_list, i18n
-import composer_preview, chat_header, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing
+import composer_preview, chat_controls, chat_header, locked_chats, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing
 
 proc onSearchTyped*() =
   if clearingSearch: return
@@ -16,6 +16,16 @@ proc onSearchTyped*() =
 proc startContentSearch*(anunciar: bool) =
   let q = getWinText(hwndEditSearch).strip()
   discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
+  if anunciar and onChatsTab() and isLockedChatsCode(q):     # Enter with the secret code: it never stays in the field
+    clearingSearch = true
+    setWinText(hwndEditSearch, "")
+    clearingSearch = false
+    searchIds.setLen(0)
+    checkFilter(FILTER_ALL)
+    lastListKey = TAB_CHATS * 10 + FILTER_ALL
+    applyChatFilter(irParaTopo = true)
+    enterLockedChats()
+    return
   if statusTabActive():
     applyChatFilter()
     if anunciar: falar(statusCountText())

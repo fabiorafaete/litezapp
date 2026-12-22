@@ -4,6 +4,7 @@ import winim/lean
 import account_menu, accessibility, qr_view, wppapi, status_playback, web_video, audio, main_menu, background, sounds,
   transcription_model, app_updater, config, i18n, voice_playback
 import main_window_state, message_typing, saved_drafts, voice_transcripts, window_return
+import kept_outgoing
 from pc_sound import pararSomPc
 
 var closingForUpdate = false   ## updating, or closed by another account: the person already agreed, no second question
@@ -30,6 +31,7 @@ proc handleTrayClick*(hwnd: HWND, lParam: LPARAM) =
   of abNenhuma: discard
 
 proc handleDestroy*(hwnd: HWND) =
+  forgetUnsent()
   if closingAll: closeOtherAccounts()
   discard KillTimer(hwndMain, TIMER_AUDIO_ID)
   discard KillTimer(hwndMain, TIMER_DEVICES_ID)

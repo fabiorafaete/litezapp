@@ -71,6 +71,20 @@ Com alguma conversa selecionada, `Espaço` sozinho também marca e desmarca. `Es
 
 Se você criou um código secreto no celular, o LiteZapp pede esse código para entrar. Sem código, a linha abre direto. O código só pode ser criado no celular.
 
+### Proteger e ocultar as conversas trancadas
+
+1. Abra **Configurações > Geral** e pressione `Enter` em **PIN e ocultação**.
+2. Crie um PIN de 6 a 12 números e um código secreto para a pesquisa.
+3. Guarde a chave de recuperação que aparece. Ela é a única forma de trocar um PIN esquecido.
+
+O PIN vale para todas as conversas trancadas, só neste computador, e fica no lugar do código do celular.
+
+Com a linha **Conversas trancadas** oculta, vá para a guia **Conversas**, digite o código secreto na pesquisa, pressione `Enter` e informe o PIN. Se esquecer o código, digite ali a chave de recuperação.
+
+As conversas trancadas se fecham quando você sai delas, troca de guia, minimiza a janela ou a manda para a bandeja, e depois de 5 minutos sem uso. `Ctrl+Shift+K` fecha na hora. Uma gravação ou um anexo que você ainda não enviou fica guardado até você abrir a conversa de novo, enquanto o LiteZapp estiver aberto. O mesmo botão das configurações muda esse tempo, troca o PIN e o código ou remove a proteção.
+
+Depois de 3 PINs errados, é preciso esperar 30 segundos. Desconectar este dispositivo pelo menu apaga o PIN junto com as conversas.
+
 ### Ver os dados de um contato ou grupo
 
 Com a conversa aberta, pressione `Ctrl+I`. As informações ficam num campo só de leitura, que você lê com as setas e copia com `Ctrl+C`. `Tab` passa pelos botões, como **Mídia, links e documentos** e **Mensagens temporárias**.

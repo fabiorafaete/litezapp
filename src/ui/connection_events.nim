@@ -3,7 +3,7 @@
 import winim/lean
 import accessibility, accounts, winutil, qr_view, background, i18n, status_player, status_sync,
   chat_list_state, chat_list_view, chat_reset, community_groups_list
-import incoming_links, login_screen, main_screens, main_window_state, sync_progress, voice_transcripts, window_return
+import incoming_links, locked_chats, locked_chats_session, login_screen, main_screens, main_window_state, sync_progress, voice_transcripts, window_return
 
 proc handleError*(s: string) =
   setWinText(hwndLblStatus, t("Erro: ", "Error: ", "Error: ") & s)
@@ -31,6 +31,7 @@ proc handleConnected*(s: string) =
   resumePendingTranscripts()
   if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)
   if currentScreen != tChat:
+    forgetVault()              # it may be another account, and the core deleted what was of the earlier one
     firstChatsLoad = true
     awaitingChats = true
     bootLastSpeech = 0
@@ -49,6 +50,7 @@ proc handleConnected*(s: string) =
 
 proc handleChats*(s: string) =
   fillChats(s)
+  hideChatJustLocked()
   refreshCommunityRows()
   refreshUnreadCount()
   if pendingLink.len > 0: discard PostMessageW(hwndMain, WM_ABRIR_LINK, 0, 0)

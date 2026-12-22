@@ -129,8 +129,7 @@ proc openCommunityScreen(idx: int, returnTo: HWND) =
       (true, novo, members()))
   if later != nil: later()
   elif abrir.id.len > 0 and abrir.id != openChatId:
-    openChat(abrir.id, abrir.nome)
-    falar(abrir.nome & ".")
+    if openChat(abrir.id, abrir.nome): falar(abrir.nome & ".")
   elif abrir.id.len > 0: discard SetFocus(hwndMessageList)   # its announcements, already open
   else: discard SetFocus(focusToReturnTo(returnTo, hwndBtnInfo))
 
@@ -161,8 +160,7 @@ proc openCommunityGroup*() =
   if communityJoined[i]:
     let id = communityGroupIds[i]         # copies: opening the chat empties these lists
     let name = communityGroupNames[i]
-    openChat(id, name)
-    falar(t("Grupo ", "Group ", "Grupo ") & name & ".")
+    if openChat(id, name): falar(t("Grupo ", "Group ", "Grupo ") & name & ".")
   elif i < communityRequested.len and communityRequested[i]:
     falar(t("Pedido enviado. Aguardando um admin aprovar.", "Request sent. Waiting for an admin to approve.", "Solicitud enviada. Esperando a que un admin apruebe."))
   else:

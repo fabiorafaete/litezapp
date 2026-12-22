@@ -71,6 +71,20 @@ With any chat selected, `Space` alone also selects and unselects. `Esc` cancels 
 
 If you created a secret code on your phone, LiteZapp asks for it before going in. Without a code, the line opens right away. The code can only be created on the phone.
 
+### Protect and hide the locked chats
+
+1. Open **Settings > General** and press `Enter` on **PIN and hiding**.
+2. Create a PIN of 6 to 12 digits and a secret code for the search.
+3. Keep the recovery key that appears. It is the only way to change a forgotten PIN.
+
+The PIN is for every locked chat, only on this computer, and takes the place of the code of the phone.
+
+With the **Locked chats** line hidden, go to the **Chats** tab, type the secret code in the search, press `Enter` and type the PIN. If you forget the code, type the recovery key there.
+
+The locked chats close when you leave them, switch tabs, minimize the window or send it to the tray, and after 5 minutes without use. `Ctrl+Shift+K` closes them at once. A recording or an attachment that you did not send yet is kept until you open the chat again, while LiteZapp is open. The same button in the settings changes that time, changes the PIN and the code or removes the protection.
+
+After 3 wrong PINs, you have to wait 30 seconds. Disconnecting this device from the menu deletes the PIN together with the chats.
+
 ### See the details of a contact or group
 
 With the chat open, press `Ctrl+I`. The information is in a read-only field, which you read with the arrows and copy with `Ctrl+C`. `Tab` goes through the buttons, such as **Media, links and documents** and **Disappearing messages**.

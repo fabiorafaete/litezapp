@@ -4,7 +4,7 @@ import winim/lean
 import std/[strutils, tables]
 import accessibility, wppapi, chat_menu_actions, mentions, contact_rules, new_chat, group_rules, new_group, chat_list,
   saved_contacts, i18n
-import chat_access, chat_list_state, chat_list_view, chat_windows, group_state, open_chat_state
+import chat_access, chat_list_state, chat_list_view, chat_windows, group_state, locked_chats, open_chat_state
 
 type OpenChat = tuple[ok: bool, info: ConversaInfo, idx: int, propria: bool]
 
@@ -87,7 +87,7 @@ proc addMembersToGroup*(info: ConversaInfo) =
   ## Escolhe contatos (pesquisa e marcação, o mesmo seletor do Novo grupo) e pede ao servidor para adicioná-los.
   var itens: seq[ItemMarcavel]
   for c in chats:
-    if c.id.endsWith("@c.us"):
+    if c.id.endsWith("@c.us") and (not c.locked or mayShowLocked()):
       let numero = c.id.split('@')[0]
       itens.add itemMarcavel(numero, c.name, numero)
   if itens.len == 0:

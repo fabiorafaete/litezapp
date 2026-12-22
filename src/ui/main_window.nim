@@ -6,7 +6,7 @@ import accessibility, winutil, qr_view, wppapi, web_video, main_menu, background
   transcription_model, transcription, app_updater, theme, app_log, i18n, media_player, video_title_fetcher,
   chat_opening, chat_tabs, chat_window_creation, chat_windows, chatview, link_video_player, media_playback,
   voice_transcripts
-import composer_preview, link_preview_fetcher, account_menu, accounts, app_events, global_shortcuts, incoming_links, login_screen, main_commands, main_screens, main_timers, main_window_state,
+import composer_preview, link_preview_fetcher, account_menu, accounts, app_events, global_shortcuts, incoming_links, locked_chats, login_screen, main_commands, main_screens, main_timers, main_window_state,
   sync_progress, window_closing, window_focus, window_return
 import crash_report
 
@@ -117,7 +117,15 @@ proc WindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT 
     of WM_COMMAND:
       handleCommand(hwnd, wParam)
       return 0
+    of WM_ENABLE:
+      # A dialog closed: the locked chats that waited for it close now, not in the next check.
+      if wParam != 0: discard PostMessageW(hwnd, WM_TIMER, TIMER_DEVICES_ID, 0)
+      return DefWindowProc(hwnd, msg, wParam, lParam)
+    of WM_SHOWWINDOW:
+      if wParam == 0: closeVault()         # to the tray: the locked chats ask for the PIN again
+      return DefWindowProc(hwnd, msg, wParam, lParam)
     of WM_SIZE:
+      if wParam == SIZE_MINIMIZED: closeVault()
       var rc: RECT
       discard GetClientRect(hwnd, rc.addr)
       doLayout(rc.right.int, rc.bottom.int)

@@ -4,7 +4,7 @@ import winim/lean
 import std/[tables, sets]
 import winutil, wppapi, audio, message_tools, attachments, group_rules, status_data, status_player, chat_list, calls_tab,
   locked_chats, saved_contacts, i18n
-import chat_controls, chat_layout, chat_list_state, chat_tab_info, chat_tabs, chat_windows, group_state,
+import chat_controls, chat_layout, chat_list_state, chat_tab_info, chat_tabs, chat_windows, group_state, kept_outgoing,
   link_video_rows, media_state, mention_state, message_rows, open_chat_state, message_typing, saved_drafts, voice_playback,
   voice_recording
 
@@ -15,6 +15,7 @@ proc clearChatState*() =
   pararReproducao()
   stopChatMedia()
   discardVoice(false, false)
+  forgetUnsent()
   leaveSendMode(false)
   closeMentionPicker(false)
   openChatId = ""
@@ -56,6 +57,7 @@ proc clearChatState*() =
   chats.setLen(0)
   lockedMode = false
   chatMarks.setLen(0)
+  forgetVault()
   setSecretCode("")              # the next account must not inherit this one's code
   visibleChats.setLen(0)
   chatRowIds.setLen(0)

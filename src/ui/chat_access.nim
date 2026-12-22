@@ -1,8 +1,8 @@
 ## What can be done in a chat: own chat, archived, locked, read-only.
 
 import winim/lean
-import std/[strutils, sets]
-import accessibility, wppapi, call_screen_window, mentions, new_chat, new_status, chat_list,
+import std/[strutils, sets, tables]
+import accessibility, wppapi, call_screen_window, contact_rules, mentions, new_chat, new_status, chat_list,
   saved_contacts, i18n
 import chat_list_state, group_state, open_chat_state
 
@@ -33,8 +33,11 @@ proc isChatArchived*(id: string): bool =
 proc isChatLocked*(id: string): bool =
   ## Mensagem nova de conversa trancada: o aviso não mostra quem nem o quê (como no WhatsApp).
   let ix = chatPosition(id)
-  ix >= 0 and chats[ix].locked
-
+  if ix >= 0: return chats[ix].locked
+  # The same person may arrive by the number while the chat has the other kind of id.
+  let norm = normalizeContactId(id)
+  if norm.endsWith("@lid"): chats.hasLockedNumber(lidPhones.getOrDefault(norm))
+  else: norm.endsWith("@c.us") and chats.hasLockedNumber(digitosTelefone(norm))
 
 proc isReadOnlyChat*(): bool =
   ## Só administrador escreve: avisos de comunidade e qualquer grupo com "só admins enviam". Enquanto não sei

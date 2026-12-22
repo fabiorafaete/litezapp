@@ -45,8 +45,16 @@ suite "database recovery":
     check key != readFile(arquivoChave())
 
   test "leaving the account deletes everything":
-    limparTudoLocal()
+    check limparTudoLocal()
     check setAside().len == 0
+
+  test "a database in use by another program is emptied":
+    save("c")
+    fecharBanco()
+    let held = open(dirDados() / "litezapp.db")
+    check limparTudoLocal()
+    check contarMsgsChat("c@c.us") == 0
+    held.close()
     fecharBanco()
 
   removeDir(folder)

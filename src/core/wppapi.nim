@@ -12,6 +12,7 @@ import meta_ai_rules                         # conversa com a Meta IA (resposta 
 import status_rules                         # regras dos Status (privacidade, fontes, cores, quem viu)
 from link_rules import extrairLinks
 import whatsapp_links, invites, chat_batches, chat_removals, phone_pairing
+from chat_vault import deleteVault
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
 import mute_rules
@@ -151,8 +152,9 @@ proc cmdSair(e: var Estado) =
   e.chatId = ""
   e.syncAtiva = false
   e.syncPendente = false
-  try: limparTudoLocal()
-  except Exception: discard
+  try:
+    if limparTudoLocal(): discard deleteVault()      # the PIN of the locked chats goes with them, and never before
+  except Exception: registrarExcecao("Could not erase the data of the account")
   resetarSyncStatus()
   enviarEvento(EV_DESCONECTADO, if problem.len > 0: signedOutOnlyHere() else: t("Sessão encerrada com sucesso.", "Logged out successfully.", "Sesión cerrada correctamente."))
 

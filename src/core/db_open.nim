@@ -1,7 +1,7 @@
 ## Opens, updates, closes and clears the encrypted local database.
 
 import std/[os, strutils, tables, hashes, sets, json, times]
-import app_data, db_key, media_storage, i18n, db_meta, db_sqlcipher
+import app_data, app_log, db_key, media_storage, i18n, db_meta, db_sqlcipher
 
 const
   NOME_DB = "litezapp.db"
@@ -114,8 +114,12 @@ proc databaseFiles(): seq[string] =
   for suf in ["", "-wal", "-shm"]: result.add dirDados() / (NOME_DB & suf)
   result.add arquivoChave()
 
-proc descartarBanco() =
+proc descartarBanco(): bool =
   ## Sair da conta: nada dela fica no computador, nem o que foi posto de lado por setDatabaseAside.
+  ## false = the database is in use by another program. Its key stays too, so that it can be opened and emptied.
+  let main = dirDados() / NOME_DB
+  if fileExists(main) and not tryRemoveFile(main): return false
+  result = true
   var files = databaseFiles()
   for kind, path in walkDir(dirDados()):
     if kind == pcFile and path.endsWith(".bad"): files.add path
@@ -428,13 +432,19 @@ proc clearLocalData*() =
     if dirExists(pastaMidia()): removeDir(pastaMidia())
   except Exception: discard
 
-proc limparTudoLocal*() =
+proc limparTudoLocal*(): bool {.discardable.} =
+  ## true = the chats are gone, even if the new database did not open.
   ## Sair da conta: apaga banco, chave e mídias. A próxima conta recebe banco e chave novos
   ## e passa pelo bootstrap do zero.
   fecharBanco()
-  descartarBanco()
+  result = descartarBanco()
   try:
     if dirExists(pastaMidia()): removeDir(pastaMidia())
   except Exception: discard
   let erro = abrirBanco()
-  if erro.len > 0: raise newException(IOError, erro)
+  if erro.len > 0:
+    escreverLog("BANCO: " & erro)
+    return
+  if not result:
+    clearLocalData()
+    result = true

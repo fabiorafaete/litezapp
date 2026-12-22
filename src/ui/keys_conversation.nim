@@ -5,7 +5,7 @@ import accessibility, wppapi, audio, message_tools, attachments, call_screen_win
 import chat_access, chat_controls, chat_header, chat_layout, chat_list_open, chat_list_state, chat_list_view,
   chat_options, chat_tab_info, chat_windows, contact_info, key_press, media_state, mention_picker,
   mention_state, message_actions, message_composer, message_rows, open_chat_state, pc_audio_recording,
-  message_typing, voice_playback, voice_recording
+  locked_chats, message_typing, voice_playback, voice_recording
 
 proc handleHeaderShortcuts*(key: KeyPress): KeyOutcome =
   ## Shortcuts of the open conversation header: contact or group details and, with the focus in the conversation panel,
@@ -128,8 +128,8 @@ proc handlePasteInMessageField*(key: KeyPress): KeyOutcome =
       return keyHandled
   keyNotMine
 
-proc closeOpenChat() =
-  ## Closes the open conversation, keeping the draft, and goes back to the list it came from.
+proc leaveOpenChat*(): string =
+  ## Closes the open conversation, keeping the draft. Returns its id; the focus is up to the caller.
   leaveSendMode(false)
   closeMentionPicker(false)
   saveDraft()
@@ -139,7 +139,7 @@ proc closeOpenChat() =
   stopChatMedia()
   refreshPlayButton()
   enviarComando(CMD_FECHAR_CHAT)
-  let fechada = openChatId
+  result = openChatId
   openChatId = ""
   openChatIsOwn = false
   unreadOnEntry = 0
@@ -149,6 +149,11 @@ proc closeOpenChat() =
   showMessagePanel(false)
   fixadasChat.setLen(0)
   refreshPinnedUi()
+
+proc closeOpenChat() =
+  ## Closes the open conversation and goes back to the list it came from.
+  let fechada = leaveOpenChat()
+  if not lockedMode: closeVault(focusList = false)   # a locked chat opened from somewhere else: nothing more to see
   if returnFromNewChat(fechada): return   # opened with Ctrl+N: go back to where it was
   discard SetFocus(hwndChatList)
   falar(currentTabName() & ".")
