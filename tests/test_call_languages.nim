@@ -27,6 +27,9 @@ proc textos(): seq[string] =
   for r in ["connected", "rejected", "accepted_elsewhere", "failed", "unavailable", "canceled", ""]:
     for d in Direcao: result.add textoFim(d, r, "X", false, false, 65, perdida)
 
+# The labels of the buttons read the shortcuts, and the first reading of the settings also sets the language.
+discard config.allShortcuts()
+
 suite "ligações em três idiomas":
   teardown: idiomaUi = 0
   test "inglês e espanhol sem sobra de português":
