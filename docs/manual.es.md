@@ -56,11 +56,12 @@ La tecla Aplicación en un chat muestra las opciones: **Archivar**, **Fijar chat
 - Puedes fijar hasta 3 chats.
 - Silenciar vale por 8 horas, 1 semana o siempre.
 - **Vaciar chat** elimina los mensajes y mantiene el chat en la lista. **Eliminar chat** también lo quita de la lista. Las dos valen para tus otros dispositivos.
+- `Shift+Supr` vacía el chat seleccionado, y `Supr` lo elimina. Las dos preguntan antes. Dentro del chat, `Shift+Supr` vacía el que está abierto; en el campo de escribir, solo cuando está vacío, porque con texto la tecla corta.
 
 ### Actuar en varios chats a la vez
 
 1. En la lista, pulsa `Ctrl+Espacio` en cada chat, o `Shift+flechas` para un tramo. `Ctrl+A` selecciona todos.
-2. Pulsa la tecla Aplicación y elige qué hacer.
+2. Pulsa la tecla Aplicación y elige qué hacer, o usa `Supr` para eliminar y `Shift+Supr` para vaciar.
 
 Con algún chat seleccionado, `Espacio` solo también marca y desmarca. `Esc` cancela la selección.
 
@@ -218,13 +219,17 @@ Los grupos están en la pestaña **Chats** y se abren como cualquier chat. El fi
 
 Los admins también encuentran **Permisos del grupo**, **Solicitudes de ingreso** y **Compartir enlace de invitación**. Lo que no tienes permiso para hacer no aparece.
 
+### Salir de un grupo
+
+Pulsa `Alt+S` con el grupo seleccionado en la lista o con su chat abierto, y confirma en **Salir**.
+
 ### Usar comunidades
 
 `Enter` en una comunidad abre sus avisos, con la lista de grupos. En un grupo en el que ya participas, `Enter` abre el chat. En los otros, pide entrar; si el grupo exige aprobación, la solicitud va a los admins.
 
 Para crear una, usa **Más opciones > Nueva comunidad**, en la pantalla inicial. Escribe el nombre y, en el paso siguiente, marca los grupos que quieres incluir. Solo aparecen grupos de los que eres admin.
 
-Salir de una comunidad te saca de todos sus grupos.
+`Alt+S` en una comunidad sale de ella, después de preguntar. Salir de una comunidad te saca de todos sus grupos.
 
 ### Abrir enlaces de WhatsApp
 
@@ -281,7 +286,7 @@ El texto tiene hasta 700 caracteres, la leyenda, hasta 1.024, y el video, hasta 
 
 ### Seguir canales
 
-`Enter` en un canal abre las publicaciones como un chat, con la más nueva abajo. Puedes copiar, abrir el enlace y reaccionar, pero no escribir. `Alt+M` muestra los datos del canal, las notificaciones y **Dejar de seguir**.
+`Enter` en un canal abre las publicaciones como un chat, con la más nueva abajo. Puedes copiar, abrir el enlace y reaccionar, pero no escribir. `Alt+M` muestra los datos del canal, las notificaciones y **Dejar de seguir**. `Alt+S` también deja de seguir.
 
 La última línea de la pestaña, **Seguir un canal por enlace**, añade un canal.
 

@@ -82,10 +82,8 @@ proc showAtOnce(action: ChatsAction, targets: seq[string], mutedUntil: int64) =
     else: discard       # the list answers when WhatsApp accepts
     rebuildChatRow(c)
 
-proc openMarkedChatsMenu*() =
-  ## Applications key with chats marked: what can be done to all of them.
-  var duration = dsNenhuma
-  let action = chooseMarkedAction(hwndChatParent, markedChats(), duration)
+proc runMarkedAction*(action: ChatsAction, duration = dsNenhuma) =
+  ## Does the action to every marked chat that it changes, asking first when messages are lost.
   if action == caNone: return
   let now = int64(epochTime())
   let targets = targetsOf(action, markedChats(), now)      # the list may have changed while the menu was open
@@ -126,3 +124,9 @@ proc openMarkedChatsMenu*() =
   chatMarks.setLen(0)
   chatRange = MarkRange()
   applyChatFilter(manterId = keep)
+
+proc openMarkedChatsMenu*() =
+  ## Applications key with chats marked: what can be done to all of them.
+  var duration = dsNenhuma
+  let action = chooseMarkedAction(hwndChatParent, markedChats(), duration)
+  runMarkedAction(action, duration)

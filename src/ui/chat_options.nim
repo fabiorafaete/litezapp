@@ -57,10 +57,7 @@ proc openChatMoreOptions*(foco: HWND = 0) =
   of amoAdicionarContato: openAddContact(info, idx)
   of amoSilenciar:
     applyChatEffect(info, executarAcaoConversa(hwndChatParent, acSilenciar, info, duracao, false))
-  of amoLimparConversa:
-    var apagarMidias = false
-    if perguntarLimpar(hwndChatParent, nomeDaConversa(info), apagarMidias):
-      discard executarAcaoConversa(hwndChatParent, acLimparConversa, info, dsNenhuma, apagarMidias)
+  of amoLimparConversa: askAndClear(info, deleting = false)
   of amoBloquear: discard executarAcaoConversa(hwndChatParent, acBloquear, info, dsNenhuma, false)
   of amoTranscreverSozinha: discard executarAcaoConversa(hwndChatParent, acTranscreverSozinha, info, dsNenhuma, false)
   of amoPesquisar: searchInChat()   # achada: o resultado (EV_BUSCA_CONVERSA) leva o foco à mensagem

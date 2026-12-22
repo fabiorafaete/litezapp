@@ -96,6 +96,11 @@ proc actionName*(a: ShortcutAction): string =
   of saTab5: t("Guia Canais", "Channels tab", "Pestaña Canales")
   of saMarkChat: t("Selecionar ou desmarcar a conversa", "Select or unselect the chat", "Seleccionar o desmarcar el chat")
   of saMarkAll: t("Selecionar todas as conversas ou mensagens da lista", "Select every chat or message in the list", "Seleccionar todos los chats o mensajes de la lista")
+  of saDeleteChat: t("Apagar a conversa", "Delete the chat", "Eliminar el chat")
+  of saClearChat: t("Limpar a conversa selecionada ou aberta", "Clear the selected or open chat", "Vaciar el chat seleccionado o abierto")
+  of saLeave: t("Sair do grupo ou da comunidade, ou deixar de seguir o canal",
+                "Leave the group or community, or unfollow the channel",
+                "Salir del grupo o de la comunidad, o dejar de seguir el canal")
   of saDeleteCall: t("Remover a ligação do registro (guia Ligações)", "Remove the call from the history (Calls tab)", "Quitar la llamada del registro (pestaña Llamadas)")
   of saClearCalls: t("Limpar todo o registro de ligações (com a guia Ligações aberta)", "Clear the whole call history (with the Calls tab open)", "Vaciar todo el registro de llamadas (con la pestaña Llamadas abierta)")
   of saFocusField: t("Ir para o campo de mensagem", "Go to the message field", "Ir al campo de mensaje")

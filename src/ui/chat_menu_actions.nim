@@ -208,7 +208,8 @@ proc executarAcaoConversa*(pai: HWND, acao: AcaoConversa, info: ConversaInfo, du
   of acDados: discard                   # a tela (Dados do contato / do grupo) é aberta pela UI
   of acSairGrupo:
     if askQuestion(pai, t("Sair do grupo", "Leave group", "Salir del grupo"),
-        t("Sair do grupo ", "Leave the group ", "¿Salir del grupo ") & nomeDaConversa(info) & "?",
+        t("Você está saindo do grupo ", "You are leaving the group ", "Estás saliendo del grupo ") & nomeDaConversa(info) &
+          t(". Deseja sair?", ". Do you want to leave?", ". ¿Quieres salir?"),
         t("Você deixará de receber as mensagens dele.",
           "You will stop receiving its messages.",
           "Dejarás de recibir sus mensajes."),

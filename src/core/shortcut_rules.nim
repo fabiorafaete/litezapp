@@ -57,7 +57,8 @@ type
     # Program.
     saHelp, saSettings, saNewChat, saRefresh, saSearch,
     # Lists and tabs.
-    saGoToList, saGoToMessages, saTab1, saTab2, saTab3, saTab4, saTab5, saMarkChat, saMarkAll, saDeleteCall, saClearCalls,
+    saGoToList, saGoToMessages, saTab1, saTab2, saTab3, saTab4, saTab5, saMarkChat, saMarkAll, saDeleteChat, saClearChat,
+    saLeave, saDeleteCall, saClearCalls,
     # Open chat.
     saFocusField, saRecordVoice, saEmojis, saComputerAudio, saMoreOptions, saChatDetails, saVoiceCall, saVideoCall,
     # Selected message.
@@ -80,6 +81,7 @@ type
     plMain          ## the whole main window, text fields included
     plMessages      ## message list
     plChats         ## chat list, where a letter goes to a name
+    plCalls         ## the same list in the Calls tab, where each row is a call
     plAudioButton   ## button that records the sound of the computer
     plCall          ## main window, only during a call
     plCallWindow
@@ -104,7 +106,8 @@ const
     "show_window", "hide_window", "new_chat", "search", "settings", "say_unread", "play_pause",
     "answer_call", "end_call", "call_microphone", "call_camera",
     "help", "settings", "new_chat", "refresh", "search",
-    "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all", "delete_call", "clear_calls",
+    "go_to_list", "go_to_messages", "tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "mark_chat", "mark_all", "delete_chat", "clear_chat",
+    "leave", "delete_call", "clear_calls",
     "message_field", "record_voice", "emojis", "computer_audio", "more_options", "chat_details", "voice_call", "video_call",
     "reply", "go_to_replied", "message_info", "edit_message", "copy_message", "forward", "transcribe", "save_media", "mark_message", "delete_message",
     "reaction_menu", "reaction_1", "reaction_2", "reaction_3", "reaction_4", "reaction_5", "reaction_6",
@@ -140,9 +143,11 @@ func groupOf*(a: ShortcutAction): ShortcutGroup =
 func placesOf*(a: ShortcutAction): set[Place] =
   case a
   of saFocusField: {plMessages}
-  of saMarkChat: {plChats}
-  of saMarkAll: {plChats, plMessages}
-  of saDeleteCall, saClearCalls: {plChats}
+  of saMarkChat: {plChats, plCalls}
+  of saMarkAll: {plChats, plCalls, plMessages}
+  of saDeleteChat: {plChats}
+  of saClearChat: {plChats, plMessages}
+  of saDeleteCall, saClearCalls: {plCalls}
   of saRecordVoice: {plMain, plStatus, plNewStatus}
   of saEmojis: {plMain, plNewStatus}
   of saComputerAudio: {plAudioButton, plNewStatus}
@@ -176,7 +181,9 @@ func firstCombos*(a: ShortcutAction): seq[KeyCombo] =
   of saTab1 .. saTab5: @[ctrl(ord('1') + a.ord - saTab1.ord)]
   of saMarkChat: @[ctrl(KEY_SPACE)]
   of saMarkAll: @[ctrl(ord('A'))]
-  of saDeleteCall: @[plain(KEY_DELETE)]
+  of saDeleteChat, saDeleteCall: @[plain(KEY_DELETE)]
+  of saClearChat: @[shift(KEY_DELETE)]
+  of saLeave: @[alt(ord('S'))]
   of saClearCalls: @[ctrlShift(KEY_DELETE)]
   of saFocusField: @[plain(ord('E'))]
   of saRecordVoice: @[ctrl(ord('R'))]
@@ -269,13 +276,13 @@ func comboProblem*(a: ShortcutAction, c: KeyCombo): ComboProblem =
   if key == KEY_F4 and hasAlt: return cpReserved
   if key == KEY_F10 and c.mods in [0, MOD_KEY_SHIFT]: return cpReserved      # menu bar and context menu
   if key == KEY_DELETE and hasAlt and hasCtrl: return cpReserved
-  if places * {plMessages, plChats} != {} and c.mods == MOD_KEY_SHIFT and key in [KEY_UP, KEY_DOWN, KEY_HOME, KEY_END]:
+  if places * {plMessages, plChats, plCalls} != {} and c.mods == MOD_KEY_SHIFT and key in [KEY_UP, KEY_DOWN, KEY_HOME, KEY_END]:
     return cpReserved                          # marks a range
-  if places <= {plMessages, plStatus, plChats}:      # no text is typed there
+  if places <= {plMessages, plStatus, plChats, plCalls}:      # no text is typed there
     if c.mods == 0 and moves: return cpReserved
     # In the chat list a key by itself goes to a name; Delete types nothing.
     let typed = c.mods in [0, MOD_KEY_SHIFT] and key notin KEY_F1 .. KEY_F24 and key != KEY_DELETE and not moves
-    return if plChats in places and typed: cpNeedsModifier else: cpNone
+    return if places * {plChats, plCalls} != {} and typed: cpNeedsModifier else: cpNone
   if (moves or key in [KEY_BACK, KEY_DELETE]) and not hasAlt and not hasWin: return cpReserved
   if places != {plCallWindow} and c.mods == MOD_KEY_CTRL and key in TEXT_LETTERS: return cpReserved
   if c.mods in [0, MOD_KEY_SHIFT] and key notin KEY_F1 .. KEY_F24 and key != KEY_PAUSE: return cpNeedsModifier
@@ -283,7 +290,7 @@ func comboProblem*(a: ShortcutAction, c: KeyCombo): ComboProblem =
 
 func wholePlaces(a: ShortcutAction): set[Place] =
   result = placesOf(a)
-  if plMain in result: result = result + {plMessages, plChats, plAudioButton, plCall}
+  if plMain in result: result = result + {plMessages, plChats, plCalls, plAudioButton, plCall}
 
 func sharePlace(a, b: ShortcutAction): bool =
   ## Whether the two commands can listen at the same time. The ones of a call do not compete with the message list:

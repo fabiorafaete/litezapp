@@ -4,7 +4,8 @@
 ## O popup é o mesmo das mensagens (message_popup.mostrarPopup): Tab/Shift+Tab andam como as setas.
 import winim/lean
 from std/times import epochTime
-import accessibility, winutil, chat_list, chat_batches, message_popup, chat_menu_actions, group_rules, question_dialog, i18n
+import accessibility, winutil, chat_list, chat_batches, message_popup, chat_menu_actions, group_rules, question_dialog, i18n,
+  shortcut_names, shortcut_rules
 
 const
   BASE_LISTA = 3000
@@ -58,13 +59,13 @@ proc rotuloMaisOpcoes(a: AcaoMaisOpcoes, info: ConversaInfo): string =
   of amoTemporarias: t("Mensagens temporárias", "Disappearing messages", "Mensajes temporales")
   of amoPermissoes: t("Permissões do grupo", "Group permissions", "Permisos del grupo")
   of amoAdicionarComunidade: t("Adicionar grupo a uma comunidade", "Add group to a community", "Añadir grupo a una comunidad")
-  of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo")
+  of amoSairGrupo: t("Sair do grupo", "Leave group", "Salir del grupo") & menuKeys(saLeave)
   of amoTranscreverSozinha: t("Transcrever mensagens de voz automaticamente", "Transcribe voice messages automatically", "Transcribir mensajes de voz automáticamente")
   of amoAdicionarContato: t("Adicionar aos contatos", "Add to contacts", "Añadir a contactos")
   of amoPesquisar: t("Pesquisar", "Search", "Buscar")
   of amoSilenciar: (if estaSilenciada(info): t("Reativar notificações", "Turn notifications back on", "Volver a activar notificaciones")
                     else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones"))
-  of amoLimparConversa: t("Limpar conversa", "Clear chat", "Vaciar chat")
+  of amoLimparConversa: t("Limpar conversa", "Clear chat", "Vaciar chat") & menuKeys(saClearChat)
   of amoExportar: t("Exportar conversa", "Export chat", "Exportar chat")
   of amoBloquear: (if estaBloqueado(info): t("Desbloquear", "Unblock", "Desbloquear")
                    else: t("Bloquear", "Block", "Bloquear"))
@@ -90,6 +91,13 @@ proc adicionarCabecalho(hMenu: HMENU, texto: string) =
   ## começam nela, então o leitor de tela lê o nome da conversa antes das opções.
   discard AppendMenuW(hMenu, MF_STRING or MF_GRAYED, 0, escaparTecla(texto))
   discard AppendMenuW(hMenu, MF_SEPARATOR, 0, nil)
+
+proc keysOfAction(a: AcaoConversa): string =
+  case a
+  of acLimparConversa: menuKeys(saClearChat)
+  of acApagarConversa: menuKeys(saDeleteChat)
+  of acSairGrupo: menuKeys(saLeave)
+  else: ""
 
 proc acoesDaConversa*(info: ConversaInfo): seq[AcaoConversa] =
   ## Contato: Bloquear (e Adicionar aos contatos, se não estiver salvo). Grupo: sem essas duas.
@@ -259,9 +267,10 @@ proc escolherAcaoLista*(pai: HWND): AcaoLista =
     return AcaoLista(cmd - BASE_LISTA)
   alNenhuma
 
-proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSilencio): AcaoConversa =
+proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSilencio, showKeys = true): AcaoConversa =
   ## Menu da tecla Aplicação. Silenciar abre um submenu de duração; com a conversa já silenciada o item
-  ## vira "Ativar notificações" (volta acSilenciar com duracao = dsNenhuma).
+  ## vira "Ativar notificações" (volta acSilenciar com duracao = dsNenhuma). `showKeys` = false in the Calls tab, where
+  ## the same keys act on the call.
   duracao = dsNenhuma
   let hMenu = CreatePopupMenu()
   let titulo = tituloMenuConversa(info)
@@ -277,7 +286,8 @@ proc escolherAcaoConversa*(pai: HWND, info: ConversaInfo, duracao: var DuracaoSi
       let marca = if transcreveSozinhaMarcada(info): MF_CHECKED else: MF_UNCHECKED
       discard AppendMenuW(hMenu, (MF_STRING or marca).UINT, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
     else:
-      discard AppendMenuW(hMenu, MF_STRING, (BASE_CONV + ord(a)).UINT_PTR, rotuloConversa(a, info))
+      discard AppendMenuW(hMenu, MF_STRING, (BASE_CONV + ord(a)).UINT_PTR,
+                          rotuloConversa(a, info) & (if showKeys: keysOfAction(a) else: ""))
   falar(t("Opções. ", "Options. ", "Opciones. ") & titulo & ".")
   let cmd = mostrarPopup(pai, hMenu)
   if cmd > BASE_SILENCIO and cmd <= BASE_SILENCIO + ord(high(DuracaoSilencio)):
@@ -299,8 +309,8 @@ proc markedLabel(a: ChatsAction): string =
   of caUnread: t("Marcar como não lidas", "Mark as unread", "Marcar como no leídos")
   of caLock: t("Trancar conversas", "Lock chats", "Bloquear chats")
   of caUnlock: t("Destrancar conversas", "Unlock chats", "Desbloquear chats")
-  of caClear: t("Limpar conversas", "Clear chats", "Vaciar chats")
-  of caDelete: t("Apagar conversas", "Delete chats", "Eliminar chats")
+  of caClear: t("Limpar conversas", "Clear chats", "Vaciar chats") & menuKeys(saClearChat)
+  of caDelete: t("Apagar conversas", "Delete chats", "Eliminar chats") & menuKeys(saDeleteChat)
   of caNone: ""
 
 proc chooseMarkedAction*(pai: HWND, marked: openArray[Chat], duracao: var DuracaoSilencio): ChatsAction =

@@ -37,6 +37,19 @@ proc applyChatEffect*(info: ConversaInfo, ef: EfeitoConv) =
     discard SendMessageW(hwndChatList, LB_SETCURSEL, nova.WPARAM, 0)
     discard SendMessageW(hwndChatList, LB_SETCARETINDEX, nova.WPARAM, 0)
 
+proc selectedChatIndex*(): int =
+  ## The chat of the selected row in the Chats and Archived tabs. -1 = the row is not a chat.
+  let row = SendMessageW(hwndChatList, LB_GETCURSEL, 0, 0).int
+  result = if row in 0 ..< visibleChats.len: visibleChats[row] else: -1
+  if result notin 0 ..< chats.len: result = -1
+
+proc askAndClear*(info: ConversaInfo, deleting: bool) =
+  ## Clears or deletes the chat after asking. The caller gives the focus back.
+  var withMedia = false
+  if perguntarLimpar(hwndChatParent, nomeDaConversa(info), withMedia, apagar = deleting,
+                     saiDoGrupo = deleting and podeSairDoGrupo(info)):
+    discard executarAcaoConversa(hwndChatParent, (if deleting: acApagarConversa else: acLimparConversa), info, dsNenhuma, withMedia)
+
 proc openChatMenu*() =
   ## Tecla Aplicação numa conversa da lista: dados, bloquear, adicionar aos contatos, limpar, arquivar, fixar, silenciar.
   if channelsTabActive():
@@ -56,11 +69,9 @@ proc openChatMenu*() =
   if idx < 0 or idx >= chats.len: return
   let info = chatInfoOf(idx)
   var duracao = dsNenhuma
-  let acao = escolherAcaoConversa(hwndChatParent, info, duracao)
-  var apagarMidias = false
-  if acao in {acLimparConversa, acApagarConversa} and
-     not perguntarLimpar(hwndChatParent, nomeDaConversa(info), apagarMidias, apagar = acao == acApagarConversa,
-                         saiDoGrupo = acao == acApagarConversa and podeSairDoGrupo(info)):
+  let acao = escolherAcaoConversa(hwndChatParent, info, duracao, showKeys = not callsTabActive())
+  if acao in {acLimparConversa, acApagarConversa}:
+    askAndClear(info, deleting = acao == acApagarConversa)
     discard SetFocus(hwndChatList)
     return
   if acao == acAdicionarContato:
@@ -75,5 +86,5 @@ proc openChatMenu*() =
     openDetailsFromList(info, idx)
     return
   if acao != acNenhuma:
-    applyChatEffect(info, executarAcaoConversa(hwndChatParent, acao, info, duracao, apagarMidias))
+    applyChatEffect(info, executarAcaoConversa(hwndChatParent, acao, info, duracao, false))
   discard SetFocus(hwndChatList)

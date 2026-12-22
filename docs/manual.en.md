@@ -56,11 +56,12 @@ The Application key on a chat shows the options: **Archive**, **Pin chat**, **Mu
 - You can pin up to 3 chats.
 - Muting lasts 8 hours, 1 week or always.
 - **Clear chat** deletes the messages and keeps the chat in the list. **Delete chat** also takes it out of the list. Both apply to your other devices.
+- `Shift+Delete` clears the selected chat, and `Delete` deletes it. Both ask first. Inside a chat, `Shift+Delete` clears the open one; in the message field, only when it is empty, because with text the key cuts.
 
 ### Act on several chats at once
 
 1. In the list, press `Ctrl+Space` on each chat, or `Shift+arrows` for a range. `Ctrl+A` selects all of them.
-2. Press the Application key and choose what to do.
+2. Press the Application key and choose what to do, or use `Delete` to delete and `Shift+Delete` to clear.
 
 With any chat selected, `Space` alone also selects and unselects. `Esc` cancels the selection.
 
@@ -218,13 +219,17 @@ Groups are in the **Chats** tab and open like any chat. The **Communities** filt
 
 Admins also find **Group permissions**, **Join requests** and **Share invite link**. What you are not allowed to do does not appear.
 
+### Leave a group
+
+Press `Alt+S` with the group selected in the list or with its chat open, and confirm with **Leave**.
+
 ### Use communities
 
 `Enter` on a community opens its announcements, with the list of groups. On a group you are already in, `Enter` opens the chat. On the others, it asks to join; if the group requires approval, the request goes to the admins.
 
 To create one, use **More options > New community**, on the home screen. Type the name and, in the next step, check the groups you want to include. Only groups you admin appear.
 
-Leaving a community takes you out of all its groups.
+`Alt+S` on a community leaves it, after asking. Leaving a community takes you out of all its groups.
 
 ### Open WhatsApp links
 
@@ -281,7 +286,7 @@ The text has up to 700 characters, the caption, up to 1,024, and the video, up t
 
 ### Follow channels
 
-`Enter` on a channel opens the posts like a chat, with the newest at the bottom. You can copy, open the link and react, but not write. `Alt+M` shows the channel details, the notifications and **Unfollow**.
+`Enter` on a channel opens the posts like a chat, with the newest at the bottom. You can copy, open the link and react, but not write. `Alt+M` shows the channel details, the notifications and **Unfollow**. `Alt+S` also unfollows.
 
 The last line of the tab, **Follow a channel by link**, adds a channel.
 

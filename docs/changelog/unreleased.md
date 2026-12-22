@@ -9,6 +9,7 @@
 - As ligações de duas pessoas feitas ou recebidas no LiteZapp entram no registro de ligações do WhatsApp, no mesmo formato do celular, e aparecem no celular e nos outros aparelhos.
 - **Muse (assistente do WhatsApp)** quando habilitado na sua conta: aparece na busca de conversas e em **Nova conversa**, recebe mensagens e links completos, e mostra o botão **Começar** na mensagem oficial do WhatsApp que anuncia o recurso.
 - **Contar não lidas por mensagens ou por conversas**, em **Configurações > Geral**. Por conversas, 10 mensagens de um grupo contam como uma. Vale para o título da janela, o ícone da bandeja e o atalho global que diz as não lidas.
+- **Atalhos para apagar, limpar e sair**. Na lista de conversas, `Delete` apaga a conversa selecionada e `Shift+Delete` limpa as mensagens dela; com várias selecionadas, valem para todas. Dentro da conversa, `Shift+Delete` limpa a conversa aberta. `Alt+S` sai do grupo ou da comunidade, ou deixa de seguir o canal, na lista ou com a conversa aberta. Onde não há do que sair, a tecla faz o de sempre. Tudo pergunta antes, e as teclas podem ser trocadas em **Configurações > Atalhos**.
 
 ### Alterado
 

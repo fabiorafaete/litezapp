@@ -44,6 +44,8 @@ suite "what a command accepts":
     check comboProblem(saDeleteCall, combo(0, 0x2E)) == cpNone     # Delete types nothing in the chat list
     check comboProblem(saDeleteCall, combo(0, K)) == cpNeedsModifier
     check comboProblem(saClearCalls, combo(CTRL or SHIFT, 0x2E)) == cpNone
+    check comboProblem(saClearChat, combo(SHIFT, 0x2E)) == cpNone
+    for a in [saDeleteChat, saClearChat]: check comboProblem(a, combo(SHIFT, K)) == cpNeedsModifier
 
   test "the keys that move, edit and belong to Windows stay":
     for a in ShortcutAction:
@@ -86,6 +88,14 @@ suite "changing":
     check all.ownersOf(saDeclineWaiting, combo(CTRL, ord('R'))).len == 0      # voice message, in another window
     check all.ownersOf(saForward, combo(CTRL, ord('E'))).len == 0             # camera, only in a call
     check all.ownersOf(saAnswerCall, combo(CTRL, ord('R'))) == @[saRecordVoice, saDeclineWaiting]   # global: all of them
+
+  test "Delete is of the chat, of the call or of the message, by the list":
+    let all = firstShortcuts()
+    for a in [saDeleteChat, saDeleteCall, saDeleteMessage]:
+      check all[a] == @[combo(0, 0x2E)] and all.ownersOf(a, combo(0, 0x2E)).len == 0
+    check all.ownersOf(saDeleteChat, combo(SHIFT, 0x2E)) == @[saClearChat]
+    check all.ownersOf(saDeleteMessage, combo(SHIFT, 0x2E)) == @[saClearChat]      # also in the open chat
+    check all.ownersOf(saDeleteCall, combo(CTRL, SPACE)) == @[saMarkChat]
 
   test "one more, the same again, and the limit":
     var all = firstShortcuts()

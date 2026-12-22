@@ -2,7 +2,7 @@
 
 import winim/lean
 import std/[strutils, tables]
-import accessibility, wppapi, message_tools, message_popup, contact_details, group_details, i18n
+import accessibility, wppapi, message_tools, message_popup, contact_details, group_details, i18n, shortcut_names, shortcut_rules
 import channels_tab, chat_tab_info, chat_windows
 
 const CHANNEL_MENU_BASE = 47100
@@ -24,6 +24,15 @@ proc followChannelByLink*() =
   if link.strip().len == 0: return
   falar(t("Procurando o canal.", "Looking for the channel.", "Buscando el canal."))
   enviarComando(CMD_SEGUIR_CANAL_LINK, link.strip())
+
+proc unfollowChannel*(parent: HWND, c: ChannelUi): bool =
+  ## Asks and unfollows. true = the person confirmed.
+  if MessageBoxW(parent, t("Deixar de seguir o canal ", "Unfollow the channel ", "¿Dejar de seguir el canal ") & c.nome & "?",
+                 t("Deixar de seguir", "Unfollow", "Dejar de seguir"), MB_YESNO or MB_ICONQUESTION) != IDYES:
+    falar(t("Cancelado.", "Canceled.", "Cancelado."))
+    return false
+  enviarComando(CMD_CANAL_ACAO, c.id & SEP_CAMPO & "deixar")
+  true
 
 proc openChannelScreen*(ix: int) =
   ## Enter num canal: os dados num campo só de leitura, a lista de atualizações (a mais recente primeiro) e as
@@ -87,11 +96,7 @@ proc openChannelScreen*(ix: int) =
           enviarComando(CMD_CANAL_ACAO, canal & SEP_CAMPO & (if c.silenciado: "ativar" else: "silenciar"))
         of alcSeguir:
           if seguindo:
-            if MessageBoxW(dlg, t("Deixar de seguir o canal ", "Unfollow the channel ", "¿Dejar de seguir el canal ") & c.nome & "?",
-                           t("Deixar de seguir", "Unfollow", "Dejar de seguir"), MB_YESNO or MB_ICONQUESTION) != IDYES:
-              falar(t("Cancelado.", "Canceled.", "Cancelado."))
-              return
-            enviarComando(CMD_CANAL_ACAO, canal & SEP_CAMPO & "deixar")
+            if not unfollowChannel(dlg, c): return
             seguindo = false
           else:
             enviarComando(CMD_CANAL_ACAO, canal & SEP_CAMPO & "seguir")
@@ -133,7 +138,7 @@ proc channelMenu*(ix: int, ancora: HWND = 0) =
                          else: t("Silenciar notificações", "Mute notifications", "Silenciar notificaciones")))
   if c.convite.len > 0: item(alcCopiarLink, t("Copiar o link do canal", "Copy the channel link", "Copiar el enlace del canal"))
   item(alcAtualizar, t("Atualizar", "Refresh", "Actualizar"))
-  item(alcSeguir, t("Deixar de seguir", "Unfollow", "Dejar de seguir"))
+  item(alcSeguir, t("Deixar de seguir", "Unfollow", "Dejar de seguir") & menuKeys(saLeave))
   falar(t("Opções do canal ", "Channel options ", "Opciones del canal ") & c.nome & ".")
   let cmd = mostrarPopup(hwndChatParent, hMenu, ancora, semVolta = true)
   discard DestroyMenu(hMenu)
@@ -150,12 +155,7 @@ proc channelMenu*(ix: int, ancora: HWND = 0) =
     falar(t("Atualizando.", "Refreshing.", "Actualizando."))
     requestChannels(forcar = true)
     enviarComando(CMD_CANAL_ATUALIZACOES, c.id)
-  of alcSeguir:
-    if MessageBoxW(hwndChatParent, t("Deixar de seguir o canal ", "Unfollow the channel ", "¿Dejar de seguir el canal ") & c.nome & "?",
-                   t("Deixar de seguir", "Unfollow", "Dejar de seguir"), MB_YESNO or MB_ICONQUESTION) != IDYES:
-      falar(t("Cancelado.", "Canceled.", "Cancelado."))
-      return
-    enviarComando(CMD_CANAL_ACAO, c.id & SEP_CAMPO & "deixar")
+  of alcSeguir: discard unfollowChannel(hwndChatParent, c)
 
 proc selectedChannelMenu*() =
   ## Tecla Aplicação na guia Canais.

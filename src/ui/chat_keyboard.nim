@@ -1,7 +1,7 @@
 ## Keyboard of the chat screen: tries each handler in order.
 
 import winim/lean
-import chat_windows, key_press, keys_common, keys_conversation, keys_messages, keys_navigation,
+import chat_windows, key_press, keys_chat_actions, keys_common, keys_conversation, keys_messages, keys_navigation,
   link_video_player, media_playback, open_chat_state, shortcut_rules
 
 const MAIN_WINDOW_COMMANDS = {saHelp .. saCamera}
@@ -44,6 +44,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleCallMenuAltDown(key)
   tryKey handleCreateLinkKey(key)
   tryKey handleClearCallsKey(key)
+  tryKey handleLeaveKey(key)
   # Alt+letter of the buttons and menus goes on to Windows, unless the person made it a shortcut.
   if msg.message == WM_SYSKEYDOWN and not key.asksAny(MAIN_WINDOW_COMMANDS): return false
 
@@ -64,6 +65,7 @@ proc handleChatKey*(msg: MSG, foco: HWND): bool =
   tryKey handleTabActionButton(key)
   tryKey handleChatMarks(key)
   tryKey handleChatList(key)
+  tryKey handleClearAndDeleteChat(key)
   tryKey handleSearchAndTabNumbers(key)
 
   # 6. Open conversation.

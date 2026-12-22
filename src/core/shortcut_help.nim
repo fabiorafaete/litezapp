@@ -65,7 +65,7 @@ proc shortcutHelp*(all: Shortcuts): string =
     line(enterOrSpace, t("Abrir o item selecionado", "Open the selected item", "Abrir el elemento seleccionado")),
     line(contextKey, t("Todas as opções do item ou das conversas selecionadas", "Every option of the item or of the selected chats",
       "Todas las opciones del elemento o de los chats seleccionados")),
-    all.commands([saMarkChat, saMarkAll, saDeleteCall, saClearCalls]),
+    all.commands([saMarkChat, saMarkAll, saDeleteChat, saClearChat, saLeave, saDeleteCall, saClearCalls]),
     line(t("Alt+K", "Alt+K", "Alt+C"), t("Criar link de chamada (guia Ligações)", "Create call link (Calls tab)",
       "Crear enlace de llamada (pestaña Llamadas)")),
     line(t("Shift+setas, Shift+Home e Shift+End", "Shift+arrows, Shift+Home and Shift+End", "Shift+flechas, Shift+Inicio y Shift+Fin"),

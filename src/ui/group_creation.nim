@@ -51,6 +51,19 @@ proc withLastMessages(c: ComunidadeUI): ComunidadeUI =
   for g in result.grupos.mitems:
     if g.estado == egcParticipa: g.linha = communityGroupRow(g.id, g.nome)
 
+proc leaveCommunity*(parent: HWND, communityId, name: string): bool =
+  ## Asks and leaves. true = the person confirmed.
+  if not askQuestion(parent, t("Sair da comunidade", "Leave the community", "Salir de la comunidad"),
+      t("Você está saindo da comunidade ", "You are leaving the community ", "Estás saliendo de la comunidad ") & name &
+        t(". Deseja sair?", ". Do you want to leave?", ". ¿Quieres salir?"),
+      t("Você também sairá de todos os grupos dela.", "You will also leave all of its groups.", "También saldrás de todos sus grupos."),
+      t("Sair", "Leave", "Salir"), t("Cancelar", "Cancel", "Cancelar")):
+    falar(t("Cancelado.", "Canceled.", "Cancelado."))
+    return false
+  falar(t("Saindo da comunidade.", "Leaving the community.", "Saliendo de la comunidad."))
+  enviarComando(CMD_SAIR_COMUNIDADE, communityId)
+  true
+
 proc openCommunityScreen(idx: int, returnTo: HWND) =
   ## "Community info": a tela com avisos, grupos (participo / para participar), membros e opções. Abre na hora com o que já se sabe e se completa quando o servidor responde.
   if idx < 0 or idx >= chats.len or chats[idx].communityId.len == 0: return
@@ -96,16 +109,7 @@ proc openCommunityScreen(idx: int, returnTo: HWND) =
       if marcados.len > 0:
         falar(t("Adicionando os grupos.", "Adding the groups.", "Añadiendo los grupos."))
         enviarComando(CMD_VINCULAR_GRUPOS, com & SEP_CAMPO & avisos & SEP_CAMPO & marcados.join(",")),
-    sair: proc (dlg: HWND): bool =
-      if not askQuestion(dlg, t("Sair da comunidade", "Leave the community", "Salir de la comunidad"),
-          t("Sair da comunidade ", "Leave the community ", "¿Salir de la comunidad ") & c.nome & "?",
-          t("Você também sairá de todos os grupos dela.", "You will also leave all of its groups.", "También saldrás de todos sus grupos."),
-          t("Sair", "Leave", "Salir"), t("Cancelar", "Cancel", "Cancelar")):
-        falar(t("Cancelado.", "Canceled.", "Cancelado."))
-        return false
-      falar(t("Saindo da comunidade.", "Leaving the community.", "Saliendo de la comunidad."))
-      enviarComando(CMD_SAIR_COMUNIDADE, com)
-      true,
+    sair: proc (dlg: HWND): bool = leaveCommunity(dlg, com, c.nome),
     membro: proc (dlg: HWND, acao: AcaoMembro, p: ParticipanteGrupoUI): bool =
       let r = memberAction(dlg, acao, p)
       later = r.later
