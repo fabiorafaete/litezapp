@@ -60,7 +60,7 @@ proc podeApagarParaTodos*(alvos: seq[MsgUi]): bool =
     if not m.euMesmo or m.id.len == 0: return false
   true
 
-proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false, openMuse = false): seq[AcaoMsg] =
+proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false): seq[AcaoMsg] =
   ## contatoSalvo: mensagem de contato em que todos já estão na agenda (não há o que adicionar).
   if alvos.len == 0: return
   let unica = alvos.len == 1
@@ -75,7 +75,6 @@ proc acoesDisponiveis*(alvos: seq[MsgUi], grupo: bool, contatoSalvo = false, ope
 
   if unica and m.chave.len > 0 and m.ack == ACK_FALHA: result.add amTentarNovamente           # -1 (falha no envio)
   if unica and m.chave.len == 0 and not ehApagada(m) and msgEhEnquete(m): result.add amAbrirEnquete # 0 (só enquete)
-  if unica and openMuse and not ehApagada(m): result.add amOpenMuse
   if unica and msgEhContato(m):                                                            # só contato
     result.add amConversarContato
     if not contatoSalvo: result.add amAdicionarContato
@@ -124,8 +123,10 @@ proc hasButton(a: AcaoMsg, m: MsgUi): bool =
   else: true
 
 proc messageButtons*(m: MsgUi, group, channel: bool, contactSaved = false, openMuse = false): seq[AcaoMsg] =
-  ## The buttons of the focused message: what can be opened or saved in it, with the rules of the menu.
-  let available = acoesDisponiveis(@[m], group, contactSaved, openMuse)
+  ## The buttons of the focused message: what can be opened or saved in it, with the rules of the menu. `openMuse` is
+  ## only a button, as in WhatsApp: the menu does not have it.
+  var available = acoesDisponiveis(@[m], group, contactSaved)
+  if openMuse and not ehApagada(m): available.add amOpenMuse
   for a in BUTTON_ACTIONS:
     if a in available and (not channel or a in CHANNEL_ACTIONS) and hasButton(a, m): result.add a
 
@@ -243,10 +244,10 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
 
 var soAcoesDeCanal* = false   ## postagem de canal aberta como conversa: só copiar, abrir link e reagir
 
-proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string, contatoSalvo = false, openMuse = false): AcaoMsg =
+proc escolherAcaoMsg*(pai: HWND, alvos: seq[MsgUi], grupo: bool, emoji: var string, contatoSalvo = false): AcaoMsg =
   ## Menu da tecla Aplicação. Se escolher uma reação, `emoji` volta preenchido (vazio = remover).
   emoji = ""
-  var acoes = acoesDisponiveis(alvos, grupo, contatoSalvo, openMuse)
+  var acoes = acoesDisponiveis(alvos, grupo, contatoSalvo)
   if soAcoesDeCanal:
     var so: seq[AcaoMsg]
     for a in acoes:

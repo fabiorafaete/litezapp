@@ -23,6 +23,11 @@ suite "Buttons of the message":
     check buttons(message("audio", LINK))[0] == amAbrirLink
     check buttons(message("document", LINK)) == @[amOpenDocument]   # Enter opens the link
 
+  test "Muse is a button and is not in the menu":
+    let m = message("chat")
+    check messageButtons(m, group = false, channel = false, openMuse = true) == @[amOpenMuse]
+    check amOpenMuse notin acoesDisponiveis(@[m], false)
+
   test "a channel has no buttons":
     check buttons(message("document"), channel = true).len == 0
 

@@ -145,7 +145,7 @@ proc applyChatFilter*(manterId: string = "", irParaTopo = false) =
   forgetMarksOfOtherList(tab, filter)
   let view = ChatListView(tab: tab, filter: filter, query: normalizarBusca(getWinText(hwndEditSearch).strip()),
                           lockedMode: lockedMode, contentHits: searchIds)
-  let visible = visibleRows(chats, addressBook, view)
+  let visible = visibleRows(chats, searchableContacts(), view)
   visibleChats = visible.rows
   searchContacts = visible.contacts
   var ids, texts: seq[string]

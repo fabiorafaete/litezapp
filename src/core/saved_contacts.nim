@@ -1,12 +1,13 @@
 ## Names of people: the address book, the names seen in chats and the phone behind each @lid. No windows here.
 import std/[strutils, tables, sets]
-import contact_rules, mentions, separators
+import contact_rules, mentions, meta_ai_rules, separators
 
 var
   savedNames* = initTable[string, string]()     ## only who is in the address book
   knownNames* = initTable[string, string]()     ## every name seen: address book, chats and profiles
   lidPhones* = initTable[string, string]()      ## @lid -> phone, digits only
-  addressBook*: seq[ItemContatoUi]
+  addressBook*: seq[ItemContatoUi]              ## people: what every contact picker lists
+  assistants: seq[ItemContatoUi]                ## Muse: found by the search of the chats and by no picker
 
 const MIN_PHONE_DIGITS = 8
 
@@ -71,9 +72,10 @@ proc loadSavedContacts*(payload: string) =
   if payload.len == 0:
     savedNames.clear()
     addressBook.setLen(0)
+    assistants.setLen(0)
     return
   var seenKeys, seenNames = initHashSet[string]()
-  var list: seq[ItemContatoUi]
+  var list, bots: seq[ItemContatoUi]
   for record in payload.split(SEP_REG):
     let f = record.split(SEP_CAMPO, 2)
     if f.len < 2: continue
@@ -83,6 +85,9 @@ proc loadSavedContacts*(payload: string) =
     if jid.len == 0 or name.len == 0 or pareceTelefone(name): continue
     addName(jid, name, saved)
     if not saved: continue
+    if isMuseBot(jid):
+      if bots.len == 0: bots.add contactItem(jid, name)
+      continue
     let listed = listableJid(jid)
     if listed.len == 0: continue
     let key = chaveCanonicaContato(listed)
@@ -92,6 +97,11 @@ proc loadSavedContacts*(payload: string) =
       seenNames.incl plainName
       list.add contactItem(listed, name)
   addressBook = move(list)
+  assistants = move(bots)
+
+proc searchableContacts*(): seq[ItemContatoUi] =
+  ## What the search of the chats finds without a chat: the people and the assistant.
+  addressBook & assistants
 
 proc removeContact*(jid: string) =
   removeName(jid)

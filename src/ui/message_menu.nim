@@ -108,8 +108,7 @@ proc openMessageMenu*() =
   var emoji = ""
   soAcoesDeCanal = openChatId.endsWith("@newsletter")
   let acao = escolherAcaoMsg(hwndChatParent, alvos, grupo, emoji,
-                             contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]),
-                             openMuse = alvos.len == 1 and shouldShowMuseButton(openChatId, alvos[0].texto, museAvailable))
+                             contatoSalvo = alvos.len == 1 and msgEhContato(alvos[0]) and messageContactsSaved(alvos[0]))
   runMessageAction(acao, alvos, emoji)
   if acao in {amAdicionarContato, amDados, amConfirmarLinks, amCopiar, amReagir, amFixar, amFavoritar, amVisualizar, amOpenDocument, amTranscrever, amSalvar, amNenhuma}:
     discard SetFocus(hwndMessageList)

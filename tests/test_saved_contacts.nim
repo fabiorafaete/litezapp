@@ -52,6 +52,13 @@ suite "address book":
     check findName(savedNames, ANA) == ""
     check findName(knownNames, ANA) == ""
 
+  test "Muse is found by the search and is not a contact":
+    loadSavedContacts(record(ANA, "Ana Souza") & SEP_REG & record("1807055946647697@bot", "Muse"))
+    check addressBook.len == 1 and addressBook[0].jid == ANA
+    check searchableContacts().len == 2 and searchableContacts()[1].nomeCompleto == "Muse"
+    loadSavedContacts("")
+    check searchableContacts().len == 0
+
   test "an empty address book clears the list":
     saveContact("", ANA, "Ana")
     loadSavedContacts("")

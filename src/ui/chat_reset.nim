@@ -30,9 +30,8 @@ proc clearChatState*() =
   draftMentionsBeforeEdit.setLen(0)
   forgetDrafts()
   knownNames.clear()
-  savedNames.clear()
+  loadSavedContacts("")
   lidPhones.clear()
-  addressBook.setLen(0)
   museAvailable = false
   openChatNames.clear()
   communityNotices = false
