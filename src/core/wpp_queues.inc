@@ -194,7 +194,7 @@ type
     len: int
 
   Fila = object
-    itens: array[256, Item]
+    itens: array[4096, Item]
     ini, cnt: int
 
 var
@@ -219,6 +219,7 @@ proc novoItem(kind: int, s: string): Item =
 
 proc empurrar(f: var Fila, it: Item) =
   if f.cnt == f.itens.len:
+    escreverLog("FILA cheia: item " & $f.itens[f.ini].kind & " descartado")
     if f.itens[f.ini].data != nil:
       deallocShared(f.itens[f.ini].data)
       f.itens[f.ini].data = nil
