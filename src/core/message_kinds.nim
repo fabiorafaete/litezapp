@@ -104,6 +104,12 @@ proc carriesText*(kind: string): bool =
   ## A label followed by something worth copying, such as an address or the data of an event.
   kind in ["location", "live_location", "event", "invite", "product", "order"]
 
+proc canForwardAsText*(kind, text: string): bool =
+  ## Without the original data, only what is worth reading can go as text. The label of a file ("Mensagem de voz")
+  ## must never be sent in place of the file.
+  let k = messageKind(kind, text)
+  text.len > 0 and not isDeletedText(text) and (isPlainText(k) or carriesText(k) or k == "poll")
+
 proc editedText*(kind, before, after: string): string =
   ## The stored text of an edited message. In media only the caption changes: the label and the file name stay.
   let k = messageKind(kind, before)

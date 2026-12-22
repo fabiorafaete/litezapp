@@ -24,6 +24,18 @@ suite "message kind":
       check isPlainText(messageKind("chat", text))
     check messageKind("chat", "Documento assinado") == "chat"
 
+suite "forwarding without the original data":
+  test "the label of a file never goes in place of the file":
+    for (kind, text) in [("ptt", "Mensagem de voz"), ("audio", "Áudio"), ("image", "Imagem: praia"), ("", "Vídeo"),
+                         ("document", "Documento report.pdf (2 MB)"), ("contact", "Contato compartilhado: Ana")]:
+      check not canForwardAsText(kind, text)
+    check not canForwardAsText("chat", "Mensagem apagada")
+    check not canForwardAsText("chat", "")
+  test "text and what can be read still go":
+    check canForwardAsText("chat", "Mensagem de voz não abre aqui")
+    check canForwardAsText("location", "Localização: Rua A")
+    check canForwardAsText("poll", "Enquete: Pizza?. Opções: Sim, Não")
+
 suite "display text":
   test "Portuguese shows what is stored":
     inLanguage(idPt):

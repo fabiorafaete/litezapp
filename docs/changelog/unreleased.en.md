@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- **Forwarding an audio, photo, video or document** from someone else first sent a message with only their name. Now only the file goes, as on the phone. And when LiteZapp no longer has the data of the file, it says that it can't be forwarded, instead of sending the name of its type as text in its place.
 - **Muted chats**: a chat muted on the phone could notify and go into the unread count, mostly a group with no messages in LiteZapp yet or right after the program opened.
 - **Show a notification when a message arrives** unchecked: the screen reader still spoke the messages with another program in front. Now only the sound plays, and it is turned off in **Program sounds**.
 - **Repeated status**: when someone posted a video or a photo, sometimes one more status showed up right after it, repeating the one before or saying the media couldn't be downloaded. It was the high quality copy that WhatsApp sends along. Now it doesn't show up, as on the phone.

@@ -195,7 +195,7 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
         var texto = ""
         for m in msgsOrigem:
           if m.id == conteudo:
-            texto = m.texto
+            if canForwardAsText(m.tipo, m.texto): texto = m.texto
             break
         if texto.len == 0:
           enviarEvento(EV_ERRO, t("Não foi possível encaminhar: a mensagem não está guardada neste computador.",
@@ -216,7 +216,7 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
         deuErro = true
         break
       let em = decodificarE2EMessage(pacote)
-      if em.kind in ["ptt", "audio", "image", "video", "document", "sticker", "contact"]:
+      if isFileKind(em.kind) or em.kind == "contact":
         try: registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: destNorm, mime: em.mimetype, proto: pacote)])
         except Exception: discard
       let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
