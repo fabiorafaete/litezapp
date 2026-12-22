@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- **Repeated status**: when someone posted a video or a photo, sometimes one more status showed up right after it, repeating the one before or saying the media couldn't be downloaded. It was the high quality copy that WhatsApp sends along. Now it doesn't show up, as on the phone.
 - Opening a chat right after starting LiteZapp, while it was still connecting or syncing, froze the window for about two seconds. Now the chat opens at once with the messages saved on this computer, and the new ones arrive right after, as before.
 - Deleting a chat in LiteZapp now deletes it on the phone and the other devices too, also when deleting all chats. A deleted chat, or a group you left and deleted, no longer comes back to the list by itself. The chat returns only with a new message, and the group when you join it again.
 - Connecting with a phone number works again. Before, it said "Couldn't generate the code: info query returned status 400: bad-request". The number can be typed with or without + and the country code, with 00, with or without the 0 before the area code, from any country.

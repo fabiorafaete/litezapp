@@ -85,6 +85,22 @@ proc removerStatusLocal(statusId: string) =
   try: removeFile(arquivoProtoStatus(statusId))
   except CatchableError: discard
 
+var hdCopiesRemoved {.threadvar.}: bool
+
+proc removeStoredHdCopies() =
+  ## Before this version the HD copy of a photo or video entered the list as a status of its own, repeating the one
+  ## before it. Once per session, the ones still stored go away.
+  if hdCopiesRemoved: return
+  hdCopiesRemoved = true
+  let folder = parentDir(arquivoProtoStatus("x"))
+  if not dirExists(folder): return
+  var copies: seq[string]
+  for f in walkFiles(folder / "*.pb"):
+    try:
+      if isDualUploadCopy(readFile(f)): copies.add splitFile(f).name
+    except CatchableError: discard
+  for id in copies: removerStatusLocal(id)
+
 proc registrarStatus(e: var Estado, id, autor: string, fromMe: bool, tsBruto: int64, pushname: string,
                      msg: PbE2EMessage, raw: string, visto, aoVivo: bool): bool =
   ## Grava um Status (metadados + mensagem original). true = entrou na lista.
@@ -95,6 +111,7 @@ proc registrarStatus(e: var Estado, id, autor: string, fromMe: bool, tsBruto: in
       statusSinalizar()
     return false
   if msg.kind notin TIPOS_STATUS: return false
+  if isDualUploadCopy(raw): return false   # the HD copy of a status already in the list: it would play twice
   let agora = getTime().toUnix()
   let ts = normalizarTempoSeg(if tsBruto > 0: tsBruto else: agora)
   if ts + DURACAO_STATUS_SEG <= agora: return false

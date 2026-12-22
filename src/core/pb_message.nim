@@ -482,3 +482,13 @@ proc decodificarE2EMessage*(buf: string): PbE2EMessage {.gcsafe.} =
       else: pularCampo(buf, pos, wt)
     else:
       pularCampo(buf, pos, wt)
+
+const DUAL_UPLOAD_TYPES = {5, 10, 19, 21, 22, 23, 24}
+  ## MessageAssociation types of the HD, HEVC, AV1 or original copy of a photo or video that was already sent.
+
+proc isDualUploadCopy*(buf: string): bool {.gcsafe.} =
+  ## WhatsApp sends a photo or video twice: the normal one, then a better copy that points to it
+  ## (MessageContextInfo 35 -> messageAssociation 10 -> associationType 1). The official app shows only one of them.
+  for ctx in [campoBytes(buf, 35), campoBytes(subMsg(campoBytes(buf, 91), 1), 35)]:
+    let association = campoBytes(ctx, 10)
+    if association.len > 0 and int(readNumber(association, 1)) in DUAL_UPLOAD_TYPES: return true

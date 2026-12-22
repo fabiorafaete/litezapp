@@ -4,6 +4,7 @@
 proc cmdListarStatus(e: var Estado) =
   try: limparStatusExpiradosBanco()
   except Exception: discard
+  removeStoredHdCopies()
   let corpo = payloadStatusLocal(e)
   if e.modo != mConectado and corpo.endsWith("[]}"):
     enviarEvento(EV_STATUS_LISTA, "{\"status\":\"loading\",\"message\":\"" & t("Carregando status...", "Loading status...", "Cargando estados...") & "\"}")
