@@ -50,7 +50,7 @@ suite "files":
     startLog("1.2.3", 901)
     escreverLog("failed for 5551999990000")
     logInfo("only here")
-    registrarEvento("step")
+    registrarEvento("step")   # events.log is off by default
     try: discard parseInt("text of a message")
     except ValueError: registrarExcecao("Reading")
     let program = readFile(logFolder() / "litezapp.log")
@@ -60,9 +60,13 @@ suite "files":
       check "failed for <id" in text and "5551999990000" notin text
       check "Reading: [ValueError]" in text and "text of a message" notin text
     check "only here" in program and "only here" notin errors and "step" notin program
+    check not fileExists(logFolder() / "events.log")
+    eventsLogOn = true
+    registrarEvento("step")
     check "step" in readFile(logFolder() / "events.log")
     writeFile(logFolder() / "events.log", repeat('x', 1024 * 1024))
     registrarEvento("after")
     check getFileSize(logFolder() / "events.old.log") == 1024 * 1024 and "after" in readFile(logFolder() / "events.log")
     check logFolder().endsWith("account901") and getEnv("LITEZAPP_LOG_FOLDER") == logFolder()
+    endLog()   # closes events.log, which stays open while the program runs
     removeDir(logFolder())

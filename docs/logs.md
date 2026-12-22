@@ -10,7 +10,7 @@ The folder is `log`, beside the program: *Help → Open the log folder*. Each ot
 | `calls.log` | Voice and video calls |
 | `media.log` | Sound, recording, files and transcription |
 | `update.log` | New versions |
-| `events.log` | Every event and command, with its size. Never the content |
+| `events.log` | Every event and command, with its size. Never the content. Off by default: to turn it on for support, open the program with the environment variable `LITEZAPP_EVENTS_LOG=1` |
 | `dll.log`, `dll-calls.log` | What the connection DLL writes. The second one only exists after an error in a call |
 
 Each file starts again when it passes 1 MB; the earlier one stays as `.old.log`.

@@ -3,6 +3,7 @@
 ##   litezapp.log   start, end, screens, settings and data        whatsapp.log   connection, messages, groups, status
 ##   calls.log      voice and video calls                         media.log      sound, recording, files, transcription
 ##   update.log     new versions                                  events.log     every event and command, with its size
+##                                                                               (only with LITEZAPP_EVENTS_LOG=1)
 ##   errors.log     a copy of the errors of all the others
 ##
 ## The subject and the place in the code come from who calls it. log_privacy.nim hides what identifies a person, but it
@@ -20,6 +21,7 @@ const
   SIZE_LIMIT = 1024 * 1024        ## after it the file becomes ".old.log", in place of the earlier one
   REPEATED_INTERVAL = 10.0        ## seconds: the same error again in less than this is not written
   FOLDER_VARIABLE = "LITEZAPP_LOG_FOLDER"     ## the DLL reads it: neonize-src/goneonize/litezapp_log.go
+  EVENTS_VARIABLE = "LITEZAPP_EVENTS_LOG"     ## "1" turns events.log on, for support
 
 var
   logLock: Lock
@@ -30,8 +32,13 @@ var
   started: array[LogFile, bool]
   ids: HiddenIds
   programFolders: array[2, (string, string)]
+  eventsFile: File               ## events.log aberto (só com logLock preso)
+  eventsPath = ""
+  eventsOpen = false
 
 initLock(logLock)
+
+var eventsLogOn* = getEnv(EVENTS_VARIABLE) == "1"   ## read once, before any thread starts; the tests turn it on
 
 proc logFolder*(): string =
   if folder.len > 0: folder else: getAppDir() / "log"
@@ -51,15 +58,27 @@ proc logFileOf*(source: string): LogFile =
 
 proc append(file: LogFile, lines: string) =
   ## With the lock held.
-  createDir(logFolder())
   let path = logFolder() / $file & ".log"
+  if file == lfEvents and eventsOpen:
+    if eventsPath == path and getFileSize(eventsFile) < SIZE_LIMIT:
+      eventsFile.write(lines)
+      eventsFile.flushFile()
+      return
+    eventsFile.close()             # pasta mudou (startLog) ou vai girar: fecha antes do moveFile
+    eventsOpen = false
+  createDir(logFolder())
   if fileExists(path) and getFileSize(path) >= SIZE_LIMIT: moveFile(path, logFolder() / $file & ".old.log")
   let f = open(path, fmAppend)
-  defer: f.close()
+  var kept = false
+  defer: (if not kept: f.close())   # also when writing fails
   if not started[file]:
     started[file] = true
     f.write("\n[" & now().format("yyyy-MM-dd HH:mm:ss") & "] ===== " & session & " =====\n")
   f.write(lines)
+  if file == lfEvents:
+    f.flushFile()
+    (eventsFile, eventsPath, eventsOpen) = (f, path, true)
+    kept = true
 
 proc writeLog*(files: set[LogFile], level, text, source: string, line: int) {.gcsafe.} =
   {.cast(gcsafe).}:
@@ -100,6 +119,11 @@ proc startLog*(version: string, account: int) =
 proc endLog*() =
   ## A run that does not end with this line was killed or crashed.
   writeLog({lfProgram}, "INFO", "===== closed =====", "app_log.nim", 0)
+  {.cast(gcsafe).}:
+    withLock logLock:
+      if eventsOpen:
+        eventsFile.close()
+        eventsOpen = false
 
 template escreverLog*(texto: string) =
   ## Something went wrong.
@@ -111,8 +135,10 @@ template logInfo*(texto: string) =
   writeLog({logFileOf(instantiationInfo().filename)}, "INFO", texto, instantiationInfo().filename, instantiationInfo().line)
 
 template registrarEvento*(texto: string) =
-  ## Each step of the day to day: the only ones in events.log.
-  writeLog({lfEvents}, "DEBUG", texto, instantiationInfo().filename, instantiationInfo().line)
+  ## Each step of the day to day: the only ones in events.log. Off unless LITEZAPP_EVENTS_LOG=1, and then the text is
+  ## not even built.
+  if eventsLogOn:
+    writeLog({lfEvents}, "DEBUG", texto, instantiationInfo().filename, instantiationInfo().line)
 
 template registrarExcecao*(contexto: string) =
   ## To call inside an `except`: the context, the type, the message and the stack.
