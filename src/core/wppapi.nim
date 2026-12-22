@@ -14,6 +14,7 @@ from link_rules import extrairLinks
 import whatsapp_links, invites, chat_batches, chat_removals, phone_pairing
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
+import mute_rules
 import connection_rules                     # why WhatsApp closed the connection
 from crash_report import marcarTarefa
 from pb_wire import campoBytes, readNumber

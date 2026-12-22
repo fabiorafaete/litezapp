@@ -154,6 +154,14 @@ proc mergeSessionChats(e: var Estado, chats: seq[SessaoChatMeta], merged: var bo
     if cm.silenciadaAte != 0: cur.muteEndTime = silencioParaPb(cm.silenciadaAte)   # -1 = para sempre
     e.chatsHist[jn] = cur
 
+proc restoreSilentChats(e: var Estado) =
+  ## The messages that arrive on connecting come before the first list: the muted and archived chats are already known.
+  for rawId, c in e.chatsHist:
+    let id = idNaLista(e, rawId, c.pnJid)
+    if id.len == 0: continue
+    if c.archived: e.srvArquivadas.incl id
+    if c.muteEndTime > silencioParaPb(e.srvSilencio.getOrDefault(id, 0)): e.srvSilencio[id] = silencioDePb(c.muteEndTime)
+
 proc restaurarChatsSalvos*(e: var Estado) =
   ## Reconstrói `e.chatsHist` e `e.ultimasHist` a partir do cache salvo no banco ao abrir o cliente,
   ## evitando perda das conversas ao reconectar na sessão já pareada da Neonize.
@@ -171,6 +179,7 @@ proc restaurarChatsSalvos*(e: var Estado) =
       mergeSessionContacts(e, ds.lidMap, ds.contatos, mesclouSessaoDb)
       mergeSessionChats(e, ds.chats, mesclouSessaoDb)
     except Exception: discard
+  restoreSilentChats(e)
 
   if (cache.len == 0 or mesclouSessaoDb or reparouTempos) and
      (e.chatsHist.len > 0 or e.contatosAgenda.len > 0 or hasSavedMessages()):

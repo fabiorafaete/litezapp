@@ -193,6 +193,14 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
     for rawId in e.chatsHist.keys:
       if normalizarJid(rawId) == chatCanon or idNaLista(e, rawId, e.chatsHist[rawId].pnJid) == chatCanon:
         chaves.add rawId
+    let muteUntil = silencioDeMuteAction(st.flag, st.muteEndTimestamp)
+    if eventId == 48:
+      # Counts for the next message, without waiting for the list. A chat that is not in chatsHist yet, such as a group
+      # with no history, used to lose it and notify as if it were not muted.
+      garantirEstadoConv(e)
+      if noteServerMute(e.convSil, e.srvSilencio, e.lidFone, chatCanon, muteUntil, loaded = chaves.len > 0):
+        salvarEstadoConv(e)
+      if chaves.len == 0 and e.modo == mConectado: marcarChatsDirty(e)
     for chave in chaves:
       var c = e.chatsHist[chave]
       case eventId
@@ -205,7 +213,7 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
       of 47:
         c.pinned = (if st.flag: 1'u32 else: 0'u32)
       of 48:
-        c.muteEndTime = silencioParaPb(silencioDeMuteAction(st.flag, st.muteEndTimestamp))
+        c.muteEndTime = silencioParaPb(muteUntil)
       of 49:
         c.markedAsUnread = not st.flag and c.unreadCount == 0'u32
         if st.flag: c.unreadCount = 0'u32

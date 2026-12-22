@@ -66,11 +66,12 @@ proc keepKnownData(final: var PbConversation, prev: PbConversation, onDemand: bo
   if prev.isParentGroup: final.isParentGroup = true
   if prev.isDefaultSubgroup: final.isDefaultSubgroup = true
   if prev.markedAsUnread: final.markedAsUnread = true
+  # Unmuting arrives as an event (48): a part of the history without the mute does not mean that it is over.
+  if prev.muteEndTime > final.muteEndTime: final.muteEndTime = prev.muteEndTime
   if onDemand:
     if prev.unreadCount > final.unreadCount: final.unreadCount = prev.unreadCount
     if prev.archived: final.archived = true
     if prev.pinned > final.pinned: final.pinned = prev.pinned
-    if prev.muteEndTime > final.muteEndTime: final.muteEndTime = prev.muteEndTime
   if final.parentGroupId.len == 0: final.parentGroupId = prev.parentGroupId
   if prev.locked: final.locked = true
   if prev.lastMsgTimestamp > final.lastMsgTimestamp:

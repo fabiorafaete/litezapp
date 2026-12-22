@@ -18,6 +18,7 @@
 
 ### Corregido
 
+- **Chats silenciados**: un chat silenciado en el teléfono podía avisar y entrar en la cuenta de no leídos, sobre todo un grupo todavía sin mensajes en LiteZapp o justo al abrir el programa.
 - **Estado repetido**: cuando alguien publicaba un video o una foto, a veces aparecía un estado más justo después, que repetía el anterior o decía que no se pudo descargar el archivo. Era la copia en alta calidad que WhatsApp envía junto. Ahora no aparece, como en el teléfono.
 - Abrir un chat justo al iniciar LiteZapp, mientras todavía se conectaba o sincronizaba, bloqueaba la ventana unos dos segundos. Ahora el chat se abre al instante con los mensajes guardados en este equipo, y los nuevos llegan enseguida, como antes.
 - Eliminar un chat en LiteZapp ahora lo elimina también en el teléfono y en los otros dispositivos, también al eliminar todos. Un chat eliminado, o un grupo del que saliste y eliminaste, ya no vuelve solo a la lista. El chat solo reaparece con un mensaje nuevo, y el grupo cuando vuelvas a entrar en él.

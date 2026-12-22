@@ -56,21 +56,14 @@ proc fixadaEf(e: var Estado, id: string): bool =
 proc silencioEf(e: var Estado, id: string): int64 =
   ## 0 = não silenciada; -1 = para sempre; senão, até quando (segundos Unix).
   garantirEstadoConv(e)
-  result = if e.convSil.hasKey(id): e.convSil[id] else: e.srvSilencio.getOrDefault(id, 0)
-  if result > 0 and result <= agoraConv(): result = 0
-
-proc silencioAtivo(v: int64, agora: int64): bool = v == -1 or v > agora
+  mutedUntil(e.convSil, e.srvSilencio, e.lidFone, id, agoraConv())
 
 proc conciliarSilencio(e: var Estado) =
   ## O que escolhemos aqui (convSil) vale só até o servidor confirmar o mesmo estado (silenciada ou não).
   ## Depois disso o servidor passa a valer, e o que for mudado no celular ou em outro aparelho aparece aqui.
   ## Se o envio ao WhatsApp falhou, o servidor continua discordando e a escolha local segue valendo.
   garantirEstadoConv(e)
-  let agora = agoraConv()
-  var confirmadas: seq[string]
-  for id, v in e.convSil:
-    if silencioAtivo(v, agora) == silencioAtivo(e.srvSilencio.getOrDefault(id, 0), agora):
-      confirmadas.add id
+  let confirmadas = confirmedByServer(e.convSil, e.srvSilencio, e.lidFone, agoraConv())
   if confirmadas.len > 0:
     for id in confirmadas: e.convSil.del id
     salvarEstadoConv(e)
