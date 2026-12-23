@@ -3,6 +3,8 @@ main.exe
 *.exe
 nimcache/
 src/utils/app_manifest.res
+src/utils/manifesto_app.res
+__pycache__/
 
 # Gerados ao rodar o app
 /sounds/sons.cfg
