@@ -161,6 +161,18 @@ proc isLockedChatsCode*(typed: string): bool =
   ## Typed in the search of the chats, while the row is hidden.
   loaded().hideRow and vault.isSecretCode(typed)
 
+proc mayBePinInSearch*(typed: string): bool = loaded().mayBePin(typed)
+
+proc openByPin*(typed: string): tuple[opened: bool, wait: string] =
+  ## The PIN typed in the search, while the row is hidden: opens without asking for it again. A wrong one counts as in
+  ## the PIN window, but says nothing: it may be a phone number. `wait` = what to say after too many wrong ones.
+  if not loaded().mayBePin(typed) or not validPin(typed): return
+  let problem = currentPinProblem(typed)
+  if problem.text.len == 0:
+    isOpen = true
+    result.opened = true
+  elif vault.secondsToWait(getTime().toUnix()) > 0: result.wait = problem.text
+
 proc mayOpenLockedChats*(parent, list: HWND): bool =
   ## Without a PIN nor a code in WhatsApp, goes straight in. The PIN takes the place of the code of WhatsApp.
   ## The focus goes back to the list before anything is said: moving it later could cut the message.
@@ -186,9 +198,9 @@ proc createProtection(parent: HWND): bool =
   var hideRow = true
   let fields = newPinFields() & @[codeField()]
   if askForm(parent, t("Proteger as conversas trancadas", "Protect the locked chats", "Proteger los chats bloqueados"),
-      t("Um só PIN abre todas as conversas trancadas, neste computador. O código secreto, digitado na pesquisa de conversas, leva até elas quando a linha está oculta.",
-        "One PIN opens every locked chat, on this computer. The secret code, typed in the chat search, leads to them when the row is hidden.",
-        "Un solo PIN abre todos los chats bloqueados, en este equipo. El código secreto, escrito en la búsqueda de chats, lleva a ellos cuando la fila está oculta."),
+      t("Um só PIN abre todas as conversas trancadas, neste computador. Com a linha oculta, digite o PIN ou o código secreto na pesquisa de conversas.",
+        "One PIN opens every locked chat, on this computer. With the row hidden, type the PIN or the secret code in the chat search.",
+        "Un solo PIN abre todos los chats bloqueados, en este equipo. Con la fila oculta, escribe el PIN o el código secreto en la búsqueda de chats."),
       fields, t("Continuar", "Continue", "Continuar"), values, proc (v: seq[string]): FormProblem =
         result = pinProblem(v[0], v[1], 0)
         if result.text.len == 0: result = codeProblem(v[2], v[0], 2),
@@ -198,9 +210,9 @@ proc createProtection(parent: HWND): bool =
   if not showRecoveryKey(parent, key) or not keep(created): return false
   isOpen = false
   falar(if hideRow:
-          t("Conversas trancadas protegidas e ocultas. Para abrir, digite o código secreto na pesquisa de conversas e pressione Enter.",
-            "Locked chats protected and hidden. To open them, type the secret code in the chat search and press Enter.",
-            "Chats bloqueados protegidos y ocultos. Para abrirlos, escribe el código secreto en la búsqueda de chats y pulsa Enter.")
+          t("Conversas trancadas protegidas e ocultas. Para abrir, digite o PIN ou o código secreto na pesquisa de conversas e pressione Enter.",
+            "Locked chats protected and hidden. To open them, type the PIN or the secret code in the chat search and press Enter.",
+            "Chats bloqueados protegidos y ocultos. Para abrirlos, escribe el PIN o el código secreto en la búsqueda de chats y pulsa Enter.")
         else: t("Conversas trancadas protegidas.", "Locked chats protected.", "Chats bloqueados protegidos."))
   true
 

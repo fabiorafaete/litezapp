@@ -102,6 +102,11 @@ proc isSecretCode*(v: ChatVault, typed: string): bool =
   ## Also the recovery key, for who forgot the code: it only leads to the question of the PIN.
   v.configured and validCode(typed) and (v.code.matches(cleanCode(typed)) or v.isRecoveryKey(typed))
 
+func mayBePin*(v: ChatVault, typed: string): bool =
+  ## Whether the search field shows dots: with the row hidden the PIN opens the chats from there, and it starts with its
+  ## first digit. A phone number of up to PIN_MAX digits gets the dots too, and is searched as always.
+  v.configured and v.hideRow and typed.len in 1 .. PIN_MAX and typed.allCharsInSet(Digits)
+
 proc samePinAndCode*(v: ChatVault, pin = "", code = ""): bool =
   ## Whether a new PIN is the current code, or a new code the current PIN: the search field shows what is typed.
   (pin.len > 0 and v.code.matches(cleanCode(pin))) or (code.len > 0 and v.pin.matches(cleanCode(code)))

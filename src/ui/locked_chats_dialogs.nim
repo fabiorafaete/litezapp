@@ -161,9 +161,9 @@ proc editLockedOptions*(parent: HWND, options: var LockedOptions, times, actions
   if dlg == 0: return false
   let font = fontePadraoDialogo()
   let width = dlg.wide
-  let check = mkCheck(dlg, t("Ocultar a linha Conversas trancadas e abrir pelo código secreto na pesquisa",
-                             "Hide the Locked chats row and open them with the secret code in the search",
-                             "Ocultar la fila Chats bloqueados y abrirlos con el código secreto en la búsqueda"),
+  let check = mkCheck(dlg, t("Ocultar a linha Conversas trancadas e abrir pelo PIN ou código secreto na pesquisa",
+                             "Hide the Locked chats row and open them with the PIN or secret code in the search",
+                             "Ocultar la fila Chats bloqueados y abrirlos con el PIN o código secreto en la búsqueda"),
                       MARGIN, MARGIN, width, 24, ID_CHECK, options.hideRow, font)
   discard criarControleDlg(dlg, "STATIC", t("Fechar sozinhas depois de", "Close by themselves after", "Cerrar solos después de"),
                            0, MARGIN, 46, width, 18, 0, font)

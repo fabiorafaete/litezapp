@@ -60,6 +60,13 @@ suite "opening":
     check created.isSecretCode(key) and created.isRecoveryKey(key.toLowerAscii().replace("-", " "))
     for wrong in ["maca verde", PIN, "", "maçã"]: check not created.isSecretCode(wrong)
 
+  test "the search hides what may be the PIN, only while the row is hidden":
+    for typed in ["4", "48291", PIN, "123456789012"]: check created.mayBePin(typed)
+    for typed in ["", "Ana", "48291a", "5511987654321"]: check not created.mayBePin(typed)
+    var v = created
+    v.hideRow = false
+    check not v.mayBePin(PIN) and not ChatVault(hideRow: true).mayBePin(PIN)
+
   test "a new PIN brings a new recovery key":
     var v = created
     let newKey = v.setPin("777777")

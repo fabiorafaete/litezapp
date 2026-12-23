@@ -3,9 +3,10 @@
 import winim/lean
 import std/strutils
 import accessibility, winutil, wppapi, chat_list, i18n
-import composer_preview, chat_controls, chat_header, locked_chats, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing
+import composer_preview, chat_controls, chat_header, locked_chats, chat_list_state, chat_list_view, chat_tab_info, chat_windows, message_typing, search_mask
 
 proc onSearchTyped*() =
+  showSearchMask(hwndEditSearch, onChatsTab() and mayBePinInSearch(getWinText(hwndEditSearch).strip()))
   if clearingSearch: return
   searchIds.setLen(0)
   discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
@@ -13,19 +14,32 @@ proc onSearchTyped*() =
   if getWinText(hwndEditSearch).strip().len >= 2:
     discard SetTimer(hwndChatParent, TIMER_SEARCH_ID, 600, nil)   # conteúdo: só quando parar de digitar
 
+proc goToLockedChats() =
+  ## The PIN or the secret code never stays in the field.
+  clearingSearch = true
+  setWinText(hwndEditSearch, "")
+  clearingSearch = false
+  searchIds.setLen(0)
+  checkFilter(FILTER_ALL)
+  lastListKey = TAB_CHATS * 10 + FILTER_ALL
+  applyChatFilter(irParaTopo = true)
+  enterLockedChats()
+
 proc startContentSearch*(anunciar: bool) =
+  var anunciar = anunciar
   let q = getWinText(hwndEditSearch).strip()
   discard KillTimer(hwndChatParent, TIMER_SEARCH_ID)
-  if anunciar and onChatsTab() and isLockedChatsCode(q):     # Enter with the secret code: it never stays in the field
-    clearingSearch = true
-    setWinText(hwndEditSearch, "")
-    clearingSearch = false
-    searchIds.setLen(0)
-    checkFilter(FILTER_ALL)
-    lastListKey = TAB_CHATS * 10 + FILTER_ALL
-    applyChatFilter(irParaTopo = true)
-    enterLockedChats()
-    return
+  if anunciar and onChatsTab():               # Enter
+    if isLockedChatsCode(q):                  # before the PIN: a code of digits is not a wrong PIN
+      goToLockedChats()
+      return
+    let byPin = openByPin(q)
+    if byPin.opened:
+      goToLockedChats()
+      return
+    if byPin.wait.len > 0:
+      falar(byPin.wait)
+      anunciar = false                        # searches anyway, without talking over the warning
   if statusTabActive():
     applyChatFilter()
     if anunciar: falar(statusCountText())

@@ -79,7 +79,7 @@ If you created a secret code on your phone, LiteZapp asks for it before going in
 
 The PIN is for every locked chat, only on this computer, and takes the place of the code of the phone.
 
-With the **Locked chats** line hidden, go to the **Chats** tab, type the secret code in the search, press `Enter` and type the PIN. If you forget the code, type the recovery key there.
+With the **Locked chats** line hidden, go to the **Chats** tab, type the PIN in the search and press `Enter`. The screen shows dots instead of the digits, but the screen reader says what you type: use headphones if someone is near. The secret code also works, and after it LiteZapp asks for the PIN. If you forget the code, type the recovery key there.
 
 The locked chats close when you leave them, switch tabs, minimize the window or send it to the tray, and after 5 minutes without use. `Ctrl+Shift+K` closes them at once. A recording or an attachment that you did not send yet is kept until you open the chat again, while LiteZapp is open. The same button in the settings changes that time, changes the PIN and the code or removes the protection.
 
