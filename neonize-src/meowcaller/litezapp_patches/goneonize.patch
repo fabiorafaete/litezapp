@@ -1,8 +1,8 @@
 diff --git a/go.mod b/go.mod
-index c10c5b6..a6fd3e4 100644
+index c10c5b6..976cd3e 100644
 --- a/go.mod
 +++ b/go.mod
-@@ -4,28 +4,45 @@ go 1.26.0
+@@ -4,28 +4,47 @@ go 1.26.0
  
  require (
  	github.com/lib/pq v1.12.3
@@ -17,6 +17,8 @@ index c10c5b6..a6fd3e4 100644
  	google.golang.org/protobuf v1.36.12
  )
  
++require github.com/pion/transport/v5 v5.0.0 // indirect
++
 +replace (
 +	github.com/purpshell/meowcaller => ../meowcaller
 +	github.com/purpshell/meowcaller/audio/malgo => ../meowcaller/audio/malgo
@@ -39,7 +41,7 @@ index c10c5b6..a6fd3e4 100644
 -	github.com/rs/zerolog v1.35.1 // indirect
 +	github.com/petermattis/goid v0.0.0-20261216001037-62aa10022a66 // indirect
 +	github.com/pion/datachannel v1.6.0 // indirect
-+	github.com/pion/dtls/v3 v3.1.2 // indirect
++	github.com/pion/dtls/v3 v3.1.16 // indirect
 +	github.com/pion/logging v0.2.4 // indirect
 +	github.com/pion/opus v0.1.0 // indirect
 +	github.com/pion/randutil v0.1.0 // indirect
@@ -62,10 +64,10 @@ index c10c5b6..a6fd3e4 100644
 +	golang.org/x/text v0.45.0 // indirect
  )
 diff --git a/go.sum b/go.sum
-index cbdb341..ffe9857 100644
+index cbdb341..b05ce91 100644
 --- a/go.sum
 +++ b/go.sum
-@@ -6,24 +6,41 @@ github.com/agnivade/levenshtein v1.2.2 h1:fI8RgiztYX1Nn5pBHHqQ9EMCCklhrmXqPRIedF
+@@ -6,24 +6,45 @@ github.com/agnivade/levenshtein v1.2.2 h1:fI8RgiztYX1Nn5pBHHqQ9EMCCklhrmXqPRIedF
  github.com/agnivade/levenshtein v1.2.2/go.mod h1:QVVI16kDrtSuwcpd0p1+xMC6Z/VfhtCyDIjcwga4/DU=
  github.com/beeper/argo-go v1.1.2 h1:UQI2G8F+NLfGTOmTUI0254pGKx/HUU/etbUGTJv91Fs=
  github.com/beeper/argo-go v1.1.2/go.mod h1:M+LJAnyowKVQ6Rdj6XYGEn+qcVFkb3R/MUpqkGR0hM4=
@@ -100,6 +102,8 @@ index cbdb341..ffe9857 100644
 +github.com/pion/datachannel v1.6.0/go.mod h1:ur+wzYF8mWdC+Mkis5Thosk+u/VOL287apDNEbFpsIk=
 +github.com/pion/dtls/v3 v3.1.2 h1:gqEdOUXLtCGW+afsBLO0LtDD8GnuBBjEy6HRtyofZTc=
 +github.com/pion/dtls/v3 v3.1.2/go.mod h1:Hw/igcX4pdY69z1Hgv5x7wJFrUkdgHwAn/Q/uo7YHRo=
++github.com/pion/dtls/v3 v3.1.16 h1:xZgZsNO24nM3wNGHvmKCt/6J6nwy6KORjFY0YlQGDdA=
++github.com/pion/dtls/v3 v3.1.16/go.mod h1:iKFQNYrjsN2TiA2YKKMqB9MOZaFpjFULBI/A4sW0eyc=
 +github.com/pion/logging v0.2.4 h1:tTew+7cmQ+Mc1pTBLKH2puKsOvhm32dROumOZ655zB8=
 +github.com/pion/logging v0.2.4/go.mod h1:DffhXTKYdNZU+KtJ5pyQDjvOAh/GsNSyv1lbkFbe3so=
 +github.com/pion/opus v0.1.0 h1:GgK/a3DNDrffKjUFsK39rZKqfv7bQ2S2eqRKt0BnqAE=
@@ -110,10 +114,12 @@ index cbdb341..ffe9857 100644
 +github.com/pion/sctp v1.9.4/go.mod h1:N20Dq6LY+JvJDAh9VVh1JELngb2rQ8dPgds5yBWiPgw=
 +github.com/pion/transport/v4 v4.0.1 h1:sdROELU6BZ63Ab7FrOLn13M6YdJLY20wldXW2Cu2k8o=
 +github.com/pion/transport/v4 v4.0.1/go.mod h1:nEuEA4AD5lPdcIegQDpVLgNoDGreqM/YqmEx3ovP4jM=
++github.com/pion/transport/v5 v5.0.0 h1:XWdfCnG6oLaTp07Sr4lbyWVs+MXuaD3eggUsSn6LK90=
++github.com/pion/transport/v5 v5.0.0/go.mod h1:Qxw6fCEjFWQkRDZOhS4Vf+neJBcihauvA3uyEa1J1F0=
  github.com/rs/zerolog v1.35.1 h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI=
  github.com/rs/zerolog v1.35.1/go.mod h1:EjML9kdfa/RMA7h/6z6pYmq1ykOuA8/mjWaEvGI+jcw=
  github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
-@@ -32,23 +49,24 @@ github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa8
+@@ -32,23 +53,24 @@ github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa8
  github.com/vektah/gqlparser/v2 v2.5.64/go.mod h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=
  go.mau.fi/libsignal v0.2.3 h1:kSN5CEcW0DhKWqAo/bsBcQvlv0+MRz/x1tYbA+kuA8w=
  go.mau.fi/libsignal v0.2.3/go.mod h1:FyLu6+l3LSljimq16QFkLnC6PHsPYtn+B80R6JkTH70=
