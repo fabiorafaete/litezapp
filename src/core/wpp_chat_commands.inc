@@ -2,7 +2,7 @@
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 
 proc ultimaChaveConversa(e: var Estado, id: string): tuple[msgId: string, euMesmo: bool, participante: string, ts: int64] =
-  ## Última mensagem da conversa (chave e hora), que o WhatsApp pede em arquivar e limpar.
+  ## Última mensagem da conversa (chave e hora), que o WhatsApp pede em marcar como lida e limpar.
   result.ts = if e.chatsHist.hasKey(id): int64(e.chatsHist[id].lastMsgTimestamp) else: getTime().toUnix()
   let ultimas = carregarMsgsRecentes(id, 1)
   if ultimas.len > 0:
@@ -12,6 +12,7 @@ proc ultimaChaveConversa(e: var Estado, id: string): tuple[msgId: string, euMesm
     if ehGrupo(id) and not ult.euMesmo:
       result.participante = senderOf(e, ult.id)
     if ult.t > 0: result.ts = ult.t
+  if result.ts <= 0: result.ts = getTime().toUnix()   # no known time: up to now, as whatsmeow does
 
 proc jidsAppStateConversa(e: var Estado, id: string): tuple[patch: string, locais: seq[string]] =
   ## O celular guarda o estado da conversa individual pelo @lid (é assim que os eventos 46/47/48 chegam):
@@ -41,13 +42,9 @@ proc cmdArquivar(e: var Estado, payload: string) =
   salvarEstadoConv(e)
   reenviarListaChats(e)
   # Sincroniza com o celular e os outros aparelhos (app state "archive", como no WhatsApp).
-  var targets: seq[ReadTarget]
-  if e.modo == mConectado:
-    for id in ids: targets.add lastMessageOf(e, normalizarJid(id))
-  else: targets.setLen(ids.len)
   let nowMs = int64(epochTime() * 1000.0)
-  let accepted = sendStatePatches(e, targets, "ARQUIVAR",
-    proc (part: seq[ReadTarget]): string {.gcsafe.} = encodeArchivePatch(part, arq, nowMs))
+  let accepted = sendStatePatches(e, patchJids(e, ids), "ARQUIVAR",
+    proc (part: seq[string]): string {.gcsafe.} = encodeArchivePatch(part, arq, nowMs))
   for i, id in ids:
     if not accepted[i]: continue
     if arq: e.srvArquivadas.incl id else: e.srvArquivadas.excl id
@@ -344,6 +341,8 @@ proc removerConversaLocal(e: var Estado, chatCanon: string, apagarMidias = false
     try: apagarConversaLocal(id)
     except Exception: registrarExcecao("Could not delete a chat from the database")
   saveRemovedChats(e)
+  garantirEstadoConv(e)
+  if forgetChoice(e.convArq, forms): salvarEstadoConv(e)   # if it comes back, it is not archived
   if grupo: forgetLeftGroup(e, chatCanon)
   e.starredChanged = true
   if chatCanon == e.chatId or e.chatId in forms:

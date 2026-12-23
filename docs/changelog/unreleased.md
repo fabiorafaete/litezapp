@@ -23,6 +23,8 @@
 ### Corrigido
 
 - **Encaminhar áudio, foto, vídeo ou documento** de outra pessoa mandava antes uma mensagem só com o nome dela. Agora vai só o arquivo, como no celular. E, quando o LiteZapp não tem mais os dados do arquivo, ele avisa que não dá para encaminhar, em vez de mandar o texto "Mensagem de voz" ou "Imagem" no lugar.
+- **Conversas arquivadas**: uma conversa arquivada no celular podia aparecer entre as outras no LiteZapp, principalmente na primeira sincronização, ou voltar ao estado antigo depois. Agora ela fica em **Arquivadas**, e arquivar ou desarquivar no celular vale também aqui.
+- **Arquivar e desarquivar** no LiteZapp agora vale também no celular e nos outros aparelhos. Antes, a mudança ficava só no LiteZapp.
 - **Conversas silenciadas**: uma conversa silenciada no celular podia avisar e entrar na contagem de não lidas, principalmente um grupo ainda sem mensagens no LiteZapp ou logo ao abrir o programa.
 - **Mostrar notificação ao receber mensagem** desmarcada: o leitor de tela ainda falava as mensagens com outro programa na frente. Agora só toca o som, que se desliga em **Sons do programa**.
 - **Status repetido**: quando alguém publicava um vídeo ou uma foto, às vezes aparecia mais um Status logo depois, que repetia o anterior ou dizia que não foi possível baixar a mídia. Era a cópia em alta qualidade que o WhatsApp manda junto. Agora ela não aparece, como no celular.

@@ -23,6 +23,8 @@
 ### Corregido
 
 - **Reenviar un audio, una foto, un video o un documento** de otra persona enviaba antes un mensaje solo con su nombre. Ahora va solo el archivo, como en el teléfono. Y, cuando LiteZapp ya no tiene los datos del archivo, avisa que no se puede reenviar, en lugar de enviar como texto el nombre de su tipo.
+- **Chats archivados**: un chat archivado en el teléfono podía aparecer entre los demás en LiteZapp, sobre todo en la primera sincronización, o volver después al estado anterior. Ahora se queda en **Archivadas**, y archivar o desarchivar en el teléfono vale también aquí.
+- **Archivar y desarchivar** en LiteZapp ahora vale también en el teléfono y en los otros dispositivos. Antes, el cambio se quedaba solo en LiteZapp.
 - **Chats silenciados**: un chat silenciado en el teléfono podía avisar y entrar en la cuenta de no leídos, sobre todo un grupo todavía sin mensajes en LiteZapp o justo al abrir el programa.
 - **Mostrar una notificación al recibir un mensaje** desmarcada: el lector de pantalla todavía decía los mensajes con otro programa delante. Ahora solo suena el sonido, que se desactiva en **Sonidos del programa**.
 - **Estado repetido**: cuando alguien publicaba un video o una foto, a veces aparecía un estado más justo después, que repetía el anterior o decía que no se pudo descargar el archivo. Era la copia en alta calidad que WhatsApp envía junto. Ahora no aparece, como en el teléfono.

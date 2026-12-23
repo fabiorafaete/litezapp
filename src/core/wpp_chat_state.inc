@@ -1,8 +1,8 @@
 # LiteZapp — Conversas arquivadas, fixadas e silenciadas: estado guardado no banco e campos extras da lista.
 # Parte do wppapi.nim: é incluído por ele (include) e não compila sozinho. A ordem dos includes importa.
 #
-# Regra: o que o usuário escolheu AQUI vale sempre (convArq / convFix / convSil, gravados no banco). Só quando a
-# conversa nunca foi mexida aqui vale o que o servidor informou (srvArquivadas / srvFixadas / srvSilencio).
+# Regra: vale o que está em convArq / convFix / convSil (gravados no banco): a escolha feita aqui ou, em arquivar e
+# fixar, a última mudança que o WhatsApp avisou. Só sem nada ali vale a última lista (srvArquivadas / srvFixadas / srvSilencio).
 # Exceção: o silêncio (convSil) vale só até o servidor confirmar o mesmo estado; depois vale o servidor (conciliarSilencio).
 
 
@@ -28,12 +28,11 @@ proc garantirEstadoConv(e: var Estado) =
 proc salvarEstadoConv(e: var Estado) =
   var linhas: seq[string]
   let agora = agoraConv()
+  # Desarquivar e desafixar também ficam gravados: ao abrir, o banco da sessão ou a lista salva ainda podem trazer o
+  # estado antigo. Saem daqui quando a conversa é apagada.
   for id, v in e.convArq:
-    if not v and id notin e.srvArquivadas: continue          # desarquivada e o servidor concorda: nada a lembrar
     linhas.add "a\t" & id & "\t" & (if v: "1" else: "0")
   for id, v in e.convFix:
-    # Desafixar também fica gravado: ao abrir, o banco da sessão ou a lista salva ainda podem trazer a
-    # conversa como fixada. Sai daqui quando o WhatsApp confirmar (ChatPinEv) ou a conversa for apagada.
     linhas.add "f\t" & id & "\t" & (if v: "1" else: "0")
   for id, v in e.convSil:
     if v > 0 and v <= agora: continue                        # silêncio já venceu
@@ -43,15 +42,12 @@ proc salvarEstadoConv(e: var Estado) =
 
 proc arquivadaEf(e: var Estado, id: string): bool =
   garantirEstadoConv(e)
-  if e.convArq.hasKey(id): e.convArq[id] else: id in e.srvArquivadas
+  choiceOf(e.convArq, e.lidFone, id).get(id in e.srvArquivadas)
 
 proc fixadaEf(e: var Estado, id: string): bool =
   ## Conversa arquivada não fica fixada (como no WhatsApp).
   if arquivadaEf(e, id): return false
-  if e.convFix.hasKey(id): return e.convFix[id]
-  for other, pinned in e.convFix:      # the pin may have arrived with the @lid, before the number was known
-    if other.endsWith("@lid") and normalizarJid(e.lidFone.getOrDefault(other)) == id: return pinned
-  id in e.srvFixadas
+  choiceOf(e.convFix, e.lidFone, id).get(id in e.srvFixadas)
 
 proc silencioEf(e: var Estado, id: string): int64 =
   ## 0 = não silenciada; -1 = para sempre; senão, até quando (segundos Unix).

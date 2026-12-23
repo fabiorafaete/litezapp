@@ -54,15 +54,17 @@ type
   ReadTarget* = tuple[chatJid, lastMsgId: string, lastFromMe: bool, lastParticipantJid: string, lastMsgTsSec: int64]
     ## The chat and its last message, which WhatsApp asks for.
 
-proc encodeArchivePatch*(chats: openArray[ReadTarget], archive: bool, nowMs: int64): string =
+proc encodeArchivePatch*(chats: openArray[string], archive: bool, nowMs: int64): string =
   ## appstate.BuildArchive (whatsmeow): REGULAR_LOW (3), ["archive", jid], version 3, archiveChatAction (17)
   ## {1 archived, 2 messageRange}. Archiving also unpins (["pin_v1", jid]), as in WhatsApp.
+  ## The range goes empty, as in mutacaoApagarConversa: the server accepts any range, but the phone ignores the change
+  ## when the last message named here is not the one it has.
   var muts: seq[MutacaoApp]
   for c in chats:
-    let chatWa = jidParaWhatsAppString(c.chatJid)
+    let chatWa = jidParaWhatsAppString(c)
     var act = ""
     addBool(act, 1, archive)
-    addMsgField(act, 2, codificarIntervaloMsgs(c.chatJid, c.lastMsgId, c.lastFromMe, c.lastParticipantJid, c.lastMsgTsSec))
+    addMsgField(act, 2, "")
     var val = ""
     addI64(val, 1, nowMs)
     addMsgField(val, 17, act)

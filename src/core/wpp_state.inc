@@ -67,11 +67,11 @@ type
     reconZumbis: int                 ## vezes seguidas em que a sessão ficou "conectada" sem responder
     ipRede: string                   ## endereço da rede na última checagem (detecta troca de internet)
     convCarregado: bool
-    convArq: Table[string, bool]       ## escolhas feitas aqui: conversa -> arquivada (valem mais que o servidor)
+    convArq: Table[string, bool]       ## conversa -> arquivada: escolha feita aqui ou o último aviso do WhatsApp
     convSil: Table[string, int64]      ## escolhas feitas aqui: conversa -> silenciada até (0 = não, -1 = sempre)
     srvArquivadas: HashSet[string]     ## o que o servidor informou na última lista de conversas
     srvSilencio: Table[string, int64]
-    convFix: Table[string, bool]       ## escolhas feitas aqui: conversa -> fixada
+    convFix: Table[string, bool]       ## conversa -> fixada: escolha feita aqui ou o último aviso do WhatsApp
     srvFixadas: HashSet[string]        ## fixadas segundo o servidor
     tempCarregado: bool
     trancCarregado: bool

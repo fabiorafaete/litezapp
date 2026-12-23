@@ -1,4 +1,4 @@
-import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics]
+import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics, options]
 import winim/lean
 import session_files, link_previews, message_status, app_data, database, message_changes, media_storage, app_log, media_transfers, message_search, media_queue, outgoing_rules, mentions, contact_book_data, contact_rules
 from config import baixarMidiasAuto, downloadPolicy
@@ -15,7 +15,7 @@ import whatsapp_links, invites, chat_batches, chat_removals, phone_pairing
 from chat_vault import deleteVault
 from player_rules import InfoVideo, analisarVideo, limparTitulo
 import attachment_rules, message_kinds, separators
-import mute_rules
+import mute_rules, chat_choices
 import connection_rules                     # why WhatsApp closed the connection
 from crash_report import marcarTarefa
 from pb_wire import campoBytes, readNumber

@@ -63,11 +63,14 @@ suite "sending":
     check encodeMutePatch(jids, -1, NOW * 1000).count("mute") == 2
     check encodePinPatch(jids, true, NOW * 1000).count("pin_v1") == 2
     check encodeLockPatch(jids, true, NOW * 1000).count("lock") == 2
-    let last = @[("1@lid", "AAA", true, "", NOW), ("2@g.us", "BBB", false, "3@c.us", NOW)]
-    let archive = encodeArchivePatch(last, true, NOW * 1000)
+    let archive = encodeArchivePatch(jids, true, NOW * 1000)
     check archive.count("archive") == 2 and archive.count("pin_v1") == 2      # archiving unpins
-    check "AAA" in archive and "BBB" in archive
-    check "pin_v1" notin encodeArchivePatch(last, false, NOW * 1000)
+    check "pin_v1" notin encodeArchivePatch(jids, false, NOW * 1000)
+
+  test "archive and unarchive: an empty range, with no time and no message, or the phone ignores them":
+    for (archive, flag) in [(true, "\x01"), (false, "\x00")]:
+      let action = "\x8A\x01\x04\x08" & flag & "\x12\x00"     # archiveChatAction (17) { archived (1), messageRange (2) {} }
+      check encodeArchivePatch(["1@lid"], archive, NOW * 1000).count(action) == 1
 
 suite "what is said":
   test "one, several, and what stayed on this computer":

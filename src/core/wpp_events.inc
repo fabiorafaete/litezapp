@@ -176,13 +176,15 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
   if eventId == 49 and st.doSyncCompleto: return
   let chatCanon = knownChatId(e, jidParaString(st.jid))
   if chatCanon.len > 0:
-    if eventId == 47:
-      # Fixada/desafixada (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
+    if eventId in [46, 47]:
+      # Arquivada ou fixada, ou não mais (aqui ou no celular): vale o WhatsApp. Fica gravado, porque ao abrir o banco
       # da sessão pode ter a mesma conversa em duas linhas (número e @lid) com valores diferentes.
-      # Also for a chat that is not in chatsHist, such as a group with no history yet: it is still in the list.
+      # Also for a chat that is not in chatsHist: in the first sync this event may come before the history, and the
+      # history that comes later may bring an older state.
       garantirEstadoConv(e)
-      if e.convFix.getOrDefault(chatCanon, not st.flag) != st.flag:
-        e.convFix[chatCanon] = st.flag
+      let changed = if eventId == 46: noteServerChoice(e.convArq, e.lidFone, chatCanon, st.flag)
+                    else: noteServerChoice(e.convFix, e.lidFone, chatCanon, st.flag)
+      if changed:
         salvarEstadoConv(e)
         if e.modo == mConectado: marcarChatsDirty(e)
     # A mesma conversa pode estar em mais de uma linha em e.chatsHist (número e @lid). Se o evento só
@@ -206,10 +208,6 @@ proc handleChatState(e: var Estado, eventId: int, payload: string) =
       case eventId
       of 46:
         c.archived = st.flag
-        # Arquivada/desarquivada no celular: vale o WhatsApp, não a última escolha feita aqui.
-        if e.convArq.hasKey(chatCanon):
-          e.convArq.del(chatCanon)
-          salvarEstadoConv(e)
       of 47:
         c.pinned = (if st.flag: 1'u32 else: 0'u32)
       of 48:
