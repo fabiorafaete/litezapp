@@ -111,7 +111,7 @@ After the list, `Tab` goes through the buttons of the selected message, such as 
 
 ### Write and send
 
-1. Type in the message field. `Shift+Enter` starts a new line.
+1. Type in the message field. `Shift+Enter` starts a new line. `Ctrl+Backspace` deletes the last word.
 2. Press `Enter` to send.
 
 If you paste or type a link, LiteZapp says when the preview is ready, and it goes with the message. To send without it, use the **Remove link preview** button, with `Tab` after the field. `Ctrl+Shift+E` opens the emojis.

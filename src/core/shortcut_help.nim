@@ -82,6 +82,8 @@ proc shortcutHelp*(all: Shortcuts): string =
   result.add section(t("Campo de mensagem", "Message field", "Campo de mensaje"),
     line("Enter", t("Enviar a mensagem", "Send the message", "Enviar el mensaje")),
     line("Shift+Enter", t("Inserir uma nova linha", "Insert a new line", "Insertar una línea nueva")),
+    line("Ctrl+Backspace", t("Apagar a última palavra, em qualquer campo de texto", "Delete the last word, in any text field",
+      "Borrar la última palabra, en cualquier campo de texto")),
     line("Ctrl+V", t("Colar texto ou arquivos", "Paste text or files", "Pegar texto o archivos")),
     line(t("Delete, num anexo", "Delete, on an attachment", "Supr, en un adjunto"),
       t("Remover o anexo", "Remove the attachment", "Quitar el adjunto")),

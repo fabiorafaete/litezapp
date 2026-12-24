@@ -12,6 +12,7 @@
 - **Shortcuts to delete, clear and leave**. In the chat list, `Delete` deletes the selected chat and `Shift+Delete` clears its messages; with several selected, they apply to all of them. Inside a chat, `Shift+Delete` clears the open chat. `Alt+S` leaves the group or community, or unfollows the channel, in the list or with the chat open. Where there is nothing to leave, the key does what it always did. All of them ask first, and the keys can be changed in **Settings > Shortcuts**.
 - **`Alt+M` opens More options of the home screen**, from anywhere outside the chat: new group, new community, starred messages and the others. Inside a chat, it still opens the options of that chat. For the menu bar, release `Alt` and then press `M`.
 - **PIN for the locked chats**, in **Settings > General > PIN and hiding**. The PIN is for this computer and comes with a recovery key, in case you forget it. You can hide the **Locked chats** row and open them by typing the PIN or a secret code in the chat search. The screen shows dots instead of the PIN, and the screen reader says the digits. They close when you minimize, go to the tray or switch tabs, after some time without use, or at once with `Ctrl+Shift+K`.
+- **`Ctrl+Backspace` deletes the last word** before the cursor, in the message field and in any other text field. `Ctrl+Z` brings it back.
 
 ### Changed
 

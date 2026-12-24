@@ -12,6 +12,7 @@
 - **Atalhos para apagar, limpar e sair**. Na lista de conversas, `Delete` apaga a conversa selecionada e `Shift+Delete` limpa as mensagens dela; com várias selecionadas, valem para todas. Dentro da conversa, `Shift+Delete` limpa a conversa aberta. `Alt+S` sai do grupo ou da comunidade, ou deixa de seguir o canal, na lista ou com a conversa aberta. Onde não há do que sair, a tecla faz o de sempre. Tudo pergunta antes, e as teclas podem ser trocadas em **Configurações > Atalhos**.
 - **`Alt+M` abre Mais opções da tela inicial**, de qualquer ponto fora da conversa: novo grupo, nova comunidade, mensagens favoritas e as demais. Dentro da conversa, continua abrindo as opções dela. Para a barra de menus, solte o `Alt` e depois pressione `M`.
 - **PIN para as conversas trancadas**, em **Configurações > Geral > PIN e ocultação**. O PIN vale neste computador e vem com uma chave de recuperação, para o caso de você esquecer. Dá para ocultar a linha **Conversas trancadas** e abrir digitando o PIN ou um código secreto na pesquisa de conversas. A tela mostra bolinhas no lugar do PIN, e o leitor de tela fala os números. Elas se fecham ao minimizar, ao ir para a bandeja, ao trocar de guia, depois de um tempo sem uso ou na hora, com `Ctrl+Shift+K`.
+- **`Ctrl+Backspace` apaga a última palavra** antes do cursor, no campo de mensagem e em qualquer outro campo de texto. `Ctrl+Z` traz de volta.
 
 ### Alterado
 

@@ -111,7 +111,7 @@ Depois da lista, `Tab` passa pelos botões da mensagem selecionada, como **Abrir
 
 ### Escrever e enviar
 
-1. Digite no campo de mensagem. `Shift+Enter` começa uma linha nova.
+1. Digite no campo de mensagem. `Shift+Enter` começa uma linha nova. `Ctrl+Backspace` apaga a última palavra.
 2. Pressione `Enter` para enviar.
 
 Se você colar ou digitar um link, o LiteZapp avisa quando a prévia fica pronta, e ela vai junto. Para enviar sem ela, use o botão **Remover prévia do link**, com `Tab` depois do campo. `Ctrl+Shift+E` abre os emojis.

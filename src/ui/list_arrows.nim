@@ -3,10 +3,11 @@
 ## Shift/Ctrl + setas continuam livres (avançar o áudio, trocar o status etc.).
 ## Com um menu aberto elas passam: o foco continua na lista, mas quem anda é o menu.
 ## Um gancho só, no thread da tela, vale também para os diálogos que têm laço próprio.
-## The same hook stops Enter and Space held down after they moved the focus (key_press.heldAfterFocusMoved).
+## The same hook stops Enter and Space held down after they moved the focus (key_press.heldAfterFocusMoved)
+## and makes Ctrl+Backspace delete the word in the text fields (word_delete.nim).
 import winim/lean
 import std/strutils
-import key_press
+import key_press, word_delete
 
 var gancho: HHOOK
 
@@ -34,6 +35,8 @@ proc aoMensagem(code: int32, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdcall.
     elif m.message == WM_KEYDOWN and (m.wParam == VK_RETURN or m.wParam == VK_SPACE) and
          heldAfterFocusMoved(m.wParam.int, m.hwnd, (m.lParam and (1 shl 30)) != 0, menuAberto()):
       m.message = WM_NULL
+    elif wParam == PM_REMOVE and asksToDeleteWord(m[]) and not menuAberto() and deleteWordBefore(m.hwnd):
+      m.message = WM_NULL                      # or the field would type the character of Ctrl+Backspace
   CallNextHookEx(gancho, code, wParam, lParam)
 
 proc instalarBloqueioSetasListas*() =
