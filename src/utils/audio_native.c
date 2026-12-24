@@ -87,6 +87,18 @@ void ma_mic_mix_callback(ma_device* pDevice, void* pOutput, const void* pInput, 
     g_micSize += bytes;
 }
 
+/* Sum of several sources to 16 bits. A sum above the limit lowers the whole recording: cutting only the peaks distorts. */
+static void lz_soma_para_s16(const int32_t* soma, int16_t* out, size_t n) {
+    int32_t pico = 0;
+    for (size_t i = 0; i < n; i++) {
+        int32_t a = soma[i] < 0 ? -soma[i] : soma[i];
+        if (a > pico) pico = a;
+    }
+    double ganho = pico > 32767 ? 32767.0 / (double)pico : 1.0;
+    for (size_t i = 0; i < n; i++)
+        out[i] = ganho == 1.0 ? (int16_t)soma[i] : (int16_t)lrint((double)soma[i] * ganho);
+}
+
 static void lz_misturar_microfone(void) {
     if (g_micSize < 2 || !g_micBuffer) {
         free(g_micBuffer);
@@ -101,18 +113,16 @@ static void lz_misturar_microfone(void) {
     size_t nM = g_micSize / 2;          /* quadros do microfone */
     size_t n = nL > nM ? nL : nM;
     int16_t* out = (int16_t*)malloc(n * ch * 2);
-    if (!out) return;
+    int32_t* soma = (int32_t*)malloc(n * ch * sizeof(int32_t));
+    if (!out || !soma) { free(out); free(soma); return; }
     int16_t* loop = (int16_t*)g_capBuffer;
     int16_t* mic = (int16_t*)g_micBuffer;
     for (size_t i = 0; i < n; i++) {
         int32_t m = i < nM ? (int32_t)mic[i] : 0;
-        for (size_t c = 0; c < ch; c++) {
-            int32_t s = (i < nL ? (int32_t)loop[i * ch + c] : 0) + m;
-            if (s > 32767) s = 32767;
-            if (s < -32768) s = -32768;
-            out[i * ch + c] = (int16_t)s;
-        }
+        for (size_t c = 0; c < ch; c++) soma[i * ch + c] = (i < nL ? (int32_t)loop[i * ch + c] : 0) + m;
     }
+    lz_soma_para_s16(soma, out, n * ch);
+    free(soma);
     free(g_capBuffer);
     g_capBuffer = (char*)out;
     g_capSize = n * ch * 2;

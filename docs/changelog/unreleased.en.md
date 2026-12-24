@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- **Computer sound with quality**: when recording only some programs, the sound came out muffled and noisy, as if it were heavily compressed. Now it is captured without loss and sent with four times the quality, also when recording all system audio. The file is larger, about 2 MB per minute.
 - **Forwarding an audio, photo, video or document** from someone else first sent a message with only their name. Now only the file goes, as on the phone. And when LiteZapp no longer has the data of the file, it says that it can't be forwarded, instead of sending the name of its type as text in its place.
 - **Archived chats**: a chat archived on the phone could show up among the others in LiteZapp, mostly in the first sync, or go back to its earlier state later. Now it stays in **Archived**, and archiving or unarchiving on the phone applies here too.
 - **Archiving and unarchiving** in LiteZapp now also applies on the phone and the other devices. Before, the change stayed only in LiteZapp.

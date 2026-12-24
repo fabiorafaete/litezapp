@@ -1,15 +1,14 @@
 /* Part of audio_native.c: shares its buffers, so it is included there and not compiled alone. */
 /* Captura só a árvore de processos pedida (loopback por PID, Windows 10 2004+). */
 #define LZ_NPROC 8
+#define LZ_PB_BUFFER_100NS 2000000LL   /* 200 ms */
 static char* g_pbBuf[LZ_NPROC];
 static size_t g_pbSize[LZ_NPROC];
 static size_t g_pbLim[LZ_NPROC];
-static int g_pbRate[LZ_NPROC];
 static int g_pbCh[LZ_NPROC];
 static int g_pbFloat[LZ_NPROC];
 static void* g_pbClient[LZ_NPROC];
 static void* g_pbCapCli[LZ_NPROC];
-static double g_pbFase[LZ_NPROC];
 static int g_pbN = 0;
 static volatile int g_pbRun = 0;
 static HANDLE g_pbThread = NULL;
@@ -70,28 +69,24 @@ static HRESULT STDMETHODCALLTYPE lz_h_done(void* This, void* op) {
 }
 
 static int16_t lz_pb_s16(float x) {
-    int32_t s = (int32_t)(x * 32767.0f);
-    if (s > 32767) s = 32767;
-    if (s < -32768) s = -32768;
-    return (int16_t)s;
+    float s = x * 32768.0f;
+    if (s >= 32767.0f) return 32767;
+    if (s <= -32768.0f) return -32768;
+    return (int16_t)lrintf(s);
 }
 
+/* Windows already delivers 48 kHz, the rate of the recording: no sample is repeated or dropped here. */
 static void lz_pb_emit(int idx, float esq, float dir) {
-    if (g_pbRate[idx] < 1000) g_pbRate[idx] = 48000;
-    g_pbFase[idx] += 48000.0 / (double)g_pbRate[idx];
-    while (g_pbFase[idx] >= 1.0) {
-        g_pbFase[idx] -= 1.0;
-        int16_t v[2] = { lz_pb_s16(esq), lz_pb_s16(dir) };
-        if (g_pbSize[idx] + 4 > g_pbLim[idx]) {
-            size_t ncap = g_pbLim[idx] ? g_pbLim[idx] * 2 : 1024 * 128;
-            char* nb = (char*)realloc(g_pbBuf[idx], ncap);
-            if (!nb) return;
-            g_pbBuf[idx] = nb;
-            g_pbLim[idx] = ncap;
-        }
-        memcpy(g_pbBuf[idx] + g_pbSize[idx], v, 4);
-        g_pbSize[idx] += 4;
+    int16_t v[2] = { lz_pb_s16(esq), lz_pb_s16(dir) };
+    if (g_pbSize[idx] + 4 > g_pbLim[idx]) {
+        size_t ncap = g_pbLim[idx] ? g_pbLim[idx] * 2 : 1024 * 128;
+        char* nb = (char*)realloc(g_pbBuf[idx], ncap);
+        if (!nb) return;
+        g_pbBuf[idx] = nb;
+        g_pbLim[idx] = ncap;
     }
+    memcpy(g_pbBuf[idx] + g_pbSize[idx], v, 4);
+    g_pbSize[idx] += 4;
 }
 
 static void lz_pb_quadro(int idx, const BYTE* data, UINT32 frames, DWORD flags) {
@@ -158,21 +153,24 @@ static int lz_abrir_pid(DWORD pid) {
     typedef HRESULT (STDMETHODCALLTYPE *FnSvc)(void*, const GUID*, void**);
     typedef HRESULT (STDMETHODCALLTYPE *FnStart)(void*);
     typedef ULONG (STDMETHODCALLTYPE *FnRel)(void*);
-    /* Mesmo formato do exemplo da Microsoft: PCM 16 bits, estéreo, 44100.
-       LOOPBACK | AUTOCONVERTPCM isola o processo e converte para este formato. */
-    WAVEFORMATEX pcm;
-    memset(&pcm, 0, sizeof pcm);
-    pcm.wFormatTag = 1;
-    pcm.nChannels = 2;
-    pcm.nSamplesPerSec = 44100;
-    pcm.wBitsPerSample = 16;
-    pcm.nBlockAlign = 4;
-    pcm.nAvgBytesPerSec = 44100 * 4;
+    /* 48 kHz, the rate of the recording, so Windows does any conversion with its own resampler. Float first, which
+       is what the mixer uses; 16 bits if this Windows refuses it. */
     int idx = g_pbN;
+    HRESULT hrI = -1;
+    for (int tentativa = 0; tentativa < 2 && hrI < 0; tentativa++) {
+        WAVEFORMATEX fmt;
+        memset(&fmt, 0, sizeof fmt);
+        g_pbFloat[idx] = tentativa == 0;
+        fmt.wFormatTag = g_pbFloat[idx] ? 3 : 1;   /* IEEE float or PCM */
+        fmt.nChannels = 2;
+        fmt.nSamplesPerSec = 48000;
+        fmt.wBitsPerSample = g_pbFloat[idx] ? 32 : 16;
+        fmt.nBlockAlign = (WORD)(fmt.nChannels * fmt.wBitsPerSample / 8);
+        fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
+        /* LOOPBACK | AUTOCONVERTPCM. 200 ms of buffer: the reading thread can be late without losing sound. */
+        hrI = ((FnInit)cv[3])(client, 0, 0x00020000u | 0x80000000u, LZ_PB_BUFFER_100NS, 0, &fmt, NULL);
+    }
     g_pbCh[idx] = 2;
-    g_pbRate[idx] = 44100;
-    g_pbFloat[idx] = 0;
-    HRESULT hrI = ((FnInit)cv[3])(client, 0, 0x00020000u | 0x80000000u, 0, 0, &pcm, NULL);
     if (hrI < 0) { ((FnRel)cv[2])(client); return -1; }
     void* cap = NULL;
     if (((FnSvc)cv[14])(client, &LZ_IID_Capture, &cap) < 0 || !cap) { ((FnRel)cv[2])(client); return -1; }
@@ -184,14 +182,13 @@ static int lz_abrir_pid(DWORD pid) {
     }
     g_pbClient[idx] = client;
     g_pbCapCli[idx] = cap;
-    g_pbFase[idx] = 0;
     g_pbN++;
     return 0;
 }
 
 static void lz_ler_processos(void) {
     for (int i = 0; i < g_pbN; i++) {
-        if (g_capPaused || !g_pbCapCli[i]) continue;
+        if (!g_pbCapCli[i]) continue;
         void** v = *(void***)g_pbCapCli[i];
         typedef HRESULT (STDMETHODCALLTYPE *FnNext)(void*, UINT32*);
         typedef HRESULT (STDMETHODCALLTYPE *FnBuf)(void*, BYTE**, UINT32*, DWORD*, UINT64*, UINT64*);
@@ -202,7 +199,7 @@ static void lz_ler_processos(void) {
             UINT32 frames = 0;
             DWORD flags = 0;
             if (((FnBuf)v[3])(g_pbCapCli[i], &data, &frames, &flags, NULL, NULL) < 0) break;
-            lz_pb_quadro(i, data, frames, flags);
+            if (!g_capPaused) lz_pb_quadro(i, data, frames, flags);   /* paused: read and thrown away */
             ((FnRelB)v[4])(g_pbCapCli[i], frames);
         }
     }
@@ -241,12 +238,7 @@ static void lz_misturar_processos(void) {
                 size_t ns = g_pbSize[i] / 2;
                 for (size_t j = 0; j < ns; j++) acc[j] += s[j];
             }
-            for (size_t j = 0; j < n; j++) {
-                int32_t s = acc[j];
-                if (s > 32767) s = 32767;
-                if (s < -32768) s = -32768;
-                out[j] = (int16_t)s;
-            }
+            lz_soma_para_s16(acc, out, n);
             free(g_capBuffer);
             g_capBuffer = (char*)out;
             g_capSize = n * 2;
@@ -279,6 +271,7 @@ static DWORD WINAPI lz_thread_processos(void* unused) {
         lz_ler_processos();
         Sleep(10);
     }
+    lz_ler_processos();   /* what was still in the buffer when the recording ended */
     lz_fechar_processos();
     CoUninitialize();
     return 0;

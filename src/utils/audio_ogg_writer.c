@@ -97,12 +97,16 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
     ogg_crc_init();
 
     int err = 0;
-    OpusEncoder* encoder = opus_encoder_create(sample_rate, channels, OPUS_APPLICATION_VOIP, &err);
+    /* Stereo is the sound of the computer. The voice mode filters it and 64 kbps is too little for music, so it goes
+       in the audio mode at a rate where the loss of Opus is not heard. */
+    int somDoPc = channels == 2;
+    OpusEncoder* encoder = opus_encoder_create(sample_rate, channels,
+        somDoPc ? OPUS_APPLICATION_AUDIO : OPUS_APPLICATION_VOIP, &err);
     if (err != OPUS_OK || !encoder) return -1;
 
-    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000));
+    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(somDoPc ? 256000 : 64000));
     opus_encoder_ctl(encoder, OPUS_SET_VBR(1));
-    opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(channels == 2 ? OPUS_SIGNAL_MUSIC : OPUS_SIGNAL_VOICE));
+    opus_encoder_ctl(encoder, OPUS_SET_SIGNAL(somDoPc ? OPUS_SIGNAL_MUSIC : OPUS_SIGNAL_VOICE));
 
     int lookahead = 0;
     opus_encoder_ctl(encoder, OPUS_GET_LOOKAHEAD(&lookahead));
@@ -147,7 +151,8 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
     /* Áudio */
     int frame_size = sample_rate / 50; /* 20 ms por canal */
     size_t per_ch = total_samples / (size_t)channels;
-    size_t nframes = (per_ch + (size_t)frame_size - 1) / (size_t)frame_size;
+    /* The encoder delays the sound by the lookahead: without room for it, the last milliseconds are cut. */
+    size_t nframes = (per_ch + (size_t)lookahead + (size_t)frame_size - 1) / (size_t)frame_size;
     long long realGranule = (long long)preskip + (long long)((double)per_ch * 48000.0 / (double)sample_rate);
 
     short* tmp = (short*)calloc((size_t)frame_size * (size_t)channels, sizeof(short));
@@ -159,15 +164,16 @@ int gravar_pcm_para_ogg_opus(const char* filename, const short* pcm_data, size_t
         size_t off = i * (size_t)frame_size;
         const short* src = pcm_data + off * (size_t)channels;
         if (off + (size_t)frame_size > per_ch) {
-            size_t resta = per_ch - off;
+            size_t resta = off < per_ch ? per_ch - off : 0;
             memset(tmp, 0, (size_t)frame_size * (size_t)channels * sizeof(short));
-            memcpy(tmp, src, resta * (size_t)channels * sizeof(short));
+            if (resta) memcpy(tmp, src, resta * (size_t)channels * sizeof(short));
             src = tmp;
         }
         int nb = opus_encode(encoder, src, frame_size, out_packet, (opus_int32)sizeof(out_packet));
         if (nb < 0) { rc = -4; break; }
         int ultimo = (i + 1 == nframes);
         long long gran = ultimo ? realGranule : (long long)preskip + (long long)(i + 1) * 960;
+        if (gran > realGranule) gran = realGranule;
         ogg_add_packet(&w, out_packet, (size_t)nb, gran, 0);
         if (ultimo) ogg_flush(&w, 0x04); /* EOS */
     }

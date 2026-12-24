@@ -23,6 +23,7 @@
 
 ### Corrigido
 
+- **Som do computador com qualidade**: ao gravar só alguns programas, o som saía abafado e com chiado, como se estivesse muito comprimido. Agora ele é gravado sem perda na captura e enviado com quatro vezes mais qualidade, também ao gravar todo o áudio do sistema. O arquivo fica maior, com cerca de 2 MB por minuto.
 - **Encaminhar áudio, foto, vídeo ou documento** de outra pessoa mandava antes uma mensagem só com o nome dela. Agora vai só o arquivo, como no celular. E, quando o LiteZapp não tem mais os dados do arquivo, ele avisa que não dá para encaminhar, em vez de mandar o texto "Mensagem de voz" ou "Imagem" no lugar.
 - **Conversas arquivadas**: uma conversa arquivada no celular podia aparecer entre as outras no LiteZapp, principalmente na primeira sincronização, ou voltar ao estado antigo depois. Agora ela fica em **Arquivadas**, e arquivar ou desarquivar no celular vale também aqui.
 - **Arquivar e desarquivar** no LiteZapp agora vale também no celular e nos outros aparelhos. Antes, a mudança ficava só no LiteZapp.

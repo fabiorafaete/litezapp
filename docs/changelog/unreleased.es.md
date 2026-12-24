@@ -23,6 +23,7 @@
 
 ### Corregido
 
+- **Sonido del equipo con calidad**: al grabar solo algunos programas, el sonido salía apagado y con ruido, como si estuviera muy comprimido. Ahora se captura sin pérdida y se envía con cuatro veces más calidad, también al grabar todo el audio del sistema. El archivo es más grande, de unos 2 MB por minuto.
 - **Reenviar un audio, una foto, un video o un documento** de otra persona enviaba antes un mensaje solo con su nombre. Ahora va solo el archivo, como en el teléfono. Y, cuando LiteZapp ya no tiene los datos del archivo, avisa que no se puede reenviar, en lugar de enviar como texto el nombre de su tipo.
 - **Chats archivados**: un chat archivado en el teléfono podía aparecer entre los demás en LiteZapp, sobre todo en la primera sincronización, o volver después al estado anterior. Ahora se queda en **Archivadas**, y archivar o desarchivar en el teléfono vale también aquí.
 - **Archivar y desarchivar** en LiteZapp ahora vale también en el teléfono y en los otros dispositivos. Antes, el cambio se quedaba solo en LiteZapp.
