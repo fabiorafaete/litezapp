@@ -181,13 +181,13 @@ proc openPcAudioMenu*() =
   discard AppendMenuW(hMenu, MF_SEPARATOR, 0, "")
   let marcaVoz = UINT(MF_STRING) or UINT(if includeMyVoiceInPcAudio: MF_CHECKED else: MF_UNCHECKED)
   discard AppendMenuW(hMenu, marcaVoz, ID_MENU_AUDIO_VOICE.UINT_PTR, t("Incluir minha voz", "Include my voice", "Incluir mi voz"))
-  let cmd = mostrarPopup(hwndChatParent, hMenu, hwndBtnPcAudio, semVolta = true)
+  let voice = MenuCheck(id: ID_MENU_AUDIO_VOICE, onChange: proc(checked: bool) =
+    includeMyVoiceInPcAudio = checked
+    falar(if checked: t("Marcado. Minha voz incluída.", "Checked. My voice is included.", "Marcado. Mi voz incluida.")
+          else: t("Desmarcado. Só o áudio do computador, sem a sua voz.", "Unchecked. Only the computer audio, without your voice.", "Desmarcado. Solo el audio del ordenador, sin tu voz.")))
+  let cmd = mostrarPopup(hwndChatParent, hMenu, hwndBtnPcAudio, semVolta = true, checks = [voice])
   pcAudioButtonName(false)
   case cmd
-  of ID_MENU_AUDIO_VOICE:
-    includeMyVoiceInPcAudio = not includeMyVoiceInPcAudio
-    falar(if includeMyVoiceInPcAudio: t("Minha voz incluída.", "My voice is included.", "Mi voz incluida.") else: t("Só o áudio do computador, sem a sua voz.", "Only the computer audio, without your voice.", "Solo el audio del ordenador, sin tu voz."))
-    discard SetFocus(hwndBtnPcAudio)
   of ID_MENU_AUDIO_SYSTEM:
     startPcRecording()
   of ID_MENU_AUDIO_APPS:

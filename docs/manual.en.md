@@ -197,7 +197,7 @@ While recording, `Space` pauses and resumes. To listen first, use `Tab` to reach
 2. Choose **Record all system audio** or **Select apps to record**.
 3. Activate **Send** when you finish.
 
-**Include my voice** starts checked, and the microphone goes in too. Uncheck it to record only the sound of the computer.
+**Include my voice** starts checked, and the microphone goes in too. Uncheck it to record only the sound of the computer. `Space` checks or unchecks it, and the menu stays open.
 
 ### Transcribe voice messages
 

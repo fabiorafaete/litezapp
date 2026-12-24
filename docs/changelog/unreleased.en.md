@@ -18,6 +18,7 @@
 
 - **Shortcut help (`F1`)** that is quicker to read: one short line for each shortcut, grouped by subject. Commands without a shortcut are no longer listed.
 - **Fewer stops on `Tab`** after the messages: the list of links and the buttons that repeated `Enter` or a shortcut are gone. **Save** and **Transcribe** are no longer buttons: they are on the Application key, `Ctrl+S` and `Ctrl+T`. `Shift+Tab` in the message field goes straight to the messages. On a photo, video or audio with a link in the caption, the link opens with the **Open link** button.
+- **Include my voice**, in the **Record system audio** menu, is now a check box: `Space` or `Enter` checks or unchecks it, and the menu stays open for you to choose what to record.
 - **Raising or lowering your hand** in a group call is now `Ctrl+H`, instead of `Alt+H`.
 - **The call buttons say their shortcut**, such as **End (Alt+Shift+R)** and **Microphone on (Ctrl+D)**. If you change a shortcut in Settings, the button shows the new one.
 

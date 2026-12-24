@@ -4,7 +4,8 @@
 import winim/lean
 import std/[strutils, tables, sets]
 from media_rules import usaLibMpv
-import accessibility, winutil, message_tools, link_rules, transcription, i18n, shortcut_names, shortcut_rules, message_kinds, message_status, contact_details
+import accessibility, winutil, message_tools, link_rules, transcription, i18n, shortcut_names, shortcut_rules, message_kinds, message_status, contact_details, menu_checks
+export menu_checks.MenuCheck
 
 type
   AcaoMsg* = enum
@@ -210,6 +211,7 @@ proc filtroTabMenu(nCode: cint, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdca
     let m = cast[ptr MSG](lParam)
     if m.message == WM_KEYDOWN and m.wParam == VK_TAB:
       m.wParam = (if (GetKeyState(VK_SHIFT) and 0x8000) != 0: VK_UP else: VK_DOWN).WPARAM
+    if menuSemVolta != 0 and consumedByCheck(m[], itemRealcado(menuSemVolta)): return 1
     # Sem dar a volta: no último item a seta para baixo não volta ao primeiro (e vice-versa); fica parado.
     if menuSemVolta != 0 and m.message == WM_KEYDOWN and m.wParam in [VK_DOWN.WPARAM, VK_UP.WPARAM]:
       let h = menuEmUso(menuSemVolta)
@@ -220,9 +222,11 @@ proc filtroTabMenu(nCode: cint, wParam: WPARAM, lParam: LPARAM): LRESULT {.stdca
           return 1   # mensagem descartada
   CallNextHookEx(hookTabMenu, nCode, wParam, lParam)
 
-proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false): int =
+proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false,
+                   checks: openArray[MenuCheck] = []): int =
   ## Abre o menu na posição do cursor (ou logo abaixo de `ancora`), já com o 1º item selecionado, e devolve o
   ## id escolhido (0 = nada). `semVolta`: as setas param no primeiro/último item em vez de dar a volta.
+  ## `checks` (needs `semVolta`): items that are checked and unchecked without closing the menu.
   var pt: POINT
   if ancora != 0:
     var rc: RECT
@@ -232,11 +236,13 @@ proc mostrarPopup*(pai: HWND, hMenu: HMENU, ancora: HWND = 0, semVolta = false):
     discard GetCursorPos(pt.addr)
   darTeclasMenu(hMenu)          # letra de acesso em cada item que ainda não tem
   menuSemVolta = if semVolta: hMenu else: 0
+  if checks.len > 0: useChecks(hMenu, checks)
   hookTabMenu = SetWindowsHookExW(WH_MSGFILTER, cast[HOOKPROC](filtroTabMenu), HINSTANCE(0), GetCurrentThreadId())
   keybd_event(VK_DOWN.BYTE, 0, 0, 0)
   keybd_event(VK_DOWN.BYTE, 0, KEYEVENTF_KEYUP, 0)
   result = TrackPopupMenu(hMenu, 0x0100 or 0x0080, pt.x, pt.y, 0, pai, nil).int
   menuSemVolta = 0
+  forgetChecks()
   if hookTabMenu != 0:
     discard UnhookWindowsHookEx(hookTabMenu)
     hookTabMenu = 0

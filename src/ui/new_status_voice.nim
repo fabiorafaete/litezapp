@@ -143,14 +143,13 @@ proc openAudioMenu*(d: NewStatusDialog) =
   discard AppendMenuW(hMenu, MF_SEPARATOR, 0, "")
   let marcaVoz = UINT(MF_STRING) or UINT(if includeMyVoice: MF_CHECKED else: MF_UNCHECKED)
   discard AppendMenuW(hMenu, marcaVoz, ID_NS_MENU_AUDIO_VOZ.UINT_PTR, t("Incluir minha voz", "Include my voice", "Incluir mi voz"))
-  let cmd = mostrarPopup(d.dlg, hMenu, d.ui.btnVozAudioPc, semVolta = true)
+  let voice = MenuCheck(id: ID_NS_MENU_AUDIO_VOZ, onChange: proc(checked: bool) =
+    includeMyVoice = checked
+    falar(if checked: t("Marcado. Minha voz incluída.", "Checked. My voice is included.", "Marcado. Mi voz está incluida.")
+          else: t("Desmarcado. Só o áudio do computador, sem a sua voz.", "Unchecked. Only the computer audio, without your voice.", "Desmarcado. Solo el audio del computador, sin tu voz.")))
+  let cmd = mostrarPopup(d.dlg, hMenu, d.ui.btnVozAudioPc, semVolta = true, checks = [voice])
   d.setAudioButtonName(false)
   case cmd
-  of ID_NS_MENU_AUDIO_VOZ:
-    includeMyVoice = not includeMyVoice
-    falar(if includeMyVoice: t("Minha voz incluída.", "My voice is included.", "Mi voz está incluida.")
-          else: t("Só o áudio do computador, sem a sua voz.", "Only the computer audio, without your voice.", "Solo el audio del computador, sin tu voz."))
-    discard SetFocus(d.ui.btnVozAudioPc)
   of ID_NS_MENU_AUDIO_SISTEMA:
     d.startComputerRecording()
   of ID_NS_MENU_AUDIO_APPS:

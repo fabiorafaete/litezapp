@@ -18,6 +18,7 @@
 
 - **Ajuda de atalhos (`F1`)** mais rápida de ler: uma linha curta para cada atalho, separada por assunto. Os comandos sem atalho não aparecem mais.
 - **Menos paradas no `Tab`** depois das mensagens: saíram a lista de links e os botões que repetiam o `Enter` ou um atalho. **Salvar** e **Transcrever** não são mais botões: ficam na tecla Aplicação, no `Ctrl+S` e no `Ctrl+T`. `Shift+Tab` no campo de escrever vai direto para as mensagens. Numa foto, vídeo ou áudio com link na legenda, o link abre pelo botão **Abrir link**.
+- **Incluir minha voz**, no menu **Gravar áudio do sistema**, agora é uma caixa de seleção: `Espaço` ou `Enter` marca ou desmarca, e o menu continua aberto para você escolher o que gravar.
 - **Levantar ou abaixar a mão** numa chamada em grupo agora é `Ctrl+H`, em vez de `Alt+H`.
 - **Os botões da chamada dizem o seu atalho**, como **Encerrar (Alt+Shift+R)** e **Microfone ativado (Ctrl+D)**. Se você trocar um atalho nas Configurações, o botão mostra o novo.
 

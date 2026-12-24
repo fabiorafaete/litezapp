@@ -197,7 +197,7 @@ Durante la grabación, `Espacio` pausa y reanuda. Para escuchar antes, usa `Tab`
 2. Elige **Grabar todo el audio del sistema** o **Seleccionar aplicaciones para grabar**.
 3. Activa **Enviar** al terminar.
 
-**Incluir mi voz** viene marcada, y el micrófono entra también. Desmárcala para grabar solo el sonido del equipo.
+**Incluir mi voz** viene marcada, y el micrófono entra también. Desmárcala para grabar solo el sonido del equipo. `Espacio` la marca o desmarca, y el menú sigue abierto.
 
 ### Transcribir mensajes de voz
 
