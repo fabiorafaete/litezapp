@@ -82,6 +82,7 @@ proc queryInterface(self, a, b, c, d, e, f, g, h: int): int32 {.stdcall.} =
 
 proc describeMenu(window: HWND, wParam: WPARAM): LRESULT =
   ## The description that Windows gives of the menu, with the check items as check boxes. 0 = could not.
+  discard CoInitializeEx(nil, COINIT_APARTMENTTHREADED)   # without COM, LresultFromObject fails and the role is lost
   var iid = IID_ACCESSIBLE
   var windows: pointer
   if CreateStdAccessibleProxyW(window, L"#32768", OBJID_CLIENT, iid.addr, windows.addr) != S_OK or
