@@ -1,7 +1,8 @@
 ## Messages to send: text, voice, media, contacts, forwarded messages and pins.
 
 import std/strutils
-import link_previews, pb_jid, pb_message, pb_replies, pb_wire
+import ../utils/media_look
+import attachment_rules, link_previews, pb_jid, pb_message, pb_replies, pb_wire
 
 proc midiaTemEndereco*(raw: string, prof = 0): bool =
   ## waE2E.Message com mídia: true se a mídia tem url (1) ou directPath. Sem os dois a DLL responde
@@ -118,7 +119,8 @@ proc codificarMensagemVoz*(up: PbUploadRet, segundos: int, waveform: string, med
   addMsgField(result, 8, a)
 
 proc codificarMensagemMidia*(up: PbUploadRet, tipoMidia: int, mime, nomeArq, legenda: string,
-                             mediaKeyTs: int64): string =
+                             mediaKeyTs: int64, seconds = 0, look = MediaLook()): string =
+  ## seconds: only for audio, 0 = unknown.
   ## waE2E.Message com a mídia já enviada. tipoMidia: 0 imagem, 1 vídeo, 2 áudio, 3 documento (o mesmo
   ## índice do Upload). Documento com legenda vai dentro de documentWithCaptionMessage, como no app oficial.
   var a = ""
@@ -129,24 +131,35 @@ proc codificarMensagemMidia*(up: PbUploadRet, tipoMidia: int, mime, nomeArq, leg
     if legenda.len > 0: addStr(a, 3, legenda)
     addStr(a, 4, up.fileSha256)
     addTag(a, 5, 0); addVarint(a, up.fileLength)
+    if look.width > 0 and look.height > 0:
+      addU32(a, 6, uint32(look.height))
+      addU32(a, 7, uint32(look.width))
     addStr(a, 8, up.mediaKey)
     addStr(a, 9, up.fileEncSha256)
     addStr(a, 11, up.directPath)
     addI64(a, 12, mediaKeyTs)
+    if look.thumbnail.len > 0: addStr(a, 16, look.thumbnail)
     addMsgField(result, 3, a)
   of 1:
     addStr(a, 3, up.fileSha256)
     addTag(a, 4, 0); addVarint(a, up.fileLength)
+    if look.seconds > 0: addU32(a, 5, uint32(look.seconds))
     addStr(a, 6, up.mediaKey)
     if legenda.len > 0: addStr(a, 7, legenda)
+    if look.width > 0 and look.height > 0:
+      addU32(a, 9, uint32(look.height))
+      addU32(a, 10, uint32(look.width))
     addStr(a, 11, up.fileEncSha256)
     addStr(a, 13, up.directPath)
     addI64(a, 14, mediaKeyTs)
+    if look.thumbnail.len > 0: addStr(a, 16, look.thumbnail)
     if up.sidecar.len > 0: addStr(a, 18, up.sidecar)
     addMsgField(result, 9, a)
   of 2:
     addStr(a, 3, up.fileSha256)
     addTag(a, 4, 0); addVarint(a, up.fileLength)
+    if seconds > 0: addU32(a, 5, uint32(seconds))
+    addTag(a, 6, 0); addVarint(a, 0)     # PTT: false has to be written. An audio file, not a voice message.
     addStr(a, 7, up.mediaKey)
     addStr(a, 8, up.fileEncSha256)
     addStr(a, 9, up.directPath)
@@ -237,9 +250,43 @@ proc refazerContexto(raw, ctxNovo: string): string =
       pularCampo(raw, pos, wt)
       result.add raw[inicio ..< pos]
 
+proc changeField(raw: string, field: int, change: proc (value: string): string {.gcsafe.}): string =
+  ## The same message, with another value in a field of bytes.
+  var pos = 0
+  var number, wt: int
+  while pos < raw.len:
+    let start = pos
+    if not lerTag(raw, pos, number, wt): break
+    if number == field and wt == 2: addMsgField(result, field, change(lerSlice(raw, pos)))
+    else:
+      pularCampo(raw, pos, wt)
+      result.add raw[start ..< pos]
+
+proc withDocumentMime(raw: string): string =
+  ## Older versions sent photos, videos and audio as documents with a generic MIME, and they became ".bin" for the
+  ## other person. The name of the file tells the real one.
+  let media = decodificarE2EMessage(raw)
+  if media.kind != "document" or media.mimetype != GENERIC_MIME: return raw
+  let mime = mimeFromExtension(media.filename)
+  if mime == GENERIC_MIME: return raw
+  proc fix(document: string): string {.gcsafe.} = changeField(document, 2, proc (old: string): string = mime)
+  proc inMessage(message: string): string {.gcsafe.} = changeField(message, 7, fix)
+  changeField(inMessage(raw), 53, proc (future: string): string = changeField(future, 1, inMessage))
+
+proc isIncompleteAudio*(raw: string): bool =
+  ## An audio file of an older version: without the mark that tells it from a voice message (PTT, field 6).
+  let audio = campoBytes(raw, 8)
+  if audio.len == 0: return false
+  var pos = 0
+  var number, wt: int
+  while lerTag(audio, pos, number, wt):
+    if number == 6: return false
+    pularCampo(audio, pos, wt)
+  true
+
 proc codificarEncaminhada*(raw: string): string =
   ## Mesma mensagem (a mídia continua no servidor: sem baixar nem reenviar o arquivo), marcada como encaminhada.
-  refazerContexto(raw, contextoEncaminhada())
+  refazerContexto(withDocumentMime(raw), contextoEncaminhada())
 
 proc statusFromMedia*(raw: string, voiceColor: uint32, cleanCaption: proc (s: string): string {.gcsafe.}): string =
   ## A photo, video or voice message as a status: the file stays in the server, without the context of the chat

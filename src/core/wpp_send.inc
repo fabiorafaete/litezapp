@@ -186,9 +186,9 @@ proc sentFileKind(uploadType: int): CategoriaMidia =
   of 2: cmAudio
   else: cmDocumento
 
-proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, cat, mime, legenda, quotedId, originChat: string,
-                      tipo: int, tam: int64): ResEnvio =
-  ## The file is in the server: sends the message that points to it.
+proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, sentFile, cat, mime, legenda, quotedId, originChat: string,
+                      tipo: int, tam: int64, look: MediaLook): ResEnvio =
+  ## The file is in the server: sends the message that points to it. sentFile: arq, or what it was converted to.
   let nome = extractFilename(arq)
   if uploadError.len > 0:
     if erroCancelado(uploadError):
@@ -199,7 +199,8 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
 
-  let msgBytes = withQuote(codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix()),
+  let msgBytes = withQuote(codificarMensagemMidia(up, tipo, mime, nome, legenda, getTime().toUnix(),
+                                                  (if tipo == 2: audioSeconds(sentFile) else: 0), look),
                            replyContext(e, chatNorm, quotedId, originChat))
   let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
@@ -208,7 +209,7 @@ proc sendUploadedFile(e: var Estado, up: PbUploadRet, uploadError, messageId, ch
     e.sendError = t("Falha ao enviar ", "Failed to send ", "Error al enviar ") & nome & "."
     return reFalhou
   if tam <= LIMITE_COPIA_LOCAL:
-    guardarCopiaEnviada(chatNorm, ret.id, arq, sentFileKind(tipo))
+    guardarCopiaEnviada(chatNorm, ret.id, sentFile, sentFileKind(tipo))
   try:
     registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, mime: mime, proto: msgBytes)])
   except Exception: discard
@@ -250,11 +251,15 @@ proc sendFile(e: var Estado, payload, target, messageId: string, wanted: StillWa
   enviarEvento(EV_PROGRESSO, t("Enviando ", "Sending ", "Enviando ") & nome & ", " & formatFileSize(tam) &
                (if tipo == 3 and cat != CATEGORY_DOCUMENT: t(", como documento.", ", as a document.", ", como documento.") else: "."))
   let chatNorm = normalizarJid(f[0])
-  startTransfer(TransferJob(lane: tlFileUpload, path: arq, mediaKind: tipo, target: target, total: tam),
+  let m4a = if tipo == 2 and needsConversion(arq): getTempDir() / "litezapp-" & nomeArquivoSeguro(messageId) & ".m4a" else: ""
+  startTransfer(TransferJob(lane: tlFileUpload, path: arq, convertTo: m4a, mediaKind: tipo, target: target,
+                            total: tam, look: tipo in [NEONIZE_MIDIA_IMAGEM, NEONIZE_MIDIA_VIDEO]),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      defer: (if m4a.len > 0: discard tryRemoveFile(m4a))
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedFile(e, r.upload, r.error, messageId, chatNorm, arq, cat, mime, legenda, quotedId, originChat, tipo, tam)
+      let sentMime = if r.path == m4a: mimeForSending(m4a, cat) else: mime
+      try: sent = sendUploadedFile(e, r.upload, r.error, messageId, chatNorm, arq, r.path, cat, sentMime, legenda, quotedId, originChat, tipo, tam, r.look)
       except Exception: registrarExcecao("File: failure to send after the upload")
       done(e, sent))     # always: without it the next files would wait forever
   reUploading
@@ -288,7 +293,9 @@ proc metadadosVoz(dados: string, segundos: var int, onda: var string) =
   finally:
     liberarPcmOpus(pcm.dados)
 
-proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, arq, onda, context: string, segundos: int): ResEnvio =
+proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, chatNorm, sentFile, onda, context: string,
+                       segundos: int, converted: bool): ResEnvio =
+  ## converted: sentFile is M4A, which goes as an audio file. A voice message is always Opus.
   if uploadError.len > 0:
     if erroCancelado(uploadError):
       enviarEvento(EV_ACAO_OK, t("Envio da mensagem de voz cancelado.", "Sending the voice message was canceled.", "Envío del mensaje de voz cancelado."))
@@ -297,7 +304,10 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
     escreverLog("VOZ: upload falhou: " & uploadError)
     e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
-  let msgBytes = withQuote(codificarMensagemVoz(up, segundos, onda, getTime().toUnix()), context)
+  let mime = if converted: mimeForSending(sentFile, CATEGORY_AUDIO) else: OPUS_MIME
+  let now = getTime().toUnix()
+  let msgBytes = withQuote(if converted: codificarMensagemMidia(up, NEONIZE_MIDIA_AUDIO, mime, "", "", now, segundos)
+                           else: codificarMensagemVoz(up, segundos, onda, now), context)
   let ret = sendToChat(e, chatNorm, msgBytes, messageId)
   if ret.erro.len > 0 or ret.id.len == 0:
     if not goRodando or not neonizeConectado(): return reOffline
@@ -305,10 +315,9 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
     e.sendError = t("Falha ao enviar mensagem de voz. ", "Failed to send voice message. ", "Error al enviar el mensaje de voz. ")
     return reFalhou
   # Cópia local (tocar sem baixar) e a mensagem com as chaves (baixar de novo se a cópia sumir).
-  guardarCopiaEnviada(chatNorm, ret.id, arq, cmVoz)
+  guardarCopiaEnviada(chatNorm, ret.id, sentFile, if converted: cmAudio else: cmVoz)
   try:
-    registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm,
-                                         mime: "audio/ogg; codecs=opus", proto: msgBytes)])
+    registrarMidiaProtos(@[RegMidiaProto(msgId: ret.id, chatId: chatNorm, mime: mime, proto: msgBytes)])
   except Exception: discard
   let ts = normalizarTempoSeg(if ret.timestamp > 0: ret.timestamp else: getTime().toUnix())
   let mi = pbMsgParaMsgInfo(e, chatNorm, ret.id, "", true, ts, ACK_ENVIADA, "", decodificarE2EMessage(msgBytes))
@@ -316,6 +325,7 @@ proc sendUploadedVoice(e: var Estado, up: PbUploadRet, uploadError, messageId, c
 
 proc sendVoice(e: var Estado, chatId, arq, target, messageId, context: string, wanted: StillWanted, done: SendDone): ResEnvio =
   ## Like sendFile, for a recorded voice message. context: what it replies to (replyContext).
+  ## The sound of the computer is in stereo, which the iPhone does not play in a voice message: it goes as M4A.
   if not goRodando or not neonizeConectado(): return reUnsent
   var dados: string
   try: dados = readFile(arq)
@@ -330,12 +340,15 @@ proc sendVoice(e: var Estado, chatId, arq, target, messageId, context: string, w
   metadadosVoz(dados, segundos, onda)
   let chatNorm = normalizarJid(chatId)
   let (seconds, wave) = (segundos, onda)
-  startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, mediaKind: NEONIZE_MIDIA_AUDIO,
+  let m4a = if needsConversion(arq): getTempDir() / "litezapp-" & nomeArquivoSeguro(messageId) & ".m4a" else: ""
+  startTransfer(TransferJob(lane: tlVoiceUpload, path: arq, convertTo: m4a, mediaKind: NEONIZE_MIDIA_AUDIO,
                             target: target, quiet: true),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
+      defer: (if m4a.len > 0: discard tryRemoveFile(m4a))
       if not wanted(e): return
       var sent = reFalhou
-      try: sent = sendUploadedVoice(e, r.upload, r.error, messageId, chatNorm, arq, wave, context, seconds)
+      try: sent = sendUploadedVoice(e, r.upload, r.error, messageId, chatNorm, r.path, wave, context, seconds,
+                                    m4a.len > 0 and r.path == m4a)
       except Exception: registrarExcecao("Voice message: failure to send after the upload")
       done(e, sent))
   reUploading

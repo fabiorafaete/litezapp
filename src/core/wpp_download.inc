@@ -196,10 +196,10 @@ proc downloadedKind(msgId, mime: string): CategoriaMidia =
     let source = carregarMidiaProto(msgId)
     if source.achou and decodificarE2EMessage(source.proto).kind in ["ptt", "audio_sticker"]: result = cmVoz
 
-proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime: string, error: var string): string =
+proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime, fileName: string, error: var string): string =
   ## Puts the file in the media folder and in the database. Returns the relative path ("" = it failed).
   let cat = downloadedKind(msgId, mime)
-  let arquivo = nomeArquivoSeguro(msgId) & extensaoDeMime(mime)
+  let arquivo = nomeArquivoSeguro(msgId) & extensionOfMedia(mime, fileName)
   let destino = pastaCategoria(cat) / arquivo
   try:
     if fileExists(destino): removeFile(destino)
@@ -236,7 +236,7 @@ proc downloadToCache(e: var Estado, msgId: string, lane: TransferLane, userReque
       var failure = error
       var path = ""
       if ok:
-        try: path = keepDownloaded(e, msgId, tmp, chat, mime, failure)
+        try: path = keepDownloaded(e, msgId, tmp, chat, mime, fileName, failure)
         except Exception:
           registrarExcecao("Download: failure when keeping the file")
           failure = t("Não foi possível guardar a mídia no computador.", "Couldn't save the media on this computer.", "No se pudo guardar el archivo en el equipo.")

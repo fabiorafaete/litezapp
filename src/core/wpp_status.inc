@@ -134,13 +134,14 @@ proc publishMediaStatus(e: var Estado, kind, path, caption: string, audience: se
     return
   let mediaKind = if val.tipo == tmsVideo: 1 else: 0
   let mime = val.mime
-  startTransfer(TransferJob(lane: tlFileUpload, path: path, mediaKind: mediaKind),
+  startTransfer(TransferJob(lane: tlFileUpload, path: path, mediaKind: mediaKind, look: true),
     proc (e: var Estado, r: TransferResult) {.closure, gcsafe.} =
       if r.error.len > 0:
         escreverLog("STATUS: upload falhou: " & r.error)
         statusFailed(kind, t("Não foi possível enviar o arquivo do Status.", "Couldn't send the status file.", "No se pudo enviar el archivo del estado."))
       else:
-        publishStatus(e, kind, codificarMensagemMidia(r.upload, mediaKind, mime, "", caption, getTime().toUnix()), audience))
+        publishStatus(e, kind, codificarMensagemMidia(r.upload, mediaKind, mime, "", caption, getTime().toUnix(),
+                                                        look = r.look), audience))
 
 proc publishVoiceStatus(e: var Estado, kind, path: string, audience: seq[string]) =
   ## Voz: o mesmo áudio .ogg Opus da mensagem de voz (duração e forma de onda), com a cor de fundo do Status.

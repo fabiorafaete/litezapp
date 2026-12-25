@@ -5,6 +5,7 @@
 
 import std/[locks, os, times]
 import neonize_ffi, protobuf_mini, transfer_progress, app_log
+import ../utils/[audio_convert, media_look]
 
 type
   TransferLane* = enum
@@ -15,7 +16,9 @@ type
     id*: int                ## given by queueTransfer
     lane*: TransferLane
     path*: string           ## file to send, or where to save
+    convertTo*: string      ## upload: first makes this M4A from the file, and sends it ("" = as it is)
     mediaKind*: int         ## upload: kind of media of the DLL
+    look*: bool             ## upload: the photo or video also needs its size, length and small image
     proto*: string          ## download: the original message
     place*: MessagePlace    ## download: set when the phone may be asked for a file that the server lost
     target*: string         ## message on the screen that shows the progress ("" = none)
@@ -25,8 +28,9 @@ type
   TransferResult* = object
     id*: int
     lane*: TransferLane
-    path*: string
+    path*: string           ## what was sent: convertTo, when it was converted
     upload*: PbUploadRet
+    look*: MediaLook
     error*: string
 
   ProgressState = object
@@ -141,6 +145,13 @@ proc transfer(job: TransferJob, tag: string): TransferResult =
   of tlFileDownload, tlAudioDownload, tlAutoDownload:
     result.error = neonizeBaixarParaArquivo(job.proto, job.path, tag, job.place)
 
+proc convert(job: var TransferJob) =
+  if job.convertTo.len == 0: return
+  if convertToAac(job.path, job.convertTo):
+    job.path = job.convertTo
+    job.total = getFileSize(job.path)
+  else: escreverLog("TRANSFER: the audio could not be converted, and goes as it is")
+
 proc takeLane(job: TransferJob): bool =
   ## false: canceled while it was waiting.
   withLock stateLock:
@@ -150,15 +161,18 @@ proc takeLane(job: TransferJob): bool =
 proc workerMain(lane: TransferLane) {.thread.} =
   {.cast(gcsafe).}:
     while true:
-      let job = jobs[lane].recv()
+      var job = jobs[lane].recv()
       if not takeLane(job): continue
       let tag = "litezapp-" & $job.id
       var res = TransferResult(id: job.id, lane: lane, path: job.path)
       let monitored = job.target.len > 0
       beginProgress(job, tag)
       try:
+        convert(job)
         if monitored: createThread(monitors[lane], monitorMain, (lane, tag, (if job.quiet: 0'i64 else: job.total)))
         if not isCanceled(lane): res = transfer(job, tag)
+        if job.look and res.error.len == 0:
+          res.look = if job.mediaKind == NEONIZE_MIDIA_VIDEO: lookOfVideo(job.path) else: lookOfPhoto(job.path)
       except CatchableError as ex: res.error = ex.msg
       if endProgress(lane) and res.error.len == 0: res.error = CANCELED_ERROR   # it ended before the DLL knew
       if monitored: joinThread(monitors[lane])

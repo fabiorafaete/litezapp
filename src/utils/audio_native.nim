@@ -110,6 +110,8 @@ proc c_free_abuf*(p: ptr ma_audio_buffer) {.importc: "ma_free_abuf_helper".}
 proc mf_decode_file_to_pcm*(pathW: ptr WCHAR, outPcmData: ptr pointer, outFrames: ptr ma_uint64,
                            outChannels: ptr ma_uint32, outSampleRate: ptr ma_uint32): cint {.importc.}
 
+proc mf_encode_aac*(pathW: ptr WCHAR, pcm: pointer, frames: ma_uint64, channels, rate: ma_uint32): cint {.importc.}
+
 proc mf_free_pcm*(p: pointer) {.importc.}   ## free(): also for the buffer of stop_miniaudio_capture
 
 proc pcm_time_stretch*(inp: pointer, frames: uint64, ch: uint32, rate: cfloat,

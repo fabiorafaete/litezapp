@@ -1,11 +1,11 @@
-import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics, options]
+import std/[base64, json, os, strutils, locks, times, tables, algorithm, sets, atomics, options, sequtils]
 import winim/lean
 import session_files, link_previews, message_status, app_data, database, message_changes, media_storage, app_log, media_transfers, message_search, media_queue, outgoing_rules, mentions, contact_book_data, contact_rules
 from config import baixarMidiasAuto, downloadPolicy
 from i18n import t
 import neonize_ffi, protobuf_mini, sha256_mini, ../utils/qrcodegen
 from i18n import nil                        # i18n.t: textos dos avisos das mensagens agendadas
-import std/math, ../utils/opus_decoder
+import std/math, ../utils/[audio_convert, audio_duration, media_look, opus_decoder]
 import calls                            # regras das ligações de voz e vídeo (e duração por extenso)
 import call_log                     # registro das ligações (aba Ligações)
 import meta_ai_rules                         # conversa com a Meta IA (resposta pelo robô, em pedaços)

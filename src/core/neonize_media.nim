@@ -3,6 +3,8 @@
 import protobuf_mini, i18n, neonize_dll
 
 const
+  NEONIZE_MIDIA_IMAGEM* = 0
+  NEONIZE_MIDIA_VIDEO* = 1
   NEONIZE_MIDIA_AUDIO* = 2   ## índice de whatsmeow.MediaAudio em utils.MediaType (goneonize)
 
 proc neonizeUpload*(dados: string, tipoMidia: int): PbUploadRet =

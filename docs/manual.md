@@ -197,7 +197,7 @@ Durante a gravação, `Espaço` pausa e retoma. Para ouvir antes, use `Tab` até
 2. Escolha **Gravar todo o áudio do sistema** ou **Selecionar aplicativos para gravar**.
 3. Ative **Enviar** quando terminar.
 
-**Incluir minha voz** vem marcada, e o microfone entra junto. Desmarque para gravar só o som do computador. `Espaço` marca ou desmarca, e o menu continua aberto.
+**Incluir minha voz** vem marcada, e o microfone entra junto. Desmarque para gravar só o som do computador. `Espaço` marca ou desmarca, e o menu continua aberto. Na conversa, essa gravação chega como arquivo de áudio, em estéreo, para tocar também no iPhone.
 
 ### Transcrever mensagens de voz
 

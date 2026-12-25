@@ -2,6 +2,7 @@
 ## Pure module (no windows, no network), shared by the interface and the WhatsApp connection.
 import std/[os, strutils]
 import i18n
+import ../utils/audio_duration
 
 const
   ## Category ids. They travel in the send commands and are stored with the message, so they are never
@@ -15,7 +16,8 @@ const
   MAX_IMAGE_BYTES* = 16'i64 * 1024 * 1024             ## image sent as a photo; above it, as a document
   MAX_DOCUMENT_BYTES* = 2'i64 * 1024 * 1024 * 1024    ## official WhatsApp limit for any file
 
-  GENERIC_MIME = "application/octet-stream"
+  GENERIC_MIME* = "application/octet-stream"
+  OPUS_MIME* = "audio/ogg; codecs=opus"
 
 proc extensionOf(path: string): string = path.splitFile().ext.toLowerAscii()
 
@@ -91,12 +93,10 @@ proc mimeFromExtension*(path: string): string =
   else: GENERIC_MIME
 
 proc mimeForSending*(path, category: string): string =
-  ## The message type follows the MIME. Media sent as a document gets a generic MIME, so WhatsApp delivers
-  ## it as a document and does not compress it.
+  ## Always the real one, also in a document: with a generic MIME the other side saves the file as ".bin". What makes
+  ## it a document is the type of the message. Opus needs the codec, as in the official app.
   result = mimeFromExtension(path)
-  if category == CATEGORY_DOCUMENT and
-     (result.startsWith("image/") or result.startsWith("video/") or result.startsWith("audio/")):
-    result = GENERIC_MIME
+  if category == CATEGORY_AUDIO and isOpusFile(path): result = OPUS_MIME
 
 proc uploadKind*(category: string, size: int64): int =
   ## Index the DLL upload expects: 0 photo, 1 video, 2 audio, 3 document. Media over its limit goes as a document.

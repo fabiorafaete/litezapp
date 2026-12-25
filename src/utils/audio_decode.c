@@ -1,4 +1,4 @@
-/* Decodes audio files with Media Foundation, and changes the speed without changing the pitch. */
+/* Decodes audio files and makes AAC ones with Media Foundation, and changes the speed without changing the pitch. */
 #include "miniaudio.h"
 #include <windows.h>
 #include <mfapi.h>
@@ -13,7 +13,8 @@
 /* Media Foundation sob demanda (sem import estático): o exe abre em Windows N/KN sem Media Feature Pack;
    lá só a decodificação via MF falha (mf_decode_file_to_pcm devolve -2). DLLs ficam carregadas até o fim. */
 #define AUD_MF_FUNCOES(X) \
-    X(mfplat, MFStartup) X(mfplat, MFShutdown) X(mfplat, MFCreateMediaType) X(mfrw, MFCreateSourceReaderFromURL)
+    X(mfplat, MFStartup) X(mfplat, MFShutdown) X(mfplat, MFCreateMediaType) X(mfrw, MFCreateSourceReaderFromURL) \
+    X(mfrw, MFCreateSinkWriterFromURL) X(mfplat, MFCreateSample) X(mfplat, MFCreateMemoryBuffer)
 #define AUD_MF_PTR(dll, f) static __typeof__(f) *aud_##f;
 AUD_MF_FUNCOES(AUD_MF_PTR)
 
@@ -44,6 +45,9 @@ static HRESULT audMFStartup(ULONG versao, DWORD flags) {
 #define MFShutdown aud_MFShutdown
 #define MFCreateMediaType aud_MFCreateMediaType
 #define MFCreateSourceReaderFromURL aud_MFCreateSourceReaderFromURL
+#define MFCreateSinkWriterFromURL aud_MFCreateSinkWriterFromURL
+#define MFCreateSample aud_MFCreateSample
+#define MFCreateMemoryBuffer aud_MFCreateMemoryBuffer
 
 int pcm_time_stretch(const short* in, unsigned long long frames, unsigned int ch, float rate,
                      void** outPcm, unsigned long long* outFrames) {
@@ -211,6 +215,75 @@ int mf_decode_file_to_pcm(const wchar_t* pathW, void** outPcmData, ma_uint64* ou
     *outPcmData = buf;
     *outFrames = (ma_uint64)(used / 4);
     return 0;
+}
+
+static IMFMediaType* audioType(const GUID* format, ma_uint32 channels, ma_uint32 rate) {
+    IMFMediaType* type = NULL;
+    if (FAILED(MFCreateMediaType(&type))) return NULL;
+    type->lpVtbl->SetGUID(type, &MF_MT_MAJOR_TYPE, &MFMediaType_Audio);
+    type->lpVtbl->SetGUID(type, &MF_MT_SUBTYPE, format);
+    type->lpVtbl->SetUINT32(type, &MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+    type->lpVtbl->SetUINT32(type, &MF_MT_AUDIO_NUM_CHANNELS, channels);
+    type->lpVtbl->SetUINT32(type, &MF_MT_AUDIO_SAMPLES_PER_SECOND, rate);
+    return type;
+}
+
+static HRESULT writeBlock(IMFSinkWriter* writer, DWORD stream, const BYTE* data, DWORD size, LONGLONG at, LONGLONG length) {
+    IMFMediaBuffer* buffer = NULL;
+    IMFSample* sample = NULL;
+    BYTE* room = NULL;
+    HRESULT hr = MFCreateMemoryBuffer(size, &buffer);
+    if (SUCCEEDED(hr)) hr = buffer->lpVtbl->Lock(buffer, &room, NULL, NULL);
+    if (SUCCEEDED(hr)) {
+        memcpy(room, data, size);
+        buffer->lpVtbl->Unlock(buffer);
+        hr = buffer->lpVtbl->SetCurrentLength(buffer, size);
+    }
+    if (SUCCEEDED(hr)) hr = MFCreateSample(&sample);
+    if (SUCCEEDED(hr)) hr = sample->lpVtbl->AddBuffer(sample, buffer);
+    if (SUCCEEDED(hr)) hr = sample->lpVtbl->SetSampleTime(sample, at);
+    if (SUCCEEDED(hr)) hr = sample->lpVtbl->SetSampleDuration(sample, length);
+    if (SUCCEEDED(hr)) hr = writer->lpVtbl->WriteSample(writer, stream, sample);
+    if (sample) sample->lpVtbl->Release(sample);
+    if (buffer) buffer->lpVtbl->Release(buffer);
+    return hr;
+}
+
+/* PCM s16 -> .m4a with AAC at 192 kbps, the most that the encoder of Windows does. 0 = ok. */
+int mf_encode_aac(const wchar_t* pathW, const void* pcm, ma_uint64 frames, ma_uint32 channels, ma_uint32 rate) {
+    if (!pathW || !pcm || !frames || channels < 1 || channels > 2 || (rate != 44100 && rate != 48000)) return -1;
+    HRESULT com = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
+    if (FAILED(hr)) {
+        if (SUCCEEDED(com)) CoUninitialize();
+        return -2;
+    }
+    IMFSinkWriter* writer = NULL;
+    IMFMediaType* out = audioType(&MFAudioFormat_AAC, channels, rate);
+    IMFMediaType* in = audioType(&MFAudioFormat_PCM, channels, rate);
+    DWORD stream = 0;
+    const DWORD frameSize = channels * 2;
+    hr = out && in ? MFCreateSinkWriterFromURL(pathW, NULL, NULL, &writer) : E_OUTOFMEMORY;
+    if (SUCCEEDED(hr)) {
+        out->lpVtbl->SetUINT32(out, &MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 24000);
+        in->lpVtbl->SetUINT32(in, &MF_MT_AUDIO_BLOCK_ALIGNMENT, frameSize);
+        in->lpVtbl->SetUINT32(in, &MF_MT_AUDIO_AVG_BYTES_PER_SECOND, rate * frameSize);
+        hr = writer->lpVtbl->AddStream(writer, out, &stream);
+    }
+    if (SUCCEEDED(hr)) hr = writer->lpVtbl->SetInputMediaType(writer, stream, in, NULL);
+    if (SUCCEEDED(hr)) hr = writer->lpVtbl->BeginWriting(writer);
+    for (ma_uint64 at = 0; SUCCEEDED(hr) && at < frames; at += rate) {
+        ma_uint64 count = frames - at < rate ? frames - at : rate;
+        hr = writeBlock(writer, stream, (const BYTE*)pcm + at * frameSize, (DWORD)(count * frameSize),
+                        (LONGLONG)(at * 10000000ULL / rate), (LONGLONG)(count * 10000000ULL / rate));
+    }
+    if (SUCCEEDED(hr)) hr = writer->lpVtbl->Finalize(writer);
+    if (writer) writer->lpVtbl->Release(writer);
+    if (in) in->lpVtbl->Release(in);
+    if (out) out->lpVtbl->Release(out);
+    MFShutdown();
+    if (SUCCEEDED(com)) CoUninitialize();
+    return SUCCEEDED(hr) ? 0 : -3;
 }
 
 void mf_free_pcm(void* p) {

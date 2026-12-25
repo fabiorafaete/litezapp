@@ -14,14 +14,7 @@ proc nomeBaseMidia(msgId: string): string =
   if result.len > 40: result = result[result.len - 40 .. ^1]
 
 proc extensaoParaSalvar(mime, nomeOriginal: string): string =
-  let extM = extensaoDeMime(mime).strip(chars = {'.'}, trailing = false)
-  if extM.len > 0 and extM != "bin":
-    return extM
-  if nomeOriginal.len > 0:
-    let extN = splitFile(nomeOriginal).ext.strip(chars = {'.'}, trailing = false).toLowerAscii()
-    if extN.len in 1 .. 8 and extN.allCharsInSet(Letters + Digits):
-      return extN
-  "bin"
+  extensionOfMedia(mime, nomeOriginal)[1 .. ^1]
 
 const
   MODO_PREVIA_MIDIA = "\x02PREVIEW\x02"
@@ -167,6 +160,12 @@ proc meuNome(e: var Estado): string =
       meuNomeWpp = dev.pushName
   if meuNomeWpp.len > 0: meuNomeWpp else: "Eu"   # i18n-ok: name sent inside forwarded content
 
+proc audioToSendAgain(msgId, proto: string, mine: bool): string =
+  ## The local copy of an audio that would not arrive or play if its message was only copied. "" = forward it as it is.
+  if campoBytes(proto, 8).len == 0: return
+  let copy = arquivoLocalDaMidia(msgId)
+  if copy.len > 0 and (isIncompleteAudio(proto) or (mine and needsConversion(copy))): copy else: ""
+
 proc cmdEncaminhar(e: var Estado, payload: string) =
   let f = campos(payload, 3)
   if f.len < 3: return
@@ -180,18 +179,23 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
   let origem = normalizarJid(f[0])
   var msgsOrigem: seq[MsgInfo]
   var carregou = false
-  var pacotes: seq[string]
+  var pacotes, sendAgain: seq[string]
+  proc loadOrigin() =
+    if carregou: return
+    msgsOrigem = carregarCacheChat(origem)
+    carregou = true
   for it in itens:
     if it.len < 2: continue
     let conteudo = it[1 .. ^1].replace("\x02", eu)
     if it[0] == 'm':
       let mp = carregarMidiaProto(conteudo)
       if mp.achou and mp.proto.len > 0:
-        pacotes.add codificarEncaminhada(mp.proto)
+        loadOrigin()
+        let audio = audioToSendAgain(conteudo, mp.proto, msgsOrigem.anyIt(it.id == conteudo and it.euMesmo))
+        if audio.len > 0: sendAgain.add audio
+        else: pacotes.add codificarEncaminhada(mp.proto)
       else:
-        if not carregou:
-          msgsOrigem = carregarCacheChat(origem)
-          carregou = true
+        loadOrigin()
         var texto = ""
         for m in msgsOrigem:
           if m.id == conteudo:
@@ -223,7 +227,12 @@ proc cmdEncaminhar(e: var Estado, payload: string) =
       discard registrarEnviada(e, destNorm,
         pbMsgParaMsgInfo(e, destNorm, ret.id, "", true, ts, ACK_ENVIADA, "", em), "")
     if deuErro: inc falhas else: inc ok
-  if falhas > 0:
+    for audio in sendAgain:      # goes as a new file, which shows and speaks its own progress
+      enfileirarSaida(e, CMD_ANEXO, destNorm & SEP_CAMPO & (if destNorm.endsWith("@g.us"): "1" else: "0") & SEP_CAMPO &
+                                    audio & SEP_CAMPO & CATEGORY_AUDIO)
+  total -= sendAgain.len
+  if pacotes.len == 0: discard
+  elif falhas > 0:
     enviarEvento(EV_ERRO, t("Falha ao enviar para ", "Failed to send to ", "Error al enviar a ") & $falhas &
                  t(" de ", " of ", " de ") & $(ok + falhas) & t(" destinatários.", " recipients.", " destinatarios."))
   else:

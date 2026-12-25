@@ -121,6 +121,13 @@ proc extensaoDeMime*(mime: string): string =
   elif "text/plain" in m: ".txt"
   else: ".bin"
 
+proc extensionOfMedia*(mime, originalName: string): string =
+  ## With the dot. An unknown MIME keeps the extension of the original name.
+  result = extensaoDeMime(mime)
+  if result == ".bin":
+    let ext = splitFile(originalName).ext.toLowerAscii()
+    if ext.len in 2 .. 9 and ext[1 .. ^1].allCharsInSet(Letters + Digits): result = ext
+
 proc categoriaMidiaDe*(tipo: string, ehAudio: bool, cat: var CategoriaMidia): bool =
   ## true se a mensagem tem mídia baixável. Figurinha, localização, contato etc. não têm.
   ## The type decides. ehAudio is also true for videos, so it only counts for the old messages without a type.

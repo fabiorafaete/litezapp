@@ -10,9 +10,9 @@ suite "attachment rules":
     check categoryOf("movie.mkv") == CATEGORY_DOCUMENT
     check categoryOf("no_extension") == CATEGORY_DOCUMENT
 
-  test "media sent as a document gets a generic MIME":
+  test "media sent as a document keeps its real MIME":
     check mimeForSending("photo.png", CATEGORY_IMAGE) == "image/png"
-    check mimeForSending("photo.png", CATEGORY_DOCUMENT) == "application/octet-stream"
+    check mimeForSending("photo.png", CATEGORY_DOCUMENT) == "image/png"
     check mimeForSending("file.pdf", CATEGORY_DOCUMENT) == "application/pdf"
 
   test "media over its limit is sent as a document":
