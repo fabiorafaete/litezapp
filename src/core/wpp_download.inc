@@ -196,6 +196,17 @@ proc downloadedKind(msgId, mime: string): CategoriaMidia =
     let source = carregarMidiaProto(msgId)
     if source.achou and decodificarE2EMessage(source.proto).kind in ["ptt", "audio_sticker"]: result = cmVoz
 
+proc showAudioLength(e: var Estado, msgId: string) =
+  ## After the download, for a message that came without its length.
+  for found in messagesWhere("id = ?", msgId, 1):
+    var one = found.msg
+    if not fillAudioLength(one): return
+    let before = carregarCacheChat(found.chatId)
+    var after = before
+    for m in after.mitems:
+      if m.id == msgId: m.duracao = one.duracao
+    gravarEAvisar(e, found.chatId, before, after)
+
 proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime, fileName: string, error: var string): string =
   ## Puts the file in the media folder and in the database. Returns the relative path ("" = it failed).
   let cat = downloadedKind(msgId, mime)
@@ -215,6 +226,9 @@ proc keepDownloaded(e: var Estado, msgId, tmp, chat, mime, fileName: string, err
   try: tam = getFileSize(destino)
   except Exception: discard
   registrarMidias(@[RegMidia(msgId: msgId, chatId: chatReg, categoria: nomePasta(cat), caminho: result, bytes: tam)])
+  if cat in {cmAudio, cmVoz}:
+    try: showAudioLength(e, msgId)
+    except Exception: registrarExcecao("Could not show the length of an audio")
 
 proc partialPath(msgId: string): string = pastaMidia() / nomeArquivoSeguro(msgId) & ".part"
 

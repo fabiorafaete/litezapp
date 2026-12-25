@@ -43,3 +43,10 @@ proc arquivoLocalDaMidia(msgId: string): string =
     let a = caminhoAbsoluto(rel)
     if fileExists(a) and getFileSize(a) > 0: return a
   cachedAudio(msgId)
+
+proc fillAudioLength(m: var MsgInfo): bool =
+  ## The sender may leave the length out of the message. Then it comes from the file, when it is on this computer.
+  if m.duracao > 0 or m.tipo notin ["ptt", "audio", "audio_sticker"]: return false
+  let file = arquivoLocalDaMidia(m.id)
+  if file.len > 0: m.duracao = audioSeconds(file)
+  m.duracao > 0

@@ -35,6 +35,16 @@ proc repararNomesLidGravados(e: var Estado, chatId: string, msgs: var seq[MsgInf
     except CatchableError: discard
     if chatId == chatEmMemoria: esquecerMemoriaChat()
 
+proc fillAudioLengths(chatId: string, msgs: var seq[MsgInfo]) =
+  ## For the audio that was downloaded before the length was read from the file.
+  var changed: seq[MsgInfo]
+  for m in msgs.mitems:
+    if fillAudioLength(m): changed.add m
+  if changed.len == 0: return
+  try: gravarMsgsAlteradas(chatId, changed)
+  except CatchableError: registrarExcecao("Could not save the length of the audio")
+  if chatId == chatEmMemoria: esquecerMemoriaChat()
+
 proc emitirFonesDosLidsMencionados(e: var Estado, msgs: seq[MsgInfo]) =
   ## Mensagens já gravadas sem o nome dos mencionados: a tela recebe o telefone de cada @lid citado
   ## (base local do whatsmeow, sem rede) e mostra o nome salvo ou o número formatado.
@@ -79,6 +89,7 @@ proc cmdAbrir(e: var Estado, payload: string) =
 
   var emCache = carregarMsgsRecentes(e.chatId, 300)
   repararNomesLidGravados(e, e.chatId, emCache)
+  fillAudioLengths(e.chatId, emCache)
   if emCache.len > 0:
     e.primeiroIdMsgs = emCache[0].id
   emitirListaMsgsParaGui(e.chatId, emCache)
